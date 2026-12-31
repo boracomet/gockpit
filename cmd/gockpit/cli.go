@@ -1200,27 +1200,36 @@ func accountAdd(c *cmd) error {
 	if in.Name == "" {
 		in.Name, _, _ = strings.Cut(in.Email, "@")
 	}
-	people, plans, err := c.people()
-	if err != nil {
+	var err error
+	if in.Plan, in.Parent, err = c.planAndParent(in.Role); err != nil {
 		return err
 	}
+	if in.Server, err = c.server(); err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/customers", in))
+}
+
+// planAndParent are --plan, or the first package for this role, and --parent of a new account.
+func (c *cmd) planAndParent(role string) (plan, parent int64, err error) {
+	people, plans, err := c.people()
+	if err != nil {
+		return 0, 0, err
+	}
 	for _, p := range plans {
-		if p.Role == in.Role && (c.get("plan") == "" || strings.EqualFold(p.Name, c.get("plan"))) {
-			in.Plan = p.ID
+		if p.Role == role && (c.get("plan") == "" || strings.EqualFold(p.Name, c.get("plan"))) {
+			plan = p.ID
 			break
 		}
 	}
 	if who := c.get("parent"); who != "" {
 		i := slices.IndexFunc(people, func(p panel.User) bool { return strings.EqualFold(p.Email, who) })
 		if i < 0 {
-			return none("There is no account", "Böyle bir hesap yok:", who)
+			return 0, 0, none("There is no account", "Böyle bir hesap yok:", who)
 		}
-		in.Parent = people[i].ID
+		parent = people[i].ID
 	}
-	if in.Server, err = c.server(); err != nil {
-		return err
-	}
-	return c.done(c.Post(c, "/customers", in))
+	return plan, parent, nil
 }
 
 func updates(c *cmd) error {

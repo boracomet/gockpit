@@ -4,8 +4,11 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -87,11 +90,64 @@ func TestOnlyNewMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The message is there, only without the mark that it was read.
-	if err := onlyNew(&out, &in, map[string]bool{message("/x/new/1.M1.host,S=5"): true}); err != nil {
+	box := t.TempDir()
+	if err := errors.Join(os.MkdirAll(box+"/Maildir/new", 0o755), os.WriteFile(box+"/Maildir/new/1.M1.host,S=5", []byte("there"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	have, err := lettersIn(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := onlyNew(&out, &in, have); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, &out); len(got) != 2 || got["Maildir/new/2.M2.host,S=3"] != "new" {
 		t.Errorf("the archive holds %v", got)
+	}
+}
+
+// A folder is read in pieces: every name comes once, a folder before what is in it, and there is an end to the depth.
+func TestWalk(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir+"/many/sub", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 1300 {
+		if err := os.WriteFile(fmt.Sprintf("%s/many/%d", dir, i), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.WriteFile(dir+"/many/sub/last", nil, 0o600), os.Symlink("/etc", dir+"/many/away")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	seen := map[string]int{}
+	if err := walk(root, ".", 0, func(p string, _ fs.FileInfo) error {
+		if up := path.Dir(p); up != "." && seen[up] != 1 {
+			t.Errorf("%s came before its folder", p)
+		}
+		seen[p]++
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1304 || seen["many/1299"] != 1 || seen["many/sub/last"] != 1 {
+		t.Errorf("%d names", len(seen))
+	}
+	if err := os.MkdirAll(dir+strings.Repeat("/a", 310), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := walk(root, "a", 1, func(string, fs.FileInfo) error { return nil }); err == nil {
+		t.Error("no end to the depth")
 	}
 }
 

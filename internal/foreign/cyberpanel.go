@@ -107,6 +107,11 @@ func (r *reader) cyberpanel(top string) error {
 			cert(s)
 		}
 	}
+	if old := top + "/" + path.Base(m.Domain) + ".tar.gz"; r.exists(old) && !r.dir(top+"/vmail") { // the mail, in older versions
+		if err := r.left.unpack(r.root, old, top+"/vmail"); err != nil {
+			return err
+		}
+	}
 	for _, b := range m.Boxes {
 		local, _, _ := strings.Cut(b.Address, "@")
 		if err := r.box(b.Address, b.Hash, quota(0), top+"/vmail/"+path.Base(local)); err != nil {

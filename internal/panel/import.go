@@ -31,8 +31,10 @@ type Import struct {
 	At    int64       `json:"at"`
 	Short []core.Text `json:"short"`          // what the package has no room for
 	Lead  *Lead       `json:"lead,omitempty"` // what to change where the names are looked after
-	id    string
-	node  int64
+	// Suggest is a free short name for a new customer it could go to.
+	Suggest string `json:"suggest,omitempty"`
+	id      string
+	node    int64
 }
 
 func (p *Panel) importOf(ctx context.Context, user int64) (*Import, error) {
@@ -54,6 +56,12 @@ func (p *Panel) importOf(ctx context.Context, user int64) (*Import, error) {
 		err = json.Unmarshal([]byte(found), &i.Found)
 	}
 	i.Short = []core.Text{}
+	if err == nil && i.State == "found" && i.Found != nil && core.AccountName(i.Found.Name) == nil && !reserved[i.Found.Name] {
+		var taken int
+		if err = p.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM users WHERE account = ?1) + (SELECT count(*) FROM vaults WHERE account = ?1)`, i.Found.Name).Scan(&taken); taken == 0 {
+			i.Suggest = i.Found.Name
+		}
+	}
 	return &i, err
 }
 
@@ -107,7 +115,9 @@ func (p *Panel) Imports(ctx context.Context, u *User) ([]ImportRow, error) {
 }
 
 // beginImport makes room for a new import. An older one that nobody took over goes.
-func (p *Panel) beginImport(ctx context.Context, u *User, user int64, name string) (t User, i Import, err error) {
+//
+// An administrator who does not know yet whose it will be reads it into an account of their own, on any server.
+func (p *Panel) beginImport(ctx context.Context, u *User, user, server int64, name string) (t User, i Import, err error) {
 	if t, err = p.Person(ctx, u, user); err != nil {
 		return t, i, err
 	}
@@ -120,13 +130,16 @@ func (p *Panel) beginImport(ctx context.Context, u *User, user int64, name strin
 	defer p.lockAccount(t.ID)()
 	if old, err := p.importOf(ctx, t.ID); err == nil {
 		if old.State == "reading" || old.State == "working" {
-			return t, i, core.Conflict(core.T("An import is running for this account. Wait until it is done.", "Bu hesap için bir içe aktarma sürüyor. Bitmesini bekleyin."))
+			return t, i, errImporting
 		}
 		p.dropStage(ctx, old)
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return t, i, err
 	}
 	i = Import{User: t.ID, Name: name, State: "new", At: p.now(), id: core.Secret(15), node: t.Server}
+	if server != 0 && u.Role == Admin && t.ID == u.ID {
+		i.node = server
+	}
 	if _, err := p.DB.ExecContext(ctx, `DELETE FROM imports WHERE user = ?`, t.ID); err != nil {
 		return t, i, err
 	}
@@ -175,8 +188,8 @@ func (p *Panel) setImport(ctx context.Context, i *Import, state string, fault er
 }
 
 // ImportUpload takes an archive as it comes in and starts to read it.
-func (p *Panel) ImportUpload(ctx context.Context, u *User, user int64, name, domain string, r io.Reader) (int64, error) {
-	t, i, err := p.beginImport(ctx, u, user, name)
+func (p *Panel) ImportUpload(ctx context.Context, u *User, user, server int64, name, domain string, r io.Reader) (int64, error) {
+	t, i, err := p.beginImport(ctx, u, user, server, name)
 	if err != nil {
 		return 0, err
 	}
@@ -210,6 +223,7 @@ type ImportFrom struct {
 	Key      string `json:"key" form:"key"`
 	Path     string `json:"path" form:"path"`
 	Domain   string `json:"domain" form:"domain"`
+	Server   int64  `json:"server" form:"server"` // of this panel, see beginImport
 }
 
 func (p *Panel) ImportFetch(ctx context.Context, u *User, user int64, in ImportFrom) (int64, error) {
@@ -240,7 +254,7 @@ func (p *Panel) ImportFetch(ctx context.Context, u *User, user int64, in ImportF
 			ask[k] = v
 		}
 	}
-	t, i, err := p.beginImport(ctx, u, user, name)
+	t, i, err := p.beginImport(ctx, u, user, in.Server, name)
 	if err != nil {
 		return 0, err
 	}
@@ -272,7 +286,7 @@ func (p *Panel) waiting(ctx context.Context, u *User, user int64, states ...stri
 	if !slices.Contains(states, i.State) {
 		return t, nil, core.Conflict(core.T("This import is not at that point.", "Bu içe aktarma şu an o aşamada değil."))
 	}
-	if i.node != t.Server {
+	if i.node != t.Server && (t.ID != u.ID || u.Role != Admin) {
 		return t, nil, core.Conflict(core.T("The account moved to another server in the meantime. Start the import again.", "Hesap bu arada başka bir sunucuya taşındı. İçe aktarmayı yeniden başlatın."))
 	}
 	return t, i, p.Away(ctx, t.ID)
@@ -311,7 +325,7 @@ func (p *Panel) readImport(ctx context.Context, u *User, t *User, i *Import, ask
 	}
 	ask["id"], ask["most"] = i.id, most
 	p.Audit(ctx, u, "import.read", t.Account+" "+i.Name)
-	id, err := p.start(ctx, u, core.Tf("Read %s", "%s okunuyor", i.Name), importLink(u, t.ID), 13*time.Hour, func(ctx context.Context, log func(string)) error {
+	id, err := p.start(ctx, u, core.Tf("Read %s", "%s okunuyor", i.Name), importLink(u, t.ID), 19*time.Hour, func(ctx context.Context, log func(string)) error {
 		var f core.Found
 		err := c.Call(ctx, "import.open", ask, &f, log)
 		keep := context.WithoutCancel(ctx)
@@ -354,6 +368,82 @@ func (p *Panel) ImportDump(ctx context.Context, u *User, user int64, r io.Reader
 	p.Audit(ctx, u, "import.dump", t.Account)
 	return p.setImport(keep, i, "found", nil, &f)
 }
+
+// GiveImport hands what was read to another account. Without to it goes to a new customer, who is made for it. Nothing is
+// taken over yet: whoever does that sees first whether the package has room for it.
+func (p *Panel) GiveImport(ctx context.Context, u *User, user, to int64, fresh NewPerson) (n User, err error) {
+	if !u.Staff() {
+		return n, core.ErrDenied
+	}
+	t, i, err := p.waiting(ctx, u, user, "found")
+	if err != nil {
+		return n, err
+	}
+	if to == 0 {
+		if fresh.Parent != 0 {
+			if r, err := p.Person(ctx, u, fresh.Parent); err != nil {
+				return n, err
+			} else if r.Role == Reseller && r.Server != i.node {
+				return n, errElsewhere
+			}
+		}
+		if fresh.Email == "" {
+			fresh.Email = i.Found.Parcel.Owner.Email
+		}
+		if fresh.Name == "" {
+			fresh.Name, _, _ = strings.Cut(fresh.Email, "@")
+		}
+		if fresh.Account == "" && i.Suggest != "" { // the name it had there, when it is free here
+			fresh.Account = i.Suggest
+		}
+		fresh.Role, fresh.Server = Customer, i.node
+		if n, err = p.AddPerson(ctx, u, fresh); n.ID == 0 {
+			return n, err
+		}
+	} else if n, err = p.Person(ctx, u, to); err != nil {
+		return n, err
+	}
+	if n.Server != i.node {
+		return n, errElsewhere
+	}
+	if err := p.Away(ctx, n.ID); err != nil || n.ID == t.ID {
+		return n, err
+	}
+	defer p.lockAccount(n.ID)()
+	if old, err := p.importOf(ctx, n.ID); err == nil {
+		if old.State == "reading" || old.State == "working" {
+			return n, errImporting
+		}
+		p.dropStage(ctx, old)
+	} else if !errors.Is(err, core.ErrNotFound) {
+		return n, err
+	}
+	gone := false
+	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM imports WHERE user = ?`, n.ID); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE imports SET user = ? WHERE id = ? AND state = 'found'`, n.ID, i.id)
+		if err != nil {
+			return err
+		}
+		c, err := res.RowsAffected()
+		gone = c == 0
+		return err
+	}); err != nil {
+		return n, err
+	}
+	if gone {
+		return n, errImporting
+	}
+	p.Audit(ctx, u, "import.give", n.Account+" "+i.Name)
+	return n, err
+}
+
+var (
+	errImporting = core.Conflict(core.T("An import is running for this account. Wait until it is done.", "Bu hesap için bir içe aktarma sürüyor. Bitmesini bekleyin."))
+	errElsewhere = core.Conflict(core.T("What was read lies on another server than this account. Read it again for this account.", "Okunanlar bu hesabınkinden başka bir sunucuda. Bu hesap için yeniden okutun."))
+)
 
 func (p *Panel) DropImport(ctx context.Context, u *User, user int64) error {
 	t, i, err := p.waiting(ctx, u, user, "new", "found", "failed", "done", "partly")
@@ -473,6 +563,9 @@ func (p *Panel) ImportStart(ctx context.Context, u *User, user int64, k Pick) (i
 	t, i, err := p.waiting(ctx, u, user, "found", "partly")
 	if err != nil {
 		return 0, err
+	}
+	if i.node != t.Server {
+		return 0, core.Conflict(core.T("This lies on another server than your own account. Give it to a customer first.", "Bunlar kendi hesabınızınkinden başka bir sunucuda. Önce bir müşteriye verin."))
 	}
 	k.Files, k.Settings, k.Content = nil, true, true
 	if k.empty() {

@@ -19,6 +19,7 @@ import (
 	"github.com/boracomet/gockpit/internal/bridge"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/foreign"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/web"
 )
@@ -116,6 +117,8 @@ func main() {
 		err = update(ctx, f)
 	case "bridge":
 		err = bridge.Run(args)
+	case "unpack":
+		err = foreign.Run(ctx, "/stage", os.Stdin, os.Stdout, func(s string) { fmt.Fprintln(os.Stderr, s) })
 	case "restore":
 		if lostServer(f) {
 			err = restorePanel(ctx, f)

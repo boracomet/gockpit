@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"strings"
@@ -127,10 +128,17 @@ func (b *budget) put(root *os.Root, name string, mode fs.FileMode, at time.Time,
 	return nil
 }
 
+// far marks links that name a full path of the old server. Programs make such links into their own folder, so they get
+// their new goal when everything lies in its place. Until then they lead nowhere.
+const far = "\x01"
+
 // link keeps links that stay in the archive.
 func (b *budget) link(root *os.Root, name, to string) {
+	if strings.HasPrefix(to, "/") && len(to) < 1000 {
+		to = far + to
+	}
 	target := path.Join(path.Dir(name), to)
-	if to == "" || strings.HasPrefix(to, "/") || target == ".." || strings.HasPrefix(target, "../") || root.MkdirAll(path.Dir(name), 0o755) != nil {
+	if to == "" || target == ".." || strings.HasPrefix(target, "../") || root.MkdirAll(path.Dir(name), 0o755) != nil {
 		b.skipped++
 		return
 	}
@@ -216,11 +224,31 @@ func (b *budget) untar(root *os.Root, r io.Reader) error {
 	}
 }
 
+// index lets the list of names in a zip be only so long: it is read into memory as a whole, before anybody can count.
+type index struct {
+	io.ReaderAt
+	left int64
+}
+
+const mostIndex = 32 << 20
+
+func (x *index) ReadAt(p []byte, at int64) (int, error) {
+	if x.left -= int64(len(p)); x.left < 0 {
+		return 0, ErrHuge
+	}
+	return x.ReaderAt.ReadAt(p, at)
+}
+
 func (b *budget) unzip(root *os.Root, f io.ReaderAt, size int64) error {
-	z, err := zip.NewReader(f, size)
+	list := &index{f, mostIndex}
+	z, err := zip.NewReader(list, size)
+	if list.left < 0 {
+		return ErrHuge
+	}
 	if err != nil {
 		return errBroken.With(err)
 	}
+	list.left = math.MaxInt64 // from here on files are read, and those are counted
 	for _, x := range z.File {
 		if err := b.entry(); err != nil {
 			return err

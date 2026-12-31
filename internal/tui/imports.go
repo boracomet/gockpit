@@ -19,6 +19,8 @@ func imports(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 	var v struct {
 		All    []panel.ImportRow `json:"all"`
 		People []panel.User      `json:"people"`
+		Plans  []panel.Plan      `json:"plans"`
+		Person panel.User        `json:"person"`
 	}
 	if err := c.Get(ctx, "/import", &v); err != nil {
 		return nil, nil, nil, err
@@ -51,6 +53,9 @@ func imports(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 			}}
 			if r.acts = []action{start, drop}; i.State == "found" {
 				r.acts = []action{start, dump, drop}
+				if i.User == v.Person.ID && v.Person.Staff() && full != nil {
+					r.acts = append(giving(c, i.User, full, v.People, v.Plans), r.acts...)
+				}
 			}
 		case "failed", "done":
 			r.acts = []action{drop}
@@ -59,7 +64,7 @@ func imports(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 	}
 	who := []field{}
 	if len(v.People) > 0 {
-		o := []option{{"0", core.T("me", "ben").In(l)}}
+		o := []option{{"0", core.T("decide later, or somebody new", "sonra karar ver ya da yeni biri").In(l)}}
 		for _, p := range v.People {
 			o = append(o, option{itoa(p.ID), p.Email})
 		}
@@ -88,6 +93,44 @@ func imports(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 		return c.Post(ctx, "/import/fetch", in)
 	}}
 	return []string{core.T("account", "hesap").In(l), core.T("from", "nereden").In(l), core.T("found", "bulunan").In(l), core.T("state", "durum").In(l)}, rows, []action{file, fetch}, nil
+}
+
+// giving hands what was read to a customer, new or there already.
+func giving(c *api.Client, user int64, i *panel.Import, people []panel.User, plans []panel.Plan) []action {
+	packs, email := []option{}, ""
+	for _, p := range plans {
+		if p.Role == panel.Customer {
+			packs = append(packs, option{itoa(p.ID), p.Name})
+		}
+	}
+	if i.Found != nil {
+		email = i.Found.Parcel.Owner.Email
+	}
+	out := []action{}
+	if len(packs) > 0 {
+		out = append(out, action{title: core.T("Make a customer from it", "Bundan müşteri oluştur"), fields: []field{
+			{key: "email", label: core.T("E-mail", "E-posta"), value: email},
+			{key: "name", label: core.T("Name or company", "Ad ya da şirket")},
+			{key: "account", label: core.T("Short name", "Kısa ad"), value: i.Suggest, hint: core.T("For folders and databases. Leave it empty and we choose one.", "Klasörler ve veritabanları için. Boş bırakın, biz seçelim.")},
+			{key: "plan", label: core.T("Package", "Paket"), value: packs[0].value, options: packs},
+		}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+			plan, _ := strconv.ParseInt(v["plan"], 10, 64)
+			return c.Post(ctx, "/import/give", map[string]any{"user": user, "email": v["email"], "name": v["name"], "account": v["account"], "plan": plan})
+		}})
+	}
+	to := []option{}
+	for _, p := range people {
+		if p.ID != user {
+			to = append(to, option{itoa(p.ID), p.Email})
+		}
+	}
+	if len(to) > 0 {
+		out = append(out, action{title: core.T("Give it to a customer", "Bir müşteriye ver"), fields: []field{{key: "to", label: core.T("Account", "Hesap"), value: to[0].value, options: to}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+			id, _ := strconv.ParseInt(v["to"], 10, 64)
+			return c.Post(ctx, "/import/give", map[string]any{"user": user, "to": id})
+		}})
+	}
+	return out
 }
 
 func importState(s string) core.Text {

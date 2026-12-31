@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """foreign.py FOLDER HASH: makes backups the way other panels write them, after their public documentation.
 None of them comes from a real panel. HASH is the scrambled password of the mailboxes."""
-import gzip, io, sys, tarfile
+import gzip, io, struct, sys, tarfile
 
 out, word = sys.argv[1], sys.argv[2]
 DB = "*2470C0C06DEE42FD1618BB99005ADCA2EC9D1E19"  # "password"
@@ -107,3 +107,8 @@ open(out + "/evil.tar.gz", "wb").write(tar({"cpmove-kotu/cp/kotu": "DNS=kotu.tes
     "cpmove-kotu/dnszones/kotu.test.db": "@ IN A 192.0.2.1\n$INCLUDE /etc/shadow\n"}, [("cpmove-kotu/homedir/public_html/out", "/etc"), ("cpmove-kotu/homedir/public_html/out/passwd", "x"), ("cpmove-kotu/dnszones/x.test.db", "/etc/passwd")]))
 open(out + "/evil-files.tar.gz", "wb").write(tar({"index.html": "kotu", "/tmp/import-was-here": "x", "../../../../../tmp/import-was-here": "x"}, [("out", "/etc"), ("out/passwd", "x")]))
 open(out + "/half.tar.gz", "wb").write(open(out + "/cpmove-eski.tar.gz", "rb").read()[:900])
+
+# Small files that need a lot of memory: a list of a million names, and a description with millions of parts.
+names = (struct.pack("<I24xH16x", 0x02014B50, 1) + b"a") * 1_000_000
+open(out + "/names.zip", "wb").write(b"PK\x03\x04" + bytes(300) + names + struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 1_000_000 & 0xFFFF, 1_000_000 & 0xFFFF, len(names), 304, 0))
+open(out + "/parts.tar.gz", "wb").write(tar({at + "backup_info_2412311200.xml": '<migration-dump><domain name="kotu.test">' + "<a/>" * 15_000_000 + "</domain></migration-dump>"}))

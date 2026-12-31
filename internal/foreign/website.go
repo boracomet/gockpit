@@ -48,32 +48,39 @@ func (r *reader) website(top string) error {
 			break
 		}
 	}
-	dump := ""
+	var dumps []string
 	for _, at := range []string{top, path.Dir(top)} {
-		var all []string
 		for _, e := range r.list(at) {
-			if n := e.Name(); e.Type().IsRegular() && (strings.HasSuffix(n, ".sql") || strings.HasSuffix(n, ".sql.gz")) {
-				all = append(all, at+"/"+n)
+			if n := e.Name(); strings.HasPrefix(at, raw) && e.Type().IsRegular() && (strings.HasSuffix(n, ".sql") || strings.HasSuffix(n, ".sql.gz")) {
+				dumps = append(dumps, at+"/"+n)
 			}
 		}
-		if len(all) == 1 && strings.HasPrefix(at, raw) {
-			dump = all[0]
-			break
-		}
-		if len(all) > 1 {
-			r.note("There are %d database dumps in the archive. Load the right one under Databases.", "Arşivde %d veritabanı dökümü var. Doğru olanı Veritabanları bölümünden yükleyin.", len(all))
+		if len(dumps) > 0 {
 			break
 		}
 	}
-	if dump != "" {
-		c := r.config(top)
-		name := cmp.Or(c.name, "db")
-		if err := r.database(name, cmp.Or(c.user, name), "", dump, s.ID); err != nil {
-			return err
+	if len(dumps) > 20 {
+		r.note("There are %d database dumps in the archive. The first 20 are taken over.", "Arşivde %d veritabanı dökümü var. İlk 20 tanesi alınır.", len(dumps))
+	}
+	c := r.config(top)
+	for i, dump := range dumps {
+		name, user, site := cmp.Or(c.name, "db"), cmp.Or(c.user, c.name, "db"), s.ID
+		if len(dumps) > 1 { // the names of the files tell them apart
+			if n := strings.TrimSuffix(strings.TrimSuffix(path.Base(dump), ".gz"), ".sql"); n != c.name {
+				name, user, site = n, n, 0
+			}
+		}
+		if i < 20 {
+			if err := r.database(name, user, "", dump, site); err != nil {
+				return err
+			}
 		}
 		if err := r.root.Remove(dump); err != nil { // it must not lie where visitors can read it
 			return err
 		}
+	}
+	if len(dumps) > 0 { // now a folder may stand alone
+		top = r.top(top)
 	}
 	index := func(at string) bool {
 		return r.exists(at+"/index.php") || r.exists(at+"/index.html") || r.exists(at+"/index.htm")

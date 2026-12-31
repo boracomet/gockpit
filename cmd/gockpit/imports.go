@@ -15,10 +15,12 @@ import (
 // importCommands bring accounts and websites over from other panels.
 var importCommands = []command{
 	{"import", core.T("imports from other panels, and how they stand", "başka panellerden aktarımlar ve durumları"), imports},
-	{"import file FILE [--user EMAIL] [--domain DOMAIN]", core.T("read a backup of cPanel, Plesk or CyberPanel, or an archive with one website (then with its domain)", "cPanel, Plesk ya da CyberPanel yedeğini ya da tek siteli bir arşivi oku (bu durumda alan adıyla)"), importFile},
-	{"import from KIND SERVER FOLDER --domain DOMAIN --login NAME [--password P] [--key FILE] [--user EMAIL]", core.T("copy a website from another server; KIND is sftp, ftps or ftp", "başka bir sunucudan site kopyala; KIND: sftp, ftps ya da ftp"), importFrom},
+	{"import file FILE [--user EMAIL] [--domain DOMAIN] [--server NAME]", core.T("read a backup of cPanel, Plesk or CyberPanel, or an archive with one website (then with its domain)", "cPanel, Plesk ya da CyberPanel yedeğini ya da tek siteli bir arşivi oku (bu durumda alan adıyla)"), importFile},
+	{"import from KIND SERVER FOLDER --domain DOMAIN --login NAME [--password P] [--key FILE] [--user EMAIL] [--server NAME]", core.T("copy a website from another server; KIND is sftp, ftps or ftp", "başka bir sunucudan site kopyala; KIND: sftp, ftps ya da ftp"), importFrom},
 	{"import database FILE [--user EMAIL]", core.T("add an SQL dump to what was found", "bulunanlara bir SQL dökümü ekle"), importDump},
 	{"import show [--user EMAIL]", core.T("what was found, and what cannot come along", "neler bulundu, neler gelemiyor"), importShow},
+	{"import new [EMAIL] [--plan NAME] [--name NAME] [--account SHORT] [--parent EMAIL] [--invite] [--user EMAIL]", core.T("make a customer for what was found; without EMAIL with the address in the backup", "bulunanlar için müşteri oluştur; EMAIL yoksa yedekteki adresle"), importNew},
+	{"import give EMAIL [--user EMAIL]", core.T("hand what was found to a customer who is there already", "bulunanları var olan bir müşteriye ver"), importGive},
 	{"import start [--user EMAIL] [--site DOMAIN] [--database NAME] [--mailbox ADDRESS] [--dns DOMAIN]", core.T("take over what was found, or only parts of it", "bulunanları ya da yalnızca bir kısmını al"), importStart},
 	{"import drop [--user EMAIL]", core.T("throw away what was read", "okunanları at"), importDrop},
 }
@@ -70,6 +72,13 @@ func importFile(c *cmd) error {
 	}
 	defer f.Close()
 	q := url.Values{"name": {filepath.Base(c.args[0])}, "domain": {c.get("domain")}, "user": {id(user)}}
+	if c.on("server") {
+		s, err := c.server()
+		if err != nil {
+			return err
+		}
+		q.Set("server", id(s))
+	}
 	if err := c.done(c.Send(c, "/import/file?"+q.Encode(), f)); err != nil || c.on("json") {
 		return err
 	}
@@ -85,6 +94,11 @@ func importFrom(c *cmd) error {
 		User int64 `json:"user"`
 		panel.ImportFrom
 	}{user, panel.ImportFrom{Kind: c.args[0], Host: c.args[1], Path: c.args[2], Domain: c.get("domain"), Login: c.get("login"), Password: c.get("password")}}
+	if c.on("server") {
+		if in.Server, err = c.server(); err != nil {
+			return err
+		}
+	}
 	if c.on("key") {
 		b, err := os.ReadFile(c.get("key"))
 		if err != nil {
@@ -109,6 +123,40 @@ func importDump(c *cmd) error {
 	}
 	defer f.Close()
 	return c.done(c.Send(c, "/import/dump?user="+id(user), f))
+}
+
+// importTo is what the page for handing an import on takes.
+type importTo struct {
+	User int64 `json:"user"`
+	To   int64 `json:"to"`
+	panel.NewPerson
+}
+
+func importNew(c *cmd) error {
+	user, err := c.ofWhom()
+	if err != nil {
+		return err
+	}
+	in := importTo{User: user, NewPerson: panel.NewPerson{Role: panel.Customer, Name: c.get("name"), Account: c.get("account"), Password: c.get("password"), Locale: locale, Invite: c.on("invite")}}
+	if len(c.args) > 0 {
+		in.Email = c.args[0]
+	}
+	if in.Plan, in.Parent, err = c.planAndParent(in.Role); err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/import/give", in))
+}
+
+func importGive(c *cmd) error {
+	user, err := c.ofWhom()
+	if err != nil {
+		return err
+	}
+	to, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/import/give", importTo{User: user, To: to.ID}))
 }
 
 func (c *cmd) importOf(user int64) (*panel.Import, error) {

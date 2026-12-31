@@ -861,13 +861,15 @@ func putMail(ctx context.Context, to string, r io.Reader) error {
 	if err := run(ctx, "install", "-d", "-o", "vmail", "-g", "vmail", "-m", "0750", filepath.Dir(box), box); err != nil {
 		return err
 	}
-	have := map[string]bool{}
-	_ = filepath.WalkDir(box, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			have[message(p)] = true
-		}
-		return nil
-	})
+	root, err := os.OpenRoot(box)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	have, err := lettersIn(root)
+	if err != nil {
+		return err
+	}
 	fr, fw := io.Pipe()
 	defer fr.Close()
 	go func() { fw.CloseWithError(onlyNew(fw, r, have)) }()

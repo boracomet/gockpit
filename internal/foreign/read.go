@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/boracomet/gockpit/internal/core"
 )
 
@@ -42,6 +44,7 @@ type reader struct {
 	words map[string]string // the stored passwords of database users
 	next  int64
 	opt   Options
+	named map[string][]string // the files of a Plesk backup by their names
 }
 
 // Read makes sense of an archive.
@@ -71,18 +74,26 @@ func Read(dir string, o Options, log func(string)) (core.Found, error) {
 			return r.f, err
 		}
 	}
+	for _, junk := range []string{"__MACOSX", ".DS_Store"} { // what a Mac puts beside everything
+		if err := root.RemoveAll(raw + "/" + junk); err != nil {
+			return r.f, err
+		}
+	}
 	top := r.top(raw)
 	switch {
 	case r.dir(top+"/cp") && (r.exists(top+"/homedir") || r.exists(top+"/homedir.tar")):
 		err = r.cpanel(top)
 	case r.exists(top+"/meta.xml") && strings.Contains(string(r.small(top+"/meta.xml", 4<<20)), "<metaFile"):
 		err = r.cyberpanel(top)
-	case r.pleskInfo() != "":
+	case r.isPlesk():
 		err = r.plesk()
 	default:
 		err = r.website(top)
 	}
 	if err != nil {
+		return r.f, err
+	}
+	if err := r.links(); err != nil {
 		return r.f, err
 	}
 	if r.left.skipped > 0 {
@@ -96,12 +107,39 @@ func Read(dir string, o Options, log func(string)) (core.Found, error) {
 	return r.f, errors.Join(root.RemoveAll(raw), root.RemoveAll(Archive), root.RemoveAll(Dump))
 }
 
+// links gives the links with a full path of the old server their goal here. Those that led out of the old folders go.
+func (r *reader) links() error {
+	home := files + "/home"
+	return fs.WalkDir(r.root.FS(), home, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.Type()&fs.ModeSymlink == 0 {
+			return err
+		}
+		to, err := r.root.Readlink(p)
+		if err != nil || !strings.HasPrefix(to, far) {
+			return err
+		}
+		if err := r.root.Remove(p); err != nil {
+			return err
+		}
+		goal := r.now(path.Clean(to[len(far):]))
+		if goal == "" {
+			r.left.skipped++
+			return nil
+		}
+		up := strings.Count(strings.TrimPrefix(p, home+"/"), "/")
+		return r.root.Symlink(strings.Repeat("../", up)+goal, p)
+	})
+}
+
 func (r *reader) save() error {
 	r.passwords()
 	for name, v := range map[string]any{"account.json": r.f.Parcel, "secrets.json": map[string]any{"db": r.words}, "found.json": r.f} {
 		b, err := json.Marshal(v)
 		if err != nil {
 			return err
+		}
+		if len(b) > MostAnswer-1<<20 {
+			return ErrHuge
 		}
 		if err := r.root.WriteFile(files+"/meta/"+name, b, 0o600); err != nil {
 			return err
@@ -145,6 +183,9 @@ func Add(dir string, o Options, log func(string)) (core.Found, error) {
 		user = name
 	}
 	before := r.left.bytes
+	if err := r.root.Remove(files + "/meta/databases/" + (core.ParcelDB{Engine: "mariadb", Name: name}).File()); err != nil && !errors.Is(err, fs.ErrNotExist) { // of a try that was cut off
+		return r.f, err
+	}
 	if err := r.database(name, user, "", Dump, site); err != nil {
 		return r.f, errors.Join(err, root.RemoveAll(Dump))
 	}
@@ -321,7 +362,7 @@ func (r *reader) settle(home string, was []string, webs []web) error {
 		}
 		at, below, _ := strings.Cut(w.docs, "/")
 		alone := !slices.ContainsFunc(each, func(o web) bool { return o.id != w.id && (o.docs + "/")[:min(len(o.docs)+1, len(at)+1)] == at+"/" })
-		if below != "" && alone && w.id != first && !known(at) {
+		if below != "" && alone && w.id != first && !known(at) && at != "subdomains" {
 			// shop/public: the program lies above its pages.
 			if err := r.shift(home+"/"+at, to, nil); err != nil {
 				return err
@@ -398,6 +439,8 @@ func (r *reader) cert(s *core.ParcelSite, pems ...[]byte) error {
 	return errors.Join(r.root.WriteFile(dir+"/key.pem", []byte(key+"\n"), 0o600), r.root.WriteFile(dir+"/full.pem", []byte(strings.Join(chain, "\n")+"\n"), 0o600))
 }
 
+const plainWord = "\x00plain\x00"
+
 // box adds a mailbox with the messages in a folder of the archive.
 func (r *reader) box(address, hash string, quota int, at string) error {
 	address = strings.ToLower(address)
@@ -409,6 +452,11 @@ func (r *reader) box(address, hash string, quota int, at string) error {
 	m := r.mail(domain)
 	if slices.ContainsFunc(m.Boxes, func(b core.Mailbox) bool { return b.Address == address }) {
 		return nil
+	}
+	if word, ok := strings.CutPrefix(hash, plainWord); ok { // it was kept in a form everybody can read
+		if b, err := bcrypt.GenerateFromPassword([]byte(word), 10); err == nil && len(word) > 7 {
+			hash = string(b)
+		}
 	}
 	if hash = MailHash(hash); hash == "" {
 		r.f.Boxes = append(r.f.Boxes, address)

@@ -208,7 +208,7 @@ func TestBorders(t *testing.T) {
 		foreign: `{"php":{"version":"8.2"}}`, foreign + "/remove": `{"confirm":"kahve.example"}`, foreign + "/run": `{"command":"id"}`, foreign + "/do/restart": `{}`, foreign + "/certificate": `{}`, foreign + "/gate": `{"mode":""}`, foreign + "/gate/rules": `{"do":"allow"}`, foreign + "/gate/ready": `{"name":"ai"}`, foreign + "/gate/do/remove": `{"at":1}`, foreign + "/rules/move": `{"path":"/x","code":403}`, foreign + "/rules/header": `{"name":"X-A","value":"b"}`, foreign + "/rules/keep": `{"files":"all"}`, foreign + "/rules/files": `{}`, foreign + "/rules/ready": `{"name":"shield"}`, foreign + "/rules/do/clear": `{}`, foreign + "/rules/read": `{"text":"RewriteEngine On"}`,
 		foreign + "/cloudflare": `{"only":true}`, foreign + "/cloudflare/point": `{}`, foreign + "/test": `{"minutes":60}`, foreign + "/test/end": `{}`,
 		"/cloudflare/kahve.example/purge": `{}`, "/cloudflare/kahve.example/records": `{"name":"@","type":"A","value":"192.0.2.1"}`, "/cloudflare/kahve.example/set/ssl": `{"value":"off"}`,
-		"/import/fetch": `{"kind":"file","path":"/etc/shadow"}`, "/import/start": `{"user":3,"all":true}`, "/import/drop": `{"user":3}`, "/import/again": `{"user":3,"domain":"a.example"}`,
+		"/import/fetch": `{"kind":"file","path":"/etc/shadow"}`, "/import/start": `{"user":3,"all":true}`, "/import/drop": `{"user":3}`, "/import/again": `{"user":3,"domain":"a.example"}`, "/import/give": `{"user":3,"to":2}`,
 		foreign + "/watch": `{"every":0}`, foreign + "/watch/now": `{}`, foreign + "/doctor": `{"ids":[]}`, "/doctor": `{"ids":[]}`,
 		"/databases/1/query": `{"sql":"select 1"}`, "/databases/1/password": `{}`, "/databases/1/remove": `{"confirm":"defne_wp"}`, "/mail/1/boxes": `{"name":"x","password":"Abcdefg-123456"}`, "/dns/1/records": `{"name":"@","type":"A","value":"192.0.2.1"}`,
 		"/cron": `{"site":1,"when":"* * * * *","command":"id"}`, "/customers": `{"role":"admin","email":"x@y.example","name":"x"}`, "/customers/1/enter": `{}`, "/plans": `{"name":"x"}`,
@@ -233,8 +233,8 @@ func TestBorders(t *testing.T) {
 			t.Errorf("a reseller sees %s", path)
 		}
 	}
-	for _, path := range []string{own, own + "/test", own + "/remove", lies + "/remove", lies + "/restore", "/customers/3/move", "/customers/3/move/clear"} {
-		if code := ege.json("POST", path, `{"all":true}`, nil); code < 400 {
+	for _, path := range []string{own, own + "/test", own + "/remove", lies + "/remove", lies + "/restore", "/customers/3/move", "/customers/3/move/clear", "/import/give"} {
+		if code := ege.json("POST", path, `{"all":true,"user":3,"email":"yeni@ajans.example"}`, nil); code < 400 {
 			t.Errorf("a reseller changes %s", path)
 		}
 	}

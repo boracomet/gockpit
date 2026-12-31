@@ -55,11 +55,16 @@ func spare(dir string, most int64) (int64, error) {
 }
 
 func (e *Engine) imports() {
-	add(e, "import.open", func(ctx context.Context, in importArgs, log func(string)) (any, error) {
+	add(e, "import.open", func(ctx context.Context, in importArgs, log func(string)) (_ any, err error) {
 		dir, err := stagePath(in.ID)
 		if err != nil {
 			return nil, err
 		}
+		defer func() {
+			if err != nil && core.AsError(err).Field != "domain" { // with the name of the website it is read once more
+				_ = os.RemoveAll(dir)
+			}
+		}()
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
@@ -74,19 +79,16 @@ func (e *Engine) imports() {
 			}
 		}
 		if in.Host != "" {
-			ctx, cancel := context.WithTimeout(ctx, 12*time.Hour)
-			defer cancel()
-			if o.Was, o.Lost, err = foreign.Fetch(ctx, dir, in.From, most, log); err != nil {
+			a, err := apart(ctx, dir, foreign.Question{What: "fetch", From: in.From, Options: o}, log)
+			if err != nil {
 				return nil, err
 			}
+			o.Was, o.Lost = a.Was, a.Lost
 		}
-		f, err := foreign.Read(dir, o, log)
-		if err != nil {
-			return nil, err
-		}
-		return f, ctx.Err()
+		a, err := apart(ctx, dir, foreign.Question{What: "read", Options: o}, log)
+		return a.Found, err
 	})
-	add(e, "import.add", func(_ context.Context, in importArgs, log func(string)) (any, error) {
+	add(e, "import.add", func(ctx context.Context, in importArgs, log func(string)) (any, error) {
 		dir, err := stagePath(in.ID)
 		if err != nil {
 			return nil, err
@@ -95,14 +97,22 @@ func (e *Engine) imports() {
 		if err != nil {
 			return nil, err
 		}
-		return foreign.Add(dir, foreign.Options{Most: most}, log)
+		a, err := apart(ctx, dir, foreign.Question{What: "add", Options: foreign.Options{Most: most}}, log)
+		if err != nil {
+			return nil, errors.Join(err, drop(dir+"/"+foreign.Dump))
+		}
+		return a.Found, nil
 	})
-	add(e, "import.fit", func(_ context.Context, in importArgs, _ func(string)) (any, error) {
+	add(e, "import.fit", func(ctx context.Context, in importArgs, log func(string)) (any, error) {
 		dir, err := stagePath(in.ID)
 		if err != nil {
 			return nil, err
 		}
-		return foreign.Fit(dir, in.Account, in.Taken)
+		if !exists(dir) {
+			return nil, core.ErrNotFound
+		}
+		a, err := apart(ctx, dir, foreign.Question{What: "fit", Account: in.Account, Taken: in.Taken}, log)
+		return a.Found, err
 	})
 	add(e, "import.drop", func(_ context.Context, in importArgs, _ func(string)) (any, error) {
 		dir, err := stagePath(in.ID)

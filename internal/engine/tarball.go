@@ -3,12 +3,15 @@ package engine
 import (
 	"archive/tar"
 	"errors"
+	"hash/maphash"
 	"io"
 	"io/fs"
 	"os"
 	"path"
 	"strings"
 	"syscall"
+
+	"github.com/boracomet/gockpit/internal/core"
 )
 
 // tarRoot writes a folder below root as an archive. Links are kept as links and nothing outside is ever opened. only
@@ -23,14 +26,7 @@ func tarRoot(root *os.Root, at string, w io.Writer, only ...func(p string, st fs
 		defer sub.Close()
 	}
 	t := tar.NewWriter(w)
-	err := fs.WalkDir(sub.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || p == "." {
-			return err
-		}
-		st, err := sub.Lstat(p)
-		if err != nil {
-			return err
-		}
+	err := walk(sub, ".", 0, func(p string, st fs.FileInfo) (err error) {
 		if len(only) > 0 && !only[0](p, st) {
 			return nil
 		}
@@ -66,8 +62,70 @@ func tarRoot(root *os.Root, at string, w io.Writer, only ...func(p string, st fs
 	return errors.Join(err, t.Close())
 }
 
-// onlyNew passes on the messages of a mailbox that are not there any more. have holds the names of those that are.
-func onlyNew(w io.Writer, r io.Reader, have map[string]bool) error {
+// walk calls f for everything below a folder, a folder before what is in it. A customer can put millions of files into one
+// folder, so it never has all their names at once. What goes away meanwhile is left out.
+func walk(root *os.Root, at string, deep int, f func(p string, st fs.FileInfo) error) error {
+	if deep > 300 {
+		return core.Conflict(core.T("Folders lie too deep in each other here.", "Burada klasörler iç içe çok derin.")).With(errors.New(at))
+	}
+	d, err := root.Open(at)
+	if err != nil {
+		if deep > 0 && errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	defer d.Close()
+	for {
+		some, err := d.ReadDir(500)
+		for _, e := range some {
+			p := path.Join(at, e.Name())
+			st, err := root.Lstat(p)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err == nil {
+				err = f(p, st)
+			}
+			if err == nil && st.IsDir() {
+				err = walk(root, p, deep+1, f)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// letters remembers the names of messages. A mailbox can hold millions, so it keeps only a number for each.
+type letters struct {
+	seed maphash.Seed
+	all  map[uint64]struct{}
+}
+
+func (l *letters) number(p string) uint64 { return maphash.String(l.seed, message(p)) }
+
+func (l *letters) has(p string) bool { _, ok := l.all[l.number(p)]; return ok }
+
+// lettersIn reads which messages are in a mailbox.
+func lettersIn(box *os.Root) (*letters, error) {
+	l := &letters{maphash.MakeSeed(), map[uint64]struct{}{}}
+	return l, walk(box, ".", 0, func(p string, st fs.FileInfo) error {
+		if !st.IsDir() {
+			l.all[l.number(p)] = struct{}{}
+		}
+		return nil
+	})
+}
+
+// onlyNew passes on the messages of a mailbox that are not there any more. have knows those that are.
+func onlyNew(w io.Writer, r io.Reader, have *letters) error {
 	out := tar.NewWriter(w)
 	for in := tar.NewReader(r); ; {
 		h, err := in.Next()
@@ -77,7 +135,7 @@ func onlyNew(w io.Writer, r io.Reader, have map[string]bool) error {
 		if err != nil {
 			return err
 		}
-		if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg || h.Typeflag == tar.TypeReg && have[message(path.Base(h.Name))] {
+		if h.Typeflag != tar.TypeDir && h.Typeflag != tar.TypeReg || h.Typeflag == tar.TypeReg && have.has(h.Name) {
 			continue
 		}
 		if err := out.WriteHeader(h); err != nil {

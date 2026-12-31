@@ -92,7 +92,7 @@ func (r *reader) cpanel(top string) error {
 	add := func(name, from, or string) {
 		if s := r.site(name, php(from)); s != nil {
 			webs = append(webs, web{s.ID, docs(from, or)})
-			if err := r.cert(s, r.small(top+"/apache_tls/"+s.Domain, 1<<20), r.small(top+"/sslkeys/"+s.Domain+".key", 1<<20), r.small(top+"/sslcerts/"+s.Domain+".crt", 1<<20)); err != nil {
+			if err := r.cert(s, r.small(top+"/apache_tls/"+s.Domain, 1<<20), r.small(top+"/sslkeys/"+s.Domain+".key", 1<<20), r.small(top+"/sslcerts/"+s.Domain+".crt", 1<<20), r.small(top+"/sslcerts/"+s.Domain+".cabundle", 1<<20)); err != nil {
 				r.log("! " + err.Error())
 			}
 		}
@@ -160,8 +160,14 @@ func (r *reader) cpanel(top string) error {
 		name, _, _ := strings.Cut(p[0], "@")
 		r.ftp(name, p[1], p[5])
 	}
-	if len(r.list(top+"/psql")) > 0 {
-		r.note("PostgreSQL databases of cPanel are not taken over. Export them there and load them here under Databases.", "cPanel'in PostgreSQL veritabanları alınmaz. Orada dışa aktarıp burada Veritabanları bölümünden yükleyin.")
+	var pg []string
+	for _, e := range r.list(top + "/psql") {
+		if name, ok := strings.CutSuffix(e.Name(), ".tar"); ok && len(pg) < 20 {
+			pg = append(pg, name)
+		}
+	}
+	if len(pg) > 0 {
+		r.note("PostgreSQL databases of cPanel are not taken over: %s. Export them there and load them here under Databases.", "cPanel'in PostgreSQL veritabanları alınmaz: %s. Orada dışa aktarıp burada Veritabanları bölümünden yükleyin.", strings.Join(pg, ", "))
 	}
 	if len(r.list(top+"/mm")) > 0 || len(r.list(top+"/mma")) > 0 {
 		r.note("Mailing lists are not taken over.", "E-posta listeleri alınmaz.")
@@ -173,11 +179,14 @@ func (r *reader) cpanel(top string) error {
 }
 
 func (r *reader) cpanelMail(top, home, domain string) error {
-	for _, e := range r.list(home + "/etc") {
-		d := e.Name()
-		if !e.IsDir() || !strings.Contains(d, ".") {
-			continue
+	// Most mailboxes stand in a list. Some archives have only their folders.
+	var domains []string
+	for _, e := range slices.Concat(r.list(home+"/etc"), r.list(home+"/mail")) {
+		if d := e.Name(); e.IsDir() && !strings.HasPrefix(d, ".") && strings.Contains(d, ".") && !slices.Contains(domains, d) {
+			domains = append(domains, d)
 		}
+	}
+	for _, d := range domains {
 		at := home + "/etc/" + d
 		hashes, quotas, names := map[string]string{}, map[string]int{}, []string{}
 		for _, l := range r.lines(at + "/shadow") {
@@ -195,6 +204,11 @@ func (r *reader) cpanelMail(top, home, domain string) error {
 			if name, size, ok := strings.Cut(l, ":"); ok {
 				n, _ := strconv.ParseInt(size, 10, 64)
 				quotas[name] = int(n >> 20)
+			}
+		}
+		for _, e := range r.list(home + "/mail/" + d) {
+			if name := e.Name(); !slices.Contains(names, name) && r.dir(home+"/mail/"+d+"/"+name+"/cur") {
+				names = append(names, name)
 			}
 		}
 		for _, name := range names {

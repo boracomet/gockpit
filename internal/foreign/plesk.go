@@ -1,8 +1,10 @@
 package foreign
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/xml"
+	"io"
 	"io/fs"
 	"path"
 	"regexp"
@@ -80,23 +82,33 @@ func (n *node) anywhere(name, stop string) string {
 func (n *node) text() string { return strings.TrimSpace(n.Text) }
 
 var (
-	rePlesk     = regexp.MustCompile(`(?:^|_)info_\d{6,14}\.xml$`)
 	rePleskPart = regexp.MustCompile(`^(?:.*_)?(user-data|domainmail|sqldump|databases?|vhost|private|statistics|conf|webstat|phosting|sites?|maildirs?|mail)_(\d{6,14})\.(?:tgz|tar|tar\.gz|tzst|tar\.zst|zip)(\d*)$`)
 )
 
-// pleskInfo finds the description that says most: the one of a domain, else of a client, else of the server.
-func (r *reader) pleskInfo() (best string) {
-	size := int64(0)
+// isInfo tells whether a file is a description of a Plesk backup. Usually its name says so; the begin of the file always does.
+func (r *reader) isInfo(p string, d fs.DirEntry) bool {
+	if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".xml") {
+		return false
+	}
+	f, err := r.root.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 8<<10)
+	n, _ := io.ReadFull(f, head)
+	return bytes.Contains(head[:n], []byte("<migration-dump"))
+}
+
+func (r *reader) isPlesk() (yes bool) {
 	_ = fs.WalkDir(r.root.FS(), raw, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() || !rePlesk.MatchString(d.Name()) {
-			return nil
-		}
-		if st, err := d.Info(); err == nil && st.Size() < 64<<20 && st.Size() > size && strings.Contains(string(r.small(p, 64<<20)), "<migration-dump") {
-			best, size = p, st.Size()
+		if err == nil && r.isInfo(p, d) {
+			yes = true
+			return fs.SkipAll
 		}
 		return nil
 	})
-	return best
+	return yes
 }
 
 // plesk reads a backup made with the Backup Manager of Plesk, for one subscription, a client or a whole server.
@@ -107,15 +119,21 @@ func (r *reader) plesk() error {
 	var docs []node
 	var parts []string
 	var split bool
+	odd := 0
+	r.named = map[string][]string{}
 	err := fs.WalkDir(r.root.FS(), raw, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return err
 		}
-		if rePlesk.MatchString(d.Name()) {
+		if r.isInfo(p, d) {
 			var n node
-			if b := r.small(p, 64<<20); strings.Contains(string(b), "<migration-dump") && readXML(b, &n) == nil {
+			if readXML(r.small(p, 64<<20), &n) == nil {
 				docs = append(docs, n)
+			} else {
+				odd++
 			}
+		} else {
+			r.named[d.Name()] = append(r.named[d.Name()], p)
 		}
 		if m := rePleskPart.FindStringSubmatch(d.Name()); m != nil {
 			if m[3] != "" {
@@ -162,6 +180,9 @@ func (r *reader) plesk() error {
 	if len(domains) == 0 {
 		return errBroken
 	}
+	if odd > 0 {
+		r.note("%d descriptions in the backup are damaged or too large. What only they name is missing.", "Yedekteki %d açıklama dosyası bozuk ya da çok büyük. Yalnızca onların andığı şeyler eksik.", odd)
+	}
 	if len(domains) > 1 {
 		r.note("This backup holds %d subscriptions. All of them go into one account.", "Bu yedekte %d abonelik var. Hepsi tek hesaba gelir.", len(domains))
 	}
@@ -177,6 +198,40 @@ func (r *reader) plesk() error {
 		r.note("Mailing lists are not taken over.", "E-posta listeleri alınmaz.")
 	}
 	return nil
+}
+
+// parts finds the files an element names as its own. They are used when the folders of the archive do not tell.
+func (r *reader) parts(n *node, kinds ...string) (out []string) {
+	for _, c := range n.all("cid") {
+		if !slices.Contains(kinds, c.attr("type")) {
+			continue
+		}
+		for _, f := range c.all("content-file") {
+			all := r.named[path.Base(f.text())]
+			at := slices.IndexFunc(all, func(p string) bool {
+				return strings.HasSuffix(p, "/"+strings.Trim(path.Join(c.attr("path"), path.Base(f.text())), "/"))
+			})
+			switch {
+			case at >= 0:
+				out = append(out, all[at])
+			case len(all) == 1:
+				out = append(out, all[0])
+			}
+		}
+	}
+	return out
+}
+
+// letters looks for the folder with the messages in an unpacked part.
+func (r *reader) letters(at string) (found string) {
+	_ = fs.WalkDir(r.root.FS(), at, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && (d.Name() == "cur" || d.Name() == "new") && !strings.HasPrefix(path.Base(path.Dir(p)), ".") {
+			found = path.Dir(p)
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 func (r *reader) pleskDomain(d *node, parts []string) error {
@@ -234,6 +289,19 @@ func (r *reader) pleskDomain(d *node, parts []string) error {
 			}
 		}
 	}
+	for _, x := range d.all("subdomain") { // older versions
+		n := x.attr("name")
+		if n == "" {
+			continue
+		}
+		if !strings.HasSuffix(n, "."+name) {
+			n += "." + name
+		}
+		if s := r.site(n, cmp.Or(php(x), php(host))); s != nil {
+			webs = append(webs, web{s.ID, root(x, "subdomains/"+x.attr("name")+"/httpdocs")})
+			r.pleskCert(s, d, x)
+		}
+	}
 	for _, a := range slices.Concat(d.all("domain-alias"), d.all("alias", "mailsystem", "sites", "mailuser")) {
 		if len(webs) > 0 && a.attr("name") != "" && a.attr("web") != "false" {
 			r.alias(r.siteByID(webs[0].id), a.attr("name"))
@@ -265,7 +333,10 @@ func (r *reader) pleskDomain(d *node, parts []string) error {
 			address := local + "@" + domain
 			var goes []string
 			if u.attr("forwarding-enabled") != "false" {
-				for _, x := range u.all("forwarding") {
+				for _, x := range slices.Concat(u.all("forwarding"), u.all("redirect"), u.all("mailgroup-member")) {
+					if x.attr("enabled") == "false" {
+						continue
+					}
 					goes = append(goes, strings.Fields(strings.NewReplacer(",", " ", ";", " ").Replace(x.text()))...)
 				}
 			}
@@ -281,14 +352,27 @@ func (r *reader) pleskDomain(d *node, parts []string) error {
 			}
 			word := u.first("password")
 			hash := ""
-			if t := word.attr("type"); t == "crypt" || t == "" {
+			switch word.attr("type") {
+			case "crypt", "":
 				hash = word.text()
+			case "plain":
+				hash = plainWord + word.text()
+			}
+			lies := folder(local)
+			if lies == "" { // a file for every mailbox
+				for i, p := range r.parts(u, "mailbox", "mailuser", "mail", "maildir") {
+					to := at + "/.one-" + itoa(int64(i)) + "-" + local
+					if err := r.left.unpack(r.root, p, to); err != nil {
+						return err
+					}
+					lies = cmp.Or(lies, r.letters(to))
+				}
 			}
 			mb := 0
-			if n := parseInt(u.attr("mailbox-quota")); n > 0 {
+			if n := max(parseInt(u.attr("mailbox-quota")), parseInt(u.first("mailbox-quota").text())); n > 0 {
 				mb = int(n >> 20)
 			}
-			if err := r.box(address, hash, quota(mb), folder(local)); err != nil {
+			if err := r.box(address, hash, quota(mb), lies); err != nil {
 				return err
 			}
 		}
@@ -357,7 +441,11 @@ func (r *reader) pleskDomain(d *node, parts []string) error {
 		return nil
 	}
 	home := raw + "/.home-" + name
-	for _, p := range slices.Concat(mine("user-data"), mine("vhost"), mine("phosting")) {
+	content := slices.Concat(mine("user-data"), mine("vhost"), mine("phosting"))
+	if len(content) == 0 {
+		content = r.parts(d, "user-data", "docroot", "vhost", "domainuser")
+	}
+	for _, p := range content {
 		if err := r.left.unpack(r.root, p, home); err != nil {
 			return err
 		}
@@ -422,6 +510,9 @@ func (r *reader) pleskDB(d *node, name string, parts []string) error {
 			if (dir == db || strings.HasPrefix(dir, db+"_") && parseInt(dir[len(db)+1:]) > 0) && strings.Contains(p, "/databases/") {
 				from = p
 			}
+		}
+		if all := r.parts(x, "sqldump", "database", "dbdump"); from == "" && len(all) > 0 {
+			from = all[0]
 		}
 		if from == "" {
 			r.note("The database %s is not in the archive.", "%s veritabanı arşivde yok.", db)
