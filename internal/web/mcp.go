@@ -65,29 +65,10 @@ func (s *Server) mcp() {
 
 func (s *Server) mcpPost(c *gin.Context) {
 	c.Request.Header.Set("Accept", "application/json") // also for what goes wrong
-	// A website in a browser may not use the panel through somebody who is signed in there: only an app password counts,
-	// and a page of another address is sent away even with one.
-	if o := c.GetHeader("Origin"); o != "" {
-		if u, err := url.Parse(o); err != nil || !strings.EqualFold(u.Host, c.Request.Host) {
-			s.fail(c, core.ErrDenied)
-			return
-		}
-	}
-	if c.Request.Context().Value(rootKey{}) == nil && !strings.HasPrefix(c.GetHeader("Authorization"), "Bearer ") {
-		c.Header("WWW-Authenticate", "Bearer")
-		s.fail(c, core.ErrLogin)
+	r := s.program(c, true)
+	if r == nil {
 		return
 	}
-	u, err := s.who(c)
-	if err != nil {
-		if core.AsError(err).Status == http.StatusUnauthorized {
-			c.Header("WWW-Authenticate", "Bearer")
-		}
-		s.fail(c, err)
-		return
-	}
-	c.Set("user", u)
-	r := &req{Context: c, s: s, U: u, P: s.P}
 	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20))
 	if err != nil {
 		s.fail(c, err)
@@ -355,11 +336,11 @@ func (k *kept) Write(b []byte) (int, error) {
 // mostText is how much one answer may hold. More fills the memory of the AI and it forgets what it was asked.
 const mostText = 60_000
 
-// use runs a tool and returns what the AI reads.
-func (r *req) use(t *tool, args map[string]any) (string, error) {
+// run uses a tool. The answer is a text or something that becomes JSON.
+func (r *req) run(t *tool, args map[string]any) (any, error) {
 	for k := range args {
 		if !slices.ContainsFunc(t.args, func(a arg) bool { return a.name == k }) {
-			return "", core.Bad(k, core.Tf("There is no field %q.", "%q diye bir alan yok.", k))
+			return nil, core.Bad(k, core.Tf("There is no field %q.", "%q diye bir alan yok.", k))
 		}
 	}
 	path, q, body := t.path, url.Values{}, map[string]any{}
@@ -370,13 +351,13 @@ func (r *req) use(t *tool, args map[string]any) (string, error) {
 		}
 		if !ok || v == nil {
 			if a.need {
-				return "", core.Bad(a.name, core.T("This is missing.", "Bu eksik."))
+				return nil, core.Bad(a.name, core.T("This is missing.", "Bu eksik."))
 			}
 			continue
 		}
 		v, err := r.fits(&a, v)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		at := a.to
 		if at == "" {
@@ -388,7 +369,7 @@ func (r *req) use(t *tool, args map[string]any) (string, error) {
 		if at == "/" { // the address itself
 			u, err := url.Parse(fmt.Sprint(v))
 			if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/") {
-				return "", core.Bad(a.name, core.T("An address of the panel begins with /.", "Panelin adresleri / ile başlar."))
+				return nil, core.Bad(a.name, core.T("An address of the panel begins with /.", "Panelin adresleri / ile başlar."))
 			}
 			path, q = u.EscapedPath(), u.Query()
 			continue
@@ -396,7 +377,7 @@ func (r *req) use(t *tool, args map[string]any) (string, error) {
 		if strings.Contains(path, "{"+at+"}") {
 			s := fmt.Sprint(v)
 			if s == "" || strings.ContainsAny(s, "/\\") || s == "." || s == ".." {
-				return "", core.Bad(a.name, core.T("This name is not possible.", "Bu ad olmaz."))
+				return nil, core.Bad(a.name, core.T("This name is not possible.", "Bu ad olmaz."))
 			}
 			path = strings.ReplaceAll(path, "{"+at+"}", url.PathEscape(s))
 			continue
@@ -422,7 +403,7 @@ func (r *req) use(t *tool, args map[string]any) (string, error) {
 	}
 	code, raw, err := r.inside(t.method, path, q, send)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if code >= 300 {
 		var e struct {
@@ -433,17 +414,26 @@ func (r *req) use(t *tool, args map[string]any) (string, error) {
 			} `json:"error"`
 		}
 		if json.Unmarshal(raw, &e) != nil || e.Error.Code == "" {
-			return "", core.ErrServer
+			return nil, core.ErrServer
 		}
-		return "", &core.Error{Status: code, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Msg}
+		return nil, &core.Error{Status: code, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Msg}
 	}
 	var out any = json.RawMessage(raw)
 	if t.shape != nil {
 		if out, err = t.shape(r, raw, args); err != nil {
-			return "", err
+			return nil, err
 		}
 	} else if t.method != http.MethodGet {
 		out = r.wait(raw)
+	}
+	return out, nil
+}
+
+// use runs a tool and returns what the AI reads.
+func (r *req) use(t *tool, args map[string]any) (string, error) {
+	out, err := r.run(t, args)
+	if err != nil {
+		return "", err
 	}
 	text, ok := out.(string)
 	if !ok {
