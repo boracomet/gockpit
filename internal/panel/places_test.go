@@ -185,7 +185,7 @@ func TestGivesUp(t *testing.T) {
 // A chat that says no is asked once, and what it said can be read.
 // A message leads to the address of the panel its reader knows, and carries the name that stands there.
 func TestMessageOfAReseller(t *testing.T) {
-	p, boss, r, c, _ := open(t)
+	p, boss, r, c, other := open(t)
 	s, all := receiver(t, 204)
 	ctx := t.Context()
 	for _, q := range []string{`UPDATE users SET name = 'Ajans' WHERE id = 2`, `INSERT INTO addresses (user, name, cert_until, created) VALUES (2, 'panel.ajans.example', 1, 0)`} {
@@ -213,6 +213,13 @@ func TestMessageOfAReseller(t *testing.T) {
 	try(boss, "slack", home)
 	try(boss, "discord", `"username":"Gockpit"`)
 	try(r, "discord", `"username":"Gockpit"`)
+	// Behind the VPN an administrator needs the address inside. People of a reseller keep the one they know.
+	for _, door := range []string{core.DoorAdmins, core.DoorAll} {
+		p.vpn.Store(&core.VPN{Range: "10.71.12.0/24", Here: "10.71.12.1", Door: door})
+		try(boss, "slack", "https://10.71.12.1:8443/sites/1")
+		try(c, "slack", "https://panel.ajans.example:8443/sites/1")
+	}
+	try(other, "slack", "https://10.71.12.1:8443/sites/1")
 }
 
 func TestTelegram(t *testing.T) {
@@ -446,6 +453,31 @@ func TestTrafficReachesPlaces(t *testing.T) {
 	p.passOn(t.Context())
 	if l := all(); len(l) != 1 || l[0].path != "/package" || !strings.Contains(string(l[0].body), "85") || !strings.Contains(string(l[0].body), c.Email) {
 		t.Errorf("%d messages: %+v", len(l), l)
+	}
+}
+
+// Behind the VPN the address outside opens nothing for an administrator. Customers go on using it.
+func TestLinksBehindTheVPN(t *testing.T) {
+	p, boss, _, c, _ := open(t)
+	s, all := receiver(t, 200)
+	for _, u := range []*User{boss, c} {
+		if _, _, err := p.AddPlace(t.Context(), u, NewPlace{Kind: "address", URL: s.URL + "/" + u.Role, Wants: []string{"site"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.vpn.Store(&core.VPN{Range: "10.71.12.0/24", Here: "10.71.12.1", Door: core.DoorAdmins})
+	for _, u := range []*User{boss, c} {
+		p.give(t.Context(), u, true, report{Letter: Letter{Path: "/sites/1", Subject: core.T("Down", "Kapalı")}, topic: "site"})
+	}
+	p.passOn(t.Context())
+	l := all()
+	if len(l) != 2 {
+		t.Fatalf("%d messages", len(l))
+	}
+	for _, m := range l {
+		if inside := strings.Contains(string(m.body), "https://10.71.12.1:8443/sites/1"); inside != (m.path == "/"+Admin) {
+			t.Errorf("%s: %s", m.path, m.body)
+		}
 	}
 }
 

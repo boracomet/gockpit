@@ -555,6 +555,7 @@ func (p *Panel) deploy(ctx context.Context, s *Site, log func(string)) (k engine
 // Hook is the secret address a git server calls after a push.
 func (p *Panel) Hook(ctx context.Context, u *User, id int64) (string, error) {
 	s, err := p.Site(ctx, u, id)
+	p.tendDoor(ctx)
 	return s.hook, err
 }
 

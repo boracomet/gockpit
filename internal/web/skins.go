@@ -35,7 +35,7 @@ func cpanelGroups(v *view) []group {
 	if u.Staff() {
 		g := group{core.T("Account Functions", "Hesap İşlevleri"), []item{i("List Accounts", "Hesapları Listele", "people", "/customers"), i("Create a New Account", "Yeni Hesap Oluştur", "plus", "/customers"), i("Packages", "Paketler", "box", "/plans"), i("Sign-in and Logo", "Giriş ve Logo", "lock", "/signin")}}
 		if u.Role == panel.Admin {
-			g.Items = append(g.Items, i("Server Information", "Sunucu Bilgisi", "server", "/servers/1"), i("Cluster", "Sunucu Kümesi", "server", "/servers"), i("Service Manager", "Servis Yöneticisi", "gear", "/servers/1"), i("Diagnose and Repair", "Tanı ve Onarım", "heal", "/doctor"), i("PHP and other programs", "PHP ve diğer programlar", "grid", "/software"), i("Host Access Control", "Sunucu Erişim Denetimi", "shield", "/security"), i("Basic Setup", "Temel Kurulum", "sliders", "/settings"))
+			g.Items = append(g.Items, i("Server Information", "Sunucu Bilgisi", "server", "/servers/1"), i("Cluster", "Sunucu Kümesi", "server", "/servers"), i("Service Manager", "Servis Yöneticisi", "gear", "/servers/1"), i("Diagnose and Repair", "Tanı ve Onarım", "heal", "/doctor"), i("PHP and other programs", "PHP ve diğer programlar", "grid", "/software"), i("Host Access Control", "Sunucu Erişim Denetimi", "shield", "/security"), i("Panel behind a VPN", "Paneli VPN Arkasına Al", "lock", "/vpn"), i("Basic Setup", "Temel Kurulum", "sliders", "/settings"))
 		}
 		out = append([]group{g}, out...)
 	}
@@ -54,7 +54,7 @@ func pleskMenu(v *view) []group {
 		out = append([]group{{core.T("Hosting Services", "Barındırma Hizmetleri"), []item{i("Customers", "Müşteriler", "people", "/customers"), i("Service Plans", "Hizmet Planları", "box", "/plans"), i("Sign-in & Branding", "Giriş ve Marka", "lock", "/signin")}}}, out...)
 	}
 	if v.U.Role == panel.Admin {
-		out = append(out, group{core.T("Server Management", "Sunucu Yönetimi"), []item{i("Servers", "Sunucular", "server", "/servers"), i("Tools & Settings", "Araçlar ve Ayarlar", "sliders", "/settings"), i("Updates & Components", "Güncellemeler ve Bileşenler", "grid", "/software"), i("Firewall", "Güvenlik Duvarı", "shield", "/security"), i("Diagnose & Repair", "Tanı ve Onarım", "heal", "/doctor")}})
+		out = append(out, group{core.T("Server Management", "Sunucu Yönetimi"), []item{i("Servers", "Sunucular", "server", "/servers"), i("Tools & Settings", "Araçlar ve Ayarlar", "sliders", "/settings"), i("Updates & Components", "Güncellemeler ve Bileşenler", "grid", "/software"), i("Firewall", "Güvenlik Duvarı", "shield", "/security"), i("Panel behind a VPN", "Paneli VPN Arkasına Al", "lock", "/vpn"), i("Diagnose & Repair", "Tanı ve Onarım", "heal", "/doctor")}})
 	}
 	return out
 }

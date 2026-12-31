@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -628,7 +629,7 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	}
 	mark := map[string]string{"down": "🔴 ", "back": "🟢 ", "warn": "🟠 "}[n.State]
 	text := strings.TrimSpace(n.Title + "\n" + n.Text)
-	home, from := p.PanelOf(ctx, l.user)
+	home, from := p.leadTo(ctx, l.user)
 	if n.Link != "" {
 		n.Link = p.Scheme + "://" + home + n.Link
 		text += "\n" + n.Link

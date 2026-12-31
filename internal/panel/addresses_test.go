@@ -474,7 +474,7 @@ func TestSignInIsForThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, before := all[0].ID, p.Reseller(ctx, ege.ID)
-	v := panel.Visit{IP: "192.0.2.9", Agent: "test", Door: p.DoorAt(ctx, "panel.ajans.example:8443", true)}
+	v := panel.Visit{IP: "192.0.2.9", Agent: "test", Entrance: p.EntranceAt(ctx, "panel.ajans.example:8443", true)}
 	token := func(u *panel.User) *panel.User {
 		t.Helper()
 		secret, err := p.AddToken(ctx, u, "AI", false)
@@ -491,8 +491,8 @@ func TestSignInIsForThePerson(t *testing.T) {
 	for how, u := range map[string]func(*panel.User) *panel.User{"a program": token, "somebody signed in as them": as} {
 		person, reseller := u(defne), u(ege)
 		for what, err := range map[string]error{
-			"start a passkey":    func() error { _, err := p.StartPasskey(ctx, person, v.Door, stand.Password); return err }(),
-			"add a passkey":      func() error { _, err := p.AddPasskey(ctx, person, v.Door, "x", auth.Made{}); return err }(),
+			"start a passkey":    func() error { _, err := p.StartPasskey(ctx, person, v.Entrance, stand.Password); return err }(),
+			"add a passkey":      func() error { _, err := p.AddPasskey(ctx, person, v.Entrance, "x", auth.Made{}); return err }(),
 			"rename a passkey":   p.RenamePasskey(ctx, person, 1, "x"),
 			"remove a passkey":   p.RemovePasskey(ctx, person, 1, stand.Password),
 			"make new codes":     func() error { _, err := p.NewCodes(ctx, person, stand.Password); return err }(),

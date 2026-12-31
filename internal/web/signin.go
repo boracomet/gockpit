@@ -40,22 +40,22 @@ func keep(c *gin.Context, name, value string) {
 	http.SetCookie(c.Writer, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: life})
 }
 
-func (s *Server) doorAt(c *gin.Context) panel.Door {
-	if at, ok := c.Value("door").(panel.Door); ok {
+func (s *Server) entrance(c *gin.Context) panel.Entrance {
+	if at, ok := c.Value("entrance").(panel.Entrance); ok {
 		return at
 	}
-	at := s.P.DoorAt(c.Request.Context(), c.Request.Host, c.Request.TLS != nil)
-	c.Set("door", at)
+	at := s.P.EntranceAt(c.Request.Context(), c.Request.Host, c.Request.TLS != nil)
+	c.Set("entrance", at)
 	return at
 }
 
 func (s *Server) visit(c *gin.Context) panel.Visit {
-	return panel.Visit{IP: ip(c), Agent: c.Request.UserAgent(), Door: s.doorAt(c)}
+	return panel.Visit{IP: ip(c), Agent: c.Request.UserAgent(), Entrance: s.entrance(c)}
 }
 
 // loginPage shows what somebody can do at this address, and what went wrong.
 func (s *Server) loginPage(c *gin.Context, email, next string, err error) {
-	at, ctx := s.doorAt(c), c.Request.Context()
+	at, ctx := s.entrance(c), c.Request.Context()
 	d := gin.H{"next": inside(next), "email": email, "error": nil, "google": s.P.GoogleAt(ctx, at), "passkey": at.CanPasskey()}
 	status := http.StatusOK
 	if err != nil {
@@ -251,7 +251,7 @@ func (s *Server) login() {
 	}))
 	// The picture of the reseller whose address this is
 	s.router.GET("/brand/logo", func(c *gin.Context) {
-		s.picture(c, s.doorAt(c).Owner)
+		s.picture(c, s.entrance(c).Owner)
 	})
 }
 
@@ -286,12 +286,13 @@ func (s *Server) owes(c *gin.Context, u *panel.User) bool {
 
 // ways are the parts of the account page about getting in.
 func (s *Server) ways(r *req, out gin.H) error {
-	ctx, at := r.Request.Context(), s.doorAt(r.Context)
+	ctx, at := r.Request.Context(), s.entrance(r.Context)
 	keys, err := r.P.Passkeys(ctx, r.U)
 	if err != nil {
 		return err
 	}
 	out["passkeys"], out["can_passkey"], out["here"], out["codes"] = keys, at.CanPasskey(), at.Host, r.P.CodesLeft(ctx, r.U)
+	out["behind"] = r.U.Role == panel.Admin && r.P.Door() != core.DoorOpen // where the panel has a number and no name
 	out["google"], out["google_on"] = r.P.GoogleLinkOf(ctx, r.U), r.P.GoogleAt(ctx, at)
 	return nil
 }
@@ -321,7 +322,7 @@ func (s *Server) accountWays() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		q, err := r.P.StartPasskey(r.Request.Context(), r.U, s.doorAt(r.Context), in.Password)
+		q, err := r.P.StartPasskey(r.Request.Context(), r.U, s.entrance(r.Context), in.Password)
 		return said("", "").with(q), err
 	})
 	s.do(anyone, "/account/passkeys", func(r *req) (*Done, error) {
@@ -332,7 +333,7 @@ func (s *Server) accountWays() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		codes, err := r.P.AddPasskey(r.Request.Context(), r.U, s.doorAt(r.Context), in.Name, in.Made)
+		codes, err := r.P.AddPasskey(r.Request.Context(), r.U, s.entrance(r.Context), in.Name, in.Made)
 		if err != nil {
 			return nil, err
 		}

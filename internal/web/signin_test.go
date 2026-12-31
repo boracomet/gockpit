@@ -193,7 +193,7 @@ func made(t *testing.T, by *panel.User, role, email string) *panel.User {
 }
 
 func visit(host string) panel.Visit {
-	return panel.Visit{IP: address(), Agent: "test", Door: here.Panel.DoorAt(context.Background(), host+":8443", true)}
+	return panel.Visit{IP: address(), Agent: "test", Entrance: here.Panel.EntranceAt(context.Background(), host+":8443", true)}
 }
 
 func code(err error) string {
@@ -203,15 +203,15 @@ func code(err error) string {
 	return core.AsError(err).Code
 }
 
-// withKey gives somebody a passkey at a door.
+// withKey gives somebody a passkey at an address.
 func withKey(t *testing.T, u *panel.User, v panel.Visit, d *stand.Device) []string {
 	t.Helper()
-	q, err := here.Panel.StartPasskey(context.Background(), u, v.Door, stand.Password)
+	q, err := here.Panel.StartPasskey(context.Background(), u, v.Entrance, stand.Password)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Origin = v.Door.Origin
-	codes, err := here.Panel.AddPasskey(context.Background(), u, v.Door, "phone", d.Make(q))
+	d.Origin = v.Entrance.Origin
+	codes, err := here.Panel.AddPasskey(context.Background(), u, v.Entrance, "phone", d.Make(q))
 	if err != nil {
 		t.Fatal(err, errors.Unwrap(core.AsError(err)))
 	}
@@ -258,13 +258,13 @@ func TestPasskeys(t *testing.T) {
 		"another kind of reply": func(d *stand.Device) { d.Kind = "payment.get" },
 	}
 	for name, spoil := range bad {
-		d := &stand.Device{Origin: v.Door.Origin}
+		d := &stand.Device{Origin: v.Entrance.Origin}
 		spoil(d)
-		q, err := p.StartPasskey(ctx, u, v.Door, stand.Password)
+		q, err := p.StartPasskey(ctx, u, v.Entrance, stand.Password)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.AddPasskey(ctx, u, v.Door, "x", d.Make(q)); err == nil {
+		if _, err := p.AddPasskey(ctx, u, v.Entrance, "x", d.Make(q)); err == nil {
 			t.Errorf("a new passkey is taken: %s", name)
 		}
 	}
@@ -279,13 +279,13 @@ func TestPasskeys(t *testing.T) {
 	}
 
 	// One question, one answer
-	q, _ := p.StartPasskey(ctx, u, v.Door, stand.Password)
-	d := &stand.Device{Origin: v.Door.Origin}
+	q, _ := p.StartPasskey(ctx, u, v.Entrance, stand.Password)
+	d := &stand.Device{Origin: v.Entrance.Origin}
 	m := d.Make(q)
-	if _, err := p.AddPasskey(ctx, somebody(t, "key0@example.com"), v.Door, "x", m); err == nil {
+	if _, err := p.AddPasskey(ctx, somebody(t, "key0@example.com"), v.Entrance, "x", m); err == nil {
 		t.Error("the question of one person is answered by another one")
 	}
-	if _, err := p.AddPasskey(ctx, u, v.Door, "x", m); err == nil {
+	if _, err := p.AddPasskey(ctx, u, v.Entrance, "x", m); err == nil {
 		t.Error("a question is good for two tries")
 	}
 	ask, _ := p.AskPasskey(ctx, v, "")
@@ -296,7 +296,7 @@ func TestPasskeys(t *testing.T) {
 	if _, err := p.PasskeyIn(ctx, v, shown); err == nil {
 		t.Error("an answer works twice")
 	}
-	other := good.Use(panel.PasskeyQuestion{Challenge: base64.RawURLEncoding.EncodeToString(make([]byte, 32)), Host: v.Door.Host})
+	other := good.Use(panel.PasskeyQuestion{Challenge: base64.RawURLEncoding.EncodeToString(make([]byte, 32)), Host: v.Entrance.Host})
 	if _, err := p.PasskeyIn(ctx, v, other); err == nil {
 		t.Error("an answer to a question nobody asked works")
 	}
@@ -334,7 +334,7 @@ func TestPasskeys(t *testing.T) {
 	w := visit("other.example")
 	ask, _ = p.AskPasskey(ctx, w, "")
 	there := *good
-	there.Origin = w.Door.Origin
+	there.Origin = w.Entrance.Origin
 	if _, err := p.PasskeyIn(ctx, w, there.Use(ask)); code(err) != "wrong_passkey" {
 		t.Errorf("a passkey works at another name: %v", err)
 	}
@@ -342,7 +342,7 @@ func TestPasskeys(t *testing.T) {
 	if _, err := p.AskPasskey(ctx, visit("192.0.2.4"), ""); err == nil {
 		t.Error("a passkey is asked for at a number")
 	}
-	if _, err := p.StartPasskey(ctx, u, visit("192.0.2.4").Door, stand.Password); err == nil {
+	if _, err := p.StartPasskey(ctx, u, visit("192.0.2.4").Entrance, stand.Password); err == nil {
 		t.Error("a passkey is made at a number")
 	}
 
@@ -465,7 +465,7 @@ func TestSecondStep(t *testing.T) {
 func ptr[T any](v T) *T { return &v }
 
 // google puts a pretend Google behind an address of the panel, or behind the panel itself (0).
-func google(t *testing.T, door int64, byMail bool) *stand.Google {
+func google(t *testing.T, address int64, byMail bool) *stand.Google {
 	t.Helper()
 	p, ctx := here.Panel, context.Background()
 	g := stand.NewGoogle()
@@ -474,17 +474,17 @@ func google(t *testing.T, door int64, byMail bool) *stand.Google {
 	old := p.Google
 	p.Google = g.Issuer()
 	boss := somebody(t, "bora@panel.example")
-	if door == 0 {
+	if address == 0 {
 		if err := p.SetSetting(ctx, "hostname:1", "main.example"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := p.SetGoogle(ctx, boss, door, g.Client, g.Secret, byMail); err != nil {
+	if err := p.SetGoogle(ctx, boss, address, g.Client, g.Secret, byMail); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		p.Google = old
-		_ = p.StopGoogle(ctx, boss, door)
+		_ = p.StopGoogle(ctx, boss, address)
 		_ = p.SetSetting(ctx, "hostname:1", "")
 		s.Close()
 	})
