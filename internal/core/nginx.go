@@ -148,11 +148,26 @@ func (n *Nginx) keep(r *Rules, id int64, out, in *strings.Builder) {
 	}
 	a, b, c := fmt.Sprintf("$panel_keep%d", id), fmt.Sprintf("$panel_keep%d_kind", id), fmt.Sprintf("$panel_keep%d_file", id)
 	rest := fmt.Sprintf("$panel_keep%d_rest", id)
-	fmt.Fprintf(out, "map $uri %s {\n\tvolatile;\n\tdefault off;\n\t%s 7d;\n}\n", rest, nq("~*"+staticKeep))
+	all := ""
 	for _, k := range r.Keep {
 		if k.Type == "" && (k.Files == "" || k.Files == "^/") {
-			rest = strconv.Itoa(k.Time) + "s"
+			all = strconv.Itoa(k.Time) + "s"
 		}
+	}
+	// A smaller copy of a picture is of another kind than its original, and is kept as long.
+	copies := ""
+	for _, k := range slices.Backward(r.Keep) {
+		if f := map[string]string{"image/jpeg": `\.jpe?g$`, "image/png": `\.png$`}[k.Type]; f != "" {
+			copies += fmt.Sprintf("\t%s %ds;\n", nq("~*"+f), k.Time)
+		}
+	}
+	switch {
+	case all == "":
+		fmt.Fprintf(out, "map $uri %s {\n\tvolatile;\n\tdefault off;\n%s\t%s 7d;\n}\n", rest, copies, nq("~*"+staticKeep))
+	case copies == "":
+		rest = all
+	default:
+		fmt.Fprintf(out, "map $uri %s {\n\tvolatile;\n\tdefault %s;\n%s}\n", rest, all, copies)
 	}
 	fmt.Fprintf(out, "map $sent_http_content_type %s {\n\tvolatile;\n\tdefault %s;\n", b, rest)
 	seen := map[string]bool{}
