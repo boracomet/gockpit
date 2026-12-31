@@ -1103,11 +1103,12 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 	if alone && slices.ContainsFunc(sites, func(d lsData) bool { return d.G.On }) {
 		main["Lands"], main["Visitor"] = landsPath(), lsVisitor
 	}
+	web := groupOf("www-data")
 	put := func(name string, plain, paidText string) error {
 		if paid {
-			return st.put(name, paidText, 0o644)
+			plain = paidText
 		}
-		return st.put(name, plain, 0o644)
+		return st.putFor(name, plain, 0o640, web)
 	}
 	nothing := lsData{S: &core.Site{Domain: "nothing"}, Alone: alone, Root: brand.Etc + "/pages", Acme: acmeDir, Pages: brand.Etc + "/pages"}
 	text := `docRoot ` + brand.Etc + `/pages

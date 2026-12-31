@@ -434,7 +434,7 @@ func applyAccount(ctx context.Context, a core.Account) error {
 			return err
 		}
 	}
-	if _, err := write(filepath.Join(brand.Etc, "keys", a.Name), strings.Join(a.Keys, "\n")+"\n", 0o644); err != nil {
+	if _, err := writeFor(filepath.Join(brand.Etc, "keys", a.Name), strings.Join(a.Keys, "\n")+"\n", 0o640, groupOf(a.Name)); err != nil {
 		return err
 	}
 	limits := limitLines(a, disks())

@@ -1008,7 +1008,8 @@ func (s *Server) data() {
 			ftp, err = r.P.FTPs(ctx, r.U)
 		}
 		ready := slices.ContainsFunc(s.versions(ctx, r.U.Server)["access"], func(x engine.Software) bool { return x.Name == "ftp" && x.Installed })
-		return gin.H{"keys": keys, "ftp": ftp, "host": r.P.Hostname(ctx, r.U.Server), "ftp_ready": ready, "account": r.U.Account}, err
+		return gin.H{"keys": keys, "ftp": ftp, "host": r.P.Hostname(ctx, r.U.Server), "ftp_ready": ready, "account": r.U.Account,
+			"open": gin.H{"ssh": r.U.May(panel.PartSSH), "ftp": r.U.May(panel.PartFTP)}}, err
 	})
 	s.do(anyone, "/access/password", func(r *req) (*Done, error) {
 		var in struct {

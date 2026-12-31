@@ -82,6 +82,14 @@ func TestPackagesWithoutAPart(t *testing.T) {
 					if at == "/access" && (strings.Contains(body, `id="by-ftp"`) == (f.Key == panel.PartFTP) || strings.Contains(body, `id="by-ssh"`) == (f.Key == panel.PartSSH)) {
 						t.Error("the page for programs is wrong about FTP or SSH")
 					}
+					if at == "/access" { // the command line and the terminal view go by this
+						var v struct {
+							Open struct{ SSH, FTP bool } `json:"open"`
+						}
+						if p.json("GET", at, "", &v); v.Open.SSH == (f.Key == panel.PartSSH) || v.Open.FTP == (f.Key == panel.PartFTP) {
+							t.Errorf("without %s: %+v", f.Key, v.Open)
+						}
+					}
 					for _, m := range regexp.MustCompile(`<form method="post" action="([^"?]*)`).FindAllStringSubmatch(body, -1) {
 						if to := "POST " + regexp.MustCompile(`/\d+`).ReplaceAllString(m[1], "/:id"); want.MatchString(to) {
 							t.Errorf("%s offers %s", at, to)
