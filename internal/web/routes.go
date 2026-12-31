@@ -1112,6 +1112,11 @@ func (s *Server) staff() {
 		id, err := r.P.RemovePerson(r.Request.Context(), r.U, r.id(), in.Confirm, in.Backups)
 		return said("The account is being deleted.", "Hesap siliniyor.").to("/customers").task(id), err
 	})
+	// For programs: a shop where the customer has signed in already leads them on with it.
+	s.do(staff, "/customers/:id/link", func(r *req) (*Done, error) {
+		to, err := r.P.SignInLink(r.Request.Context(), r.U, r.id())
+		return said("This link signs the person in once, within two minutes.", "Bu bağlantı kişiyi iki dakika içinde bir kez içeri alır.").with(gin.H{"link": to}), err
+	})
 	s.do(staff, "/customers/:id/enter", func(r *req) (*Done, error) {
 		own, _ := r.Cookie(cookie)
 		t, err := r.P.LoginAs(r.Request.Context(), r.U, r.id(), r.Request.UserAgent())

@@ -6,7 +6,7 @@ one() { local n=$1; shift; "$@" >$L 2>&1 && echo "ok   $n" || no "$n: $(tail -c 
 ready
 if ! ip link add gkprobe type wireguard 2>/dev/null; then echo "this kernel has no WireGuard, nothing was tried"; g vpn make 2>&1 | tail -1; exit 1; fi; ip link del gkprobe
 g accounts | grep -q ali@lab.test || g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
-g sites | grep -q ali.lab.test || g sites add ali.lab.test --static --user ali@lab.test >$L 2>&1 || no "a site: $(tail -c 300 $L)" # with it comes the Linux user
+g sites | grep -q acik.vpn.test || g sites add acik.vpn.test --static --user ali@lab.test >$L 2>&1 || no "a site: $(tail -c 300 $L)" # with it comes the Linux user
 g vpn off >/dev/null 2>&1; g vpn own --forget >/dev/null 2>&1; g vpn drop --yes >/dev/null 2>&1
 ip netns del world 2>/dev/null; ip link del w0 2>/dev/null # gate.sh uses the same addresses
 # Three machines: a stranger, and two devices. Each has a cable of its own to this server.
@@ -78,7 +78,7 @@ echo "- everybody"
 ok "everybody needs it" '"ok":true' order dev $IN /vpn/close '{"door":"all"}'; ok "kept" '"ok":true' order dev $IN /vpn/keep
 is "the port is silent outside" 000 "$(st out https://$me:$port/login)"; is "over the VPN it answers" 200 "$(st dev https://$IN:$port/login)"; is "the customer needs it, too" 200 "$(st dev -H "$C" https://$IN:$port/sites)"
 is "a customer's program on this server" 403 "$(runuser -u ali -- curl -sk -m 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:$port/login)"; ok "the command line" panel.lab g servers
-is "the rules name the port of the panel and no other" "dport $port" "$(nft list table inet panel_vpn | grep -o 'dport [0-9]*' | sort -u)"; is "websites stay open" 200 "$(on out -o /dev/null -w '%{http_code}' --resolve ali.lab.test:443:$me https://ali.lab.test/)"
+is "the rules name the port of the panel and no other" "dport $port" "$(nft list table inet panel_vpn | grep -o 'dport [0-9]*' | sort -u)"; is "websites stay open" 200 "$(on out -o /dev/null -w '%{http_code}' --resolve acik.vpn.test:443:$me https://acik.vpn.test/)"
 g sites | grep -q git.lab.test || g sites add git.lab.test --static >/dev/null 2>&1; g sites set git.lab.test --git https://git.example/a/b.git >$L 2>&1; systemctl restart gockpit; sleep 3
 late "a site with Git opens a slit" 403 st out https://$me:$port/login; is "its service gets an answer" 404 "$(st out -X POST -d '{}' https://$me:$port/hook/wrong-secret)"; is "nothing else does" 403 "$(st out -H "$A" https://$me:$port/servers)"
 g sites remove git.lab.test --yes --files >/dev/null; systemctl restart gockpit; sleep 3; late "without it the slit closes" 000 st out https://$me:$port/login
