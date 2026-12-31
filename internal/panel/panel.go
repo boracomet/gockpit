@@ -44,6 +44,8 @@ type Panel struct {
 	saving  [2]sync.Mutex // a round of backups runs: to the administrators' places, and to those of others
 	gates   sync.Map      // one for every account
 	byHand  sync.Map      // accounts somebody backs up right now
+	going   sync.Map      // accounts this program is moving right now
+	writers sync.Map      // one for every account somebody writes files or databases to
 	Port    int           // where the panel answers
 	API     string        // where the API of Cloudflare answers
 	Now     func() time.Time

@@ -31,13 +31,14 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
 - An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS (tried with a stand-in for WHMCS)
+- Accounts move from one server of the panel to another one, with files, databases, mail, DNS, certificates and backups. The sites stay up while they are copied and are away only for the last changes. The old server passes visitors on and brings late mail along until the customer or the administrator deletes the old copy
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet
 
 | What | Who has it | Work |
 |---|---|---|
-| Import from cPanel and Plesk, moving accounts between servers | C P Y | backup branch |
+| Import from cPanel and Plesk | C P Y | backup branch |
 | Shared webmail, mail program set-up, certificate per mail domain, spam lists, queue, tracking, limits, relay | C P Y | mail branch |
 | Mailing lists, calendars and contacts | C P | mail branch |
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
@@ -48,7 +49,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
-| Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Watching every site, messages to Telegram, Slack or an address of your own | P L | next |
 | A tool that finds and repairs what is wrong with the server | C P | next |
 | Take over settings of an existing nginx or Apache server | - | next |

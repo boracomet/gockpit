@@ -121,7 +121,7 @@ func init() {
 	commands = slices.Insert(commands, at, cloudCommands()...)
 }
 
-func init() { commands = append(commands, backupCommands...) }
+func init() { commands = append(append(commands, backupCommands...), moveCommands...) }
 
 func help() {
 	fmt.Printf("%s %s\n\n", brand.Name, brand.Version)
@@ -323,10 +323,13 @@ func (c *cmd) person(email string) (panel.User, error) {
 
 // server returns the number of the server named by --server, the first one without it.
 func (c *cmd) server() (int64, error) {
-	name := c.get("server")
-	if name == "" {
-		return 1, nil
+	if name := c.get("server"); name != "" {
+		return c.serverNamed(name)
 	}
+	return 1, nil
+}
+
+func (c *cmd) serverNamed(name string) (int64, error) {
 	var all []panel.Server
 	if err := c.Get(c, "/servers", &all); err != nil {
 		return 0, err

@@ -1,0 +1,75 @@
+#!/bin/bash
+# move.sh FIRST SECOND: takes an account from one lab server to another one, while somebody uses its site. FIRST gets the
+# panel, SECOND joins it. This runs on your computer, not in a container.
+#   scripts/lab/up.sh gklab1 debian:12; scripts/lab/up.sh gklab2 debian:13 --hostname iki.lab
+#   scripts/lab/move.sh gklab1 gklab2
+one=$1; two=$2; FAILS=$(mktemp); . "$(dirname "$0")/lib.sh"; T=$(date +%s)
+part() { echo "== $1 ($(( $(date +%s) - T )) s)"; }
+A() { docker exec -i "$one" "$@"; }
+B() { docker exec -i "$two" "$@"; }
+g() { A gockpit "$@" --en; }
+a() { g "$@" --as ali@lab.test; }
+ip() { docker exec "$1" hostname -I | awk '{ print $1 }'; }
+IP1=$(ip "$one"); IP2=$(ip "$two")
+at() { A curl -sk -m 25 -L --resolve "$2:443:$1" --resolve "$2:80:$1" "https://$2$3"; } # AT ADDRESS NAME PATH
+mails() { docker exec "$1" doveadm fetch -u info@evim.test hdr mailbox INBOX 2>/dev/null | grep -c "^Subject: $2"; }
+cert() { A sh -c "echo | openssl s_client -connect $1:443 -servername evim.test 2>/dev/null | openssl x509 -noout -fingerprint"; }
+
+part "two servers"
+A bash -c '. /root/lab/lib.sh; ready'; for p in mail dns mariadb postgresql ftp; do ok "install $p" Done. g software install $p; done
+J=$(g servers add iki | grep -o 'gockpit join .*' | head -1); [ -n "$J" ] || no "there is no command that joins a server"
+B sh -c "echo $IP1 panel.lab >> /etc/hosts"; ok join "Done." B sh -c "$J --en"; late joined iki g servers
+
+part "an account with everything"
+ok customer Password g accounts add ali@lab.test --role customer --name Ali --account ali
+ok dns "" a dns add evim.test; ok mail "Mail is on" a mail add evim.test; ok box "" a mail box info@evim.test --password Kutu-Parola-2026x; ok forward "" a mail forward satis@evim.test info@evim.test
+ok site Done. a sites add evim.test --php 8.3; ok node Done. a sites add node.evim.test --node 24; ok cron "" a cron add evim.test "0 5 * * *" "php -v"
+ok ftp "" a api POST /access/ftp '{"name":"dosya","password":"Dosya-Parola-2026x","path":"sites"}'
+ok db "" a databases add eski --site evim.test --password Veri-Parola-2026x; ok table "" a databases query ali_eski "create table t(n int auto_increment primary key, who varchar(60))"; ok trigger "" a databases query ali_eski "create table m(n int); create view v as select n from t; create trigger k after insert on t for each row insert into m values (new.n)"
+A sh -c 'mkdir -p /home/ali/belge; echo gizli > /home/ali/belge/not.txt; chown -R ali: /home/ali/belge'
+ok pg "" a databases add peski --engine postgresql; ok pg-row "" a databases query ali_peski "create table t(b text); insert into t values ('armut')"
+A sh -c 'cat > /home/ali/sites/evim.test/public/tick.php; chown ali: /home/ali/sites/evim.test/public/tick.php' <<'PHP'
+<?php $d = new mysqli("localhost", "ali_eski", "Veri-Parola-2026x", "ali_eski");
+if (isset($_GET["add"])) { $s = $d->prepare("insert into t(who) values (?)"); $s->execute([$_SERVER["REMOTE_ADDR"]]); file_put_contents("ticks.txt", "x", FILE_APPEND); }
+echo "ticks=", $d->query("select count(*) from t")->fetch_row()[0], " files=", strlen(@file_get_contents("ticks.txt")), " me=", $_SERVER["REMOTE_ADDR"], " on=", gethostname();
+PHP
+late tick ticks=1 at $IP1 evim.test "/tick.php?add=1"
+late mail-in "Subject: once" sh -c "docker exec $one sh -c \"printf 'Subject: once\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@evim.test; sleep 2; doveadm fetch -u info@evim.test hdr mailbox INBOX\""
+K=$(A dig +short @127.0.0.1 TXT panel._domainkey.evim.test); C=$(cert $IP1)
+
+part "the move"
+B useradd ali; bad name-taken g accounts move ali@lab.test iki; B userdel ali
+bad customer-moves a accounts move ali@lab.test iki; bad same-server g accounts move ali@lab.test panel.lab
+# Somebody uses the site all the time. What the site said yes to must be there afterwards.
+docker exec -d "$one" setpriv --reuid ali --regid ali --clear-groups sh -c 'while sleep 1; do date >> /home/ali/sites/evim.test/open.txt; done' # an open session
+W=$(mktemp -d); (n=0; while [ ! -e "$W/stop" ]; do n=$((n + 1)); s=$(date +%s); o=$(at $IP1 evim.test "/tick.php?add=$n"); grep -q ticks= <<<"$o" && echo "$s yes $o" || echo "$s no $(head -c 80 <<<"$o" | tr '\n' ' ')"; sleep 0.3; done > "$W/seen") & U=$!
+ok move Done. g accounts move ali@lab.test iki; g tasks | head -3
+sleep 3; touch "$W/stop"; wait $U
+yes=$(grep -c " yes " "$W/seen"); gone=$(grep " no " "$W/seen" | awk 'NR == 1 { a = $1 } { b = $1 } END { print b - a + 0 }')
+now=$(at $IP2 evim.test /tick.php); echo "     $yes visits went through, the site was away for about $gone s, now: $now"
+[ "$(grep -o 'ticks=[0-9]*' <<<"$now")" = "ticks=$((yes + 1))" ] && echo "ok   nothing-lost" || no "visits: $((yes + 1)), $now"
+[ "$gone" -le 60 ] || no "the site was away for $gone s"
+grep -q "on=iki" "$W/seen" && echo "ok   passed-on" || no "the old server does not pass visitors on"; rm -r "$W"
+
+part "on the new server"
+ok direct on=iki at $IP2 evim.test /tick.php; ok through on=iki at $IP1 evim.test /tick.php; ok visitor "me=$IP1" at $IP1 evim.test /tick.php; late node node at $IP2 node.evim.test /
+ok trigger-there "$((yes + 1))" g databases query ali_eski "select count(*) from m"; ok view-there "$((yes + 1))" g databases query ali_eski "select count(*) from v"; ok beside-there gizli B cat /home/ali/belge/not.txt
+bad old-session A pgrep -u ali; ok same-files same sh -c "[ \"\$(docker exec $one md5sum < /dev/null /home/ali/sites/evim.test/open.txt)\" = \"\$(docker exec $two md5sum < /dev/null /home/ali/sites/evim.test/open.txt)\" ] && echo same"
+ok pg-there armut g databases query ali_peski "select * from t"; [ "$(cert $IP2)" = "$C" ] && echo "ok   same-certificate" || no "another certificate"
+ok login "auth succeeded" B doveadm auth test info@evim.test Kutu-Parola-2026x; [ "$(mails "$two" once)" = 1 ] && echo "ok   mail-there" || no "$(mails "$two" once) mails instead of 1"
+for s in $IP1 $IP2; do ok "dns at $s" $IP2 A dig +short @$s evim.test A; [ "$(A dig +short @$s TXT panel._domainkey.evim.test)" = "$K" ] || no "another key signs mail at $s"; done
+ok cron-there "php -v" B sh -c 'cat /etc/gockpit/state/cron/*'; bad cron-gone A sh -c 'cat /etc/gockpit/state/cron/* | grep "php -v"'; late ftp-there evim.test A curl -sk --ssl-reqd -u ali-dosya:Dosya-Parola-2026x "ftp://$IP2/"
+A sh -c "printf 'Subject: late\n\nmerhaba\n' | gockpit sendmail -f info@lab.test info@evim.test"
+A sh -c 'd=$(find /var/vmail/evim.test/info -type d -name new | head -1); f=$d/1500000000.M1P1.eski; printf "Subject: late\n\neski\n" > $f; touch -d 2017-07-14 $f; chown vmail: $f' # a letter with an old date
+for _ in $(seq 40); do [ "$(mails "$two" late)" = 2 ] && break; sleep 10; done; [ "$(mails "$two" late)" = 2 ] && echo "ok   late-mail" || no "mail that reached the old server did not follow"
+ok backups-there "" g backups ali; ok backup-there Done. g backup ali; bad twice g accounts move ali@lab.test panel.lab; ok old-listed ali@lab.test g accounts old
+
+part "the old copy goes"
+ok old-out "" g accounts old remove ali@lab.test --yes; bad old-user A id ali; bad old-home A test -e /home/ali; bad old-mail A test -e /var/vmail/evim.test
+[ -z "$(A mariadb -Ne "show databases like 'ali%'")" ] || no "databases are left on the old server"; [ -z "$(A dig +short @127.0.0.1 evim.test A)" ] || no "the old server still answers for the name"
+ok still-there on=iki at $IP2 evim.test /tick.php; [ "$(mails "$two" once)" = 1 ] || no "mail is gone"
+
+part "and back"
+ok back Done. g accounts move ali@lab.test panel.lab; ok back-page on=panel at $IP1 evim.test /tick.php; ok back-through on=panel at $IP2 evim.test /tick.php; [ "$(mails "$one" once)" = 1 ] || no "mail did not come back"
+part done
+if [ -s "$fails" ]; then echo; echo "$(wc -l < "$fails") not as it should be:"; cat "$fails"; A journalctl -u gockpit -u gockpit-engine -n 40 --no-pager; B journalctl -u gockpit-engine -n 40 --no-pager; rm "$fails"; exit 1; fi; rm "$fails"

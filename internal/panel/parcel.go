@@ -457,7 +457,7 @@ func (p *Panel) backSite(ctx context.Context, b *back, s *core.ParcelSite, write
 		return 0, core.Conflict(core.Tf("%s is not there any more. Bring back its settings as well.", "%s artık yok. Ayarlarını da geri getirin.", s.Domain))
 	}
 	spec := s.Site
-	spec.ID, spec.Account = max(old.ID, 1), b.t.Account
+	spec.ID, spec.Account, spec.Behind = max(old.ID, 1), b.t.Account, old.Behind
 	hold(&spec, &b.t)
 	if there {
 		spec.Dir = old.Dir

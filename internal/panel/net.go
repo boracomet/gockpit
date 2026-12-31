@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -367,9 +368,12 @@ func (p *Panel) Hostname(ctx context.Context, server int64) string {
 	return i.Hostname
 }
 
+// movedFrom finds what belongs to accounts that left server ?1 and have a copy there. Names lead to it for a while.
+const movedFrom = `user IN (SELECT user FROM moves WHERE source = ?1 AND state = 'moved')`
+
 func (p *Panel) pushMail(ctx context.Context, server int64) error {
 	key, n := "mail:"+strconv.FormatInt(server, 10), 0
-	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE server = ?`, server).Scan(&n); err != nil {
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE server = ?1 OR `+movedFrom, server).Scan(&n); err != nil {
 		return err
 	}
 	if n == 0 && p.Setting(ctx, key) == "" {
@@ -377,6 +381,11 @@ func (p *Panel) pushMail(ctx context.Context, server int64) error {
 	}
 	if err := p.sendMail(ctx, p.DB, server); err != nil {
 		return err
+	}
+	for _, old := range p.oldServers(ctx, server) { // mail still arrives there
+		if err := p.sendMail(ctx, p.DB, old); err != nil {
+			slog.Warn("the old server of a moved account was not told", "server", old, "err", err)
+		}
 	}
 	return p.SetSetting(ctx, key, "1")
 }
@@ -396,7 +405,7 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		paused bool
 	}
 	all, err := store.Query(ctx, db, func(scan func(...any) error) (l line, err error) { return l, scan(&l.id, &l.name, &l.paused) },
-		`SELECT d.id, d.name, u.suspended FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
+		`SELECT d.id, d.name, u.suspended FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ?1 OR d.`+movedFrom+` ORDER BY d.name`, server)
 	if err != nil {
 		return err
 	}
@@ -704,11 +713,23 @@ func (p *Panel) RemoveZone(ctx context.Context, u *User, id int64, confirm strin
 }
 
 func (p *Panel) pushDNS(ctx context.Context, server int64) error {
+	if err := p.sendDNS(ctx, server); err != nil {
+		return err
+	}
+	for _, old := range p.oldServers(ctx, server) { // the domain may still be looked after from there
+		if err := p.sendDNS(ctx, old); err != nil {
+			slog.Warn("the old server of a moved account was not told", "server", old, "err", err)
+		}
+	}
+	return nil
+}
+
+func (p *Panel) sendDNS(ctx context.Context, server int64) error {
 	c, err := p.Engine(ctx, server)
 	if err != nil {
 		return err
 	}
-	all, err := store.Query(ctx, p.DB, scanZone, zoneCols+`server = ? ORDER BY name`, server)
+	all, err := store.Query(ctx, p.DB, scanZone, zoneCols+`server = ?1 OR `+movedFrom+` ORDER BY name`, server)
 	if err != nil {
 		return err
 	}
@@ -815,7 +836,7 @@ func (p *Panel) pushFTP(ctx context.Context, server int64) error {
 	}
 	users, err := store.Query(ctx, p.DB, func(scan func(...any) error) (f core.FTPUser, err error) {
 		return f, scan(&f.Name, &f.Hash, &f.Account, &f.Path)
-	}, `SELECT f.name, f.hash, u.account, f.path FROM ftp f JOIN users u ON u.id = f.user WHERE u.server = ? AND u.suspended = 0`, server)
+	}, `SELECT f.name, f.hash, u.account, f.path FROM ftp f JOIN users u ON u.id = f.user WHERE u.server = ? AND u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM moves WHERE user = u.id AND state = 'away')`, server)
 	if err != nil {
 		return err
 	}

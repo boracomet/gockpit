@@ -471,6 +471,21 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 		if err != nil {
 			return err
 		}
+		if m, err := p.moveOf(ctx, t.ID); err == nil {
+			if m.State == "going" || m.State == "away" {
+				return core.Conflict(core.T("This account is moving right now.", "Bu hesap şu anda taşınıyor."))
+			}
+			if err := p.setMove(ctx, &m, "clearing"); err != nil {
+				return err
+			}
+			for _, server := range []int64{m.Source, m.Target} { // the copy that is not used
+				if server != t.Server {
+					if err := p.dropCopy(ctx, server, &t, &m.rest, log); err != nil {
+						return err
+					}
+				}
+			}
+		}
 		defer p.lock(t.Server)()
 		dbs, err := p.databases(ctx, "user = ?", t.ID)
 		if err != nil {
@@ -531,23 +546,39 @@ func (p *Panel) applyAccount(ctx context.Context, id int64, password string) err
 	if !t.ready && password == "" {
 		return nil
 	}
+	if err := p.Away(ctx, id); err != nil {
+		if password == "" {
+			return nil // the new server gets it at the end of the move
+		}
+		return err
+	}
 	c, err := p.Engine(ctx, t.Server)
 	if err != nil {
 		return err
 	}
-	keys, err := p.Keys(ctx, &t)
+	a, err := p.account(ctx, &t)
 	if err != nil {
 		return err
 	}
-	a := core.Account{Name: t.Account, Disk: t.Limits.Disk, RAM: t.Limits.RAM, CPU: t.Limits.CPU, Procs: t.Limits.Procs, IOPS: t.Limits.IOPS, IO: t.Limits.IO, Shell: t.Limits.Shell && t.Role != Admin, Suspended: t.Suspended, Password: password}
-	for _, k := range keys {
-		a.Keys = append(a.Keys, k.Key)
-	}
+	a.Password = password
 	if err := c.Call(ctx, "account.apply", a, nil, nil); err != nil {
 		return err
 	}
 	_, err = p.DB.ExecContext(ctx, `UPDATE users SET ready = 1 WHERE id = ?`, id)
 	return err
+}
+
+// account is what a server has to know about somebody.
+func (p *Panel) account(ctx context.Context, t *User) (core.Account, error) {
+	keys, err := p.Keys(ctx, t)
+	if err != nil {
+		return core.Account{}, err
+	}
+	a := core.Account{Name: t.Account, Disk: t.Limits.Disk, RAM: t.Limits.RAM, CPU: t.Limits.CPU, Procs: t.Limits.Procs, IOPS: t.Limits.IOPS, IO: t.Limits.IO, Shell: t.Limits.Shell && t.Role != Admin, Suspended: t.Suspended}
+	for _, k := range keys {
+		a.Keys = append(a.Keys, k.Key)
+	}
+	return a, nil
 }
 
 // Keys for SSH and SFTP

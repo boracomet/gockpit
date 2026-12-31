@@ -12,6 +12,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
+	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -233,5 +234,23 @@ func TestMakePlace(t *testing.T) {
 	s.press("e")
 	if strings.Contains(s.text(), "Uzak depo") {
 		t.Errorf("the place is still there:\n%s", s.text())
+	}
+}
+
+func TestMovingActions(t *testing.T) {
+	c := &api.Client{Locale: "en"}
+	p := &panel.User{ID: 3, Server: 1}
+	v := moving{Servers: []panel.Server{{ID: 1, Name: "bir", Joined: true}, {ID: 2, Name: "iki", Joined: true}, {ID: 4, Name: "uc"}}}
+	a := v.actions(c, p, "/customers/3")
+	if len(a) != 1 || len(a[0].fields) != 1 || len(a[0].fields[0].options) != 1 || a[0].fields[0].options[0].title != "iki" {
+		t.Fatalf("the choice of servers is wrong: %+v", a)
+	}
+	v.Moves = []panel.Moving{{User: 3, State: "going"}}
+	if a := v.actions(c, p, "/customers/3"); len(a) != 0 {
+		t.Errorf("an account on its way can be moved: %+v", a)
+	}
+	v.Moves[0].State = "moved"
+	if a := v.actions(c, p, "/customers/3"); len(a) != 1 || a[0].ask.EN == "" {
+		t.Errorf("the old copy cannot be deleted: %+v", a)
 	}
 }

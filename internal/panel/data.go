@@ -280,6 +280,11 @@ func (p *Panel) ImportDatabase(ctx context.Context, u *User, id int64, r io.Read
 	if err != nil {
 		return err
 	}
+	done, err := p.writing(ctx, d.User)
+	if err != nil {
+		return err
+	}
+	defer done()
 	p.Audit(ctx, u, "db.import", d.Name)
 	return c.Put(ctx, "db.import", url.Values{"engine": {d.Engine}, "account": {account}, "name": {d.Name}}, r)
 }

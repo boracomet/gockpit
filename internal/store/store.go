@@ -62,7 +62,7 @@ ALTER TABLE sites ADD COLUMN cloud TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE users ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN open TEXT NOT NULL DEFAULT '';
 CREATE TABLE traffic (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site INTEGER NOT NULL, day TEXT NOT NULL, hits INTEGER NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (user, site, day));
-`, backupTables}
+`, backupTables, moveTables}
 
 // Open opens the file and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {

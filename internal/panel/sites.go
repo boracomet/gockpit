@@ -346,7 +346,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		return 0, err
 	}
 	// These do not change here, whatever the request says.
-	s.ID, s.Account, s.Dir, s.User, s.Server, s.Cloud = old.ID, old.Account, old.Dir, old.User, old.Server, old.Cloud
+	s.ID, s.Account, s.Dir, s.User, s.Server, s.Cloud, s.Behind, s.Sign = old.ID, old.Account, old.Dir, old.User, old.Server, old.Cloud, old.Behind, false
 	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
 	if s.Kind != old.Kind && s.Kind.App() && !t.Limits.Apps {
 		return 0, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
@@ -405,7 +405,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 // applyAll writes all sites of somebody again, for instance after they were paused.
 func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) error {
 	t, err := p.user(ctx, p.DB, user)
-	if err != nil {
+	if err != nil || p.Away(ctx, user) != nil { // the new server gets it at the end of the move
 		return err
 	}
 	sites, err := store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE s.user = ?`, user)
@@ -511,6 +511,9 @@ func (p *Panel) RunCommand(ctx context.Context, u *User, id int64, line string) 
 func (p *Panel) Deploy(ctx context.Context, u *User, id int64) (int64, error) {
 	s, err := p.Site(ctx, u, id)
 	if err != nil {
+		return 0, err
+	}
+	if err := p.Away(ctx, s.User); err != nil {
 		return 0, err
 	}
 	p.Audit(ctx, u, "site.deploy", s.Domain)
@@ -760,6 +763,13 @@ func (p *Panel) FileCall(ctx context.Context, u *User, user int64, op string, in
 	if err != nil {
 		return err
 	}
+	if op != "list" && op != "read" {
+		done, err := p.writing(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		defer done()
+	}
 	if op == "write" || op == "zip" || op == "unzip" || op == "mkdir" {
 		most, err := p.spare(ctx, t)
 		if err != nil {
@@ -812,6 +822,11 @@ func (p *Panel) FilePut(ctx context.Context, u *User, user int64, path string, r
 	if err != nil {
 		return err
 	}
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	most, err := p.spare(ctx, t)
 	if err != nil {
 		return err
