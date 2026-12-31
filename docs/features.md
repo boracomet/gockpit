@@ -17,7 +17,10 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
-- Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
+- Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
+- Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, package, backup, service, sign-in from a new place; forgotten password, invitations
+- A doctor that finds what is wrong and repairs it after saying how: services, settings of the web server, ports, disk, firewall, clock, security updates, spare memory, files and rights of sites, certificates, its own database, leftovers; a small one for customers and their sites
+- A watchdog: services that crash come back, those that hang are restarted at most three times an hour, what you stop stays stopped
 - Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
@@ -34,14 +37,13 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Team users with roles | C P Y L | next |
 | Traffic limit and history | C P Y | next |
 | Terminal in the browser | C P | next |
-| Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
+| History of a server over weeks, own levels for warnings, security advice | C P Y L | next |
+| Watching sites from other places of the world, SMS and phone calls | - | later |
 | DNS: template, more kinds, import, second server, Cloudflare | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
 | Signed releases that the panel fetches itself | C P Y L | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
-| Watching every site, messages to Telegram, Slack or an address of your own | P L | next |
-| A tool that finds and repairs what is wrong with the server | C P | next |
 | Take over settings of an existing nginx or Apache server | - | later |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | later |
 | Containers | P Y | later |
