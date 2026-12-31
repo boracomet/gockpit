@@ -110,8 +110,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.ajans.example", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "not ready", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "File access", "not ready", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -213,6 +213,22 @@ func TestSignIn(t *testing.T) {
 	s.wants("Client ID", "Client secret")
 	s.press("1", "enter", "s", "enter")
 	s.wants("•", "A client ID ends in")
+}
+
+func TestAccess(t *testing.T) {
+	s := open(t, "tr")
+	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "File access" })))
+	s.until(func() bool { return !s.m.loading })
+	s.wants("SFTP", "@")
+	s.press("n")
+	s.wants("Yeni SSH anahtarı")
+	s.press("enter", "t", "u", "i", "enter")
+	for _, r := range "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsampleSampleSampleSampleSampleSampleSample" {
+		s.press(string(r))
+	}
+	s.press("enter")
+	s.until(func() bool { return strings.Contains(s.text(), "ssh-ed25519") })
+	s.wants("SSH anahtarı", "tui")
 }
 
 // The door of the panel: a device gets its settings once, and only somebody in the VPN could close the outside.

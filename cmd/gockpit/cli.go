@@ -138,7 +138,7 @@ func init() {
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
 	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
-	commands = slices.Insert(commands, at, append(scanCommands(), cloudCommands()...)...)
+	commands = slices.Insert(commands, at, slices.Concat(accessCommands, scanCommands(), cloudCommands())...)
 	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "firewall unban IP" })
 	commands = slices.Insert(commands, at+1, vpnCommands()...)
 	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })
