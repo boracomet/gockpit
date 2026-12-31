@@ -152,7 +152,10 @@ func replace(ctx context.Context, raw []byte, want string) error {
 			return err
 		}
 	}
-	return errors.Join(err, copyFile(old, program), start())
+	back := copyFile(old, program)
+	// systemd counts how often the new one has ended, and would refuse to start the old one.
+	_ = sh(ctx, "systemctl", append([]string{"reset-failed"}, units...)...)
+	return errors.Join(err, back, start())
 }
 
 var dbFiles = []string{"panel.db", "panel.db-wal", "panel.db-shm"}
