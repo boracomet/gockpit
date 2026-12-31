@@ -31,6 +31,10 @@ func runAs(ctx context.Context, s *core.Site, line string, in io.Reader, out io.
 	err := cmd{name: "systemd-run", args: append(args, "/bin/sh", "-c", strings.ReplaceAll(line, "$", "$$")), in: in, out: out, log: log}.run(ctx)
 	var te *toolError
 	if errors.As(err, &te) {
+		var end interface{ ExitCode() int }
+		if log != nil && errors.As(te.err, &end) && (end.ExitCode() == 255 || end.ExitCode() == 137) { // killed, and it could not say so itself
+			log(core.T("It was stopped from outside. Most of the time that means there was not enough memory.", "Dışarıdan durduruldu. Çoğu zaman bu, belleğin yetmediği anlamına gelir.").EN)
+		}
 		return &core.Error{Status: 422, Code: "command", Msg: core.T("The command ended with an error. The log shows why.", "Komut hatayla bitti. Nedeni günlükte yazıyor.")}
 	}
 	return err

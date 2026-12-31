@@ -21,7 +21,7 @@ update() {
 	php flarum cache:clear
 }
 password() {
-	echo "UPDATE users SET password = $(quoted "$(crypt)") WHERE username = $(quoted "$ADMIN"); DELETE FROM access_tokens WHERE user_id = (SELECT id FROM users WHERE username = $(quoted "$ADMIN"));" >"$T/q"
+	echo "DELETE FROM access_tokens WHERE user_id = (SELECT id FROM users WHERE username = $(quoted "$ADMIN")); UPDATE users SET password = $(quoted "$(crypt)") WHERE username = $(quoted "$ADMIN");" >"$T/q"
 	sql "$T/q"
 }
 moved() {

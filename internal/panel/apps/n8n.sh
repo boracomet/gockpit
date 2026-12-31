@@ -5,7 +5,7 @@ install() {
 	up "env N8N_PORT=$SPORT N8N_LISTEN_ADDRESS=127.0.0.1 node node_modules/n8n/bin/n8n start"
 	n=0
 	until post /rest/owner/setup 2>"$T/why" <<-END
-		{"email": $(js "$EMAIL"), "firstName": $(js "$ADMIN"), "lastName": "-", "password": $(js "$PASS")}
+		{"email": $(js "$EMAIL"), "firstName": $(js "$(nick)"), "lastName": "-", "password": $(js "$PASS")}
 	END
 	do
 		n=$((n + 1))

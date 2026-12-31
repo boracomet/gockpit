@@ -237,7 +237,7 @@ func (x *place) script(ctx context.Context, do string, v values, loud bool, log 
 	}
 	b.WriteString(x.Of.source() + "\n" + do + "\n")
 	var out string
-	err := x.c.Call(ctx, "app.ask", map[string]any{"id": x.Site, "script": b.String(), "input": strings.Join(in, "\n") + "\n", "loud": loud, "fresh": do == "install"}, &out, log)
+	err := x.c.Call(ctx, "app.ask", map[string]any{"id": x.Site, "script": b.String(), "input": strings.Join(in, "\n") + "\n", "loud": loud, "fresh": do == "install", "still": do == "update" || do == "password"}, &out, log)
 	return strings.TrimSpace(out), err
 }
 
@@ -510,7 +510,7 @@ func (p *Panel) vacant(ctx context.Context, s *Site, a *App, folder string, log 
 		}
 	}
 	var out string
-	line := "[ -d '" + at + "' ] || exit 0; cd '" + at + "' && find . -mindepth 1 ! -type d ! -path './.home/*' ! -path './.venv/*'" + others + " 2>/dev/null | head -n 3"
+	line := "[ -d '" + at + "' ] || exit 0; cd '" + at + "' && find . -mindepth 1 ! -type d ! -path './.home/*' ! -path './.venv/*' ! -path './.pictures/*'" + others + " 2>/dev/null | head -n 3"
 	if err := c.Call(ctx, "app.ask", map[string]any{"id": s.ID, "script": line, "fresh": true}, &out, log); err != nil {
 		return err
 	}
@@ -560,6 +560,8 @@ func (p *Panel) putApp(ctx context.Context, t *User, s *Site, a *App, in *NewApp
 		}
 		if a.Kind == core.KindPHP {
 			a.needs(c)
+		} else if a.start != "" { // the first page would answer where the program is set up
+			c.App.Stopped = true
 		}
 	}, log); err != nil {
 		return 0, err
@@ -813,7 +815,7 @@ func (p *Panel) lookApp(ctx context.Context, x *place, version string) {
 	}
 	var out string
 	size := int64(0)
-	if x.c.Call(ctx, "app.ask", map[string]any{"id": x.Site, "script": "du -sk --exclude=./.home '" + x.at.Dir + "' | cut -f1"}, &out, nil) == nil {
+	if x.c.Call(ctx, "app.ask", map[string]any{"id": x.Site, "script": "du -sk --exclude=./.home --exclude=./.pictures '" + x.at.Dir + "' | cut -f1"}, &out, nil) == nil {
 		size = atoi(strings.TrimSpace(out)) << 10
 	}
 	if x.db != nil {
@@ -1075,8 +1077,41 @@ func (p *Panel) AppPassword(ctx context.Context, u *User, id int64, password str
 	}
 	defer free()
 	p.Audit(ctx, u, "app.password", x.Domain+x.Path)
-	_, err = x.script(ctx, "password", values{Pass: password, Email: x.t.Email}, false, nil)
+	mail := x.t.Email
+	if x.Of.Mail {
+		mail = x.Admin
+	}
+	out, err := x.script(ctx, "password", values{Pass: password, Email: mail}, false, nil)
+	if err != nil {
+		return "", "", err
+	}
+	if _, q, ok := strings.Cut(out, "=====sql====="); ok {
+		err = p.changeOne(ctx, x, q)
+	}
+	if x.Kind.App() { // it stood still, and some read their users only when they start
+		err = errors.Join(err, p.wake(ctx, x, nil))
+	}
 	return x.Admin, password, err
+}
+
+// changeOne runs SQL that ends with an UPDATE, in the database of a program and with rights for nothing else. The UPDATE has to find something.
+func (p *Panel) changeOne(ctx context.Context, x *place, q string) error {
+	if x.db == nil {
+		return core.ErrNotFound
+	}
+	if q = strings.TrimSpace(q); x.db.Engine == "postgresql" {
+		q = strings.TrimSuffix(q, ";") + " RETURNING 1;"
+	} else {
+		q += "\nSELECT ROW_COUNT();"
+	}
+	var out []engine.Result
+	if err := x.c.Call(ctx, "db.query", map[string]any{"engine": x.db.Engine, "account": x.s.Account, "name": x.db.Name, "sql": q}, &out, nil); err != nil {
+		return err
+	}
+	if n := len(out); n == 0 || len(out[n-1].Rows) == 0 || out[n-1].Rows[0][0] == nil || *out[n-1].Rows[0][0] == "0" {
+		return core.Conflict(core.Tf("%s does not know the administrator %s any more. Change the password in the program itself.", "%s, %s adlı yöneticiyi artık tanımıyor. Parolayı programın kendisinden değiştirin.", x.Title, x.Admin))
+	}
+	return nil
 }
 
 // AppLogin makes an address that signs in once.

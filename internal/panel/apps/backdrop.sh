@@ -19,10 +19,9 @@ update() {
 	HOST=$HOST php "$T/up.php"
 }
 password() {
-	cd "$AT"
-	php core/scripts/password-hash.sh "$PASS" | sed -n 's/.*hash: //p' >"$T/hash"
+	cd "$AT/core"
+	php scripts/password-hash.sh "$PASS" | sed -n 's/.*hash: //p' >"$T/hash"
 	printf "UPDATE users SET pass = '%s' WHERE name = '%s';\n" "$(cat "$T/hash")" "$ADMIN" >"$T/q"
-	DBPASS=$(sed -n "s|.*mysql://[^:]*:\([^@]*\)@.*|\1|p" settings.php | head -n 1)
 	sql "$T/q"
 }
 moved() {

@@ -97,7 +97,7 @@ renew() {
 			fi
 		done
 	done
-	find "$d" -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf {} +
+	find "$d" -mindepth 1 -maxdepth 1 ! -name .home ! -name .pictures -exec rm -rf {} +
 	put "$d"
 }
 
@@ -114,8 +114,12 @@ change() {
 phpq() { VALUE=$1 php -r 'echo var_export(getenv("VALUE"), true);'; }
 
 # sql FILE plays statements into the database of the program.
+# sql runs a file in the database of the program. Later on the password is known to the program only; then the panel runs it.
 sql() {
-	if [ "$DBTYPE" = postgresql ]; then
+	if [ -z "$DBPASS" ]; then
+		echo '=====sql====='
+		cat "$1"
+	elif [ "$DBTYPE" = postgresql ]; then
 		PGPASSWORD=$DBPASS psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DBNAME" "$DBNAME" <"$1" >/dev/null
 	else
 		MYSQL_PWD=$DBPASS mariadb --no-defaults --user="$DBNAME" --host=localhost "$DBNAME" <"$1"
@@ -189,6 +193,10 @@ mailer() {
 # up COMMAND starts the program for a moment, so that the script can talk to it at $HERE. down ends it.
 up() {
 	HERE=http://127.0.0.1:$SPORT
+	if curl -s -o /dev/null --max-time 5 "$HERE/"; then
+		echo "port $SPORT is taken" >&2 # we would talk to another program
+		exit 1
+	fi
 	PORT=$SPORT sh -c "exec $1" >"$T/ran" 2>&1 &
 	RAN=$!
 	n=0
@@ -196,6 +204,7 @@ up() {
 		n=$((n + 1))
 		if [ $n -gt 120 ] || ! kill -0 "$RAN" 2>/dev/null; then
 			tail -n 25 "$T/ran" >&2
+			if kill -0 "$RAN" 2>/dev/null; then echo "no answer on port $SPORT after 2 minutes" >&2; else echo "it ended by itself" >&2; fi
 			exit 1
 		fi
 		sleep 1
@@ -217,6 +226,8 @@ binary() {
 }
 
 # js writes a value as text for JSON, post PATH sends JSON from the input to the running program.
+# nick is a name for people of programs that know their users by the address.
+nick() { printf %s "${ADMIN%%@*}" | tr -c 'A-Za-z0-9._-' - | sed -e 's/^.$/&-/' -e 's/^\(.\{30\}\).*/\1/'; }
 js() { printf '"%s"' "$(printf %s "$1" | sed 's/[\\"]/\\&/g')"; }
 post() {
 	cat >"$T/post"

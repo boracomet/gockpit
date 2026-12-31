@@ -1,7 +1,24 @@
 install() {
 	cd "$S"
 	quiet pip install --disable-pip-version-check -q "$PACKAGE==$VERSION" gunicorn whitenoise
-	quiet $START startproject website .
+	if [ "$PACKAGE" = wagtail ]; then
+		quiet wagtail start website .
+		cat >>website/urls.py <<END
+
+# Pictures and files that were uploaded
+from django.urls import re_path
+from django.views.static import serve
+urlpatterns.insert(0, re_path(r'^media/(?P<path>.*)\$', serve, {'document_root': settings.MEDIA_ROOT}))
+END
+	else
+		quiet django-admin startproject website .
+		cat >>website/urls.py <<END
+
+# The first page. Replace it with your own.
+from django.http import HttpResponse
+urlpatterns += [path('', lambda request: HttpResponse('Django: website/urls.py'))]
+END
+	fi
 	for f in website/settings.py website/settings/base.py; do [ ! -f "$f" ] || SET=$f; done
 	sed -i -e "s/^    [\"']django.middleware.security.SecurityMiddleware[\"'],/&\n    'whitenoise.middleware.WhiteNoiseMiddleware',/" "$SET"
 	cat >>"$SET" <<END
@@ -18,7 +35,6 @@ END
 		cat >>"$SET" <<END
 WAGTAIL_SITE_NAME = $(js "$TITLE")
 WAGTAILADMIN_BASE_URL = '$URL'
-STATIC_ROOT = os.path.join(BASE_DIR, 'static')
 END
 		sed -i 's/website\.settings\.dev/website.settings.base/' manage.py website/wsgi.py
 	fi

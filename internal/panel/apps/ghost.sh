@@ -1,10 +1,10 @@
 install() {
 	add
 	settings
-	up "env NODE_ENV=production node node_modules/ghost/index.js"
+	up "env NODE_ENV=production node current/index.js"
 	n=0
 	until post /ghost/api/admin/authentication/setup/ <<-END 2>"$T/why"
-		{"setup": [{"name": $(js "$ADMIN"), "email": $(js "$EMAIL"), "password": $(js "$PASS"), "blogTitle": $(js "$TITLE")}]}
+		{"setup": [{"name": $(js "$(nick)"), "email": $(js "$EMAIL"), "password": $(js "$PASS"), "blogTitle": $(js "$TITLE")}]}
 	END
 	do
 		n=$((n + 1))
@@ -30,19 +30,30 @@ settings() {
 	END
 }
 add() {
+	cd "$T"
+	quiet npm pack --silent "ghost@$VERSION" # npm checks the sum of what it fetches
+	tar xf ghost-*.tgz --no-same-owner
+	cd package
+	if [ -f pnpm-lock.yaml ]; then
+		pnpm=$(sed -n 's/.*"packageManager": "\(pnpm@[0-9.]*\).*/\1/p' package.json)
+		quiet npx --yes "${pnpm:-pnpm}" install --prod --frozen-lockfile --store-dir "$T/store"
+	else
+		quiet npm install --omit=dev --no-audit --no-fund
+	fi
+	rm -rf "$S/current" # Ghost looks for itself in a folder of this name
+	mv "$T/package" "$S/current"
 	cd "$S"
-	[ -f package.json ] || echo '{"private": true}' >package.json
-	quiet npm install --no-audit --no-fund --save-exact "ghost@$VERSION"
 	mkdir -p content/themes
-	for x in node_modules/ghost/content/themes/*; do
+	for x in current/content/themes/*; do
 		to=content/themes/$(basename "$x")
 		rm -rf "$to"
 		cp -a "$x" "$to"
 	done
 }
-version() { sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' "$S/node_modules/ghost/package.json" | head -n 1; }
+version() { sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' "$S/current/package.json" | head -n 1; }
 update() { add; }
 password() {
+	cd "$S/current"
 	P=$PASS node -e 'console.log(require("bcryptjs").hashSync(process.env.P, 10))' >"$T/h"
 	echo "UPDATE users SET password = $(sqlq "$(cat "$T/h")"), status = 'active' WHERE email = $(sqlq "$EMAIL");" >"$T/q"
 	sql "$T/q"
