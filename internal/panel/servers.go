@@ -93,6 +93,7 @@ func (p *Panel) AddServer(ctx context.Context, u *User, name string) (id int64, 
 		return 0, "", err
 	}
 	p.Audit(ctx, u, "server.add", name)
+	p.tendDoor(ctx)
 	id, err = res.LastInsertId()
 	return id, token, err
 }
@@ -105,6 +106,7 @@ func (p *Panel) NewToken(ctx context.Context, u *User, id int64) (string, error)
 	token := core.Secret(25)
 	_, err := p.DB.ExecContext(ctx, `UPDATE servers SET token = ?, token_until = ? WHERE id = ?`, auth.HashToken(token), p.now()+3600, id)
 	p.Audit(ctx, u, "server.token", strconv.FormatInt(id, 10))
+	p.tendDoor(ctx)
 	return token, err
 }
 
@@ -166,6 +168,7 @@ func (p *Panel) RemoveServer(ctx context.Context, u *User, id int64) error {
 func (p *Panel) Tend(ctx context.Context) {
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
+	p.firstLook(ctx)
 	for {
 		p.Measure(ctx)
 		p.watch(ctx)

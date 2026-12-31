@@ -173,6 +173,14 @@ pre { margin: 0; padding: 14px 16px; background: var(--soft); border-radius: var
 .copy.long code { max-height: 26em; padding: 4px 0; tab-size: 3 }
 .copy button { min-height: 30px; padding: 3px 10px }
 
+.steps { margin: 0; padding-left: 22px }
+.steps > li + li { margin-top: 16px }
+.steps > li::marker { color: var(--warm-ink); font-weight: 600 }
+.steps p { color: var(--dim); max-width: 68ch; overflow-wrap: anywhere }
+.steps .copy { margin-top: 8px }
+.qr { display: block; width: 260px; max-width: 100%; height: auto; border-radius: var(--r) }
+.field > .copy + .btn, .field > .qr + a { margin-top: 8px }
+
 /* Use of a limit */
 .use { display: grid; gap: 16px 28px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)) }
 .use > div > span { display: flex; justify-content: space-between; gap: 8px; font-size: 14px }

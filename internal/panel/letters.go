@@ -126,11 +126,12 @@ type letterBody struct {
 	Lines  []string `json:"lines"`
 	Button string   `json:"button,omitempty"`
 	Path   string   `json:"path,omitempty"`
+	Boss   bool     `json:"boss,omitempty"` // for an administrator, who may need the VPN
 }
 
 // Tell writes to somebody. It only fails when the database does: sending happens later and is tried again.
 func (p *Panel) Tell(ctx context.Context, u *User, l Letter) error {
-	b := letterBody{Path: l.Path}
+	b := letterBody{Path: l.Path, Boss: u.Role == Admin}
 	for _, t := range l.Lines {
 		b.Lines = append(b.Lines, t.In(u.Locale))
 	}
@@ -235,6 +236,9 @@ func (p *Panel) send(ctx context.Context, to, locale, subject, sealed string) er
 	host, _, _ := net.SplitHostPort(home)
 	if o.From == "" {
 		o.From = "panel@" + host
+	}
+	if in := p.innerHome(b.Boss); in != "" {
+		home = in
 	}
 	if b.Path != "" {
 		b.Path = "https://" + home + b.Path
