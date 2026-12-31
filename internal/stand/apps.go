@@ -56,7 +56,7 @@ func programs(ctx context.Context, p *panel.Panel, d *panel.User, site int64) er
 	for _, a := range panel.Catalog {
 		for _, key := range []string{a.Name, a.Name + "/amd64", a.Name + "/arm64", a.Name + "/8.3", a.Name + "/8.4", a.Name + "/8.3/mariadb 11.8", a.Name + "/8.4/mariadb 11.8"} {
 			r, _ := json.Marshal(panel.Release{Version: "7.2.0", File: "https://download.example/" + a.Name + ".zip", Sum: "sha256:" + strings.Repeat("0", 64)})
-			if _, err := p.DB.ExecContext(ctx, `INSERT OR REPLACE INTO releases (app, data, at) VALUES (?, ?, ?)`, key, string(r), time.Now().AddDate(10, 0, 0).Unix()); err != nil {
+			if _, err := p.DB.ExecContext(ctx, `INSERT INTO releases (app, data, at) VALUES (?1, ?2, ?3) ON CONFLICT (app) DO UPDATE SET data = ?2, at = ?3`, key, string(r), time.Now().AddDate(10, 0, 0).Unix()); err != nil {
 				return err
 			}
 		}

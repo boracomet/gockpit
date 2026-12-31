@@ -64,7 +64,7 @@ func (i Installed) Shown() string { return core.ShowDomain(i.Domain) + i.Path }
 func appLink(id int64) string { return "/apps/" + itoa(id) }
 
 const appCols = `SELECT a.id, a.site, s.domain, a.path, a.app, s.user, u.email, a.version, a.size, a.auto, a.admin, coalesce(a.live, 0), coalesce((SELECT x.domain || l.path FROM apps l JOIN sites x ON x.id = l.site WHERE l.id = a.live), ''),
-	a.state, a.newest, a.tried, a.looked, a.created, coalesce(a.db, 0), u.suspended OR u.over, s.server, json_extract(s.spec, '$.kind') FROM apps a JOIN sites s ON s.id = a.site JOIN users u ON u.id = s.user WHERE `
+	a.state, a.newest, a.tried, a.looked, a.created, coalesce(a.db, 0), (u.suspended <> 0 OR u.over <> 0), s.server, json_extract(s.spec, '$.kind') FROM apps a JOIN sites s ON s.id = a.site JOIN users u ON u.id = s.user WHERE `
 
 func (p *Panel) installed(ctx context.Context, where string, args ...any) ([]Installed, error) {
 	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (i Installed, err error) {

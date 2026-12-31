@@ -443,6 +443,11 @@ func (e *Engine) refresh(ctx context.Context, which func(core.Site) bool) {
 		return
 	}
 	st := &steps{changed: map[string]bool{}}
+	if waf := brand.Etc + "/modsecurity.conf"; exists(waf) {
+		if err := st.put(waf, wafRules, 0o644); err != nil {
+			slog.Error("rules against attacks not refreshed", "err", err)
+		}
+	}
 	var again []core.Site
 	for _, s := range all {
 		e.follows.set(&s)
