@@ -160,6 +160,7 @@ func (s *Server) who(c *gin.Context) (*panel.User, error) {
 			return nil, err
 		}
 		u := *root
+		u.Here = true
 		if as := c.GetHeader("X-As"); as != "" {
 			id, _ := strconv.ParseInt(as, 10, 64)
 			if u, err = s.P.Person(ctx, root, id); err != nil {

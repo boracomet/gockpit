@@ -209,6 +209,7 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 		return 0, err
 	}
 	p.Audit(ctx, u, "plan.edit", pl.Name)
+	p.CheckTerms(ctx)
 	if len(people) > 0 {
 		_, err = p.Start(ctx, u, core.Tf("New limits for %s", "%s için yeni sınırlar", pl.Name), "/plans", func(ctx context.Context, log func(string)) error {
 			var bad error

@@ -1,0 +1,8 @@
+Programs of other people that are part of this one. The licences of the Go modules in go.mod stand in the modules themselves.
+
+xterm.js 6.0.0 and its addon-fit 0.11.0, https://github.com/xtermjs/xterm.js, MIT licence
+  internal/web/static/xterm-6.0.0, unchanged from the packages on npm. The licence lies beside the files.
+  scripts/xterm.sh fetches them and checks them against the published sha512.
+
+github.com/coder/websocket, https://github.com/coder/websocket, ISC licence
+  Copyright (c) 2025 Coder

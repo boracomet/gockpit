@@ -585,10 +585,15 @@ ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), App).serve_forever()
 // sandbox is what every program of a site is locked into: its own files, no other site, no new rights.
 func sandbox(s *core.Site) []string {
 	dir := siteDir(s)
+	return lockedIn(s.Account, dir, dir+" "+siteRun(s.ID)+" "+siteLog(s.ID)+"/app.log")
+}
+
+// lockedIn keeps programs of an account inside one folder. writable is what they may change.
+func lockedIn(account, dir, writable string) []string {
 	return []string{
-		"User=" + s.Account, "Group=" + s.Account, "Slice=" + slice(s.Account), "UMask=0022",
+		"User=" + account, "Group=" + account, "Slice=" + slice(account), "UMask=0022",
 		"ProtectHome=tmpfs", "BindPaths=" + dir,
-		"ProtectSystem=strict", "ReadWritePaths=" + dir + " " + siteRun(s.ID) + " " + siteLog(s.ID) + "/app.log",
+		"ProtectSystem=strict", "ReadWritePaths=" + writable,
 		"InaccessiblePaths=-" + brand.Etc + "/state -" + brand.Etc + "/certs -" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
 		"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible",
 		"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",

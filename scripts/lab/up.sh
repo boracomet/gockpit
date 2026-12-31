@@ -11,9 +11,11 @@ mkdir -p dist
 arch=$(docker version -f '{{.Server.Arch}}')
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags nomsgpack -trimpath -ldflags "-s -w" -o "dist/gockpit-linux-$arch" ./cmd/gockpit
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/cloudflare-linux-$arch" ./scripts/lab/cloudflare
+CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/tty-linux-$arch" ./scripts/lab/tty
 docker run -d --name "$name" --hostname panel.lab --privileged --cgroupns private --security-opt label=disable --tmpfs /run --tmpfs /run/lock "$@" "$tag" >/dev/null
 docker cp -q "dist/gockpit-linux-$arch" "$name:/usr/local/bin/gockpit"
 docker cp -q scripts/lab "$name:/root/lab"
 docker cp -q "dist/cloudflare-linux-$arch" "$name:/root/lab/cloudflare-stand-in"
+docker cp -q "dist/tty-linux-$arch" "$name:/root/lab/tty-browser"
 for _ in 1 2 3 4 5 6 7 8 9 10; do docker exec "$name" systemctl is-system-running 2>/dev/null | grep -q 'running\|degraded' && break; sleep 1; done
 echo "$name is up"

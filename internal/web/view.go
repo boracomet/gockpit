@@ -62,6 +62,10 @@ func menu(u *panel.User, at string) []group {
 		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
 		{core.T("AI assistant", "Yapay zekâ"), core.Text{}, "spark", "/ai", false},
 	}}}
+	if u.Limits.Shell {
+		all := out[0].Items
+		out[0].Items = slices.Insert(all, len(all)-1, item{core.T("Terminal", "Terminal"), core.Text{}, "terminal", "/terminal", false})
+	}
 	if u.Staff() {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
 			{core.T("Accounts", "Hesaplar"), core.Text{}, "people", "/customers", false},
@@ -543,6 +547,7 @@ func actionName(a string) core.Text {
 var actions = map[string]core.Text{
 	"login": core.T("Signed in", "Giriş yaptı"), "login.wrong": core.T("Wrong password", "Yanlış parola"), "login.as": core.T("Signed in as a customer", "Müşteri olarak giriş yaptı"), "logout": core.T("Signed out", "Çıkış yaptı"),
 	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
+	"person.shell_on": core.T("Switched the terminal on", "Terminali açtı"), "person.shell_off": core.T("Switched the terminal off", "Terminali kapattı"), "terminal.open": core.T("Opened a terminal", "Terminal açtı"), "terminal.close": core.T("Closed a terminal", "Terminali kapattı"), "terminal.wrong": core.T("Wrong password for the terminal", "Terminal için yanlış parola"),
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"),

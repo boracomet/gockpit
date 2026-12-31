@@ -150,6 +150,7 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			}})
 		}
 		r.acts = append(r.acts,
+			action{title: core.T("Open a terminal here", "Burada terminal aç"), run: []string{"terminal", s.Domain}},
 			action{title: core.T("Restart", "Yeniden başlat"), do: post(c, b+"/do/restart", nil)},
 			action{title: core.T("Get a certificate", "Sertifika al"), do: post(c, b+"/certificate", nil)},
 			action{title: core.T("Addresses and visitors", "Adresler ve ziyaretçiler"), fields: guests(s, l), do: func(ctx context.Context, v map[string]string) (api.Done, error) {
@@ -396,6 +397,14 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		} else {
 			r.acts = append(r.acts, action{title: core.T("Pause", "Duraklat"), ask: core.Tf("The sites of %s show a notice. Nothing is deleted.", "%s hesabının siteleri bir bildirim gösterir. Hiçbir şey silinmez.", p.Email), do: post(c, b+"/pause", map[string]bool{"on": true})})
 		}
+		if p.Role != panel.Admin {
+			title := core.T("Switch the terminal on", "Terminale izin ver")
+			if p.Limits.Shell {
+				title = core.T("Switch the terminal off", "Terminali kapat")
+			}
+			r.acts = append(r.acts, action{title: title, do: post(c, b+"/terminal", map[string]bool{"on": !p.Limits.Shell})})
+		}
+		r.acts = append(r.acts, action{title: core.T("Open a terminal as this person", "Bu kişi olarak terminal aç"), run: []string{"terminal", "--account", p.Email}})
 		r.acts = append(r.acts, action{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all websites, databases, mailboxes and backups.", "%s bütün siteleri, veritabanları, posta kutuları ve yedekleriyle silinir.", p.Email), do: post(c, b+"/remove", map[string]string{"confirm": p.Account})})
 		rows = append(rows, r)
 	}
@@ -526,6 +535,7 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 				return c.Post(ctx, b+"/web", map[string]string{"front": v["front"], "key": v["key"]})
 			}})
 		}
+		r.acts = append(r.acts, action{title: core.T("Open a terminal as root", "Root olarak terminal aç"), run: []string{"terminal", "--server", itoa(s.ID)}})
 		r.acts = append(r.acts, action{title: core.T("Restart the server…", "Sunucuyu yeniden başlat…"), ask: core.T("All sites are away for a minute or two.", "Bütün siteler bir iki dakika kapalı kalır."), do: post(c, b+"/reboot", nil)})
 		rows = append(rows, r)
 	}

@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +34,7 @@ type action struct {
 	ask    core.Text // a question before something that cannot be undone
 	fields []field
 	do     func(ctx context.Context, v map[string]string) (api.Done, error)
+	run    []string // a command of this program that takes the whole screen, instead of do
 }
 
 // A field is one line of a form. With options it is a choice.
@@ -271,6 +274,15 @@ func (in *input) insert(r []rune) {
 
 func (m *model) open(a action) tea.Cmd {
 	m.message = ""
+	if a.run != nil {
+		m.menu = nil
+		program, err := os.Executable()
+		if err != nil {
+			program = brand.Bin
+		}
+		x := exec.CommandContext(m.ctx, program, append(a.run, "--"+m.c.Locale)...)
+		return tea.ExecProcess(x, func(err error) tea.Msg { return acted{err: err} })
+	}
 	m.form, m.inputs, m.focus, m.sure = &a, nil, 0, false
 	for _, f := range a.fields {
 		in := input{field: f, text: []rune(f.value), at: len([]rune(f.value))}

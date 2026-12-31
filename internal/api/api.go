@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 )
@@ -74,18 +76,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
-		var e struct {
-			Error struct {
-				Status  int       `json:"status"`
-				Code    string    `json:"code"`
-				Field   string    `json:"field"`
-				Message core.Text `json:"message"`
-			} `json:"error"`
-		}
-		if err := json.NewDecoder(res.Body).Decode(&e); err != nil || e.Error.Code == "" {
-			return core.ErrServer
-		}
-		return &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
+		return refusal(res)
 	}
 	if raw, ok := out.(*json.RawMessage); ok {
 		*raw, err = io.ReadAll(res.Body)
@@ -97,6 +88,22 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	return json.NewDecoder(res.Body).Decode(out)
 }
 
+// refusal is why the panel did not do it.
+func refusal(res *http.Response) error {
+	var e struct {
+		Error struct {
+			Status  int       `json:"status"`
+			Code    string    `json:"code"`
+			Field   string    `json:"field"`
+			Message core.Text `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&e); err != nil || e.Error.Code == "" {
+		return core.ErrServer
+	}
+	return &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
+}
+
 func (c *Client) Get(ctx context.Context, path string, out any) error {
 	return c.Do(ctx, http.MethodGet, path, nil, out)
 }
@@ -106,6 +113,23 @@ func (c *Client) Post(ctx context.Context, path string, in any) (d Done, err err
 		in = struct{}{}
 	}
 	return d, c.Do(ctx, http.MethodPost, path, in, &d)
+}
+
+// Line opens a terminal of the panel, see internal/web/terminal.go.
+func (c *Client) Line(ctx context.Context, path string) (*websocket.Conn, error) {
+	h := http.Header{"Accept-Language": {c.Locale}}
+	if c.As != 0 {
+		h.Set("X-As", strconv.FormatInt(c.As, 10))
+	}
+	w, res, err := websocket.Dial(ctx, "ws://panel"+path, &websocket.DialOptions{HTTPClient: c.http, HTTPHeader: h})
+	if err == nil {
+		w.SetReadLimit(1 << 20)
+		return w, nil
+	}
+	if res == nil {
+		return nil, ErrAway.With(err)
+	}
+	return nil, refusal(res)
 }
 
 type Task struct {

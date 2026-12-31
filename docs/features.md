@@ -12,6 +12,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Who gets in, per site: only some countries or everybody but some, rules by address, country, page, kind of request and robot, read from the top as in a firewall, ready ones for WordPress, and a try-out for any visitor (not with LiteSpeed Enterprise in front)
 - Rules about addresses, headers and files without knowing a web server: a form, ready ones, and the .htaccess file of the site, which works with nginx too and is followed when it changes. Rules of another server (.htaccess or nginx) are translated line by line, and those of a site can be written out for Apache, nginx or OpenLiteSpeed (not tested with LiteSpeed Enterprise)
 - Blocked addresses, request limit, ModSecurity with the OWASP rules, page cache
+- A terminal in the browser for a website or a whole account, with the rights and limits of its commands and SSH, for one person or a package on or off; for administrators also as root of a server after the password. Works with a phone keyboard. It ends when the page closes or the connection breaks
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB and PostgreSQL with a table view, SQL, import and export
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
@@ -39,7 +40,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
-| Terminal in the browser | C P | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
 | DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |

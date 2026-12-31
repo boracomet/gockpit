@@ -41,6 +41,7 @@ type Panel struct {
 	post    chan struct{} // a letter waits
 	away    map[int64]int // answers a server did not give
 	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
+	terms   terms         // open terminals
 	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
 	Port    int           // where the panel answers
 	API     string        // where the API of Cloudflare answers

@@ -11,7 +11,7 @@
 {{if .U}}{{if .Skin}}<link rel="stylesheet" href="/static/{{.Skin}}.css?{{.Stamp}}">{{end}}{{end}}
 <script src="/static/theme.js?{{.Stamp}}"></script>
 <script src="/static/app.js?{{.Stamp}}" defer></script>
-</head>
+{{block "head" .}}{{end}}</head>
 {{if not .U}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>
 {{else if eq .Skin "cpanel"}}{{template "cpanel" .}}
 {{else if eq .Skin "plesk"}}{{template "plesk" .}}

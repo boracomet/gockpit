@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/boracomet/gockpit/internal/core"
@@ -29,8 +30,15 @@ func cpanelGroups(v *view) []group {
 		{core.T("Metrics", "Ölçümler"), []item{i("Visitors", "Ziyaretçiler", "person", at(s, "stats")), i("Errors", "Hatalar", "alert", at(s, "logs")), i("Bandwidth", "Bant Genişliği", "chart", at(s, "stats")), i("Raw Access", "Ham Erişim", "text", at(s, "logs")), i("Resource Usage", "Kaynak Kullanımı", "activity", "/account/usage")}},
 		{core.T("Security", "Güvenlik"), []item{i("SSH Access", "SSH Erişimi", "terminal", "/access"), i("IP Blocker", "IP Engelleyici", "x", at(s, "security")), i("SSL/TLS", "SSL/TLS", "lock", at(s, "ssl")), i("SSL/TLS Status", "SSL/TLS Durumu", "check", at(s, "ssl")), i("ModSecurity", "ModSecurity", "shield", at(s, "security")), i("Two-Factor Authentication", "İki Faktörlü Kimlik Doğrulama", "key", "/account"), i("Manage API Tokens", "API Anahtarlarını Yönet", "code", "/account")}},
 		{core.T("Software", "Yazılım"), []item{i("WordPress and other programs", "WordPress ve diğer programlar", "box", "/sites/new"), i("Select PHP Version", "PHP Sürümü Seç", "code", at(s, "settings")), i("PHP INI Editor", "PHP INI Düzenleyicisi", "sliders", at(s, "settings")), i("Setup Node.js App", "Node.js Uygulaması Kur", "box", "/sites/new"), i("Setup Python App", "Python Uygulaması Kur", "box", "/sites/new"), i("Optimize Website", "Siteyi Hızlandır", "bolt", at(s, "speed"))}},
-		{core.T("Advanced", "Gelişmiş"), []item{i("Cron Jobs", "Cron İşleri", "clock", "/cron"), i("Terminal", "Terminal", "terminal", at(s, "terminal")), i("AI Assistant", "Yapay Zekâ", "spark", "/ai"), i("Activity", "Etkinlik", "activity", "/activity"), i("Running Work", "Süren İşler", "refresh", "/tasks")}},
+		{core.T("Advanced", "Gelişmiş"), []item{i("Cron Jobs", "Cron İşleri", "clock", "/cron"), i("Run a Command", "Komut Çalıştır", "terminal", at(s, "terminal")), i("AI Assistant", "Yapay Zekâ", "spark", "/ai"), i("Activity", "Etkinlik", "activity", "/activity"), i("Running Work", "Süren İşler", "refresh", "/tasks")}},
 		{core.T("Preferences", "Tercihler"), []item{i("Password & Security", "Parola ve Güvenlik", "key", "/account"), i("Change Language", "Dili Değiştir", "globe", "/account"), i("Change Style", "Stili Değiştir", "sliders", "/account"), i("User Manager", "Kullanıcı Yöneticisi", "people", "/access")}},
+	}
+	if u.Limits.Shell {
+		for g := range out {
+			if out[g].Title.EN == "Advanced" {
+				out[g].Items = slices.Insert(out[g].Items, 1, i("Terminal", "Terminal", "terminal", "/terminal"))
+			}
+		}
 	}
 	if u.Staff() {
 		g := group{core.T("Account Functions", "Hesap İşlevleri"), []item{i("List Accounts", "Hesapları Listele", "people", "/customers"), i("Create a New Account", "Yeni Hesap Oluştur", "plus", "/customers"), i("Packages", "Paketler", "box", "/plans")}}
@@ -49,6 +57,10 @@ func pleskMenu(v *view) []group {
 	home := i("Websites & Domains", "Web Siteleri ve Alan Adları", "globe", "/")
 	home.Here = home.Here || len(v.Path) >= 6 && v.Path[:6] == "/sites"
 	mine := group{Items: []item{home, i("Mail", "Posta", "mail", "/mail"), i("Files", "Dosyalar", "folder", "/files"), i("Databases", "Veritabanları", "database", "/databases"), i("DNS", "DNS", "signpost", "/dns"), i("Cloudflare", "Cloudflare", "link", "/cloudflare"), i("Scheduled Tasks", "Zamanlanmış Görevler", "clock", "/cron"), i("FTP & SSH Access", "FTP ve SSH Erişimi", "key", "/access"), i("Statistics", "İstatistikler", "chart", "/account/usage"), i("AI Assistant", "Yapay Zekâ", "spark", "/ai"), i("Account", "Hesap", "person", "/account")}}
+	if v.U.Limits.Shell {
+		at := slices.IndexFunc(mine.Items, func(x item) bool { return x.Path == "/access" })
+		mine.Items = slices.Insert(mine.Items, at+1, i("SSH Terminal", "SSH Terminali", "terminal", "/terminal"))
+	}
 	out := []group{mine}
 	if v.U.Staff() {
 		out = append([]group{{core.T("Hosting Services", "Barındırma Hizmetleri"), []item{i("Customers", "Müşteriler", "people", "/customers"), i("Service Plans", "Hizmet Planları", "box", "/plans")}}}, out...)

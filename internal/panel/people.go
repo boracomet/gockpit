@@ -38,6 +38,7 @@ type User struct {
 	TwoFactor bool        `json:"two_factor"`
 	Note      string      `json:"note,omitempty"`
 	Created   int64       `json:"created"`
+	Shell     string      `json:"shell,omitempty"` // the command line of this one person: on, off, or as the package says
 
 	By       *User  `json:"-"` // who looks at the panel as this person
 	IP       string `json:"-"`
@@ -45,24 +46,30 @@ type User struct {
 	ReadOnly bool   `json:"-"`
 	Via      string `json:"-"` // the app password a program came with, empty for the person themself
 	Open     string `json:"-"` // a month in which the traffic does not count
+	Here     bool   `json:"-"` // root on the server of the panel itself
 	password string
 	totp     string
 	ready    bool
+	packed   bool // what the package says about the command line
 }
 
 func (u *User) Staff() bool { return u.Role != Customer }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open`
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, shell`
 
 func scanUser(scan func(...any) error) (u User, err error) {
 	var limits string
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.TwoFactor, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.TwoFactor, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Shell); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
 		return u, err
 	}
-	return u, readLimits(limits, &u.Limits)
+	err = readLimits(limits, &u.Limits)
+	if u.packed = u.Limits.Shell; u.Shell != "" {
+		u.Limits.Shell = u.Shell == "on"
+	}
+	return u, err
 }
 
 type querier interface {
@@ -357,6 +364,7 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 		}
 	}
 	limits := t.Limits
+	limits.Shell = t.packed
 	if t.Role != Admin && in.Plan != 0 {
 		pl, err := p.Plan(ctx, u, in.Plan)
 		if err != nil || pl.Role != t.Role {
@@ -389,11 +397,36 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 		return err
 	}
 	p.Audit(ctx, u, "person.edit", in.Email)
+	p.CheckTerms(ctx)
 	if err := p.applyAccount(ctx, t.ID, ""); err != nil {
 		return err
 	}
 	p.meter(ctx)
 	return nil
+}
+
+// SetShell switches the command line on or off for one person, whatever the package says.
+func (p *Panel) SetShell(ctx context.Context, u *User, id int64, on bool) error {
+	t, err := p.Person(ctx, u, id)
+	if err != nil {
+		return err
+	}
+	if t.ID == u.ID || t.Role == Admin {
+		return core.ErrDenied
+	}
+	if on && !u.Limits.Shell {
+		return core.Conflict(core.T("Your own package has no command line, so you cannot give it to a customer.", "Kendi paketinizde komut satırı yok, bu yüzden müşteriye veremezsiniz."))
+	}
+	word := ""
+	if on != t.packed {
+		word = map[bool]string{true: "on", false: "off"}[on]
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE users SET shell = ? WHERE id = ?`, word, t.ID); err != nil {
+		return err
+	}
+	p.Audit(ctx, u, map[bool]string{true: "person.shell_on", false: "person.shell_off"}[on], t.Email)
+	p.CheckTerms(ctx)
+	return p.applyAccount(ctx, t.ID, "")
 }
 
 // Suspend pauses somebody with all their sites, and a reseller with all their customers.
@@ -427,6 +460,7 @@ func (p *Panel) Suspend(ctx context.Context, u *User, id int64, on bool) (int64,
 			}
 		}
 	}
+	p.CheckTerms(ctx)
 	action, title := "person.resume", core.Tf("Resume %s", "%s devam ettiriliyor", t.Email)
 	if on {
 		action, title = "person.suspend", core.Tf("Pause %s", "%s duraklatılıyor", t.Email)
@@ -463,6 +497,7 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 	}
 	p.Audit(ctx, u, "person.remove", t.Email)
 	return p.Start(ctx, u, core.Tf("Delete %s", "%s siliniyor", t.Email), "/customers", func(ctx context.Context, log func(string)) error {
+		defer p.CheckTerms(ctx)
 		c, err := p.Engine(ctx, t.Server)
 		if err != nil {
 			return err
@@ -516,11 +551,15 @@ func (p *Panel) applyAccount(ctx context.Context, id int64, password string) err
 	if !t.ready && password == "" {
 		return nil
 	}
+	return p.putAccount(ctx, &t, password)
+}
+
+func (p *Panel) putAccount(ctx context.Context, t *User, password string) error {
 	c, err := p.Engine(ctx, t.Server)
 	if err != nil {
 		return err
 	}
-	keys, err := p.Keys(ctx, &t)
+	keys, err := p.Keys(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -531,7 +570,7 @@ func (p *Panel) applyAccount(ctx context.Context, id int64, password string) err
 	if err := c.Call(ctx, "account.apply", a, nil, nil); err != nil {
 		return err
 	}
-	_, err = p.DB.ExecContext(ctx, `UPDATE users SET ready = 1 WHERE id = ?`, id)
+	_, err = p.DB.ExecContext(ctx, `UPDATE users SET ready = 1 WHERE id = ?`, t.ID)
 	return err
 }
 

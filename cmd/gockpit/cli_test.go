@@ -36,7 +36,17 @@ func run(t *testing.T, args ...string) (string, error) {
 	os.Stdout = w
 	out := make(chan string)
 	go func() { raw, _ := io.ReadAll(r); out <- string(raw) }()
+	in, keys, err := os.Pipe() // what a terminal is told
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = keys.WriteString("size\n")
+	_ = keys.Close()
+	stdin := os.Stdin
+	os.Stdin = in
 	err = cli(t.Context(), args[0], parse(args[1:]))
+	os.Stdin = stdin
+	_ = in.Close()
 	os.Stdout = old
 	_ = w.Close()
 	return <-out, err
@@ -114,6 +124,12 @@ func TestCommands(t *testing.T) {
 		{"accounts pause ali@ornek.example", "●"},
 		{"accounts resume ali@ornek.example", "●"},
 		{"accounts remove ali@ornek.example --yes", "●"},
+		{"accounts terminal kaan@yazilim.example on", "●"},
+		{"terminal --as kaan@yazilim.example", "kaan@panel"},
+		{"accounts terminal kaan@yazilim.example off", "●"},
+		{"terminal kahve.example", "site-1@panel"},
+		{"terminal --account defne@kahve.example", "defne@panel"},
+		{"terminal --server 1", "root@panel"},
 		{"password kaan@yazilim.example", "New password"},
 		{"plans", "Başlangıç"},
 		{"servers", "panel.lab"},
@@ -142,6 +158,7 @@ func TestCommands(t *testing.T) {
 
 func TestMistakes(t *testing.T) {
 	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
+		"terminal yok.example", "terminal --as kaan@yazilim.example", "terminal --server 1 --as kaan@yazilim.example", "accounts terminal kaan@yazilim.example", "accounts terminal kaan@yazilim.example maybe", "root-terminal maybe",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)

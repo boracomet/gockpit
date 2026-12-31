@@ -37,6 +37,7 @@ func (s *Server) routes() {
 	s.server()
 	s.ai()
 	s.mcp()
+	s.terminals()
 }
 
 // Signing in, the own account and the first page
@@ -470,7 +471,7 @@ func (s *Server) sites() {
 		}
 		return s.sitePage(r, "settings", gin.H{"versions": s.versions(r.Request.Context(), x.Server), "webs": s.webs(r.Request.Context(), x.Server)})
 	})
-	for _, tab := range []string{"domains", "ssl", "security", "speed", "terminal", "remove"} {
+	for _, tab := range []string{"domains", "ssl", "security", "speed", "remove"} {
 		s.get(anyone, "/sites/:id/"+tab, "site-"+tab, func(r *req) (any, error) { return s.sitePage(r, tab, nil) })
 	}
 	// Every form on the pages of a site ends here. It sends only the fields it shows.

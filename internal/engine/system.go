@@ -318,7 +318,7 @@ func applyAccount(ctx context.Context, a core.Account) error {
 			return err
 		}
 	}
-	_, known := owned(a.Name)
+	before, known := owned(a.Name)
 	if _, err := user.Lookup(a.Name); err == nil && known != nil {
 		return core.Conflict(core.Tf("The server already has a user called %s.", "Sunucuda %s adında bir kullanıcı zaten var.", a.Name))
 	} else if err != nil {
@@ -372,6 +372,9 @@ func applyAccount(ctx context.Context, a core.Account) error {
 	}
 	if err := run(ctx, "usermod", "--shell", shell, "--groups", group, "--expiredate", expire, a.Name); err != nil {
 		return err
+	}
+	if known == nil && (before.Shell && !a.Shell || a.Suspended && !before.Suspended) {
+		_ = systemctl(ctx, "stop", fmt.Sprintf("user-%d.slice", uid)) // whoever is inside over SSH does not stay
 	}
 	if a.Password != "" {
 		if err := (cmd{name: "chpasswd", in: strings.NewReader(a.Name + ":" + a.Password + "\n")}).run(ctx); err != nil {
