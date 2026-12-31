@@ -19,10 +19,15 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
+- Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
 - Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
 - The panel's own data in SQLite or in PostgreSQL, moved from one to the other with one command
+- Test address for a site from Cloudflare, without an account and behind a home router; it ends by itself
+- Cloudflare with an own API token: domains and DNS records, records that follow the sites, wildcard certificates by DNS, encryption mode, clear the cache, development and attack mode, files and whole pages at Cloudflare, pools of its paid load balancing, a lasting tunnel for a server without open ports (all this is tested against a stand-in for its API, not with a real account)
+- The real address of visitors behind Cloudflare in nginx, Apache and OpenLiteSpeed, and sites that open only through Cloudflare
+- A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
@@ -37,10 +42,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Several users for one database | C P Y | next |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
-| Traffic limit and history | C P Y | next |
 | Terminal in the browser | C P | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
-| DNS: template, more kinds, import, second server, Cloudflare | C P Y | next |
+| DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
 | Signed releases that the panel fetches itself | C P Y L | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |

@@ -45,6 +45,17 @@ var nginxSite = tmpl("site", `# {{.S.Domain}} — written by the panel. Changes 
 {{- if .S.Rate}}
 limit_req_zone $binary_remote_addr zone=rate{{.S.ID}}:5m rate={{.S.Rate}}r/s;
 {{- end}}
+{{- if .Backs}}
+upstream panel_app{{.S.ID}} {
+	zone panel_app{{.S.ID}} 64k;
+	{{- if .S.Stick}}
+	ip_hash;
+	{{- end}}
+	{{- range .Backs}}
+	server {{.Host}} {{if .Weight}}weight={{.Weight}} max_fails=2 fail_timeout=15s{{else}}down{{end}};
+	{{- end}}
+}
+{{- end}}
 {{- if and .S.Cache .S.PHP.Version (eq .S.Web "nginx")}}
 fastcgi_cache_path {{.Cache}}/{{.S.ID}} levels=1:2 keys_zone=cache{{.S.ID}}:10m max_size=512m inactive=60m use_temp_path=off;
 {{- end}}
@@ -140,10 +151,14 @@ server {
 	location ^~ /.panel/ { internal; alias {{.Pages}}/; auth_basic off; }
 	location ~ /\.(?!well-known/) { deny all; }
 	{{- if .S.Suspended}}
-	error_page 503 /.panel/suspended.html;
+	error_page 503 /.panel/{{if .S.Over}}traffic{{else}}suspended{{end}}.html;
 	location / { return 503; }
 }
 	{{- else}}
+	{{- if .S.OnlyCloud}}
+	set $panel_direct $panel_through$uri;
+	if ($panel_direct ~ "^0(?!/\.well-known/acme-challenge/)") { return 403; }
+	{{- end}}
 	{{- if or .G.On .W.N.Inside}}
 	# Only what the visitor asked for is judged, not where the site leads it afterwards (index.php, error pages).
 	uninitialized_variable_warn off;
@@ -213,6 +228,11 @@ server {
 		{{- if .S.PHP.Version}}
 		proxy_redirect http://$host/ $scheme://$host/;
 		{{- end}}
+		{{- if .Backs}}
+		proxy_connect_timeout 5s;
+		proxy_next_upstream error timeout http_502 http_504;
+		proxy_next_upstream_tries 3;
+		{{- end}}
 		proxy_http_version 1.1;
 		proxy_set_header Host $host;
 		proxy_set_header X-Real-IP $remote_addr;
@@ -259,7 +279,7 @@ server {
 		add_header X-Cache $upstream_cache_status always;
 		{{- end}}
 	}
-	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires {{or .W.N.Keep "7d"}}; access_log off; try_files $uri /index.php?$args; }
+	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires {{or .W.N.Keep "7d"}}; try_files $uri /index.php?$args; }
 	{{- else}}
 	index {{.W.Index}};
 
@@ -397,6 +417,7 @@ var pages = map[string]string{
 	"welcome.html":   page("{{domain}}", "<p>This site is ready. Upload your files and this page is gone.</p><p>Bu site hazır. Dosyalarınızı yükleyin, bu sayfa kaybolur.</p>"),
 	"nothing.html":   page("Nothing here yet", "<p>This name leads to the server, but no site uses it.</p><p>Bu ad sunucuya ulaşıyor ama onu kullanan bir site yok.</p>"),
 	"blocked.html":   page("This page is not open to you", "<p>The owner of the site decides from where it can be opened.</p><p>Bu sayfa size açık değil. Nereden açılabileceğine site sahibi karar verir.</p>"),
+	"traffic.html":   page("This site is back soon", "<p>It had more visitors this month than its package allows. It opens again on the first of the next month.</p><p>Bu site, paketinin izin verdiğinden çok ziyaret aldı. Gelecek ayın ilk günü yeniden açılır.</p>"),
 	"suspended.html": page("This site is paused", "<p>Please contact the owner of the site.</p><p>Bu site duraklatıldı. Lütfen site sahibine ulaşın.</p>"),
 	"down.html":      page("The app is not answering", "<p>It is starting or has stopped. Please try again in a moment.</p><p>Uygulama başlıyor ya da durmuş. Lütfen biraz sonra yeniden deneyin.</p>"),
 }

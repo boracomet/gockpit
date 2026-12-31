@@ -63,7 +63,7 @@ func (e *Engine) databases() {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
-		endVisits(ctx, func(v *visit) bool { return v.db.Engine == in.Engine && v.db.Name == in.Name })
+		endVisits(ctx, func(v *toolVisit) bool { return v.db.Engine == in.Engine && v.db.Name == in.Name })
 		return nil, kindOf(in.Engine).drop(ctx, in)
 	})
 	add(e, "db.password", func(ctx context.Context, in Database, _ func(string)) (any, error) {

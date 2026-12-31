@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
@@ -19,6 +20,7 @@ import (
 type Live struct {
 	Engine *stand.Engine
 	Panel  *panel.Panel
+	Cloud  *cftest.API // stands in for Cloudflare
 	Web    *web.Server
 	Tools  http.Handler // what answers at the port of the tools
 	Stop   func()
@@ -35,12 +37,12 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
-	at, drop, err := pgtest.New()
+	place, drop, err := pgtest.New()
 	if err != nil {
 		return nil, err
 	}
-	if at != "" {
-		if err := panel.ChoosePlace(ctx, dir, at); err != nil {
+	if place != "" {
+		if err := panel.ChoosePlace(ctx, dir, place); err != nil {
 			return nil, err
 		}
 	}
@@ -48,7 +50,22 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Samples never ask a real authority for a certificate.
+	if err := p.SetSetting(ctx, "acme_directory", "http://127.0.0.1:9/"); err != nil {
+		return nil, err
+	}
 	if err := stand.Fill(ctx, p); err != nil {
+		return nil, err
+	}
+	cloud := cftest.New("kahve.example", "rapor.example")
+	at, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	far := &http.Server{Handler: cloud}
+	go func() { _ = far.Serve(at) }()
+	p.API = "http://" + at.Addr().String() + "/client/v4"
+	if err := stand.Link(ctx, p, cloud); err != nil {
 		return nil, err
 	}
 	s, err := web.New(p, os.Args[0], port)
@@ -64,5 +81,5 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	local := &http.Server{Handler: s.Local()}
 	go func() { _ = local.Serve(l) }()
 	go p.Deliver(ctx)
-	return &Live{e, p, s, tools, func() { _ = local.Close(); stop(); drop(); _ = os.RemoveAll(dir) }}, nil
+	return &Live{e, p, cloud, s, tools, func() { _ = local.Close(); _ = far.Close(); stop(); drop(); _ = os.RemoveAll(dir) }}, nil
 }

@@ -1,1 +1,1 @@
-{"hostname":"panel.lab","os":"Debian GNU/Linux 12 (bookworm)","kernel":"7.0.12-linuxkit","arch":"arm64","cores":12,"memory":8319238144,"uptime":504769,"version":"0.1.0","quota":false,"ips":["172.17.0.2"],"ready":true}
+{"hostname":"panel.lab","os":"Debian GNU/Linux 12 (bookworm)","kernel":"7.0.12-linuxkit","arch":"arm64","cores":12,"memory":8319238144,"uptime":504769,"version":"0.1.0","quota":false,"ips":["203.0.113.80"],"ready":true}

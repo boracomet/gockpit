@@ -22,12 +22,12 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 )
 
-// A visit is one database, open in one tool, for one person. The tool runs as the customer the database belongs to,
+// A toolVisit is one database, open in one tool, for one person. The tool runs as the customer the database belongs to,
 // inside the slice of that customer, and stops when nobody uses it any more. Nothing listens on a port: the panel hands
 // every request to the engine, and the engine asks PHP over a socket. How to get into the database is only in the memory
 // of the engine and goes along with each of these requests.
 
-type visit struct {
+type toolVisit struct {
 	id, tool, dir string
 	db            Database
 	uid           int
@@ -38,8 +38,8 @@ type visit struct {
 
 var visits = struct {
 	sync.Mutex
-	in map[string]*visit
-}{in: map[string]*visit{}}
+	in map[string]*toolVisit
+}{in: map[string]*toolVisit{}}
 
 const (
 	visitIdle = 30 * time.Minute
@@ -75,12 +75,12 @@ func (e *Engine) visits() {
 		return map[string]string{"id": v.id}, nil
 	})
 	add(e, "visit.close", func(ctx context.Context, in struct{ ID string }, _ func(string)) (any, error) {
-		endVisits(ctx, func(v *visit) bool { return v.id == in.ID })
+		endVisits(ctx, func(v *toolVisit) bool { return v.id == in.ID })
 		return nil, nil
 	})
 }
 
-func beginVisit(ctx context.Context, in openVisit) (*visit, error) {
+func beginVisit(ctx context.Context, in openVisit) (*toolVisit, error) {
 	php := toolPHPVersion()
 	if ownVersion(in.Tool) == "" || php == "" {
 		return nil, core.Conflict(core.Tf("%s is not installed on this server.", "Bu sunucuda %s kurulu değil.", makers[in.Tool].title))
@@ -89,7 +89,7 @@ func beginVisit(ctx context.Context, in openVisit) (*visit, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &visit{id: core.Secret(24), tool: in.Tool, dir: ownDir(in.Tool) + "/" + ownVersion(in.Tool), db: in.Database, uid: uid, began: time.Now(), used: time.Now()}
+	v := &toolVisit{id: core.Secret(24), tool: in.Tool, dir: ownDir(in.Tool) + "/" + ownVersion(in.Tool), db: in.Database, uid: uid, began: time.Now(), used: time.Now()}
 	oldest := func() (id string) {
 		visits.Lock()
 		defer visits.Unlock()
@@ -108,7 +108,7 @@ func beginVisit(ctx context.Context, in openVisit) (*visit, error) {
 		return id
 	}()
 	if oldest != "" {
-		endVisits(ctx, func(o *visit) bool { return o.id == oldest })
+		endVisits(ctx, func(o *toolVisit) bool { return o.id == oldest })
 	}
 	if err := writeStart(v.tool, v.dir); err != nil {
 		return nil, err
@@ -132,7 +132,7 @@ func beginVisit(ctx context.Context, in openVisit) (*visit, error) {
 }
 
 // visitParams is what the tool gets to know with every request.
-func visitParams(in openVisit, v *visit) map[string]string {
+func visitParams(in openVisit, v *toolVisit) map[string]string {
 	kind := core.DBKindOf(in.Engine)
 	p := map[string]string{"VISIT_DB": in.Name, "VISIT_USER": v.guest.name, "VISIT_PASSWORD": v.guest.password, "VISIT_TITLE": kind.Title, "VISIT_SECRET": core.Secret(32), "VISIT_LANG": "en",
 		"VISIT_HOST": "127.0.0.1:" + strconv.Itoa(kind.Port), "VISIT_DRIVER": map[string]string{"postgresql": "pgsql", "mongodb": "mongo"}[in.Engine]}
@@ -145,7 +145,7 @@ func visitParams(in openVisit, v *visit) map[string]string {
 	return p
 }
 
-func startVisit(ctx context.Context, v *visit, php, run string) error {
+func startVisit(ctx context.Context, v *toolVisit, php, run string) error {
 	conf := visitRun + "/" + v.id + ".conf"
 	if err := os.WriteFile(conf, []byte(`[global]
 daemonize = no
@@ -184,7 +184,7 @@ php_admin_flag[expose_php] = off
 	return cmd{name: "systemd-run", args: append(args, "/usr/sbin/php-fpm"+php, "--nodaemonize", "--fpm-config", conf)}.run(ctx)
 }
 
-func (v *visit) end(ctx context.Context) {
+func (v *toolVisit) end(ctx context.Context) {
 	ctx = context.WithoutCancel(ctx)
 	_ = systemctl(ctx, "stop", visitUnit(v.id))
 	if v.guest.done != nil {
@@ -194,8 +194,8 @@ func (v *visit) end(ctx context.Context) {
 }
 
 // endVisits ends the visits that which picks.
-func endVisits(ctx context.Context, which func(*visit) bool) {
-	var over []*visit
+func endVisits(ctx context.Context, which func(*toolVisit) bool) {
+	var over []*toolVisit
 	visits.Lock()
 	for id, v := range visits.in {
 		if which(v) {
@@ -220,10 +220,10 @@ func (e *Engine) watchVisits(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			endVisits(ctx, func(*visit) bool { return true })
+			endVisits(ctx, func(*toolVisit) bool { return true })
 			return
 		case <-t.C:
-			endVisits(ctx, func(v *visit) bool { return time.Since(v.used) > visitIdle || time.Since(v.began) > visitLife })
+			endVisits(ctx, func(v *toolVisit) bool { return time.Since(v.used) > visitIdle || time.Since(v.began) > visitLife })
 		}
 	}
 }
@@ -297,7 +297,7 @@ func (e *Engine) serveVisit(w http.ResponseWriter, r *http.Request) {
 	c, err := visitDial(v)
 	if err != nil {
 		slog.Warn("a tool does not answer", "tool", v.tool, "err", err)
-		endVisits(r.Context(), func(o *visit) bool { return o == v })
+		endVisits(r.Context(), func(o *toolVisit) bool { return o == v })
 		fail(w, visitOver)
 		return
 	}
@@ -333,7 +333,7 @@ func (e *Engine) serveVisit(w http.ResponseWriter, r *http.Request) {
 
 // visitDial reaches the PHP of a visit. The folder of the socket belongs to the customer, so what answers there has to be
 // a process of this customer before it hears a word.
-func visitDial(v *visit) (net.Conn, error) {
+func visitDial(v *toolVisit) (net.Conn, error) {
 	c, err := net.DialTimeout("unix", visitRun+"/"+v.id+"/php.sock", 5*time.Second)
 	if err != nil {
 		return nil, err

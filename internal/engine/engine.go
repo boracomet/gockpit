@@ -48,6 +48,8 @@ func New() *Engine {
 	e.caches()
 	e.files()
 	e.services()
+	e.visitors()
+	e.tunnels()
 	return e
 }
 

@@ -39,7 +39,7 @@ func writeStart(tool, dir string) error {
 var toolPages = map[string][]string{"adminer": {"index.php"}, "phpmyadmin": {"index.php", "url.php", "js/messages.php"}}
 
 func init() {
-	ended := func(name string) { endVisits(context.Background(), func(v *visit) bool { return v.tool == name }) }
+	ended := func(name string) { endVisits(context.Background(), func(v *toolVisit) bool { return v.tool == name }) }
 	makers["phpmyadmin"] = maker{name: "phpmyadmin", title: "phpMyAdmin", need: 300 << 20, why: noReason, before: toolPHP, find: findPhpMyAdmin, unpack: unpackPhpMyAdmin, changed: ended}
 	makers["adminer"] = maker{name: "adminer", title: "Adminer", need: 20 << 20, why: noReason, before: toolPHP, find: findAdminer, unpack: unpackAdminer, changed: ended}
 }

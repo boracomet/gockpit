@@ -283,14 +283,14 @@ var tools = []tool{
 	{name: "show_site", about: "Everything about one website: its settings, whether it runs, its certificate and its databases.", method: look, path: "/sites/{site}", args: []arg{argSite}},
 	{name: "site_choices", about: "Which versions of PHP, Node.js and other languages, which web servers and which programs to install (WordPress and others) a new website can have here.", method: look, path: "/sites/new"},
 	{name: "make_site", about: "Makes a website. With \"app\" it also installs a program such as WordPress and answers with its login. The domain has to lead to this server for a certificate.", method: act, path: "/sites", args: []arg{
-		need("domain", "The domain, without www"), one("kind", "php when left out; other is any program that listens on a port", "php", "node", "python", "static", "other", "proxy"), text("version", "Version of the language, see site_choices"), yes("www", "Also answer at www."),
+		text("domain", "The domain, without www. Leave it out when there is none yet, then test_address shows the site"), one("kind", "php when left out; other is any program that listens on a port", "php", "node", "python", "static", "other", "proxy"), text("version", "Version of the language, see site_choices"), yes("www", "Also answer at www."),
 		text("app", "A program to install, by its name in site_choices"), text("title", "Title of the website, for \"app\""), text("admin", "Login name for \"app\""), text("email", "E-mail address for \"app\""),
 		text("start", "The command that starts a program, for node, python and the like"), text("proxy", "Where a proxy leads, http://127.0.0.1:3000"), text("git_url", "A git address the files come from"), text("git_branch", "Branch"), argFor}},
 	{name: "change_site", about: "Changes settings of a website. Only the fields you send change; a list replaces the old list.", method: act, path: "/sites/{site}", danger: true, args: []arg{argSite,
 		text("php_version", "8.4").as("php.version"), num("php_memory", "MB a request may use").as("php.memory"), num("php_upload", "Largest upload in MB").as("php.upload"), num("php_time", "Seconds a request may take").as("php.time"),
 		yes("php_errors", "Show errors to visitors. Only while looking for a mistake").as("php.errors"), yes("ioncube", "Load ionCube").as("php.ioncube"), {name: "php_ini", kind: "pairs", about: "Other settings of PHP, all of them", to: "php.ini"},
 		text("program_version", "Version of Node.js, Python …").as("app.version"), text("install", "The command that prepares the program, npm install").as("app.install"), text("start", "The command that starts it").as("app.start"), {name: "env", kind: "pairs", about: "Environment variables, all of them", to: "app.env"}, yes("stopped", "Keep the program off").as("app.stopped"),
-		one("web", "Which web server runs the PHP", "nginx", "apache", "openlitespeed", "litespeed"), text("public", "The folder visitors see, below the folder of the site"), text("proxy", "Where a proxy leads"),
+		one("web", "Which web server runs the PHP", "nginx", "apache", "openlitespeed", "litespeed"), text("public", "The folder visitors see, below the folder of the site"), text("proxy", "Where a proxy leads"), list("targets", "More than one target for a proxy"),
 		list("aliases", "Other domains that show the same website"), one("main", "Send everybody to this form of the domain, empty for neither", "www", "bare", ""), yes("force_https", "Send visitors to https"), yes("hsts", "Browsers use https only from now on. Hard to take back"),
 		yes("cache", "Keep finished pages and answer from there"), yes("waf", "Keep known attacks out"), yes("hotlink", "Other websites may not show the pictures of this one"), yes("no_robots", "Ask search engines to stay away"),
 		text("git_url", "A git address the files come from").as("git.url"), text("git_branch", "Branch").as("git.branch"), yes("backup", "Back it up every night")}},
@@ -357,6 +357,15 @@ var tools = []tool{
 	{name: "save_record", about: "Adds a DNS record, or changes one with its id.", method: act, path: "/dns/{domain}/records", danger: true, args: []arg{argZone, num("id", "The record to change"), need("name", "@ for the domain itself, or the part in front of it"), one("type", "", "A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA").must(), need("value", "What it says"), num("prio", "For MX and SRV"), num("ttl", "Seconds it may be remembered")}},
 	{name: "remove_record", about: "Deletes a DNS record.", method: act, path: "/dns/{domain}/records/{record}/remove", danger: true, args: []arg{argZone, num("record", "Its number from show_domain").must()}},
 
+	{name: "test_address", about: "Gives a website a public address at Cloudflare for a while, to show it before it has a domain. Its answer or show_site holds the address.", method: act, path: "/sites/{site}/test", args: []arg{argSite, num("minutes", "How long, 60 when left out")}},
+	{name: "end_test_address", about: "Closes the test address of a website.", method: act, path: "/sites/{site}/test/end", args: []arg{argSite}},
+	{name: "show_cloudflare", about: "The linked Cloudflare account and its domains.", method: look, path: "/cloudflare"},
+	{name: "show_cloudflare_domain", about: "A domain at Cloudflare: records and settings.", method: look, path: "/cloudflare/{domain}", args: []arg{argCloud}},
+	{name: "save_cloudflare_record", about: "Adds a DNS record at Cloudflare, or changes one with its id.", method: act, path: "/cloudflare/{domain}/records", danger: true, args: []arg{argCloud, text("id", "The record to change"), need("name", "@ for the domain itself, or the part in front of it"), one("type", "", panel.CloudTypes...).must(), need("value", "What it says"), yes("proxied", "Visitors go through Cloudflare"), num("prio", "For MX and SRV")}},
+	{name: "remove_cloudflare_record", about: "Deletes a DNS record at Cloudflare.", method: act, path: "/cloudflare/{domain}/records/{record}/remove", danger: true, args: []arg{argCloud, need("record", "Its id from show_cloudflare_domain")}},
+	{name: "set_cloudflare", about: "Changes a setting of a domain at Cloudflare. ssl: off, flexible, full or strict (strict is right here); development: on asks the server for every page for three hours; attack: on checks every visitor.", method: act, path: "/cloudflare/{domain}/set/{what}", danger: true, args: []arg{argCloud, one("what", "", "ssl", "development", "attack").must(), need("value", "on, off or the mode")}},
+	{name: "clear_cloudflare", about: "Makes Cloudflare forget its copies of a domain, all or single addresses.", method: act, path: "/cloudflare/{domain}/purge", args: []arg{argCloud, list("files", "Whole addresses; all when left out")}},
+
 	{name: "list_work", about: "What runs in the background or ran lately.", method: look, path: "/tasks"},
 	{name: "show_work", about: "How far one piece of work is, with its log.", method: look, path: "/tasks/{id}", args: []arg{num("id", "Its number").must()}},
 	{name: "activity", about: "Who changed what lately.", method: look, path: "/activity"},
@@ -366,6 +375,8 @@ var tools = []tool{
 	{name: "show_account", about: "One account: its websites and how much of its limits is used.", role: panel.Reseller, method: look, path: "/customers/{account}", args: []arg{argPerson}},
 	{name: "make_account", about: "Makes an account. Without \"invite\" the answer holds the password.", role: panel.Reseller, method: act, path: "/customers", args: []arg{need("email", "E-mail address"), text("name", "Name of the person"), one("role", "customer when left out", panel.Customer, panel.Reseller), {name: "package", kind: "package", about: "Name of the package", to: "plan"}, yes("invite", "Send a letter with a link to choose the password"), one("locale", "Language of the panel", "tr", "en")}},
 	{name: "pause_account", about: "Switches an account and its websites off, or on again.", role: panel.Reseller, method: act, path: "/customers/{account}/pause", danger: true, args: []arg{argPerson, yes("on", "true switches it off, false on again").must()}},
+	{name: "show_traffic", about: "What visitors downloaded from your websites, by month and by website, and how much of the package is used.", method: look, path: "/account/usage"},
+	{name: "open_traffic", about: "Opens the websites of an account whose traffic is used up, until the end of the month.", role: panel.Reseller, method: act, path: "/customers/{account}/traffic", args: []arg{argPerson}},
 	{name: "remove_account", about: "Deletes an account with its websites, databases and letters for good.", role: panel.Reseller, method: act, path: "/customers/{account}/remove", danger: true, args: []arg{argPerson, argConfirm("Its e-mail address")}},
 	{name: "list_packages", about: "The packages and their limits. -1 means no limit; disk and RAM are in MB.", role: panel.Reseller, method: look, path: "/plans", shape: part("plans")},
 
@@ -384,6 +395,7 @@ var (
 	argDatabase = arg{name: "database", kind: "database", about: "Its name", need: true}
 	argMail     = arg{name: "domain", kind: "mail", about: "The domain", need: true}
 	argZone     = arg{name: "domain", kind: "zone", about: "The domain", need: true}
+	argCloud    = arg{name: "domain", kind: "text", about: "The domain", need: true}
 	argPerson   = arg{name: "account", kind: "person", about: "E-mail address of the account", need: true}
 	argServer   = arg{name: "server", kind: "number", about: "Its number from list_servers", need: true}
 )

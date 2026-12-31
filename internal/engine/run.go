@@ -389,42 +389,33 @@ func siteStats(id int64) (*Stats, error) {
 			sc := bufio.NewScanner(io.LimitReader(r, left))
 			sc.Buffer(make([]byte, 64<<10), 1<<20)
 			for sc.Scan() {
-				l := sc.Text()
+				l := sc.Bytes()
 				left -= int64(len(l))
-				ip, rest, _ := strings.Cut(l, " ")
-				_, rest, _ = strings.Cut(rest, "[")
-				if len(rest) < 27 || rest[:10] < since {
+				v, ok := visitOf(l)
+				if !ok || v.day < since {
 					continue
 				}
-				part := strings.SplitN(rest, `"`, 7) // date], request, status bytes, referer, "", agent
-				if len(part) < 6 {
-					continue
-				}
-				date := rest[:10]
-				d := days[date]
+				d := days[v.day]
 				if d == nil {
-					d = &Day{Date: date}
-					days[date], who[date] = d, map[string]bool{}
+					d = &Day{Date: v.day}
+					days[v.day], who[v.day] = d, map[string]bool{}
 				}
 				d.Hits++
-				if len(who[date]) < 200_000 {
-					who[date][ip+part[5]] = true
+				d.Bytes += v.bytes
+				if len(who[v.day]) < 200_000 {
+					who[v.day][v.ip+string(v.agent)] = true
 				}
-				var status string
-				var bytes int64
-				_, _ = fmt.Sscan(part[2], &status, &bytes)
-				d.Bytes += bytes
-				if len(status) == 3 {
-					codes[status]++
+				if v.status != "" {
+					codes[v.status]++
 				}
-				req := strings.Fields(part[1])
-				if len(req) >= 2 && status == "200" && req[0] == "GET" {
+				req := strings.Fields(string(v.request))
+				if len(req) >= 2 && v.status == "200" && req[0] == "GET" {
 					p, _, _ := strings.Cut(req[1], "?")
 					if ext := filepath.Ext(p); (ext == "" || ext == ".php" || ext == ".html") && len(pages) < 50_000 {
 						pages[p]++
 					}
 				}
-				if ref := part[3]; strings.HasPrefix(ref, "http") && len(from) < 50_000 {
+				if ref := string(v.from); strings.HasPrefix(ref, "http") && len(from) < 50_000 {
 					_, h, _ := strings.Cut(ref, "://")
 					h, _, _ = strings.Cut(h, "/")
 					from[h]++

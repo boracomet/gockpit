@@ -528,8 +528,11 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 			}
 		}
 	}
-	endVisits(ctx, func(v *visit) bool { return v.db.Account == name })
+	endVisits(ctx, func(v *toolVisit) bool { return v.db.Account == name })
 	if err := removeCaches(ctx, name); err != nil {
+		return err
+	}
+	if err := e.putTunnel(ctx, name, "", quiet); err != nil {
 		return err
 	}
 	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))

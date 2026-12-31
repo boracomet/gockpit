@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -133,11 +134,34 @@ func (p *Panel) rules(ctx context.Context, u *User, old, s *core.Site) error {
 		return core.ErrDenied
 	}
 	s.App.Port = old.App.Port
-	if s.Kind != core.KindProxy || s.Proxy == old.Proxy && old.Kind == core.KindProxy {
+	if s.Kind != core.KindProxy {
 		return nil
 	}
+	had := []string{}
+	if old.Kind == core.KindProxy {
+		had = append(had, strings.TrimSuffix(old.Proxy, "/"))
+		for _, b := range old.Backs() {
+			had = append(had, b.URL)
+		}
+	}
+	all := []string{strings.TrimSuffix(s.Proxy, "/")}
+	for _, b := range s.Backs() {
+		all = append(all, b.URL)
+	}
+	for _, a := range all {
+		if !slices.Contains(had, a) {
+			if err := outsider(ctx, a); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// outsider makes sure that the target of a customer's proxy is not this server or something in its own network.
+func outsider(ctx context.Context, target string) error {
 	bad := core.Bad("proxy", core.T("Write the address of a server on the internet. For a program on this server choose Node.js, Python or another program instead.", "İnternetteki bir sunucunun adresini yazın. Bu sunucudaki bir program için Node.js, Python ya da başka program türünü seçin."))
-	t, err := url.Parse(s.Proxy)
+	t, err := url.Parse(target)
 	if err != nil {
 		return bad
 	}
