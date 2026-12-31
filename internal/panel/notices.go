@@ -153,8 +153,13 @@ func (p *Panel) Invite(ctx context.Context, u *User, id int64) error {
 
 // newPlace writes to somebody who signs in from a network they were not seen in for 90 days.
 func (p *Panel) newPlace(ctx context.Context, u *User, agent string) {
+	id, _, _ := u.seat()
+	who := "email NOT IN (SELECT email FROM users WHERE boss = ?1) AND ?3 <> ''"
+	if u.Boss != 0 {
+		who = "email = ?3"
+	}
 	ips, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) },
-		`SELECT DISTINCT ip FROM audit WHERE user = ? AND action IN ('login', 'login.google', 'login.passkey') AND at > ?`, u.ID, p.now()-90*86400)
+		`SELECT DISTINCT ip FROM audit WHERE user = ?1 AND `+who+` AND action IN ('login', 'login.google', 'login.passkey') AND at > ?2`, id, p.now()-90*86400, u.Email)
 	if err != nil || len(ips) == 0 { // nobody is surprised by the very first time
 		return
 	}

@@ -66,7 +66,8 @@ func (p *Panel) Place(ctx context.Context, host string, secure bool) Place {
 
 // Welcomes tells whether somebody may sign in here.
 func (at Place) Welcomes(u *User) bool {
-	return at.Owner == 0 || u.Role == Admin || u.ID == at.Owner || u.Parent == at.Owner
+	id, role, parent := u.seat()
+	return at.Owner == 0 || role == Admin || id == at.Owner || parent == at.Owner
 }
 
 // Address is a name of the panel that belongs to a reseller.
@@ -532,7 +533,7 @@ func (p *Panel) renewAddresses(ctx context.Context) {
 // one. Letters lead there.
 func (p *Panel) PanelOf(ctx context.Context, user int64) (host, name string) {
 	var own, brandName, person string
-	err := p.DB.QueryRowContext(ctx, `SELECT a.name, COALESCE(r.name, ''), b.name FROM users u JOIN addresses a ON a.user = u.parent JOIN users b ON b.id = u.parent LEFT JOIN resellers r ON r.user = u.parent WHERE u.id = ? AND a.cert_until > ? ORDER BY a.id LIMIT 1`, user, p.now()).Scan(&own, &brandName, &person)
+	err := p.DB.QueryRowContext(ctx, `SELECT a.name, COALESCE(r.name, ''), b.name FROM users u JOIN users b ON b.id = u.parent JOIN addresses a ON a.user = b.id LEFT JOIN resellers r ON r.user = b.id WHERE u.id = (SELECT COALESCE(boss, id) FROM users WHERE id = ?) AND a.cert_until > ? ORDER BY a.id LIMIT 1`, user, p.now()).Scan(&own, &brandName, &person)
 	if err != nil {
 		return p.Home(ctx), brand.Name
 	}

@@ -19,7 +19,7 @@ const (
 	Customer = "customer"
 )
 
-// User is a person with an account: an administrator, a reseller or a customer.
+// User is a person with an account: an administrator, a reseller or a customer. Somebody of a team is one too, see team.go.
 type User struct {
 	ID        int64       `json:"id"`
 	Role      string      `json:"role"`
@@ -41,6 +41,10 @@ type User struct {
 	Note      string      `json:"note,omitempty"`
 	Created   int64       `json:"created"`
 
+	Boss   int64  `json:"-"` // for somebody of a team: the owner of the account they work in
+	Rights Rights `json:"-"` // and what they may do there
+	Mate   *User  `json:"-"` // who of the team works in this account right now, see Acting
+
 	By       *User  `json:"-"` // who looks at the panel as this person
 	IP       string `json:"-"`
 	Session  string `json:"-"`
@@ -51,21 +55,34 @@ type User struct {
 	password string
 	totp     string
 	ready    bool
+	boss     struct {
+		role   string
+		parent int64
+	}
 }
 
-func (u *User) Staff() bool { return u.Role != Customer }
+// Staff tells whether somebody looks after others. Not everybody in the team of a reseller does.
+func (u *User) Staff() bool { return u.May(PartCustomers) }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, (SELECT count(*) FROM passkeys k WHERE k.user = users.id), over, open`
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, (SELECT count(*) FROM passkeys k WHERE k.user = users.id),
+	COALESCE(boss,0), rights, COALESCE((SELECT b.role FROM users b WHERE b.id = users.boss), ''), COALESCE((SELECT b.parent FROM users b WHERE b.id = users.boss), 0), COALESCE((SELECT b.suspended FROM users b WHERE b.id = users.boss), 0)`
 
 func scanUser(scan func(...any) error) (u User, err error) {
-	var limits string
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Passkeys, &u.Over, &u.Open); err != nil {
+	var limits, rights string
+	var paused bool
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Passkeys, &u.Boss, &rights, &u.boss.role, &u.boss.parent, &paused); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
 		return u, err
 	}
 	u.TwoFactor = u.Phone || u.Passkeys > 0
+	if u.Boss != 0 {
+		u.Suspended = u.Suspended || paused // the team waits with the owner
+		if err := json.Unmarshal([]byte(rights), &u.Rights); err != nil {
+			return u, err
+		}
+	}
 	return u, readLimits(limits, &u.Limits)
 }
 
@@ -87,7 +104,7 @@ func (p *Panel) Person(ctx context.Context, u *User, id int64) (User, error) {
 	if err != nil {
 		return t, err
 	}
-	if u.Role == Admin || u.Role == Reseller && t.Parent == u.ID {
+	if t.Boss == 0 && u.Staff() && (u.Role == Admin || t.Parent == u.ID) {
 		return t, nil
 	}
 	return User{}, core.ErrNotFound
@@ -100,7 +117,7 @@ func (p *Panel) People(ctx context.Context, u *User, role string) ([]User, error
 	}
 	where, args := "parent = ?", []any{u.ID}
 	if u.Role == Admin {
-		where, args = "1 = 1", nil
+		where, args = "boss IS NULL", nil
 	}
 	if role != "" {
 		where, args = where+" AND role = ?", append(args, role)
@@ -136,7 +153,7 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 	if in.Role == "" {
 		in.Role = Customer
 	}
-	if u != nil && (u.Role == Customer || u.Role == Reseller && in.Role != Customer) || in.Role != Admin && in.Role != Reseller && in.Role != Customer {
+	if u != nil && (!u.Staff() || (u.Role == Reseller || u.Mate != nil) && in.Role != Customer) || in.Role != Admin && in.Role != Reseller && in.Role != Customer {
 		return n, core.ErrDenied
 	}
 	if in.Invite && !p.CanPost(ctx) {
@@ -339,8 +356,11 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 	if err != nil {
 		return err
 	}
-	if t.ID == u.ID {
+	if t.ID == u.ID || u.Mate != nil && t.Role != Customer {
 		return core.ErrDenied // the own account has its own page
+	}
+	if u.Mate != nil && (!strings.EqualFold(strings.TrimSpace(in.Email), t.Email) || in.Password != "" || in.Plan != 0 && in.Plan != t.Plan) {
+		return errTeam // how a customer signs in and what they get stays with the owner
 	}
 	if in.Email, err = core.Email("email", in.Email); err != nil {
 		return err
@@ -406,7 +426,7 @@ func (p *Panel) Suspend(ctx context.Context, u *User, id int64, on bool) (int64,
 	if err != nil {
 		return 0, err
 	}
-	if t.ID == u.ID || t.Role == Admin {
+	if t.ID == u.ID || t.Role == Admin || u.Mate != nil && t.Role != Customer {
 		return 0, core.ErrDenied
 	}
 	all := []User{t}
@@ -426,7 +446,7 @@ func (p *Panel) Suspend(ctx context.Context, u *User, id int64, on bool) (int64,
 			return 0, err
 		}
 		if on {
-			if _, err := p.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user = ?`, x.ID); err != nil {
+			if _, err := p.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user = ?1 OR user IN (SELECT id FROM users WHERE boss = ?1)`, x.ID); err != nil {
 				return 0, err
 			}
 		}
@@ -452,7 +472,7 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 	if err != nil {
 		return 0, err
 	}
-	if t.ID == u.ID {
+	if t.ID == u.ID || u.Mate != nil && t.Role != Customer {
 		return 0, core.ErrDenied
 	}
 	if name != t.Account {

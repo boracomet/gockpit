@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/boracomet/gockpit/internal/wire"
@@ -27,3 +28,14 @@ func (p *Panel) Pretend(t *testing.T, here func(name string) bool, order func(na
 }
 
 func (p *Panel) RenewAddresses(ctx context.Context) { p.renewAddresses(ctx) }
+
+// Link is what a letter for a new password leads to.
+func (p *Panel) Link(t *testing.T, user int64) string {
+	path, err := p.resetLink(t.Context(), user, inviteLife)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path[strings.LastIndex(path, "/")+1:]
+}
+
+var MailMoves = mailMoves

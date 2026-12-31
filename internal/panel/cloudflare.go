@@ -365,10 +365,42 @@ func (p *Panel) SaveCloudRecord(ctx context.Context, u *User, zone string, in Cl
 		}
 		r.Content, r.Data = "", map[string]any{"flags": atoi(f[0]), "tag": f[1], "value": strings.Trim(f[2], `"`)}
 	}
+	if err := p.cloudMail(ctx, u, c, z, in.ID, &r); err != nil {
+		return err
+	}
 	if _, err := c.SaveRecord(ctx, z.ID, r); err != nil {
 		return err
 	}
 	p.Audit(ctx, u, "cloud.record", name+" "+in.Type)
+	return nil
+}
+
+// cloudMail asks the same of a record at Cloudflare as changeZone does here: record id becomes r, or goes when r is nil.
+func (p *Panel) cloudMail(ctx context.Context, u *User, c *cloudflare.Client, z cloudflare.Zone, id string, r *cloudflare.Record) error {
+	in, err := p.signedIn(ctx, u, z.Name)
+	if err != nil || len(in) == 0 {
+		return err
+	}
+	all, err := c.Records(ctx, z.ID)
+	if err != nil {
+		return err
+	}
+	plain := func(r cloudflare.Record) core.Record {
+		return core.Record{Name: r.Name, Type: r.Type, Value: r.Content}
+	}
+	var before, after []core.Record
+	for _, x := range all {
+		before = append(before, plain(x))
+		if x.ID != id {
+			after = append(after, plain(x))
+		}
+	}
+	if r != nil {
+		after = append(after, plain(*r))
+	}
+	if mailMoves(z.Name, in, before, after) {
+		return errMailKey
+	}
 	return nil
 }
 
@@ -379,6 +411,9 @@ func digits(s string) bool {
 func (p *Panel) RemoveCloudRecord(ctx context.Context, u *User, zone, record string) error {
 	c, z, err := p.ownZone(ctx, u, zone)
 	if err != nil {
+		return err
+	}
+	if err := p.cloudMail(ctx, u, c, z, record, nil); err != nil {
 		return err
 	}
 	p.Audit(ctx, u, "cloud.record.remove", z.Name)

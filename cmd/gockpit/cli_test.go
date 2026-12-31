@@ -114,6 +114,18 @@ func TestCommands(t *testing.T) {
 		{"accounts pause ali@ornek.example", "●"},
 		{"accounts resume ali@ornek.example", "●"},
 		{"accounts remove ali@ornek.example --yes", "●"},
+		{"team --as defne@kahve.example", "elif@tasarim.example"},
+		{"team add ayse@ornek.example --may sites --sites rapor.example --name Ayşe --as defne@kahve.example", "Password"},
+		{"team --as defne@kahve.example", "rapor.example"},
+		{"sites --as ayse@ornek.example", "rapor.example"},
+		{"run rapor.example id --as ayse@ornek.example", "●"},
+		{"team set ayse@ornek.example --parts mail,dns --look --sites all --as defne@kahve.example", "●"},
+		{"team --as defne@kahve.example", "E-mail, Domains · only looking"},
+		{"mail --as ayse@ornek.example", "info@kahve.example"},
+		{"team pause ayse@ornek.example --as defne@kahve.example", "●"},
+		{"team --as defne@kahve.example", "paused"},
+		{"team resume ayse@ornek.example --as defne@kahve.example", "●"},
+		{"team remove ayse@ornek.example --yes --as defne@kahve.example", "●"},
 		{"password kaan@yazilim.example", "New password"},
 		{"plans", "Başlangıç"},
 		{"plans add Bayi-adres --role reseller --addresses on", "●"},
@@ -163,7 +175,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
+	for _, line := range []string{"nothing", "team add x@y.example", "team add x@y.example --may king", "team remove nobody@y.example --yes", "sites --as nobody@y.example", "databases --as elif@tasarim.example", "team --as elif@tasarim.example", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
 		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {

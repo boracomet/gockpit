@@ -20,6 +20,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Resellers have addresses of their own for the panel, with own certificate, name and logo; only they and their customers sign in there; the administrator adds them or lets the reseller do it
 - Sign-in with passkeys and with Google (each reseller with an own Google client; not tried with the real Google yet), two-step sign-in with an app or a passkey, recovery codes; the second step can be a duty for staff, for everybody or for the customers of a reseller
+- A team for every account: other people sign in with their own e-mail address and work there. Ready roles (everything, websites and files, e-mail, databases, only looking) or single parts, for all websites or only some; the others stay out of sight. One list says for every address who may use it, for pages, command line, API and AI programs alike. What each one did stands in the activity log
 - Sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
 - Updates of the system by hand or, for security, every night
@@ -42,7 +43,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Mailing lists, calendars and contacts | C P | mail branch |
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
-| Team users with roles | C P Y L | next |
 | Terminal in the browser | C P | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
 | DNS: template, more kinds, import, second server | C P Y | next |

@@ -11,6 +11,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/panel"
 )
 
 // The API for other programs: the same things an AI program can do, one address each, with names instead of numbers.
@@ -79,6 +80,10 @@ func (s *Server) program(c *gin.Context, strict bool) *req {
 		return nil
 	}
 	c.Set("user", u)
+	if !u.May(panel.PartAI) {
+		s.fail(c, panel.ErrPart)
+		return nil
+	}
 	return &req{Context: c, s: s, U: u, P: s.P}
 }
 

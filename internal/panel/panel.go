@@ -154,11 +154,12 @@ type Task struct {
 	Link    string     `json:"link"`
 	Created int64      `json:"created"`
 	Ended   int64      `json:"ended"`
+	by      int64      // who of a team started it
 }
 
 func scanTask(scan func(...any) error) (t Task, err error) {
 	var title, bad string
-	if err = scan(&t.ID, &t.User, &title, &t.State, &t.Log, &bad, &t.Link, &t.Created, &t.Ended); err != nil {
+	if err = scan(&t.ID, &t.User, &title, &t.State, &t.Log, &bad, &t.Link, &t.Created, &t.Ended, &t.by); err != nil {
 		return t, err
 	}
 	_ = json.Unmarshal([]byte(title), &t.Title)
@@ -169,7 +170,7 @@ func scanTask(scan func(...any) error) (t Task, err error) {
 	return t, nil
 }
 
-const taskCols = `id, user, title, state, log, error, link, created, ended`
+const taskCols = `id, user, title, state, log, error, link, created, ended, COALESCE(by, 0)`
 
 func (p *Panel) Task(ctx context.Context, u *User, id int64) (Task, error) {
 	t, err := scanTask(p.DB.QueryRowContext(ctx, `SELECT `+taskCols+` FROM tasks WHERE id = ?`, id).Scan)
@@ -179,11 +180,21 @@ func (p *Panel) Task(ctx context.Context, u *User, id int64) (Task, error) {
 	if err == nil && t.User != u.ID {
 		_, err = p.Person(ctx, u, t.User)
 	}
-	return t, err
+	if err == nil && u.Mate != nil && !u.Mate.Rights.whole() && t.by != u.Mate.ID {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return Task{}, err
+	}
+	return t, nil
 }
 
 func (p *Panel) Tasks(ctx context.Context, u *User, n int) ([]Task, error) {
-	return store.Query(ctx, p.DB, scanTask, `SELECT id, user, title, state, '', error, link, created, ended FROM tasks WHERE user = ? OR ? = 'admin' ORDER BY id DESC LIMIT ?`, u.ID, u.Role, n)
+	where, args := "(user = ? OR ? = 'admin')", []any{u.ID, u.Role}
+	if u.Mate != nil && !u.Mate.Rights.whole() {
+		where, args = "by = ?", []any{u.Mate.ID}
+	}
+	return store.Query(ctx, p.DB, scanTask, `SELECT id, user, title, state, '', error, link, created, ended, 0 FROM tasks WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, n)...)
 }
 
 const maxLog = 200 << 10
@@ -194,7 +205,11 @@ func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string
 	if err != nil {
 		return 0, err
 	}
-	res, err := p.DB.ExecContext(ctx, `INSERT INTO tasks (user, title, state, link, created) VALUES (?, ?, 'running', ?, ?)`, u.ID, string(raw), link, p.now())
+	var by any
+	if u.Mate != nil {
+		by = u.Mate.ID
+	}
+	res, err := p.DB.ExecContext(ctx, `INSERT INTO tasks (user, by, title, state, link, created) VALUES (?, ?, ?, 'running', ?, ?)`, u.ID, by, string(raw), link, p.now())
 	if err != nil {
 		return 0, err
 	}
@@ -260,16 +275,26 @@ func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string
 	return id, nil
 }
 
-// Audit keeps who did what.
+// Audit keeps who did what. What somebody of a team does stands in the list of the account they work in, with their name.
 func (p *Panel) Audit(ctx context.Context, u *User, action, detail string) {
-	by := u.Via
-	if u.By != nil {
+	id, by := u.ID, u.Via
+	switch {
+	case u.By != nil:
 		by = u.By.Email
+	case u.Mate != nil:
+		by = u.Mate.Email
+		if u.Via != "" {
+			by += viaMark + u.Via
+		}
+	case u.Boss != 0:
+		id = u.Boss
 	}
-	if _, err := p.DB.ExecContext(context.WithoutCancel(ctx), `INSERT INTO audit (at, user, email, by, ip, action, detail) VALUES (?,?,?,?,?,?,?)`, p.now(), u.ID, u.Email, by, u.IP, action, detail); err != nil {
+	if _, err := p.DB.ExecContext(context.WithoutCancel(ctx), `INSERT INTO audit (at, user, email, by, ip, action, detail) VALUES (?,?,?,?,?,?,?)`, p.now(), id, u.Email, by, u.IP, action, detail); err != nil {
 		slog.Error("activity not written down", "action", action, "err", err)
 	}
 }
+
+const viaMark = " · " // between somebody of a team and the app password of their program
 
 type Entry struct {
 	At     int64  `json:"at"`
@@ -282,6 +307,10 @@ type Entry struct {
 
 func (p *Panel) Activity(ctx context.Context, u *User, n int) ([]Entry, error) {
 	where, args := p.below(u, "user")
+	if u.Mate != nil && !u.Mate.Rights.whole() { // the names of things the others work on are not for them
+		m := u.Mate.Email
+		where, args = where+" AND (email = ? OR by = ? OR instr(by, ?) = 1)", append(args, m, m, m+viaMark)
+	}
 	return store.Query(ctx, p.DB, func(scan func(...any) error) (e Entry, err error) {
 		return e, scan(&e.At, &e.Email, &e.By, &e.IP, &e.Action, &e.Detail)
 	}, `SELECT at, email, by, ip, action, detail FROM audit WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, n)...)
@@ -289,10 +318,11 @@ func (p *Panel) Activity(ctx context.Context, u *User, n int) ([]Entry, error) {
 
 // below limits a question to what somebody may see: everything, their customers, or only their own.
 func (p *Panel) below(u *User, col string) (where string, args []any) {
-	switch u.Role {
-	case Admin:
+	switch {
+	case !u.Staff():
+	case u.Role == Admin:
 		return "1 = 1", nil
-	case Reseller:
+	default:
 		return "(" + col + " = ? OR " + col + " IN (SELECT id FROM users WHERE parent = ?))", []any{u.ID, u.ID}
 	}
 	return col + " = ?", []any{u.ID}

@@ -231,6 +231,9 @@ func (s *Server) login() {
 		ticket := cookieOf(r.Context, cookieGo)
 		keep(r.Context, cookieGo, "") // good for one try
 		me, _ := s.who(r.Context)
+		if me != nil {
+			me = me.Self()
+		}
 		a, err := s.P.BackFromGoogle(r.Request.Context(), me, s.visit(r.Context), ticket, r.Query("state"), r.Query("code"), r.Query("error"))
 		switch {
 		case err != nil && me != nil: // was connecting an account
@@ -272,10 +275,9 @@ var errOwes = &core.Error{Status: 403, Code: "second_step_needed", Msg: core.T("
 
 // owes leads somebody who has to set up a second step to the page for it, and tells whether it did.
 func (s *Server) owes(c *gin.Context, u *panel.User) bool {
-	if mustSecond[c.FullPath()] || !s.P.Owes(c.Request.Context(), u) {
+	if mustSecond[c.FullPath()] || !s.P.Owes(c.Request.Context(), u.Self()) {
 		return false
 	}
-	c.Set("user", u)
 	if wantsJSON(c) || c.Request.Method != http.MethodGet {
 		s.fail(c, errOwes)
 	} else {

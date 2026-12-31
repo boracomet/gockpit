@@ -245,6 +245,16 @@ func (p *Panel) BySession(ctx context.Context, token, ip string) (*User, error) 
 		if err != nil || b.Suspended {
 			return nil, core.ErrLogin
 		}
+		if b.Boss != 0 { // somebody of a team brings along what they may do, and only as long as they may
+			boss, err := p.Acting(ctx, &b)
+			if err != nil {
+				return nil, core.ErrLogin
+			}
+			if _, err := p.Person(ctx, boss, u.ID); err != nil || !boss.Staff() {
+				return nil, core.ErrLogin
+			}
+			u.Mate, u.ReadOnly = &b, boss.ReadOnly
+		}
 		u.By = &b
 	}
 	if u.Suspended && u.By == nil {
@@ -254,13 +264,13 @@ func (p *Panel) BySession(ctx context.Context, token, ip string) (*User, error) 
 	if p.now()-seen > 60 {
 		_, _ = p.DB.ExecContext(ctx, `UPDATE sessions SET seen = ?, ip = ? WHERE hash = ?`, p.now(), ip, hash)
 	}
-	return &u, nil
+	return p.Acting(ctx, &u)
 }
 
 // SignOut ends a session. Somebody who looked at the panel as a customer gets the own session back.
 func (p *Panel) SignOut(ctx context.Context, u *User) error {
 	if u.By == nil {
-		p.Audit(ctx, u, "logout", "")
+		p.Audit(ctx, u.Self(), "logout", "")
 	}
 	_, err := p.DB.ExecContext(ctx, `DELETE FROM sessions WHERE hash = ? OR parent_hash = ?`, u.Session, u.Session)
 	return err
@@ -276,7 +286,7 @@ func (p *Panel) LoginAs(ctx context.Context, u *User, id int64, agent string) (s
 		return "", core.ErrDenied
 	}
 	p.Audit(ctx, u, "login.as", t.Email)
-	return p.newSession(ctx, t.ID, u.ID, u.Session, u.IP, agent)
+	return p.newSession(ctx, t.ID, u.Self().ID, u.Session, u.IP, agent)
 }
 
 // Sessions
@@ -311,6 +321,9 @@ func own(u *User) error {
 	}
 	if u.Via != "" { // whoever finds an app password must not be able to turn it into more
 		return core.Conflict(core.T("A program with an app password cannot change how you sign in.", "Uygulama parolasıyla bağlanan bir program giriş bilgilerinizi değiştiremez."))
+	}
+	if u.Mate != nil {
+		return errTeam
 	}
 	return nil
 }
@@ -597,7 +610,7 @@ func (p *Panel) ByToken(ctx context.Context, token, ip string) (*User, error) {
 	if p.now()-used > 60 {
 		_, _ = p.DB.ExecContext(ctx, `UPDATE tokens SET used = ? WHERE id = ?`, p.now(), id)
 	}
-	return &u, nil
+	return p.Acting(ctx, &u)
 }
 
 // Root is the first administrator. The command line on the server acts as them.

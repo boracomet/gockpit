@@ -299,3 +299,4 @@ dialog .acts { justify-content: flex-end; margin-top: 4px }
 	.files :is(th, td):is(:nth-child(4), :nth-child(5)) { display: none }
 	.files :is(th, td) { padding-left: 10px; padding-right: 10px }
 }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px 18px }

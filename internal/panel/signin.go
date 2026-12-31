@@ -215,15 +215,16 @@ func (p *Panel) SetCustomerDuty(ctx context.Context, u *User, id int64, on bool)
 
 // demanded tells whether somebody has to have a second step.
 func (p *Panel) demanded(ctx context.Context, u *User) bool {
+	_, role, parent := u.seat()
 	switch p.Duty(ctx) {
 	case "all":
 		return true
 	case "staff":
-		if u.Staff() {
+		if role != Customer {
 			return true
 		}
 	}
-	return u.Role == Customer && u.Parent != 0 && p.Reseller(ctx, u.Parent).Duty
+	return role == Customer && parent != 0 && p.Reseller(ctx, parent).Duty
 }
 
 // Owes tells whether somebody has to set up a second step before anything else. Programs with a token, the command line of

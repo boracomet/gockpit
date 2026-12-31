@@ -35,6 +35,7 @@ func (s *Server) routes() {
 	s.data()
 	s.staff()
 	s.signin()
+	s.team()
 	s.server()
 	s.ai()
 	s.mcp()
@@ -210,11 +211,16 @@ func (s *Server) account() {
 		ctx := r.Request.Context()
 		out := gin.H{"nameservers": r.P.NameServers(ctx)}
 		var err error
-		if out["sites"], err = r.P.Sites(ctx, r.U, 0); err != nil {
-			return nil, err
+		out["sites"], out["used"] = []panel.Site{}, []panel.Share{}
+		if opens(r.U, http.MethodGet, "/sites") {
+			if out["sites"], err = r.sites(0); err != nil {
+				return nil, err
+			}
 		}
-		if out["used"], err = r.P.Used(ctx, r.U); err != nil {
-			return nil, err
+		if whole(r.U) {
+			if out["used"], err = r.P.Used(ctx, r.U); err != nil {
+				return nil, err
+			}
 		}
 		if out["tasks"], err = r.P.Tasks(ctx, r.U, 5); err != nil {
 			return nil, err
@@ -226,7 +232,7 @@ func (s *Server) account() {
 			}
 			out["people"] = len(people)
 		}
-		if r.U.Role == panel.Admin {
+		if r.U.May(panel.PartServer) {
 			out["server"] = s.serverState(ctx, 1)
 			servers, err := r.P.Servers(ctx)
 			if err != nil {
@@ -247,17 +253,21 @@ func (s *Server) account() {
 		if err != nil {
 			return nil, err
 		}
-		used, err := r.P.Used(ctx, r.U)
-		if err != nil {
-			return nil, err
+		used := []panel.Share{}
+		if r.U.Boss == 0 {
+			if used, err = r.P.Used(ctx, r.U); err != nil {
+				return nil, err
+			}
 		}
 		out := gin.H{"me": r.U, "sessions": sessions, "tokens": tokens, "used": used, "skins": panel.Skins}
 		return out, s.ways(r, out)
 	})
 	s.get(anyone, "/account/usage", "usage", func(r *req) (any, error) {
-		used, err := r.P.Used(r.Request.Context(), r.U)
-		if err != nil {
-			return nil, err
+		used, err := []panel.Share{}, error(nil)
+		if whole(r.U) {
+			if used, err = r.P.Used(r.Request.Context(), r.U); err != nil {
+				return nil, err
+			}
 		}
 		traffic, err := r.P.Traffic(r.Request.Context(), r.U)
 		return gin.H{"used": used, "traffic": traffic}, err
@@ -344,9 +354,12 @@ func (s *Server) account() {
 				out = append(out, hit{i.Title.In(r.U.Locale), "", i.Path, i.Icon})
 			}
 		}
-		sites, err := r.P.Sites(r.Request.Context(), r.U, 0)
-		if err != nil {
-			return nil, err
+		var sites []panel.Site
+		if opens(r.U, http.MethodGet, "/sites") {
+			var err error
+			if sites, err = r.sites(0); err != nil {
+				return nil, err
+			}
 		}
 		for _, x := range sites {
 			out = append(out, hit{x.Title(), runtimeName(x, r.U.Locale), "/sites/" + strconv.FormatInt(x.ID, 10), "globe"})
@@ -378,7 +391,7 @@ func (s *Server) sitePage(r *req, tab string, extra any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := sitePage{S: x, Tab: tab, Extra: extra}
+	p := sitePage{S: r.U.Show(x), Tab: tab, Extra: extra}
 	if err := r.P.Ask(r.Request.Context(), r.U, x.ID, "site.state", nil, &p.State); err != nil {
 		p.State.State = "unknown"
 	}
@@ -398,7 +411,7 @@ func (s *Server) versions(ctx context.Context, server int64) map[string][]engine
 }
 
 func (s *Server) sites() {
-	s.get(anyone, "/sites", "sites", func(r *req) (any, error) { return r.P.Sites(r.Request.Context(), r.U, 0) })
+	s.get(anyone, "/sites", "sites", func(r *req) (any, error) { return r.sites(0) })
 	s.get(anyone, "/sites/new", "site-new", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": panel.Catalog, "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}
@@ -427,9 +440,12 @@ func (s *Server) sites() {
 		return d, nil
 	})
 	s.get(anyone, "/sites/:id", "site", func(r *req) (any, error) {
-		dbs, err := r.P.Databases(r.Request.Context(), r.U, r.id())
-		if err != nil {
-			return nil, err
+		dbs := []panel.Database{}
+		if r.U.May(panel.PartDatabases) {
+			var err error
+			if dbs, err = r.P.Databases(r.Request.Context(), r.U, r.id()); err != nil {
+				return nil, err
+			}
 		}
 		return s.sitePage(r, "", dbs)
 	})
@@ -669,6 +685,11 @@ func (r *req) user() int64 {
 func (s *Server) data() {
 	s.get(anyone, "/files", "files", func(r *req) (any, error) {
 		p := r.DefaultQuery("path", "sites")
+		if m := r.U.Mate; m != nil && m.Rights.Only && r.Query("path") == "" && !wantsJSON(r.Context) { // straight to the only folder they have
+			if all, err := r.sites(0); err == nil && len(all) == 1 {
+				p = "sites/" + all[0].Dir
+			}
+		}
 		list := []engine.File{}
 		if err := r.P.FileCall(r.Request.Context(), r.U, r.user(), "list", map[string]any{"path": p}, &list); err != nil {
 			if core.AsError(err).Code == "conflict" && !wantsJSON(r.Context) {
@@ -726,7 +747,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(ctx, r.U, 0)
+		sites, err := r.sites(0)
 		return gin.H{"databases": dbs, "sites": sites, "programs": s.versions(ctx, r.U.Server)["database"]}, err
 	})
 	s.do(anyone, "/databases", func(r *req) (*Done, error) {
@@ -810,7 +831,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(r.Request.Context(), r.U, 0)
+		sites, err := r.sites(0)
 		return gin.H{"jobs": jobs, "sites": sites}, err
 	})
 	s.do(anyone, "/cron", func(r *req) (*Done, error) {
@@ -833,7 +854,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(ctx, r.U, 0)
+		sites, err := r.sites(0)
 		ready := slices.ContainsFunc(s.versions(ctx, r.U.Server)["mail"], func(x engine.Software) bool { return x.Installed })
 		return gin.H{"domains": all, "sites": sites, "ready": ready}, err
 	})
@@ -949,11 +970,15 @@ func (s *Server) data() {
 
 	s.get(anyone, "/access", "access", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		keys, err := r.P.Keys(ctx, r.U)
-		if err != nil {
-			return nil, err
+		keys, ftp, err := []panel.Key{}, []panel.FTP{}, error(nil)
+		if r.U.May(panel.PartSSH) {
+			if keys, err = r.P.Keys(ctx, r.U); err != nil {
+				return nil, err
+			}
 		}
-		ftp, err := r.P.FTPs(ctx, r.U)
+		if r.U.May(panel.PartFTP) {
+			ftp, err = r.P.FTPs(ctx, r.U)
+		}
 		ready := slices.ContainsFunc(s.versions(ctx, r.U.Server)["access"], func(x engine.Software) bool { return x.Name == "ftp" && x.Installed })
 		return gin.H{"keys": keys, "ftp": ftp, "host": r.P.Hostname(ctx, r.U.Server), "ftp_ready": ready, "account": r.U.Account}, err
 	})
@@ -1046,7 +1071,7 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(ctx, r.U, x.ID)
+		sites, err := r.sites(x.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -1058,7 +1083,11 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic}
+		team, err := r.team(ctx, x.ID, sites)
+		if err != nil {
+			return nil, err
+		}
+		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic, "team": team}
 		if x.Role == panel.Reseller {
 			own, err := r.P.Addresses(ctx, &x)
 			if err != nil {

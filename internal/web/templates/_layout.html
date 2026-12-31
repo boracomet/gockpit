@@ -33,9 +33,11 @@
 </nav>
 <main id="main">{{template "as" .}}{{template "main" .}}</main>{{end}}
 
-{{define "who"}}<div class="who"><a href="/account"><b>{{or .U.Name .U.Email}}</b><small>{{role .U.Role}}</small></a>
+{{define "who"}}<div class="who"><a href="/account"><b>{{or .Me.Name .Me.Email}}</b><small{{with .MyPlace}} title="{{.}}"{{end}}>{{if .MyPlace}}{{or .In.Name .In.Email}}{{else}}{{role .Me.Role}}{{end}}</small></a>
 <button class="bare icon-only" data-theme-next aria-label="{{t "Light or dark" "Açık ya da koyu"}}" title="{{t "Light or dark" "Açık ya da koyu"}}">{{icon "moon"}}</button>
 <form method="post" action="/logout"><button class="bare icon-only" aria-label="{{t "Sign out" "Çıkış yap"}}" title="{{t "Sign out" "Çıkış yap"}}">{{icon "out"}}</button></form></div>{{end}}
+
+{{define "places"}}<div class="tiles">{{range .Menu}}{{range .Items}}{{if ne .Path "/"}}<a class="tile" href="{{.Path}}">{{icon .Icon}}<span><b>{{tx .Title}}</b></span></a>{{end}}{{end}}{{end}}</div>{{end}}
 
 {{define "as"}}{{if .U.By}}<div class="as"><span>{{t "You see the panel as" "Paneli şu kişi olarak görüyorsunuz:"}} <b>{{or .U.Name .U.Email}}</b></span><form method="post" action="/logout"><button>{{t "Back to my account" "Kendi hesabıma dön"}}</button></form></div>{{end}}{{end}}
 

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/boracomet/gockpit/internal/brand"
@@ -72,7 +73,7 @@ func addresses(c *cmd) error {
 
 func addressAdd(c *cmd) error {
 	in := map[string]any{"name": c.args[0]}
-	if c.As == 0 {
+	if c.As == "" {
 		if !c.on("for") {
 			return say("Say which reseller it is for: --for EMAIL", "Hangi bayi için olduğunu yazın: --for EPOSTA")
 		}
@@ -140,10 +141,10 @@ func yesNo(s string) (bool, error) {
 // reseller is who a command is for: the one after --for, or the person of --as.
 func (c *cmd) reseller() (int64, error) {
 	if !c.on("for") {
-		if c.As == 0 {
+		if c.As == "" {
 			return 0, say("Say which reseller it is for: --for EMAIL", "Hangi bayi için olduğunu yazın: --for EPOSTA")
 		}
-		return c.As, nil
+		return strconv.ParseInt(c.As, 10, 64)
 	}
 	p, err := c.person(c.get("for"))
 	return p.ID, err

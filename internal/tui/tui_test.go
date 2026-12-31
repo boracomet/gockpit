@@ -12,6 +12,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -233,4 +234,41 @@ func TestCloudflare(t *testing.T) {
 	s.until(func() bool {
 		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
 	})
+}
+
+func TestTeam(t *testing.T) {
+	s := open(t, "en")
+	for range 9 {
+		s.press("tab")
+	}
+	s.wants("You work alone here")
+	s.press("n")
+	s.wants("What may this person do?", "‹ Everything ›", "Only these websites")
+	for _, r := range "can@ornek.example" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter", "right", "enter", "enter")
+	for _, r := range "panel-blog.example" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter")
+	s.wants("Password", "can@ornek.example")
+	s.press("esc")
+	s.wants("Websites and files", "panel-blog.example")
+	s.press("enter", "down", "enter")
+	s.wants("Command line", "E-mail")
+	s.press("right", "enter")
+	for range 14 {
+		s.press("enter")
+	}
+	s.wants("can@ornek.example")
+	var now struct {
+		People []struct {
+			What  core.Text `json:"what"`
+			Where []string  `json:"websites"`
+		} `json:"people"`
+	}
+	if err := api.New("en").Get(t.Context(), "/team", &now); err != nil || len(now.People) != 1 || now.People[0].What.EN != "Websites" || len(now.People[0].Where) != 1 {
+		t.Errorf("saved as %+v %v", now, err)
+	}
 }

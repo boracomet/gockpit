@@ -22,7 +22,7 @@ var Socket = brand.Own + "/panel.sock"
 type Client struct {
 	http   *http.Client
 	Locale string
-	As     int64 // act as this person, 0 = the first administrator
+	As     string // act as this person, by number or e-mail address. Empty is the first administrator
 }
 
 func New(locale string) *Client {
@@ -64,8 +64,8 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Accept-Language", c.Locale)
-	if c.As != 0 {
-		req.Header.Set("X-As", strconv.FormatInt(c.As, 10))
+	if c.As != "" {
+		req.Header.Set("X-As", c.As)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -192,8 +192,8 @@ func (c *Client) Speak(ctx context.Context, msg []byte, look bool) ([]byte, erro
 		req.Header.Set("Mcp-Method", in.Method)
 		req.Header.Set("Mcp-Name", "=?base64?"+base64.StdEncoding.EncodeToString([]byte(in.Params.Name))+"?=")
 	}
-	if c.As != 0 {
-		req.Header.Set("X-As", strconv.FormatInt(c.As, 10))
+	if c.As != "" {
+		req.Header.Set("X-As", c.As)
 	}
 	if look {
 		req.Header.Set("X-Look", "1")

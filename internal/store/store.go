@@ -73,6 +73,11 @@ CREATE TABLE google_people (user INTEGER PRIMARY KEY REFERENCES users(id) ON DEL
 CREATE TABLE passkeys (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, host TEXT NOT NULL, credential TEXT NOT NULL UNIQUE, key TEXT NOT NULL,
 	handle TEXT NOT NULL, count INTEGER NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX passkeys_user ON passkeys(user);
+`, `
+ALTER TABLE users ADD COLUMN boss INTEGER REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE users ADD COLUMN rights TEXT NOT NULL DEFAULT '{}';
+CREATE INDEX users_boss ON users(boss);
+ALTER TABLE tasks ADD COLUMN by INTEGER REFERENCES users(id) ON DELETE SET NULL;
 `}
 
 // Open opens the file and brings its schema up to date.

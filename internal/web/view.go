@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"net/http"
 	"net/url"
 	"path"
 	"slices"
@@ -21,7 +22,8 @@ import (
 
 // view is what every page gets.
 type view struct {
-	U      *panel.User
+	U      *panel.User // whom the page is about
+	In     *panel.User // whose account is open. Not the same when somebody of a team looks at their own page
 	D      any
 	Path   string
 	Query  url.Values
@@ -35,6 +37,36 @@ type view struct {
 	Menu   []group
 	Used   []panel.Share
 	Sites  []panel.Site
+}
+
+// Open tells whether a link leads somewhere for this person. Without a method it is about looking.
+func (v *view) Open(path string, method ...string) bool {
+	return v.In != nil && opens(v.In, append(method, http.MethodGet)[0], path)
+}
+
+// May tells the same about a part of the panel. "whole" is the account as such, "change" anything at all.
+func (v *view) May(part string) bool {
+	switch part {
+	case "whole":
+		return whole(v.In)
+	case "change":
+		return !v.U.ReadOnly
+	}
+	return v.In.May(part)
+}
+
+// fits leaves out what somebody has nothing to do with. A tile of another layout can lead to a part of a site one still
+// has to choose.
+func fits(u *panel.User, all []group) []group {
+	for g := range all {
+		all[g].Items = slices.DeleteFunc(all[g].Items, func(i item) bool {
+			if _, part, ok := strings.Cut(i.Path, "?for="); ok {
+				return !opens(u, http.MethodGet, "/sites/1/"+part)
+			}
+			return !opens(u, http.MethodGet, i.Path)
+		})
+	}
+	return slices.DeleteFunc(all, func(g group) bool { return len(g.Items) == 0 })
 }
 
 type group struct {
@@ -63,8 +95,9 @@ func menu(u *panel.User, at string) []group {
 		{core.T("Schedule", "Zamanlama"), core.Text{}, "clock", "/cron", false},
 		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
 		{core.T("AI assistant", "Yapay zekâ"), core.Text{}, "spark", "/ai", false},
+		{core.T("Team", "Ekip"), core.Text{}, "people", "/team", false},
 	}}}
-	if u.Staff() {
+	if u.Role != panel.Customer {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
 			{core.T("Accounts", "Hesaplar"), core.Text{}, "people", "/customers", false},
 			{core.T("Packages", "Paketler"), core.Text{}, "box", "/plans", false},
@@ -85,7 +118,7 @@ func menu(u *panel.User, at string) []group {
 			out[g].Items[i].Here = at == p || p != "/" && strings.HasPrefix(at+"/", p+"/")
 		}
 	}
-	return out
+	return fits(u, out)
 }
 
 // pages keeps the pages that were shown lately. A page is a copy of all shared parts, so keeping every page in both
@@ -205,6 +238,7 @@ func helpers(locale string) template.FuncMap {
 		},
 		"join":     strings.Join,
 		"cut":      func(s, p string) string { return strings.TrimPrefix(s, p) },
+		"newmate":  func() mateRow { return mateRow{} },
 		"has":      func(l []string, s string) bool { return slices.Contains(l, s) },
 		"prefix":   strings.HasPrefix,
 		"add":      func(a, b int) int { return a + b },
@@ -547,6 +581,7 @@ var actions = map[string]core.Text{
 	"login": core.T("Signed in", "Giriş yaptı"), "login.wrong": core.T("Wrong password", "Yanlış parola"), "login.as": core.T("Signed in as a customer", "Müşteri olarak giriş yaptı"), "logout": core.T("Signed out", "Çıkış yaptı"),
 	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "person.second_off": core.T("Took away a second step", "İkinci adımı kaldırdı"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"), "updates.self": core.T("Installed a new version of the panel", "Panelin yeni sürümünü kurdu"), "updates.selfauto": core.T("Changed whether new versions install themselves", "Yeni sürümlerin kendiliğinden kurulmasını değiştirdi"),
+	"team.add": core.T("Added somebody to the team", "Ekibe birini ekledi"), "team.edit": core.T("Changed what somebody of the team may do", "Ekipten birinin yetkilerini değiştirdi"), "team.pause": core.T("Paused somebody of the team", "Ekipten birini duraklattı"), "team.resume": core.T("Let somebody of the team in again", "Ekipten birine yeniden izin verdi"), "team.invite": core.T("Invited somebody of the team", "Ekipten birini davet etti"), "team.remove": core.T("Took somebody off the team", "Ekipten birini çıkardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"),
 	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),

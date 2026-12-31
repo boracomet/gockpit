@@ -63,7 +63,7 @@ const (
 
 func (p *Panel) MailDomains(ctx context.Context, u *User) ([]MailDomain, error) {
 	where, args := p.below(u, "user")
-	return p.mailDomains(ctx, where, args...)
+	return p.mailDomains(ctx, where+u.onlyNames("name"), args...)
 }
 
 func (p *Panel) mailDomains(ctx context.Context, where string, args ...any) ([]MailDomain, error) {
@@ -96,15 +96,17 @@ func (p *Panel) mailDomains(ctx context.Context, where string, args ...any) ([]M
 }
 
 func (p *Panel) MailDomain(ctx context.Context, u *User, id int64) (MailDomain, error) {
-	all, err := p.mailDomains(ctx, "id = ?", id)
+	all, err := p.mailDomains(ctx, "id = ?"+u.onlyNames("name"), id)
 	if err != nil {
 		return MailDomain{}, err
 	}
 	if len(all) == 0 {
 		return MailDomain{}, core.ErrNotFound
 	}
-	_, err = p.Person(ctx, u, all[0].User)
-	return all[0], err
+	if _, err = p.Person(ctx, u, all[0].User); err != nil {
+		return MailDomain{}, err
+	}
+	return all[0], nil
 }
 
 func (p *Panel) AddMailDomain(ctx context.Context, u *User, user int64, name string) (int64, error) {
@@ -113,6 +115,12 @@ func (p *Panel) AddMailDomain(ctx context.Context, u *User, user int64, name str
 		return 0, err
 	}
 	if name, err = core.Domain("domain", name); err != nil {
+		return 0, err
+	}
+	if u.only("") != "" {
+		return 0, ErrPart
+	}
+	if err := p.opens(ctx, u, "@"+name); err != nil {
 		return 0, err
 	}
 	if err := p.room(ctx, &t, "mailboxes"); err != nil {
@@ -177,6 +185,9 @@ func (p *Panel) RemoveMailDomain(ctx context.Context, u *User, id int64, confirm
 		if confirm != d.Name {
 			return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", d.Name))
 		}
+		if err := p.opens(ctx, u, "@"+d.Name); err != nil {
+			return err
+		}
 		gone = d
 		_, err := tx.ExecContext(ctx, `DELETE FROM mail_domains WHERE id = ?`, id)
 		return err
@@ -224,6 +235,9 @@ func (p *Panel) SaveMailbox(ctx context.Context, u *User, domain int64, in SaveB
 	}
 	if in.ID != 0 && hash == "" {
 		return core.ErrNotFound
+	}
+	if err := p.opens(ctx, u, address); err != nil {
+		return err
 	}
 	if in.ID == 0 {
 		if err := core.MailLocal(in.Name); err != nil {
@@ -283,6 +297,9 @@ func (p *Panel) RemoveMailbox(ctx context.Context, u *User, domain, id int64) er
 	err := p.changeMail(ctx, u, domain, "mail.box_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
 		for _, b := range d.Boxes {
 			if b.ID == id {
+				if err := p.opens(ctx, u, b.Address); err != nil {
+					return err
+				}
 				gone, server = append(gone, b.Address), d.Server
 			}
 		}
@@ -318,6 +335,9 @@ func (p *Panel) AddAlias(ctx context.Context, u *User, domain int64, name, to st
 		return core.Bad("to", core.T("Write 1 to 50 addresses the mail goes to.", "Postanın gideceği 1-50 adres yazın."))
 	}
 	return p.changeMail(ctx, u, domain, "mail.alias", name, func(tx *sql.Tx, d MailDomain) error {
+		if err := p.opens(ctx, u, name+"@"+d.Name); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO mail_aliases (user, domain, address, goes) VALUES (?,?,?,?)`, d.User, domain, name+"@"+d.Name, strings.Join(goes, " "))
 		return err
 	})
@@ -325,6 +345,13 @@ func (p *Panel) AddAlias(ctx context.Context, u *User, domain int64, name, to st
 
 func (p *Panel) RemoveAlias(ctx context.Context, u *User, domain, id int64) error {
 	return p.changeMail(ctx, u, domain, "mail.alias_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
+		for _, a := range d.Alias {
+			if a.ID == id {
+				if err := p.opens(ctx, u, a.From); err != nil {
+					return err
+				}
+			}
+		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM mail_aliases WHERE id = ? AND domain = ?`, id, domain)
 		return err
 	})
@@ -509,15 +536,18 @@ const zoneCols = `SELECT id, user, (SELECT email FROM users WHERE id = zones.use
 
 func (p *Panel) Zones(ctx context.Context, u *User) ([]Zone, error) {
 	where, args := p.below(u, "user")
-	return store.Query(ctx, p.DB, scanZone, zoneCols+where+` ORDER BY name`, args...)
+	return store.Query(ctx, p.DB, scanZone, zoneCols+where+u.onlyZones()+` ORDER BY name`, args...)
 }
 
 func (p *Panel) Zone(ctx context.Context, u *User, id int64) (Zone, error) {
-	z, err := scanZone(p.DB.QueryRowContext(ctx, zoneCols+`id = ?`, id).Scan)
+	z, err := scanZone(p.DB.QueryRowContext(ctx, zoneCols+`id = ?`+u.onlyZones(), id).Scan)
 	if err == nil {
 		_, err = p.Person(ctx, u, z.User)
 	}
-	return z, err
+	if err != nil {
+		return Zone{}, err
+	}
+	return z, nil
 }
 
 func (p *Panel) zoneByName(ctx context.Context, name string) (Zone, error) {
@@ -540,8 +570,14 @@ func (p *Panel) AddZone(ctx context.Context, u *User, user int64, name string) (
 	if name, err = core.Domain("domain", name); err != nil {
 		return 0, err
 	}
+	if u.only("") != "" {
+		return 0, ErrPart
+	}
 	if err := p.claim(ctx, p.DB, &t, -1, []string{"dns-check." + name}); err != nil {
 		return 0, err
+	}
+	if in, err := p.signedIn(ctx, u, name); err != nil || len(in) > 0 {
+		return 0, errors.Join(err, errMailKey)
 	}
 	c, err := p.Engine(ctx, t.Server)
 	if err != nil {
@@ -615,9 +651,12 @@ func (p *Panel) changeZone(ctx context.Context, u *User, id int64, action string
 	if err != nil {
 		return err
 	}
-	was, wasNext := z.DNSSEC, z.next
+	was, wasNext, before := z.DNSSEC, z.next, slices.Clone(z.Records)
 	if err := f(&z); err != nil {
 		return err
+	}
+	if in, err := p.signedIn(ctx, u, z.Name); err != nil || len(in) > 0 && (z.DNSSEC != was || mailMoves(z.Name, in, before, z.Records)) {
+		return errors.Join(err, errMailKey)
 	}
 	if len(z.Records) > 2000 {
 		return core.Conflict(core.T("A domain can have at most 2000 records.", "Bir alan adının en fazla 2000 kaydı olabilir."))
@@ -695,6 +734,9 @@ func (p *Panel) RemoveZone(ctx context.Context, u *User, id int64, confirm strin
 	}
 	if confirm != z.Name {
 		return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", z.Name))
+	}
+	if in, err := p.signedIn(ctx, u, z.Name); err != nil || len(in) > 0 || u.only("") != "" {
+		return errors.Join(err, errMailKey)
 	}
 	if _, err := p.DB.ExecContext(ctx, `DELETE FROM zones WHERE id = ?`, id); err != nil {
 		return err

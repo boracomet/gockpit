@@ -58,7 +58,7 @@ func (p *Panel) Databases(ctx context.Context, u *User, site int64) ([]Database,
 	if site != 0 {
 		where, args = where+" AND d.site = ?", append(args, site)
 	}
-	all, err := p.databases(ctx, where, args...)
+	all, err := p.databases(ctx, where+u.only("d.site"), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,13 @@ func (p *Panel) Database(ctx context.Context, u *User, id int64) (d Database, ac
 		return d, "", err
 	}
 	t, err := p.Person(ctx, u, d.User)
-	return d, t.Account, err
+	if err == nil && !u.sees(d.Site) {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return Database{}, "", err
+	}
+	return d, t.Account, nil
 }
 
 type NewDatabase struct {
@@ -110,6 +116,8 @@ func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Acc
 			return a, err
 		}
 		in.User = s.User
+	} else if u.only("") != "" {
+		return a, core.Bad("site", core.T("Choose the website it is for.", "Hangi site için olduğunu seçin."))
 	}
 	t, err := p.Person(ctx, u, in.User)
 	if err != nil {
@@ -320,7 +328,7 @@ const jobCols = `SELECT j.id, j.user, j.site, s.domain, j.whenever, j.command, j
 
 func (p *Panel) Jobs(ctx context.Context, u *User) ([]Job, error) {
 	where, args := p.below(u, "j.user")
-	jobs, err := store.Query(ctx, p.DB, scanJob, jobCols+where+` ORDER BY s.domain, j.id`, args...)
+	jobs, err := store.Query(ctx, p.DB, scanJob, jobCols+where+u.only("j.site")+` ORDER BY s.domain, j.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +361,13 @@ func (p *Panel) job(ctx context.Context, u *User, id int64) (Job, error) {
 	if err == nil {
 		_, err = p.Person(ctx, u, j.User)
 	}
-	return j, err
+	if err == nil && !u.sees(j.Site) {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return Job{}, err
+	}
+	return j, nil
 }
 
 // SaveJob makes a job, or changes the one with this number.

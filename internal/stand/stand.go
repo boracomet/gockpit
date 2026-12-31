@@ -270,6 +270,12 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if _, err = p.AddFTP(ctx, d, 0, "tasarimci", Password, "sites"); err != nil {
 		return err
 	}
+	for _, m := range []panel.SaveMate{{Email: "elif@tasarim.example", Name: "Elif Tasarım", Role: panel.RoleSites, Only: true, Sites: []int64{first}}, {Email: "can@muhasebe.example", Name: "Can Muhasebe", Role: panel.RoleMail, Look: true}} {
+		m.Password, m.Locale = Password, "tr"
+		if _, err := p.SaveMate(ctx, d, m); err != nil {
+			return err
+		}
+	}
 	p.Measure(ctx)
 	return nil
 }

@@ -25,6 +25,7 @@ func sections() []section {
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
 		{title: core.T("Sign-in", "Giriş ayarları"), load: signin},
+		{title: core.T("Team", "Ekip"), empty: core.T("You work alone here. Press n to let somebody else in.", "Burada yalnız çalışıyorsunuz. Birini içeri almak için n'ye basın."), load: team},
 		{title: core.T("Servers", "Sunucular"), load: servers},
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
 		{title: core.T("Programs", "Programlar"), load: programs},

@@ -38,10 +38,10 @@ type arg struct {
 }
 
 func (t *tool) allows(u *panel.User) bool {
-	if t.role == panel.Admin && u.Role != panel.Admin || t.role == panel.Reseller && !u.Staff() {
+	if t.role == panel.Admin && u.Role != panel.Admin || t.role == panel.Reseller && u.Role == panel.Customer {
 		return false
 	}
-	return !u.ReadOnly || t.method == http.MethodGet
+	return opens(u, t.method, t.path)
 }
 
 // schema describes a tool in the words of the protocol.
@@ -141,7 +141,15 @@ func (r *req) fits(a *arg, v any) (any, error) {
 // find looks for something by the name people use for it, among what this person may see.
 func (r *req) find(a *arg, name string) (any, error) {
 	where := map[string][2]string{"site": {"/sites", ""}, "person": {"/customers", "people"}, "database": {"/databases", "databases"}, "mail": {"/mail", "domains"}, "zone": {"/dns", "zones"}, "package": {"/plans", "plans"}}[a.kind]
-	code, raw, err := r.inside(http.MethodGet, where[0], nil, nil)
+	code, raw, err := http.StatusOK, []byte(nil), error(nil)
+	if a.kind == "site" { // also for somebody who has their databases or mailboxes, but not their pages
+		all, bad := r.sites(0)
+		if err = bad; err == nil {
+			raw, err = json.Marshal(all)
+		}
+	} else {
+		code, raw, err = r.inside(http.MethodGet, where[0], nil, nil)
+	}
 	if err != nil || code != http.StatusOK {
 		return nil, cmp.Or(err, error(core.ErrDenied))
 	}
@@ -369,6 +377,7 @@ var tools = []tool{
 	{name: "activity", about: "Who changed what lately.", method: look, path: "/activity"},
 	{name: "read_page", about: "Any other page of the panel as data, for what no other tool shows: /access (FTP and SSH), /account/usage, /sites/NUMBER/settings.", method: look, path: "/", args: []arg{need("path", "The address, beginning with /").as("/")}},
 
+	{name: "list_team", about: "The people who work in this account with a sign-in of their own, and what each one may do. Only the owner can change it, on the page of the panel.", method: look, path: "/team", shape: part("people")},
 	{name: "list_accounts", about: "The accounts you look after: resellers and customers with their packages.", role: panel.Reseller, method: look, path: "/customers", shape: part("people")},
 	{name: "show_account", about: "One account: its websites and how much of its limits is used.", role: panel.Reseller, method: look, path: "/customers/{account}", args: []arg{argPerson}},
 	{name: "make_account", about: "Makes an account. Without \"invite\" the answer holds the password.", role: panel.Reseller, method: act, path: "/customers", args: []arg{need("email", "E-mail address"), text("name", "Name of the person"), text("short", "Its name on the server, small letters and numbers. Made from the address when left out").as("account"), text("password", "Its password. The panel makes one when left out"), one("role", "customer when left out", panel.Customer, panel.Reseller), {name: "package", kind: "package", about: "Name of the package, from list_packages", to: "plan", need: true}, yes("invite", "Send a letter with a link to choose the password"), one("locale", "Language of the panel", "tr", "en")}},
@@ -415,7 +424,11 @@ func overview(r *req, raw []byte, _ map[string]any) (any, error) {
 	if m["sites"], err = shortSites(r, sites, nil); err != nil {
 		return nil, err
 	}
-	m["you"] = map[string]any{"email": r.U.Email, "name": r.U.Name, "role": r.U.Role, "language": r.U.Locale, "may_change": !r.U.ReadOnly}
+	you := map[string]any{"email": r.U.Email, "name": r.U.Name, "role": r.U.Role, "language": r.U.Locale, "may_change": !r.U.ReadOnly}
+	if t := r.U.Mate; t != nil {
+		you["email"], you["name"], you["in_the_account_of"], you["what_you_do_there"] = t.Email, t.Name, r.U.Email, t.Rights.Title().EN
+	}
+	m["you"] = you
 	return m, nil
 }
 

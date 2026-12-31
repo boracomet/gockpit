@@ -254,6 +254,9 @@ func (r *req) mcpVersion(in *mcpCall, meta map[string]json.RawMessage, name stri
 // mcpGuide is what a program reads before it starts.
 func (r *req) mcpGuide() string {
 	who := map[string]string{panel.Admin: "the administrator of the server", panel.Reseller: "a reseller, who looks after customers of their own", panel.Customer: "a customer with websites of their own"}[r.U.Role]
+	if r.U.Mate != nil {
+		who = "somebody who helps " + who
+	}
 	may := "You may look and change."
 	if r.U.ReadOnly {
 		may = "You may only look: this app password cannot change anything."

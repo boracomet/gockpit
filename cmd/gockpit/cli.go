@@ -90,6 +90,13 @@ func init() {
 		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
+		{"team", core.T("who else works in an account, with --as EMAIL for the one of somebody else", "hesapta başka kimler çalışıyor, başkasının hesabı için --as EPOSTA"), team},
+		{"team add EMAIL [--may ROLE] [--parts a,b] [--sites a.com,b.com] [--look] [--name NAME] [--password P] [--invite]", core.T("let somebody work in the account", "birinin hesapta çalışmasına izin ver"), teamSave(true)},
+		{"team set EMAIL [--may ROLE] [--parts a,b] [--sites a.com,b.com|all] [--look on|off] [--name NAME] [--password P] [--email NEW]", core.T("change what they may do", "yapabileceklerini değiştir"), teamSave(false)},
+		{"team pause EMAIL", core.T("keep them out for now", "şimdilik içeri alma"), teamDo("pause", map[string]bool{"on": true})},
+		{"team resume EMAIL", core.T("let them in again", "yeniden izin ver"), teamDo("pause", map[string]bool{"on": false})},
+		{"team invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), teamDo("invite", nil)},
+		{"team remove EMAIL --yes", core.T("take them off the team", "ekipten çıkar"), teamDo("remove", nil)},
 		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
 		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
@@ -197,10 +204,11 @@ func cli(ctx context.Context, what string, f flags) error {
 	x := &cmd{ctx, f, api.New(locale)}
 	if who := f.get("as"); who != "" {
 		p, err := x.person(who)
-		if err != nil {
+		if err == nil {
+			x.As = id(p.ID)
+		} else if x.As = strings.ToLower(who); !strings.Contains(who, "@") || x.Get(x, "/activity", nil) != nil { // somebody of a team stands in no list of accounts
 			return err
 		}
-		x.As = p.ID
 	}
 	return c.do(x)
 }
