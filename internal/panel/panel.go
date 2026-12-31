@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/auth"
@@ -40,10 +41,18 @@ type Panel struct {
 	life    context.Context
 	post    chan struct{} // a letter waits
 	away    map[int64]int // answers a server did not give
-	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
-	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
-	Port    int           // where the panel answers
-	API     string        // where the API of Cloudflare answers
+	hosts   map[int64]known
+	looking sync.Mutex // a round of looks at the sites
+	tending sync.Mutex // a round of the slow work
+	passing sync.Mutex // a round of messages
+	asking  sync.Mutex // a round of questions to the watchdogs
+	clouds  sync.Map   // the domains somebody has at Cloudflare, for a few minutes
+	vpn     atomic.Pointer[core.VPN]
+	came    atomic.Int64 // when an administrator last came through the VPN
+	waits   sync.Map     // sites whose copies at Cloudflare are cleared in a moment
+	reading sync.Mutex   // one archive of another server at a time
+	Port    int          // where the panel answers
+	API     string       // where the API of Cloudflare answers
 	Now     func() time.Time
 }
 
@@ -64,6 +73,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	// Work that ran when the panel stopped is not running any more.
 	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())
+	p.recallVPN(ctx)
 	return p, err
 }
 

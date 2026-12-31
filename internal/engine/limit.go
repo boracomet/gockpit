@@ -415,7 +415,7 @@ func programOf(a netip.Addr, port, to string) (account string, ok bool) {
 		if err != nil {
 			continue
 		}
-		if uid, ok := holder(string(raw), a, uint16(p), uint16(t)); ok {
+		if uid, ok := heldBy(string(raw), a, uint16(p), uint16(t)); ok {
 			if uid < 1000 {
 				return "", true
 			}
@@ -432,8 +432,8 @@ func programOf(a netip.Addr, port, to string) (account string, ok bool) {
 	return "", false
 }
 
-// holder looks into a table of the kernel for the user that holds the socket a:from → …:to.
-func holder(table string, a netip.Addr, from, to uint16) (uid int, ok bool) {
+// heldBy looks into a table of the kernel for the user that holds the socket a:from → …:to.
+func heldBy(table string, a netip.Addr, from, to uint16) (uid int, ok bool) {
 	want := []string{}
 	word := func(b []byte) string { // the kernel writes each four bytes the other way round
 		b = slices.Clone(b)

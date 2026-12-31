@@ -32,6 +32,15 @@ func New(locale string) *Client {
 	}}}}
 }
 
+// Shown is something the person has to read or copy.
+type Shown struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	Image string `json:"image"`
+	File  string `json:"file"`
+	Link  string `json:"link"`
+}
+
 // Done is the answer to an action.
 type Done struct {
 	Message string          `json:"message"`
@@ -41,15 +50,9 @@ type Done struct {
 	Data    json.RawMessage `json:"data"`
 }
 
-// Shown is a line to read or to copy.
-type Shown struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
-
 // With adds such a line.
 func (d Done) With(name, value string) Done {
-	d.Show = append(d.Show, Shown{name, value})
+	d.Show = append(d.Show, Shown{Name: name, Value: value})
 	return d
 }
 

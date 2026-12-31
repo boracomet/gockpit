@@ -94,7 +94,7 @@ func TestHolder(t *testing.T) {
 		uid  int
 		ok   bool
 	}{{"127.0.0.1", 0xA1B2, 1001, true}, {"127.0.0.5", 0xA1B2, 1002, true}, {"127.0.0.1", 0xA1B3, 0, false}, {"127.0.0.1", 0xA1B4, 1003, true}, {"::1", 0xA1B5, 1004, true}, {"127.0.0.1", 7, 0, false}} {
-		if uid, ok := holder(table, netip.MustParseAddr(x.a), x.port, 25); uid != x.uid || ok != x.ok {
+		if uid, ok := heldBy(table, netip.MustParseAddr(x.a), x.port, 25); uid != x.uid || ok != x.ok {
 			t.Errorf("%s port %x: %d, %v", x.a, x.port, uid, ok)
 		}
 	}

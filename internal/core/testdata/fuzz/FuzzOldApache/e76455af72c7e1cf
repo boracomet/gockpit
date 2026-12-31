@@ -1,0 +1,2 @@
+go test fuzz v1
+string("Define A b\n<VirtualHost *:80>\nServerName ${A}.example\nDocumentRoot /srv/a\nInclude a\n<Directory /srv/a/x>\nRequire ip 10.0.0.1\nRequire valid-user\n</Directory>\nRewriteEngine on\nRewriteCond\xff%{HTTPS} off\nRewriteRule ^/(.*d\x00\x00\x00tp:")

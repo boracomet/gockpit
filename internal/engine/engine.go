@@ -18,6 +18,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
@@ -33,9 +34,13 @@ type Engine struct {
 	wall    wall
 	count   *counting
 	stale   map[string]bool // mail programs whose settings changed since they read them; for mu
+	door    *time.Timer     // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
+	kennel  kennel
 	known   knownSelf
-	since   time.Time
+
+	scanning atomic.Bool
+	since    time.Time
 }
 
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
@@ -43,14 +48,19 @@ type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, e
 func New() *Engine {
 	e := &Engine{ops: map[string]op{}, stale: map[string]bool{}, count: newCounting(), since: time.Now()}
 	e.system()
+	e.watchdog()
+	e.doctor()
 	e.sites()
 	e.gates()
 	e.web()
 	e.databases()
 	e.files()
+	e.scans()
 	e.services()
 	e.visitors()
 	e.tunnels()
+	e.takeover()
+	e.vpn()
 	return e
 }
 
