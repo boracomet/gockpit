@@ -17,6 +17,15 @@ A file opened directly (`file://`) does not work, because browsers do not load m
   shapes, `scenes.js` the stage that draws whatever can be seen. `node build.mjs why` lists what fills the bundle.
 - What is ready and what is not stands in `docs/features.md`. Change the list on the page, and its date, together with it.
 
+## Where the memory numbers come from
+
+- Gockpit: 256 MB for the whole server, 45 MB of it panel and engine. Own measurement on 31 December 2026: virtual machine, Debian 13
+  (arm64), 2 processors, 4 GB, `gockpit setup` and nothing else, median of `MemTotal - MemAvailable` over ten minutes. The same
+  machine before the setup: 205 MB.
+- cPanel (~920 MB) and Plesk (500 to 700 MB): adminbolt.com, "Hosting panel resource usage compared", February 2026. AdminBolt makes
+  a panel too and does not say how it measured. Both start with database and mail, Gockpit adds them when they are needed.
+- The same numbers stand in `source/weight.js`, `source/page.html` and `promo/source/film.js`.
+
 ## The film
 
 Put it here as `site/film.mp4` and run `node build.mjs`: the section and the button at the top appear, with the size of the file.

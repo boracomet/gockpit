@@ -12,7 +12,7 @@ C['w'] = {'panel': w('meet', 'A hosting'), 'go': w('meet', 'written'),
  'tiles': [w('parts', k) for k in ('Websites', 'databases', 'e-mail', 'DNS', 'certificates', 'backups')], 'one': w('parts', 'One program'),
  'from': w('run', 'from five'), 'to': w('run', 'to eight'), 'node': w('run', 'Or Node'), 'python': w('run', 'or Python'), 'web': [w('run', k) for k in ('nginx', 'Apache', 'OpenLiteSpeed')], 'site': w('run', 'site by site'),
  'cp': w('feel', 'cPanel'), 'pl': w('feel', 'Plesk'), 'light': w('feel', 'Light'), 'dark': w('feel', 'or dark'),
- 'mcp': w('memory', 'cPanel asks'), 'mpl': w('memory', 'Plesk asks'), 'swap': w('memory', 'plus one'), 'mg': w('memory', 'Gockpit runs'), 'm512': w('memory', 'five hundred'), 'wp': w('memory', 'with WordPress'),
+ 'mcp': w('memory', 'cPanel takes'), 'mpl': w('memory', 'Plesk, five'), 'more': w('memory', 'to seven'), 'rest': w('memory', 'Gockpit'), 'own': w('memory', 'And the panel'),
  'acc': w('people', 'their own'), 'lim': w('people', 'each with'), 'res': w('people', 'Add resellers'), 'srv': w('people', 'Add more'),
  'click': w('ways', 'Click'), 'term': w('ways', 'open it'), 'line': w('ways', 'or just'), 'seat': w('end', 'The pilot')}
 C['total'] = round(t + 4.6, 1)
