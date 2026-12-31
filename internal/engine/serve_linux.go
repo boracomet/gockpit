@@ -45,6 +45,9 @@ func Serve(ctx context.Context) error {
 	if err := errors.Join(os.MkdirAll(brand.Run, 0o755), os.MkdirAll(brand.Etc, 0o755)); err != nil {
 		return err
 	}
+	if err := endApps(ctx); err != nil {
+		slog.Error("work on programs from before goes on", "err", err)
+	}
 	_ = os.Remove(Socket)
 	old := unix.Umask(0o117)
 	l, err := net.Listen("unix", Socket)

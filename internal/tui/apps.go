@@ -45,7 +45,9 @@ func apps(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 		if i.Newest != "" {
 			r.cells[2], r.note = i.Version+" → "+i.Newest, core.Tf("Version %s is out.", "%s sürümü çıktı.", i.Newest).In(l)
 		}
-		if i.State != "ready" {
+		if i.State != "ready" && i.State != "new" {
+			r.note = core.T("It is being changed right now.", "Şu anda değiştiriliyor.").In(l)
+		} else if i.State != "ready" {
 			r.note = core.T("The installation is not finished.", "Kurulum bitmedi.").In(l)
 		}
 		if of.Enter {

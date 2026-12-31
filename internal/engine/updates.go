@@ -248,7 +248,7 @@ func (e *Engine) updateSelf(ctx context.Context) error {
 func (e *Engine) ownNights(ctx context.Context) {
 	for {
 		now := time.Now()
-		at := time.Date(now.Year(), now.Month(), now.Day(), 4, rand.IntN(60), rand.IntN(60), 0, now.Location())
+		at := time.Date(now.Year(), now.Month(), now.Day(), 5, rand.IntN(60), rand.IntN(60), 0, now.Location())
 		if !at.After(now) {
 			at = at.AddDate(0, 0, 1)
 		}
@@ -256,6 +256,17 @@ func (e *Engine) ownNights(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(time.Until(at)):
+		}
+		// The programs of the customers are updated in the hour before. Starting anew would cut through that.
+		for n := 0; n < 24; n++ {
+			if said, err := output(ctx, "systemctl", "list-units", "--plain", "--no-legend", appUnits+"*"); err != nil || strings.TrimSpace(said) == "" {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Minute):
+			}
 		}
 		// One that did not work here is not tried again every night.
 		s := e.self(ctx, true)

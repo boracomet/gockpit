@@ -47,4 +47,10 @@ password() {
 	echo "UPDATE $t SET password = $(sqlq "$(cat "$T/h")") WHERE email = $(sqlq "$EMAIL");" >"$T/q"
 	sql "$T/q"
 }
-moved() { settings; }
+moved() {
+	settings
+	k='"key"'
+	[ "$DBTYPE" = postgresql ] || k='`key`'
+	echo "UPDATE settings SET value = $(sqlq "{\"v\": $(js "$URL")}") WHERE $k = 'host';" >"$T/q"
+	sql "$T/q"
+}

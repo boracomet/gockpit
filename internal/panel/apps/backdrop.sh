@@ -26,7 +26,8 @@ password() {
 }
 moved() {
 	cd "$AT"
-	change settings.php -e "s|mysql://[^@]*@localhost/[A-Za-z0-9_]*|mysql://$DBNAME:$DBPASS@localhost/$DBNAME|" -e "s|^\\\$base_url = .*|\$base_url = '$URL';|"
+	D="mysql://$DBNAME:$DBPASS@localhost/$DBNAME" U=$URL php -r '$f = "settings.php"; $t = preg_replace_callback("#mysql://[^@]*@localhost/[A-Za-z0-9_]*#", fn() => getenv("D"), file_get_contents($f));
+		file_put_contents($f, preg_replace_callback("/^\\\$base_url = .*/m", fn() => "\$base_url = " . var_export(getenv("U"), true) . ";", $t));'
 	printf 'TRUNCATE cache; TRUNCATE cache_bootstrap; TRUNCATE cache_page; TRUNCATE cache_menu;\n' >"$T/q"
 	sql "$T/q" || true
 }

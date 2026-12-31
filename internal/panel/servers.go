@@ -170,6 +170,17 @@ func (p *Panel) Tend(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	p.firstLook(ctx)
+	go func() {
+		// The engine may still be ending what ran for the panel before, and another server may answer only later.
+		for wait := 20 * time.Second; ; wait = 10 * time.Minute {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+				p.mend(ctx)
+			}
+		}
+	}()
 	for n := 0; ; n++ {
 		go p.lookAround(ctx)
 		go p.askWatchdogs(ctx)

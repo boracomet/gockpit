@@ -42,7 +42,8 @@ install() {
 		echo "LEVEL = Warn"
 	} | private app.ini
 	quiet app/program --config app.ini migrate
-	quiet app/program --config app.ini admin user create --admin --username "$ADMIN" --password "$PASS" --email "$EMAIL" --must-change-password=false
+	quiet app/program --config app.ini admin user create --admin --username "$ADMIN" --password "$(dice)" --email "$EMAIL" --must-change-password=false
+	password
 }
 version() { cd "$S" && app/program --version | sed -n 's/^[^0-9]*\([0-9][0-9.]*\).*/\1/p' | head -n 1; }
 update() {
@@ -50,4 +51,19 @@ update() {
 	binary
 	app/program --config app.ini migrate
 }
-password() { cd "$S" && quiet app/program --config app.ini admin user change-password --username "$ADMIN" --password "$PASS" --must-change-password=false; }
+# Its own command takes a password only where everybody can read it.
+password() {
+	cd "$S"
+	t='"user"'
+	case $DBTYPE in
+	mariadb) t='`user`' ;;
+	postgresql) ;;
+	*)
+		echo "UPDATE user SET passwd_hash_algo = 'bcrypt' WHERE name = $(sqlq "$ADMIN");" | sqlite data/gitea.db
+		other data/gitea.db user passwd name "$ADMIN"
+		return
+		;;
+	esac
+	echo "UPDATE $t SET passwd = $(sqlq "$(bcrypt)"), passwd_hash_algo = 'bcrypt' WHERE name = $(sqlq "$ADMIN");" >"$T/q"
+	sql "$T/q"
+}

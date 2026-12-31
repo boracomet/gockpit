@@ -109,7 +109,7 @@ var Catalog = []App{
 		Note: core.T("Blogs, company sites and shops. The most used program for websites.", "Blog, kurumsal site ve mağaza. En çok kullanılan site programı.")},
 	{Name: "joomla", Title: "Joomla", Group: "site", Kind: core.KindPHP, Home: "https://www.joomla.org", DB: "mariadb postgresql", From: "8.3", Login: true, Folder: true, Door: "/administrator/", from: github("joomla/joomla-cms", `Joomla_{v}-Stable-Full_Package\.tar\.gz`),
 		Note: core.T("Sites with many pages and several editors.", "Çok sayfalı, birkaç yazarlı siteler için.")},
-	{Name: "drupal", Title: "Drupal", Group: "site", Kind: core.KindPHP, Home: "https://www.drupal.org", Public: "web", DB: "mariadb postgresql", From: "8.4", Login: true, Door: "/user/login", from: packagist("drupal/recommended-project"),
+	{Name: "drupal", Title: "Drupal", Group: "site", Kind: core.KindPHP, Home: "https://www.drupal.org", Public: "web", DB: "mariadb", From: "8.4", Login: true, Door: "/user/login", from: packagist("drupal/recommended-project"),
 		Note: core.T("Large sites with special needs.", "Özel ihtiyaçları olan büyük siteler için.")},
 	{Name: "typo3", Title: "TYPO3", Group: "site", Kind: core.KindPHP, Home: "https://typo3.org", Public: "public", DB: "mariadb postgresql", From: "8.2", Login: true, Door: "/typo3/", from: typo3Release, php: core.PHP{Vars: 2000, Memory: 256, Time: 240},
 		Note: core.T("Company sites in several languages, with roles for editors.", "Birkaç dilde kurumsal siteler; yazarlara ayrı yetkiler.")},

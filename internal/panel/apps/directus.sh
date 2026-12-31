@@ -37,4 +37,4 @@ update() {
 	add
 	npx directus database migrate:latest
 }
-password() { cd "$S" && quiet npx directus users passwd --email "$EMAIL" --password "$PASS"; }
+password() { cd "$S" && quiet node node_modules/.bin/directus users passwd --email "$EMAIL" --password "$PASS"; }
