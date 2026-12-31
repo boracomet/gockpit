@@ -609,6 +609,19 @@ func (s *Server) sites() {
 		}
 		return d, r.P.Ask(r.Request.Context(), r.U, r.id(), "site.do", map[string]any{"do": r.Param("what")}, nil)
 	})
+	s.do(anyone, "/sites/:id/image", func(r *req) (*Done, error) {
+		var in struct {
+			Back bool `json:"back"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		id, err := r.P.RenewImage(r.Request.Context(), r.U, r.id(), in.Back)
+		if in.Back {
+			return said("The version before comes back.", "Önceki sürüm geri geliyor.").task(id), err
+		}
+		return said("Looking for a newer version.", "Yeni sürüm aranıyor.").task(id), err
+	})
 	s.do(anyone, "/sites/:id/remove", func(r *req) (*Done, error) {
 		var in struct {
 			Confirm string `json:"confirm"`

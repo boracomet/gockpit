@@ -11,7 +11,7 @@ func TestRules(t *testing.T) {
 	s := Rules(core.Firewall{On: true, Open: []core.Port{{Number: 80, Proto: "tcp"}, {Number: 40110, To: 40210, Proto: "tcp"}}, Block: []string{"192.0.2.0/24", "2001:db8::/32"}}, []int{22, 8443}, []int{1000, 1001}, []int{6379, 11334})
 	for _, want := range []string{
 		"tcp dport 22 accept", "tcp dport 8443 accept", "tcp dport 40110-40210 accept", "set block4 { type ipv4_addr; flags interval; auto-merge; elements = { 192.0.2.0/24 } }", "elements = { 2001:db8::/32 }",
-		"set customers { type uid; elements = { 1000, 1001 } }", "meta skuid @customers tcp dport 25 reject",
+		"set customers { type uid; flags interval; elements = { 1000, 1001, 1879048192-2147352575 } }", "meta skuid @customers tcp dport 25 reject",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q is missing in\n%s", want, s)

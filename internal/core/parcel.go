@@ -39,6 +39,7 @@ type ParcelSite struct {
 	Backup bool         `json:"backup"`
 	Files  bool         `json:"files"` // false: its owner leaves it out of the backups, only the settings are here
 	Watch  *ParcelWatch `json:"watch,omitempty"`
+	Login  string       `json:"login,omitempty"` // the password for the registry of a container, only for this panel
 }
 
 // ParcelWatch is how the panel looks whether a site is up.

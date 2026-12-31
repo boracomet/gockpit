@@ -1,6 +1,7 @@
 {{define "title"}}{{t "Command line" "Komut satırı"}} · {{domain .D.S.Domain}}{{end}}
 {{define "head"}}{{if not .D.Extra.No}}{{template "termhead" .}}{{end}}{{end}}
 {{define "main"}}{{template "sitehead" .}}{{$b := printf "/sites/%d" .D.S.ID}}
+{{if eq .D.S.Kind "container"}}<p class="note">{{t "What you run here runs in the folder of this site, beside the container and not in it." "Burada çalıştırdıklarınız sitenin klasöründe çalışır; kapsayıcının içinde değil, yanında."}}</p>{{end}}
 {{if .D.Extra.No}}{{template "noterm" .D.Extra.No}}{{else}}{{template "term" (dict "at" .D.Extra.At "title" (t "Terminal" "Terminal") "text" (t "Begins in the folder of this site, with its version of PHP, Node.js or Python and with nobody else's rights." "Bu sitenin klasöründe, onun PHP, Node.js ya da Python sürümüyle ve yalnızca onun haklarıyla başlar."))}}{{end}}
 <section class="card"><header><div><h2>{{t "One command" "Tek komut"}}</h2><p>{{t "For quick things. Programs that ask questions do not work here." "Kısa işler için. Soru soran programlar burada çalışmaz."}}</p></div></header><div class="body">
 <form method="post" action="{{$b}}/run" data-then="command" class="fields wide"><div class="field"><label class="sr" for="cmd">{{t "Command" "Komut"}}</label><div class="fix"><span class="mono">$</span><input id="cmd" name="command" class="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ls -la"{{if .D.Extra.No}} autofocus{{end}} required></div></div>

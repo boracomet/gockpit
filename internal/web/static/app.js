@@ -165,7 +165,8 @@ function wrong(form, err) {
 	if (!err?.text) return
 	const p = el("p", err.text, "err")
 	p.role = "alert"
-	const f = err.field && form.querySelector(`[name="${CSS.escape(err.field)}"]:not([type=hidden])`)
+	// The fields of a part of the settings have its name in front: app.start
+	const f = err.field && (form.querySelector(`[name="${CSS.escape(err.field)}"]:not([type=hidden], :disabled)`) ?? form.querySelector(`[name$=".${CSS.escape(err.field)}"]:not([type=hidden], :disabled)`))
 	if (f) {
 		f.closest("details:not([open])")?.setAttribute("open", "")
 		f.setAttribute("aria-invalid", "true")

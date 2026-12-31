@@ -428,7 +428,7 @@ func (p *Panel) AddApp(ctx context.Context, u *User, in NewApp) (m MadeApp, err 
 		version = s.App.Version
 	}
 	if s.Kind != a.Kind {
-		if in.Path != "" || s.Kind != core.KindPHP && s.Kind != core.KindStatic && !s.Kind.App() {
+		if in.Path != "" || s.Kind == core.KindContainer || s.Kind != core.KindPHP && s.Kind != core.KindStatic && !s.Kind.App() {
 			return m, core.Bad("site", core.Tf("%s does not fit into this site. Make a new one for it.", "%s bu siteye uymuyor. Onun için yeni bir site oluşturun.", a.Title))
 		}
 		version = p.fits(ctx, s.Server, &a)

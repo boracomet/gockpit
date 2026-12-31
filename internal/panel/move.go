@@ -445,7 +445,7 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 			continue
 		}
 		x.log("› " + s.Domain)
-		if err := x.to.Call(ctx, "site.apply", s.Site, nil, x.log); err != nil {
+		if err := p.sendSite(ctx, x.m.Target, &s.Site, x.log); err != nil {
 			return nil, err
 		}
 		x.made[s.ID] = string(raw)
@@ -482,7 +482,7 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 		x.t.Suspended, x.t.Over = now.Suspended, now.Over
 		for _, s := range a.Sites {
 			s.Suspended, s.Over, s.Behind = x.t.Suspended || x.t.Over, x.t.Over && !x.t.Suspended, x.was.IPs
-			if err := x.to.Call(ctx, "site.apply", s.Site, nil, x.log); err != nil {
+			if err := p.sendSite(ctx, x.m.Target, &s.Site, x.log); err != nil {
 				return nil, err
 			}
 		}

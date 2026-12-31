@@ -544,7 +544,8 @@ func refresh(ctx context.Context, group string, changed, freeDisk bool) error {
 	}
 	if changed {
 		if err := run(ctx, "systemd-run", "--quiet", "--collect", "--wait", "--slice="+group, "true"); err != nil {
-			return err
+			// The limits hold as soon as systemd makes the group. In a full one nothing more can start.
+			slog.Warn("nothing could start in a group", "group", group, "err", err)
 		}
 	}
 	f := filepath.Join(dir, "io.max")

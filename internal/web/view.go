@@ -321,6 +321,8 @@ func helpers(locale string) template.FuncMap {
 			return p
 		},
 		"bin":      func() string { return brand.Bin },
+		"digest":   core.Short,
+		"nosite":   func() core.Site { return core.Site{} },
 		"kindname": func(k string) string { return kindName(core.Kind(k)).In(locale) },
 		"primary": func(l []panel.Site) *panel.Site { // the first one somebody made
 			if len(l) == 0 {
@@ -558,7 +560,7 @@ func ago(t, now time.Time, tr bool) string {
 
 func kindName(k core.Kind) core.Text {
 	return map[core.Kind]core.Text{core.KindPHP: core.T("PHP", "PHP"), core.KindNode: core.T("Node.js", "Node.js"), core.KindPython: core.T("Python", "Python"),
-		core.KindStatic: core.T("Plain files", "Düz dosyalar"), core.KindProxy: core.T("Forward", "Yönlendirme"), core.KindOther: core.T("Other program", "Başka program")}[k]
+		core.KindStatic: core.T("Plain files", "Düz dosyalar"), core.KindProxy: core.T("Forward", "Yönlendirme"), core.KindOther: core.T("Other program", "Başka program"), core.KindContainer: core.T("Container", "Kapsayıcı")}[k]
 }
 
 func runtimeName(s panel.Site, locale string) string {
@@ -569,6 +571,8 @@ func runtimeName(s panel.Site, locale string) string {
 		return "Node.js " + s.App.Version
 	case core.KindPython:
 		return "Python " + s.App.Version
+	case core.KindContainer:
+		return s.Container.Title()
 	}
 	return kindName(s.Kind).In(locale)
 }

@@ -247,10 +247,9 @@ func Rules(f core.Firewall, always, customers, closed []int, more ...string) str
 		}
 		b.WriteString("\t\tdrop\n")
 	}
-	b.WriteString("\t}\n\tset customers { type uid;")
-	if len(customers) > 0 {
-		b.WriteString(" elements = { " + numbers(customers) + " }")
-	}
+	// The users inside of containers count as customers too: whoever talks podman into starting something outside of the
+	// network of the container is still not let through.
+	fmt.Fprintf(&b, "\t}\n\tset customers { type uid; flags interval; elements = { %s }", strings.Join(append(strings.Fields(strings.ReplaceAll(numbers(customers), ",", "")), fmt.Sprintf("%d-%d", firstRange, lastRange-1)), ", "))
 	b.WriteString(" }\n\tchain output {\n\t\ttype filter hook output priority 0; policy accept;\n" + strings.Join(more, ""))
 	if len(closed) > 0 {
 		b.WriteString("\t\toif lo meta skuid @customers tcp dport { " + numbers(closed) + " } reject with tcp reset\n")

@@ -322,6 +322,9 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 			}
 		}
 	}
+	if err := packCrates(ctx, dir, p); err != nil {
+		return err
+	}
 	for _, m := range p.Mail {
 		name, err := core.Domain("domain", m.Domain)
 		if err != nil || name != m.Domain {
@@ -469,6 +472,7 @@ type metaArgs struct {
 	Account string
 	Shadow  bool             // the password for SSH and SFTP
 	Sites   map[string]int64 // the number of a site in the backup and here
+	Images  map[string]int64 // sites of which only the version of the image comes back, because their settings stay
 	Mail    []string         // domains
 	Zones   []string
 }
@@ -499,12 +503,26 @@ func restoreMeta(ctx context.Context, in metaArgs) error {
 			}
 		}
 	}
+	for old, id := range in.Images {
+		if s, err := siteByID(id); err != nil || s.Account != in.Account {
+			return core.ErrDenied
+		}
+		if n, err := strconv.ParseInt(old, 10, 64); err != nil || n < 1 {
+			return core.ErrNotFound
+		}
+		if err := restoreImage(root, old, id, true); err != nil {
+			return err
+		}
+	}
 	for old, id := range in.Sites {
 		if n, err := strconv.ParseInt(old, 10, 64); err != nil || n < 1 || id < 1 {
 			return core.ErrNotFound
 		}
 		if s, err := siteByID(id); err == nil && s.Account != in.Account {
 			return core.ErrDenied
+		}
+		if err := restoreImage(root, old, id, false); err != nil {
+			return err
 		}
 		key, err1 := root.ReadFile("sites/" + old + "/key.pem")
 		cert, err2 := root.ReadFile("sites/" + old + "/full.pem")
@@ -658,13 +676,15 @@ func restoreFiles(ctx context.Context, in filesArgs, log func(string)) error {
 		}
 	}
 	log("› " + to)
+	if s, rel, ok := crateAt(in.Account, to); ok && len(in.Clean) == 0 { // a part of it, while the container goes on
+		return in.intoCrate(ctx, &s, from, rel, dir)
+	}
 	pr, pw := io.Pipe()
 	defer pr.Close()
 	if !dir {
 		go func() { pw.CloseWithError(in.file(ctx, "/home/"+from, pw)) }()
 		return within(ctx, in.Account, home(in.Account), `mkdir -p -- "$1" && cd -- "$1" && rm -rf -- "$2" && cat > "$2"`, []string{path.Dir(to), path.Base(to)}, pr)
 	}
-	go func() { pw.CloseWithError(in.tar(ctx, "/home/"+from, pw)) }()
 	args := []string{to}
 	for _, c := range in.Clean {
 		if c, err = core.PlainPath("path", c); err != nil {
@@ -675,7 +695,19 @@ func restoreFiles(ctx context.Context, in filesArgs, log func(string)) error {
 		}
 	}
 	const line = `to=$1; shift; for d; do [ ! -d "$d" ] || (cd -- "$d" && find . -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf -- {} +) || exit; done; mkdir -p -- "$to" && cd -- "$to" && `
-	return within(ctx, in.Account, home(in.Account), line+unpack+"--no-overwrite-dir", args, pr)
+	crates, err := cratesOf(in.Account, func(d string) bool { return to == "." || to == "sites" || to == "sites/"+d })
+	if err != nil {
+		return err
+	}
+	return aroundCrates(ctx, &in.Source, crates, func(d string) string {
+		if to == "sites/"+d {
+			return from
+		}
+		return path.Join(from, strings.TrimPrefix("sites/"+d, to+"/"))
+	}, func() error {
+		go func() { pw.CloseWithError(in.tar(ctx, "/home/"+from, pw)) }()
+		return within(ctx, in.Account, home(in.Account), line+unpack+"--no-overwrite-dir", args, pr)
+	})
 }
 
 // beside brings back what lies next to "sites" in the home folder of a customer without a command line. That folder

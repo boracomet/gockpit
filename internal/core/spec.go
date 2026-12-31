@@ -31,7 +31,9 @@ const NoName = ".test"
 // Nameless tells whether the site still waits for a real domain.
 func (s Site) Nameless() bool { return strings.HasSuffix(s.Domain, NoName) }
 
-func (k Kind) App() bool { return k == KindNode || k == KindPython || k == KindOther }
+func (k Kind) App() bool {
+	return k == KindNode || k == KindPython || k == KindOther || k == KindContainer
+}
 
 // Site is everything the engine needs to know about one site. The panel owns it, the engine makes it true.
 type Site struct {
@@ -49,6 +51,8 @@ type Site struct {
 	PHP   PHP    `json:"php"`
 	App   App    `json:"app"`
 	Proxy string `json:"proxy,omitempty"`
+
+	Container Container `json:"container,omitzero"`
 
 	Targets []string `json:"targets,omitempty"` // a proxy with more than one target, see Weighted
 	Stick   bool     `json:"stick,omitempty"`   // a visitor stays with the target of the first visit
@@ -303,6 +307,11 @@ func (s *Site) Clean() (err error) {
 	} else {
 		s.App = App{}
 	}
+	if s.Kind != KindContainer {
+		s.Container = Container{}
+	} else if err := s.Container.clean(); err != nil {
+		return err
+	}
 	if s.Kind == KindProxy {
 		if s.Proxy, err = Target("proxy", s.Proxy); err != nil {
 			return err
@@ -417,7 +426,7 @@ func IonCube(version string) bool {
 }
 
 func (a *App) clean(k Kind) (err error) {
-	if k != KindOther {
+	if k != KindOther && k != KindContainer {
 		if err := VersionNumber(a.Version); err != nil {
 			return err
 		}
@@ -429,6 +438,11 @@ func (a *App) clean(k Kind) (err error) {
 	}
 	if a.Start, err = Line("start", a.Start, 1000); err != nil {
 		return err
+	}
+	if k == KindContainer {
+		if _, err := Words("start", a.Start); err != nil {
+			return err
+		}
 	}
 	if a.Install, err = Line("install", a.Install, 1000); err != nil {
 		return err

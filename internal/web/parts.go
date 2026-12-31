@@ -64,7 +64,7 @@ var classes = classify([]struct {
 	{in(siteParts...), `GET /sites GET /sites/:id`},
 	{in(panel.PartSites, panel.PartGit, panel.PartBackups), `POST /sites/:id`},
 	{in(panel.PartSites), `GET /sites/:id/settings GET /sites/:id/domains GET /sites/:id/ssl GET /sites/:id/security GET /sites/:id/speed
-		POST /sites/:id/redirects POST /sites/:id/logins POST /sites/:id/folders POST /sites/:id/do/:what
+		POST /sites/:id/redirects POST /sites/:id/logins POST /sites/:id/folders POST /sites/:id/do/:what POST /sites/:id/image
 		POST /sites/:id/certificate POST /sites/:id/certificate/own POST /sites/:id/test POST /sites/:id/test/end
 		GET /sites/:id/gate POST /sites/:id/gate POST /sites/:id/gate/rules POST /sites/:id/gate/ready POST /sites/:id/gate/do/:what
 		GET /sites/:id/rules POST /sites/:id/rules/ready POST /sites/:id/rules/header POST /sites/:id/rules/keep POST /sites/:id/rules/move

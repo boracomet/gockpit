@@ -16,6 +16,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/crate"
 )
 
 // The virus scan. ClamAV starts for one account, reads its files as that customer, and ends again: nothing of it stays in
@@ -154,7 +155,7 @@ func (e *Engine) scan(ctx context.Context, account string, log func(string)) err
 	err = cmd{name: "systemd-run", args: []string{"--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--uid=" + account, "--gid=" + account, "--slice=" + brand.Bin + "-scan.slice", "--working-directory=/",
 		"-p", "Nice=19", "-p", "IOSchedulingClass=idle", "-p", "CPUWeight=10", "-p", "IOWeight=10", "-p", "MemoryMax=3G", "-p", "TasksMax=16", "-p", "RuntimeMaxSec=4h",
 		"-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict", "-p", "ProtectHome=read-only", "-p", "PrivateTmp=yes", "-p", "PrivateDevices=yes", "-p", "PrivateNetwork=yes", "-p", "CapabilityBoundingSet=", "-p", "RestrictAddressFamilies=AF_UNIX",
-		clamscan, "--recursive", "--infected", "--stdout", "--follow-dir-symlinks=0", "--follow-file-symlinks=0", "--cross-fs=no", "--max-filesize=50M", "--max-scansize=200M", "--exclude-dir=^" + regexp.QuoteMeta(h+"/"+locked), h},
+		clamscan, "--recursive", "--infected", "--stdout", "--follow-dir-symlinks=0", "--follow-file-symlinks=0", "--cross-fs=no", "--max-filesize=50M", "--max-scansize=200M", "--exclude-dir=^" + regexp.QuoteMeta(h+"/"+locked), "--exclude-dir=^" + regexp.QuoteMeta(h) + "/sites/[^/]*/" + regexp.QuoteMeta(crate.Store), h},
 		log: r.line}.run(ctx)
 	var te *toolError
 	if err != nil && (!r.whole || !errors.As(err, &te)) { // it ends with 1 when it found something and with 2 when it could not read a file

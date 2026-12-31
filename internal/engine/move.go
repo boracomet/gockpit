@@ -202,7 +202,16 @@ func syncFiles(ctx context.Context, s Source, account string) error {
 	for _, d := range posts { // not in the backup, and not too much either
 		args = append(args, "--exclude", strings.TrimPrefix("/home/sites/", from)+d)
 	}
-	if err := s.do(ctx, false, job{uid: strconv.Itoa(uid), change: []string{to + ":/to"}, out: io.Discard}, args...); err != nil || a.Shell {
+	crates, err := cratesOf(a.Name, func(string) bool { return true })
+	if err != nil {
+		return err
+	}
+	for _, c := range crates { // the images are here already and not in the backup
+		args = append(args, "--exclude", strings.TrimPrefix("/home/sites/", from)+c.Dir+"/.home/.cache")
+	}
+	if err := aroundCrates(ctx, &s, crates, func(d string) string { return "sites/" + d }, func() error {
+		return s.do(ctx, false, job{uid: strconv.Itoa(uid), change: []string{to + ":/to"}, out: io.Discard}, args...)
+	}); err != nil || a.Shell {
 		return err
 	}
 	return s.beside(ctx, a.Name, true)

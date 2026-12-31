@@ -72,6 +72,9 @@ func (p *Panel) parcel(ctx context.Context, t *User, site int64, planned bool) (
 		if err := p.DB.QueryRowContext(ctx, `SELECT every, path, word, slow FROM watches WHERE site = ?`, s.ID).Scan(&w.Every, &w.Path, &w.Word, &w.Slow); err == nil {
 			x.Watch = &w
 		}
+		if s.Kind == core.KindContainer {
+			x.Login = p.Setting(ctx, registryKey(s.ID))
+		}
 		out.Sites = append(out.Sites, x)
 	}
 	if site != 0 && len(out.Sites) == 0 {
@@ -288,6 +291,7 @@ type back struct {
 	fresh  bool // the numbers in the parcel come from another panel
 	log    func(string)
 	bad    int
+	off    []int64         // sites whose image did not come
 	ids    map[int64]int64 // the number of a site in the backup and here
 }
 
@@ -409,6 +413,9 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 			continue
 		}
 		id, err := p.backSite(ctx, b, &sites[n], true)
+		if err == nil {
+			err = p.backRegistry(ctx, b, &sites[n], id)
+		}
 		if b.step(ctx, sites[n].Domain, err) {
 			b.ids[sites[n].ID] = id
 		}
@@ -442,6 +449,9 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 			}
 		}
 	}
+	if k.Content && !k.Settings {
+		p.backImages(ctx, b, sites)
+	}
 	p.backFiles(ctx, b, sites)
 	for _, d := range dbs {
 		b.log("› " + d.Name)
@@ -451,7 +461,7 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 		b.step(ctx, core.T("Scheduled jobs", "Zamanlanmış işler").In(b.u.Locale), p.backJobs(ctx, b))
 	}
 	for _, s := range sites {
-		if id := b.ids[s.ID]; id != 0 && (s.Kind == core.KindPHP || s.Kind.App()) && !s.App.Stopped && !b.t.Suspended && !b.t.Over {
+		if id := b.ids[s.ID]; id != 0 && !slices.Contains(b.off, id) && (s.Kind == core.KindPHP || s.Kind.App()) && !s.App.Stopped && !b.t.Suspended && !b.t.Over {
 			b.step(ctx, s.Domain, b.c.Call(ctx, "site.do", map[string]any{"id": id, "do": "restart"}, nil, b.log))
 		}
 	}
@@ -590,7 +600,10 @@ func (p *Panel) applySaved(ctx context.Context, b *back, id int64) error {
 	if err != nil {
 		return err
 	}
-	if err := b.c.Call(ctx, "site.apply", s.Site, nil, b.log); err != nil {
+	if err := p.sendSite(ctx, s.Server, &s.Site, b.log); err != nil {
+		if s.Kind == core.KindContainer {
+			return p.withoutImage(ctx, b, &s, err)
+		}
 		return err
 	}
 	p.cloudNames(ctx, &s, nil, b.log)

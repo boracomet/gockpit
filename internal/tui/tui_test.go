@@ -334,16 +334,33 @@ func TestQuestionBeforeDeleting(t *testing.T) {
 
 func TestErrorPointsAtItsField(t *testing.T) {
 	s := open(t, "tr")
-	s.press("n", "a", "b", "enter", "enter", "enter", "enter")
+	s.press("n", "enter", "a", "b", "enter", "enter", "enter", "enter")
 	s.wants("▲")
 	if s.m.focus != 0 {
 		t.Errorf("the field is %d", s.m.focus)
 	}
 }
 
+func TestNewContainer(t *testing.T) {
+	s := open(t, "tr")
+	s.press("n", "down", "enter")
+	s.wants("Yeni kapsayıcı", "Kalıcı klasörler")
+	for _, w := range []string{"kap.example", "NGINX"} {
+		for _, r := range w {
+			s.press(string(r))
+		}
+		s.press("enter")
+	}
+	s.press("enter", "enter")
+	s.wants("yalnızca küçük harf")
+	if s.m.focus != 1 {
+		t.Errorf("the field is %d", s.m.focus)
+	}
+}
+
 func TestLogOfWork(t *testing.T) {
 	s := open(t, "tr")
-	s.press("n")
+	s.press("n", "enter")
 	for _, r := range "terminal.example" {
 		s.press(string(r))
 	}

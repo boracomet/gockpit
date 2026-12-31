@@ -18,6 +18,7 @@ import (
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/bridge"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/crate"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/foreign"
@@ -49,8 +50,9 @@ func say(en, trText string) error { return errors.New(tr(en, trText)) }
 
 // flags are words that begin with --; the others are the arguments.
 type flags struct {
-	args []string
-	opts map[string]string
+	args  []string
+	opts  map[string]string
+	every map[string][]string // for what can be there more than once
 }
 
 func (f flags) get(k string) string { return f.opts[k] }
@@ -68,7 +70,8 @@ func bare(k, next string) bool {
 }
 
 func parse(args []string) (f flags) {
-	f.opts = map[string]string{}
+	f.opts, f.every = map[string]string{}, map[string][]string{}
+	set := func(k, v string) { f.opts[k], f.every[k] = v, append(f.every[k], v) }
 	for i := 0; i < len(args); i++ {
 		k, ok := strings.CutPrefix(args[i], "--")
 		if !ok || k == "" {
@@ -76,12 +79,12 @@ func parse(args []string) (f flags) {
 			continue
 		}
 		if name, v, has := strings.Cut(k, "="); has {
-			f.opts[name] = v
+			set(name, v)
 		} else if i+1 == len(args) || bare(k, args[i+1]) {
-			f.opts[k] = ""
+			set(k, "")
 		} else {
 			i++
-			f.opts[k] = args[i]
+			set(k, args[i])
 		}
 	}
 	return f
@@ -129,6 +132,8 @@ func main() {
 	case "relay":
 		staySmall()
 		err = engine.Relay(ctx, os.Args[2:])
+	case "crate":
+		err = crate.Run(os.Args[2:])
 	case pictures.Command:
 		debug.SetGCPercent(50)
 		err = pictures.Main(ctx, os.Args[2:])

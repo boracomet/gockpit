@@ -64,6 +64,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A virus scan with ClamAV: by hand or every night, runs as the customer and leaves nothing in memory, locks files up and brings them back
 - An API for other programs with the same app passwords, described as OpenAPI for each account
 - Selling hosting: an order makes the account, the website and a program such as WordPress, hands over a letter for the customer, and opens with one click from the shop. Modules for WHMCS, HostBill, Blesta, WISECP, FOSSBilling and Clientexec (each tried against a real panel with a stand-in for the billing program; only FOSSBilling also with its own classes), libraries for PHP, Node.js, Python and Go, and an app password for the shop that opens orders and nothing else
+- Containers: a site can run a ready image (Docker Hub, GitHub and others, also private ones with a password) as its own customer, without Docker and without anything with special rights. Port, variables, folders of the site at a place inside, a newer version with one click and back again; when the new version does not answer, the old one comes back by itself. One container for a site, no compose files. What the program writes outside the lent folders is gone after every start, commands and scheduled jobs of the site run beside the container and not in it, and it has no IPv6. It can reach MariaDB over its socket, PostgreSQL not yet. Backups and moves take the folders with the users of their files and the exact version of the image, not the image, which is fetched again; so a move fails before anything is paused when the registry does not hand it out
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet
@@ -72,5 +73,5 @@ The letters say who has it; they rest on public documentation, not on a test of 
 |---|---|---|
 | Several users for one database | C P Y | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
-| Containers | P Y | later |
+| Several containers for one site, compose files | P Y | later |
 | Site builder, extensions, more languages | C P | later |

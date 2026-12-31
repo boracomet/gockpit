@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/crate"
 )
 
 // Files of a site that belong to somebody else or that nobody can read. The customer controls the names, the links and
@@ -60,6 +61,7 @@ func lacks(name string, st fs.FileInfo, inPublic bool) fs.FileMode {
 func walkSite(ctx context.Context, root *os.Root, s *core.Site, uid, most int, f func(name string, st fs.FileInfo, owner bool, lack fs.FileMode) error) (cut bool, err error) {
 	left := most
 	public := path.Join(s.Dir, s.Public)
+	theirs := ownersOf(s, uid)
 	top, err := root.Lstat(s.Dir)
 	if err != nil {
 		return false, err
@@ -85,11 +87,14 @@ func walkSite(ctx context.Context, root *os.Root, s *core.Site, uid, most int, f
 				left--
 				name := path.Join(dir, n)
 				st, err := root.Lstat(name)
-				if err != nil || diskOf(st) != diskOf(top) {
+				if err != nil || diskOf(st) != diskOf(top) || name == s.Dir+"/"+crate.Store {
 					continue
 				}
 				inside := name == public || strings.HasPrefix(name, public+"/")
-				owner, lack := uidOf(st) != uid, lacks(name, st, inside)
+				owner, lack := !theirs(uidOf(st)), lacks(name, st, inside)
+				if !owner && uidOf(st) != uid {
+					lack = 0 // a user of a container keeps the own files as they are
+				}
 				if owner || lack != 0 {
 					if err := f(name, st, owner, lack); err != nil {
 						return err
