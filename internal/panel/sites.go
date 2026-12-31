@@ -349,7 +349,9 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 			return err
 		}
 		if s.Cert == "acme" && (old.Cert != "acme" || !slices.Equal(s.Names(), old.Names())) {
-			return p.certify(ctx, &s, log)
+			if err := p.certify(ctx, &s, log); err != nil && log != nil {
+				log(core.AsError(err).Msg.In(u.Locale)) // the change itself is done; the certificate is tried again by itself
+			}
 		}
 		return nil
 	}
@@ -541,6 +543,43 @@ func (p *Panel) SetLogin(ctx context.Context, u *User, id int64, name, password 
 		s.Lock = slices.DeleteFunc(s.Lock, func(l core.Login) bool { return l.Name == name })
 		if hash != "" {
 			s.Lock = append(s.Lock, core.Login{Name: name, Hash: hash})
+		}
+		return nil
+	})
+	return err
+}
+
+// SetFolder lets somebody into a folder of a site that asks for a password. Without a password they are taken off the
+// list; a folder with nobody on its list is open again.
+func (p *Panel) SetFolder(ctx context.Context, u *User, id int64, path, name, password string) error {
+	path, err := core.FolderPath("path", path)
+	if err != nil {
+		return err
+	}
+	if err := core.LoginName("name", name); err != nil {
+		return err
+	}
+	hash := ""
+	if password != "" {
+		if err := p.Ask(ctx, u, id, "sys.hash", map[string]any{"password": password}, &hash); err != nil {
+			return err
+		}
+	}
+	_, err = p.EditSite(ctx, u, id, func(s *Site) error {
+		i := slices.IndexFunc(s.Folders, func(f core.Folder) bool { return f.Path == path })
+		if i < 0 {
+			if hash == "" {
+				return core.ErrNotFound
+			}
+			s.Folders, i = append(s.Folders, core.Folder{Path: path}), len(s.Folders)
+		}
+		f := &s.Folders[i]
+		f.Logins = slices.DeleteFunc(f.Logins, func(l core.Login) bool { return l.Name == name })
+		if hash != "" {
+			f.Logins = append(f.Logins, core.Login{Name: name, Hash: hash})
+		}
+		if len(f.Logins) == 0 {
+			s.Folders = slices.Delete(s.Folders, i, i+1)
 		}
 		return nil
 	})

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -44,7 +45,9 @@ func init() {
 		{"sites", core.T("all websites", "bütün web siteleri"), sites},
 		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL]", core.T("make a website", "web sitesi oluştur"), siteAdd},
 		{"sites show DOMAIN", core.T("everything about one site", "bir sitenin bütün bilgileri"), siteShow},
-		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites redirect DOMAIN [FROM TO] [--temporary] [--name NAME] [--remove]", core.T("send visitors on; /old/* to /new/* takes everything below along", "ziyaretçileri yönlendir; /eski/* → /yeni/* altındaki her şeyi taşır"), siteRedirect},
+		{"sites folder DOMAIN [FOLDER USER] [--password P] [--remove]", core.T("a password in front of one folder", "tek bir klasörün önüne parola"), siteFolder},
 		{"sites restart DOMAIN", core.T("start its program again", "programını yeniden başlat"), siteDo("restart")},
 		{"sites purge DOMAIN", core.T("empty its page store", "sayfa önbelleğini boşalt"), siteDo("purge")},
 		{"sites remove DOMAIN --yes [--files] [--databases]", core.T("delete a site", "siteyi sil"), siteRemove},
@@ -81,6 +84,9 @@ func init() {
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
 		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code turns two-step sign-in off", "panel için yeni parola; --drop-code iki adımlı girişi kapatır"), password},
 		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
+		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--apps on] [--shell on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
+		{"plans set NAME [--iops 500] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
+		{"plans remove NAME --yes", core.T("delete a package nobody has", "kimsenin kullanmadığı paketi sil"), planRemove},
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
 		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
 		{"web [nginx|apache|openlitespeed|litespeed] [--key LICENCE] [--server NAME]", core.T("which web server answers", "hangi web sunucusu yanıt verir"), webServer},
@@ -479,6 +485,41 @@ func siteSet(c *cmd) error {
 	yes(in, "waf", "waf")
 	yes(in, "https", "force_https")
 	yes(in, "hsts", "hsts")
+	yes(in, "hotlink", "hotlink")
+	if c.on("robots") {
+		in["no_robots"] = c.get("robots") == "off"
+	}
+	if c.on("main") {
+		in["main"] = strings.TrimPrefix(c.get("main"), "off")
+	}
+	names := func(s string) []string {
+		return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
+	}
+	if c.on("friends") {
+		in["friends"] = names(c.get("friends"))
+	}
+	if c.on("without") {
+		php["without"] = names(c.get("without"))
+	}
+	for flag, old := range map[string]map[string]string{"page": s.Pages, "ini": s.PHP.Ini} {
+		if !c.on(flag) {
+			continue
+		}
+		k, v, ok := strings.Cut(c.get(flag), "=")
+		if !ok {
+			return say("Write NAME=value. An empty value takes the line away.", "AD=değer yazın. Boş değer satırı kaldırır.")
+		}
+		m := maps.Clone(old)
+		if m == nil {
+			m = map[string]string{}
+		}
+		m[strings.TrimSpace(k)] = v
+		if flag == "page" {
+			in["pages"] = m
+		} else {
+			php["ini"] = m
+		}
+	}
 	for _, k := range []core.Kind{core.KindPHP, core.KindNode, core.KindPython} {
 		if c.on(string(k)) {
 			in["kind"] = k
@@ -495,7 +536,7 @@ func siteSet(c *cmd) error {
 		}
 	}
 	if c.on("alias") {
-		in["aliases"] = strings.FieldsFunc(c.get("alias"), func(r rune) bool { return r == ',' || r == ' ' })
+		in["aliases"] = names(c.get("alias"))
 	}
 	if c.on("start") {
 		app["start"] = c.get("start")
@@ -513,6 +554,53 @@ func siteSet(c *cmd) error {
 		return say("Say what to change, for instance --php 8.3", "Neyin değişeceğini yazın, örneğin --php 8.3")
 	}
 	return c.done(c.Post(c, "/sites/"+id(s.ID), in))
+}
+
+func siteRedirect(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	if len(c.args) == 1 {
+		rows := [][]string{}
+		for _, r := range s.Redirects {
+			rows = append(rows, []string{r.Name + r.From, r.To, strconv.Itoa(r.Code)})
+		}
+		return c.show(s.Redirects, []string{tr("from", "nereden"), tr("to", "nereye"), tr("kind", "tür")}, rows)
+	}
+	in := map[string]any{"from": c.args[1], "name": c.get("name"), "code": 301, "remove": c.on("remove")}
+	if c.on("temporary") {
+		in["code"] = 302
+	}
+	if !c.on("remove") {
+		if len(c.args) < 3 {
+			return say("Say where the visitors go.", "Ziyaretçilerin nereye gideceğini yazın.")
+		}
+		in["to"] = c.args[2]
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/redirects", in))
+}
+
+func siteFolder(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	if len(c.args) < 3 {
+		rows := [][]string{}
+		for _, f := range s.Folders {
+			for _, l := range f.Logins {
+				rows = append(rows, []string{f.Path, l.Name})
+			}
+		}
+		return c.show(s.Folders, []string{tr("folder", "klasör"), tr("user", "kullanıcı")}, rows)
+	}
+	password := c.get("password")
+	if password == "" && !c.on("remove") {
+		password = core.Password()
+		defer func() { fmt.Printf("  %s: %s\n", tr("Password", "Parola"), password) }()
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/folders", map[string]any{"path": c.args[1], "name": c.args[2], "password": password, "remove": c.on("remove")}))
 }
 
 func siteDo(what string) func(*cmd) error {
@@ -1173,6 +1261,67 @@ func plans(c *cmd) error {
 	return c.show(all, head, rows)
 }
 
+func (c *cmd) plan(name string) (panel.Plan, error) {
+	_, all, err := c.people()
+	if err != nil {
+		return panel.Plan{}, err
+	}
+	for _, p := range all {
+		if strings.EqualFold(p.Name, name) {
+			return p, nil
+		}
+	}
+	return panel.Plan{}, none("There is no package", "Böyle bir paket yok:", name)
+}
+
+func planSave(fresh bool) func(*cmd) error {
+	return func(c *cmd) error {
+		p, at := panel.Plan{Name: c.args[0], Role: panel.Customer}, "/plans"
+		p.Limits.Apps = true
+		if fresh {
+			for _, f := range panel.Fields {
+				f.Set(&p.Limits, f.Standard)
+			}
+		} else {
+			var err error
+			if p, err = c.plan(c.args[0]); err != nil {
+				return err
+			}
+			at += "/" + id(p.ID)
+		}
+		if c.on("role") {
+			p.Role = c.get("role")
+		}
+		for _, f := range panel.Fields {
+			if !c.on(f.Key) {
+				continue
+			}
+			n, err := f.Read(c.get(f.Key))
+			if err != nil {
+				return err
+			}
+			f.Set(&p.Limits, n)
+		}
+		for flag, to := range map[string]*bool{"apps": &p.Limits.Apps, "shell": &p.Limits.Shell, "oversell": &p.Limits.Oversell} {
+			if c.on(flag) {
+				*to = c.get(flag) != "off"
+			}
+		}
+		return c.done(c.Post(c, at, p))
+	}
+}
+
+func planRemove(c *cmd) error {
+	p, err := c.plan(c.args[0])
+	if err != nil {
+		return err
+	}
+	if !c.on("yes") {
+		return say("Add --yes to delete the package.", "Paketi silmek için --yes ekleyin.")
+	}
+	return c.done(c.Post(c, "/plans/"+id(p.ID)+"/remove", nil))
+}
+
 func servers(c *cmd) error {
 	var all []struct {
 		panel.Server
@@ -1237,7 +1386,7 @@ func software(c *cmd) error {
 		return err
 	}
 	rows := [][]string{}
-	for _, g := range []string{"php", "node", "python", "web", "database", "mail", "dns", "access"} {
+	for _, g := range []string{"php", "node", "python", "web", "database", "mail", "dns", "access", "other"} {
 		for _, p := range v.Groups[g] {
 			mark, extra := " ", ""
 			if p.Installed {
@@ -1245,6 +1394,9 @@ func software(c *cmd) error {
 			}
 			if p.IonCube {
 				extra = "ionCube"
+			}
+			if p.Missing {
+				extra = tr("not on this version of the system", "sistemin bu sürümünde yok")
 			}
 			rows = append(rows, []string{mark, p.Name, p.Title, extra})
 		}

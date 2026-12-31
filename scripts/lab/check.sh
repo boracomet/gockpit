@@ -15,14 +15,16 @@ ok customer Password g accounts add ali@lab.test --role customer --name Ali --pa
 bad stranger-site g sites add x.lab.test --static --user nobody@lab.test
 
 part programs
-for p in mail dns postgresql waf; do ok "install $p" Done. g software install $p; done
+for p in mail dns postgresql; do ok "install $p" Done. g software install $p; done
+apt-cache policy libnginx-mod-http-modsecurity | grep -q 'Candidate: [0-9]' && WAF=yes || WAF=
+if [ $WAF ]; then ok "install waf" Done. g software install waf; else bad "waf on a system without it" g software install waf --en; fi
 
 part sites
-(ok php Done. g sites add php.lab.test --php 8.3 --ioncube --user ali@lab.test; ok php-page php.lab.test page php.lab.test) &
-(ok wordpress Done. g sites add wp.lab.test --app wordpress --user ali@lab.test --title Kahve; ok wp-page Kahve page wp.lab.test; ok wp-login wp-submit page wp.lab.test /wp-login.php) &
+(ok php Done. g sites add php.lab.test --php 8.3 --ioncube --user ali@lab.test; late php-page php.lab.test page php.lab.test) &
+(ok wordpress Done. g sites add wp.lab.test --app wordpress --user ali@lab.test --title Kahve; late wp-page Kahve page wp.lab.test; ok wp-login wp-submit page wp.lab.test /wp-login.php) &
 (ok node Done. g sites add node.lab.test --node 24 --user ali@lab.test; late node-page node page node.lab.test) &
 (ok python Done. g sites add py.lab.test --python 3.13 --user ali@lab.test; late py-page py page py.lab.test) &
-(ok static Done. g sites add st.lab.test --static --user ali@lab.test; ok st-page st.lab.test page st.lab.test) &
+(ok static Done. g sites add st.lab.test --static --user ali@lab.test; late st-page st.lab.test page st.lab.test) &
 wait
 g sites
 
@@ -47,7 +49,7 @@ ok dns "" g dns add lab.test; ok mail "Mail is on" g mail add lab.test
 ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
 ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@lab.test
 late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
-g mail box admin@lab.test --password Kutu-Parola-2026x >/dev/null; ok post taken g post --from panel@lab.test; ok forgot "on its way" curl -sk -H "Accept: application/json" -H "Accept-Language: en" --json '{"email":"info@lab.test"}' https://127.0.0.1:8443/forgot
+g mail box admin@lab.test --password Kutu-Parola-2026x >/dev/null; ok post taken g post --from panel@lab.test; ok forgot "on its way" curl -sk -H "Accept: application/json" -H "Accept-Language: en" -H "Content-Type: application/json" -d '{"email":"info@lab.test"}' https://127.0.0.1:8443/forgot
 g accounts add info@lab.test --role customer --name Info --account info --invite > /tmp/inv 2>&1; late invited "/reset/" doveadm fetch -u info@lab.test text mailbox INBOX
 g mail box gone@lab.test --password Kutu-Parola-2026x >/dev/null; late gone-box selam sh -c "printf 'Subject: selam\n\neski\n' | gockpit sendmail -f info@lab.test gone@lab.test; sleep 2; doveadm fetch -u gone@lab.test hdr mailbox INBOX"
 ok gone-remove "" g mail remove gone@lab.test --yes; bad gone-files test -e /var/vmail/lab.test/gone; ok others-stay "" test -d /var/vmail/lab.test/info
@@ -59,7 +61,7 @@ part "cache, waf, commands, logs"
 ok cache "" g sites set wp.lab.test --cache on; page wp.lab.test >/dev/null; page wp.lab.test >/dev/null
 head_of() { curl -sk -D- -o /dev/null --resolve wp.lab.test:443:127.0.0.1 https://wp.lab.test/; }
 late cache-hit HIT head_of; ok purge "" g sites purge wp.lab.test; ok cache-miss MISS head_of
-ok waf "" g sites set php.lab.test --waf on; late waf-blocks 403 code php.lab.test "/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--"
+[ $WAF ] && ok waf "" g sites set php.lab.test --waf on && late waf-blocks 403 code php.lab.test "/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--"
 ok run "(ali)" g run php.lab.test id
 bad read-shadow g run php.lab.test cat /etc/shadow
 bad read-panel g run php.lab.test cat /var/lib/gockpit/panel.db

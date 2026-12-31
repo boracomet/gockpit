@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 )
@@ -29,6 +31,7 @@ type Info struct {
 	Uptime   int64    `json:"uptime"` // seconds
 	Version  string   `json:"version"`
 	Quota    bool     `json:"quota"` // the kernel keeps disk limits
+	Speed    bool     `json:"speed"` // it can also slow down the disk for one customer
 	IPs      []string `json:"ips"`
 	Ready    bool     `json:"ready"` // the base programs are there
 }
@@ -54,6 +57,13 @@ type Usage struct {
 	Memory int64   `json:"memory"`
 	CPU    float64 `json:"cpu"` // percent of one core
 	Procs  int     `json:"procs"`
+	IOPS   int     `json:"iops"` // reads or writes a second, whichever is more
+	IO     int64   `json:"io"`   // bytes a second, the same way
+}
+
+// effort is what an account did since its programs started.
+type effort struct {
+	cpu, read, write, reads, writes int64
 }
 
 type ServiceState struct {
@@ -74,11 +84,11 @@ type meters struct {
 	day     []Sample // every 5 minutes, one day
 	usage   []Usage
 	usageAt time.Time
-	cpuWork map[string]int64
-	cpuAt   time.Time
+	work    map[string]effort
+	workAt  time.Time
 }
 
-var meter = &meters{cpuWork: map[string]int64{}}
+var meter = &meters{work: map[string]effort{}}
 
 type Named struct {
 	Name string `json:"name"`
@@ -160,6 +170,7 @@ func info(ctx context.Context) Info {
 		}
 	}
 	i.Quota = quotaOn(ctx)
+	i.Speed = slices.Contains(disks(), brand.Homes)
 	_, err := os.Stat("/etc/nginx/conf.d/" + brand.Bin + ".conf")
 	i.Ready = err == nil
 	return i
@@ -370,7 +381,7 @@ func applyAccount(ctx context.Context, a core.Account) error {
 	if _, err := write(filepath.Join(brand.Etc, "keys", a.Name), strings.Join(a.Keys, "\n")+"\n", 0o644); err != nil {
 		return err
 	}
-	limits := limitLines(a)
+	limits := limitLines(a, disks())
 	c1, err := write("/etc/systemd/system/"+slice(a.Name), "[Unit]\nDescription="+brand.Name+" account "+a.Name+"\n\n[Slice]\n"+limits, 0o644)
 	if err != nil {
 		return err
@@ -384,6 +395,11 @@ func applyAccount(ctx context.Context, a core.Account) error {
 			return err
 		}
 	}
+	for _, group := range []string{slice(a.Name), fmt.Sprintf("user-%d.slice", uid)} {
+		if err := refresh(ctx, group, c1 || c2, a.IOPS <= 0 && a.IO <= 0); err != nil {
+			return err
+		}
+	}
 	if quotaOn(ctx) {
 		kb := strconv.Itoa(max(a.Disk, 0) << 10)
 		if err := run(ctx, "setquota", "-u", a.Name, kb, kb, "0", "0", brand.Homes); err != nil {
@@ -394,7 +410,28 @@ func applyAccount(ctx context.Context, a core.Account) error {
 	return save("accounts", a.Name, a)
 }
 
-func limitLines(a core.Account) string {
+// disks are paths on the different disks that programs of customers write to. File systems without a disk of their own
+// (memory, ZFS, the layers of a container) are left out: the kernel cannot slow them down for one customer.
+func disks() (out []string) {
+	const btrfs = 0x9123683E // has a disk, but numbers its files as if it had none
+	seen := map[uint64]bool{}
+	for _, p := range []string{brand.Homes, "/var/tmp", "/tmp"} {
+		var st syscall.Stat_t
+		var fs syscall.Statfs_t
+		if syscall.Stat(p, &st) != nil || syscall.Statfs(p, &fs) != nil {
+			continue
+		}
+		dev := uint64(st.Dev)
+		if seen[dev] || unix.Major(dev) == 0 && int64(fs.Type) != btrfs {
+			continue
+		}
+		seen[dev] = true
+		out = append(out, p)
+	}
+	return out
+}
+
+func limitLines(a core.Account, disks []string) string {
 	var b strings.Builder
 	if a.RAM > 0 {
 		fmt.Fprintf(&b, "MemoryHigh=%dM\nMemoryMax=%dM\nMemorySwapMax=%dM\n", a.RAM*9/10, a.RAM, a.RAM/2)
@@ -405,7 +442,48 @@ func limitLines(a core.Account) string {
 	if a.Procs > 0 {
 		fmt.Fprintf(&b, "TasksMax=%d\n", a.Procs)
 	}
+	b.WriteString("IOAccounting=yes\n")
+	for _, d := range disks {
+		if a.IOPS > 0 {
+			fmt.Fprintf(&b, "IOReadIOPSMax=%[1]s %[2]d\nIOWriteIOPSMax=%[1]s %[2]d\n", d, a.IOPS)
+		}
+		if a.IO > 0 {
+			fmt.Fprintf(&b, "IOReadBandwidthMax=%[1]s %[2]dM\nIOWriteBandwidthMax=%[1]s %[2]dM\n", d, a.IO)
+		}
+	}
 	return b.String()
+}
+
+// refresh brings new limits to programs that are running already. Systemd reads its files again but leaves a group as it
+// is until something new starts in it, so something short does. Disk limits that no file names any more stay in the
+// kernel even then.
+func refresh(ctx context.Context, group string, changed, freeDisk bool) error {
+	parent := "user.slice"
+	if strings.HasPrefix(group, brand.Bin+"-") {
+		parent = brand.Bin + ".slice"
+	}
+	dir := filepath.Join("/sys/fs/cgroup", parent, group)
+	if _, err := os.Stat(dir); err != nil {
+		return nil //nolint:nilerr // nothing runs there
+	}
+	if changed {
+		if err := run(ctx, "systemd-run", "--quiet", "--collect", "--wait", "--slice="+group, "true"); err != nil {
+			return err
+		}
+	}
+	f := filepath.Join(dir, "io.max")
+	b, err := os.ReadFile(f)
+	if err != nil || !freeDisk {
+		return nil //nolint:nilerr // this kernel has no such limits
+	}
+	for l := range strings.Lines(string(b)) {
+		if disk, _, ok := strings.Cut(l, " "); ok {
+			if err := os.WriteFile(f, []byte(disk+" rbps=max wbps=max riops=max wiops=max"), 0); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func webGroup() (int, error) {
@@ -471,9 +549,9 @@ func measure(ctx context.Context) {
 	sizes := dbSizes(ctx)
 	out := []Usage{}
 	meter.mu.Lock()
-	before, beforeAt := meter.cpuWork, meter.cpuAt
+	before, beforeAt := meter.work, meter.workAt
 	meter.mu.Unlock()
-	work, now := map[string]int64{}, time.Now()
+	work, now := map[string]effort{}, time.Now()
 	for _, a := range accounts {
 		u := Usage{Name: a.Name}
 		if s, _ := output(ctx, "nice", "-n", "15", "du", "-sk", "--one-file-system", home(a.Name)); s != "" {
@@ -488,21 +566,48 @@ func measure(ctx context.Context) {
 		dir := "/sys/fs/cgroup/" + brand.Bin + ".slice/" + slice(a.Name)
 		u.Memory = readInt(dir + "/memory.current")
 		u.Procs = int(readInt(dir + "/pids.current"))
-		if b, err := os.ReadFile(dir + "/cpu.stat"); err == nil {
-			for l := range strings.Lines(string(b)) {
-				if v, ok := strings.CutPrefix(l, "usage_usec "); ok {
-					work[a.Name], _ = strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-				}
-			}
-			if old, ok := before[a.Name]; ok && work[a.Name] >= old {
-				u.CPU = float64(work[a.Name]-old) / 1e4 / now.Sub(beforeAt).Seconds()
-			}
+		cpu, _ := os.ReadFile(dir + "/cpu.stat")
+		disk, _ := os.ReadFile(dir + "/io.stat")
+		x := readLoad(string(cpu), string(disk))
+		work[a.Name] = x
+		// Counters start again with the programs; then there is nothing to compare with.
+		if old, ok := before[a.Name]; ok && x.cpu >= old.cpu {
+			s := now.Sub(beforeAt).Seconds()
+			u.CPU = float64(x.cpu-old.cpu) / 1e4 / s
+			u.IOPS = int(float64(max(x.reads-old.reads, x.writes-old.writes, 0)) / s)
+			u.IO = int64(float64(max(x.read-old.read, x.write-old.write, 0)) / s)
 		}
 		out = append(out, u)
 	}
 	meter.mu.Lock()
 	defer meter.mu.Unlock()
-	meter.usage, meter.usageAt, meter.cpuWork, meter.cpuAt = out, now, work, now
+	meter.usage, meter.usageAt, meter.work, meter.workAt = out, now, work, now
+}
+
+// readLoad reads cpu.stat and io.stat of a control group. All disks count together.
+func readLoad(cpu, disk string) (x effort) {
+	for l := range strings.Lines(cpu) {
+		if v, ok := strings.CutPrefix(l, "usage_usec "); ok {
+			x.cpu, _ = strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+		}
+	}
+	for l := range strings.Lines(disk) {
+		for _, f := range strings.Fields(l) {
+			k, v, _ := strings.Cut(f, "=")
+			n, _ := strconv.ParseInt(v, 10, 64)
+			switch k {
+			case "rbytes":
+				x.read += n
+			case "wbytes":
+				x.write += n
+			case "rios":
+				x.reads += n
+			case "wios":
+				x.writes += n
+			}
+		}
+	}
+	return x
 }
 
 func readInt(path string) int64 {

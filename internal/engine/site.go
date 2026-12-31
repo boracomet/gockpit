@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -590,7 +591,47 @@ func pathOf(s *core.Site) string {
 
 func iniDirs(s *core.Site) string {
 	// ionCube wants to be the first extension, so the folder of the site comes first.
+	if len(s.PHP.Without) > 0 {
+		return siteEtc(s.ID) + "/php.d:" + siteEtc(s.ID) + "/php.ext"
+	}
 	return siteEtc(s.ID) + "/php.d:/etc/php/" + s.PHP.Version + "/fpm/conf.d"
+}
+
+var reIniFile = regexp.MustCompile(`^[0-9]+-([a-z0-9_]+)\.ini$`)
+
+// extensions copies the lines that load the extensions of PHP, apart from those the site does not want.
+func extensions(st *steps, s *core.Site) error {
+	to := siteEtc(s.ID) + "/php.ext"
+	old, _ := filepath.Glob(to + "/*.ini")
+	keep := []string{}
+	if len(s.PHP.Without) > 0 {
+		all, err := filepath.Glob("/etc/php/" + s.PHP.Version + "/fpm/conf.d/*.ini")
+		if err != nil {
+			return err
+		}
+		for _, f := range all {
+			name := filepath.Base(f)
+			if m := reIniFile.FindStringSubmatch(name); m != nil && slices.Contains(s.PHP.Without, m[1]) {
+				continue
+			}
+			b, err := os.ReadFile(f)
+			if err != nil {
+				return err
+			}
+			if err := st.put(to+"/"+name, string(b), 0o644); err != nil {
+				return err
+			}
+			keep = append(keep, to+"/"+name)
+		}
+	}
+	for _, f := range old {
+		if !slices.Contains(keep, f) {
+			if err := st.put(f, "", 0o644); err != nil { // an empty file loads nothing, and going back stays possible
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // quote makes a value safe in an environment file of systemd.
@@ -606,6 +647,15 @@ func siteFiles(st *steps, s *core.Site) error {
 	}
 	if err := st.put(etc+"/logins", logins.String(), 0o644); err != nil {
 		return err
+	}
+	for i, f := range s.Folders {
+		var b strings.Builder
+		for _, l := range f.Logins {
+			b.WriteString(l.Name + ":" + l.Hash + "\n")
+		}
+		if err := st.put(fmt.Sprintf("%s/logins-%d", etc, i+1), b.String(), 0o644); err != nil {
+			return err
+		}
 	}
 	env := []string{"PATH=" + quote(pathOf(s)), "HOME=" + quote(siteDir(s)+"/.home"), `LANG="C.UTF-8"`}
 	if s.Kind.App() {
@@ -676,9 +726,15 @@ func phpFiles(st *steps, s *core.Site) error {
 	} else {
 		ini += "display_errors = Off\nlog_errors = On\n"
 	}
+	for _, k := range sortedKeys(p.Ini) {
+		ini += core.IniLine(k, p.Ini[k])
+	}
 	// The own mail program passes messages on over SMTP, because sendmail of Postfix needs rights a site does not have.
 	ini += "sendmail_path = /usr/local/bin/" + brand.Bin + " sendmail -t -i\n"
 	if err := st.put(etc+"/php.d/99-site.ini", ini, 0o644); err != nil {
+		return err
+	}
+	if err := extensions(st, s); err != nil {
 		return err
 	}
 	loader := ""
@@ -726,6 +782,7 @@ func nginxFile(st *steps, s *core.Site) error {
 		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
+		"X": extrasOf(s),
 	}
 	switch {
 	case s.Kind == core.KindProxy:

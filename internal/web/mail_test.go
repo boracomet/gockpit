@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
 )
 
@@ -90,5 +91,51 @@ func TestSiteBelowForeignDomain(t *testing.T) {
 	}
 	if code := defne.json("POST", at, `{"aliases":["yeni.carsi.example"]}`, nil); code < 400 {
 		t.Error("took a new name below a domain of somebody else")
+	}
+}
+
+// The rare settings of a site: what one form sends must not empty the lists of another one.
+func TestRareSettings(t *testing.T) {
+	p := enter(t, "bora@panel.example")
+	var sites []core.Site
+	p.json("GET", "/sites", "", &sites)
+	at := ""
+	for _, s := range sites {
+		if s.Kind == core.KindPHP {
+			at = "/sites/" + strconv.FormatInt(s.ID, 10)
+			break
+		}
+	}
+	look := func() (s core.Site) {
+		var v struct {
+			S core.Site `json:"site"`
+		}
+		p.json("GET", at, "", &v)
+		return v.S
+	}
+	if code, body := p.post(at, url.Values{"pages": {"404=/404.html\r\n500=/500.html"}, "php.ini": {"session.gc_maxlifetime=7200"}, "php.without": {"imagick"}}); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if code, body := p.post(at+"/folders", url.Values{"path": {"/yonetim/"}, "name": {"nil"}, "password": {"Klasor-Parola-2026"}}); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if code, body := p.post(at, url.Values{"hotlink": {"on"}, "friends": {"*.google.com"}, "no_robots": {"on"}}); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	s := look()
+	if len(s.Pages) != 2 || s.PHP.Ini["session.gc_maxlifetime"] != "7200" || len(s.PHP.Without) != 1 || len(s.Folders) != 1 || s.Folders[0].Path != "/yonetim" || !s.Hotlink || !s.NoRobots {
+		t.Errorf("got %+v", s)
+	}
+	if code, _ := p.post(at, url.Values{"pages": {"404=/404.html"}, "php.ini": {""}}); code != 200 {
+		t.Error("cannot take lines away")
+	}
+	if s = look(); len(s.Pages) != 1 || len(s.PHP.Ini) != 0 {
+		t.Errorf("lines stayed: %v %v", s.Pages, s.PHP.Ini)
+	}
+	if code := p.json("POST", at, `{"php":{"ini":{"extension":"/home/x.so"}}}`, nil); code < 400 {
+		t.Error("a site can load its own extension")
+	}
+	if code, _ := p.post(at+"/folders", url.Values{"path": {"/yonetim"}, "name": {"nil"}, "remove": {"1"}}); code != 200 || len(look().Folders) != 0 {
+		t.Error("the folder still asks for a password")
 	}
 }

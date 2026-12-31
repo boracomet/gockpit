@@ -8,12 +8,13 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Sites: PHP 5.6 to 8.6 with ionCube, Node.js, Python, Go, Ruby, Java, static files, reverse proxy; 13 programs to install, WordPress first
 - nginx, Apache, OpenLiteSpeed, LiteSpeed Enterprise (not tested, it needs a licence); one alone, or a different one for each site
 - Certificates from Let's Encrypt, wildcards, own certificates; own names, aliases, redirects, suspend page
-- Site password, blocked addresses, request limit, ModSecurity with the OWASP rules, page cache
+- Redirects for a page, a folder or a whole name, one main address, password for a site or a folder, hotlink protection, own error pages, robots, free PHP settings and extensions per site
+- Blocked addresses, request limit, ModSecurity with the OWASP rules, page cache
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB and PostgreSQL with a table view, SQL, import and export
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
-- Administrator, reseller, customer; packages; limits for processor, memory, processes, disk; every site in its own sandbox
+- Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
 - Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
@@ -30,10 +31,8 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
-| Traffic limit and history, disk speed limit | C P Y | next |
+| Traffic limit and history | C P Y | next |
 | Terminal in the browser | C P | next |
-| Redirects for a whole name, folder passwords, hotlink protection, error pages, robots | C P L | next |
-| Free PHP settings, extensions per site | C P L | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
 | DNS: template, more kinds, import, second server, Cloudflare | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |

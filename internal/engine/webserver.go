@@ -369,6 +369,9 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	Header always set X-Content-Type-Options nosniff
 	Header always set X-Frame-Options SAMEORIGIN
 	Header always set Referrer-Policy strict-origin-when-cross-origin
+	{{- if .S.NoRobots}}
+	Header always set X-Robots-Tag "noindex, nofollow"
+	{{- end}}
 	<LocationMatch "/\.(?!well-known/|panel/)">
 		Require all denied
 	</LocationMatch>
@@ -376,8 +379,21 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	ErrorDocument 503 /.panel/suspended.html
 	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [R=503,L]
 	{{- else}}
-	{{- range .Redirects}}
-	RewriteRule "{{.From}}" "{{.To}}" [R={{.Code}},L,NE]
+	{{- range .X.Moves}}
+	{{- if .Host}}
+	RewriteCond %{HTTP_HOST} "^{{.Host}}(:[0-9]+)?$" [NC]
+	{{- end}}
+	RewriteCond %{THE_REQUEST} "^\S+ (?:https?://[^/ ]+)?{{.Path}}{{.End}} "
+	RewriteRule ^ "{{.ToRule}}{{if .Part}}%1{{end}}" [R={{.Code}},L,NE{{if .Drop}},QSD{{end}}]
+	{{- end}}
+	{{- if .S.Hotlink}}
+	RewriteCond %{HTTP_REFERER} !^$
+	RewriteCond %{HTTP_REFERER} "!^https?://({{.X.Own}})(:[0-9]+)?(/|$)" [NC]
+	RewriteCond %{REQUEST_URI} "\.({{.X.Media}})$" [NC]
+	RewriteRule ^ - [F,L]
+	{{- end}}
+	{{- range $code, $page := .S.Pages}}
+	ErrorDocument {{$code}} {{$page}}
 	{{- end}}
 	{{- if or .S.Block .S.Lock}}
 	<Location "/">
@@ -393,6 +409,21 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 			{{- end}}
 		</RequireAll>
 	</Location>
+	{{- end}}
+	{{- range .X.Folders}}
+	<LocationMatch "^{{.Match}}">
+		AuthType Basic
+		AuthName "{{.Path}}"
+		AuthUserFile {{.File}}
+		<RequireAll>
+			Require valid-user
+			{{- range $.S.Block}}
+			Require not ip {{.}}
+			{{- end}}
+		</RequireAll>
+	</LocationMatch>
+	{{- end}}
+	{{- if or .S.Block .S.Lock}}
 	<Location "/.well-known/acme-challenge/">
 		Require all granted
 	</Location>
@@ -405,8 +436,9 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	ProxyPass "/.panel/" "!"
 	ProxyPass "/" "{{.To}}/" upgrade=websocket timeout={{.Time}} connectiontimeout=5 retry=0
 	{{- if not .S.PHP.Version}}
-	ErrorDocument 502 /.panel/down.html
-	ErrorDocument 503 /.panel/down.html
+	{{- range $code := .X.Down}}
+	ErrorDocument {{$code}} /.panel/down.html
+	{{- end}}
 	{{- end}}
 	{{- else}}
 	DocumentRoot {{.Root}}
@@ -471,16 +503,8 @@ WantedBy=multi-user.target
 }
 
 func apacheVhost(st *steps, s *core.Site) error {
-	type redirect struct {
-		Code     int
-		From, To string
-	}
 	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
-	var reds []redirect
-	for _, r := range s.Redirects {
-		reds = append(reds, redirect{r.Code, "^" + regexp.QuoteMeta(r.From) + "$", noRefs.Replace(r.To)})
-	}
-	d["Redirects"] = reds
+	d["X"] = extrasOf(s)
 	text, err := render(apacheSite, d)
 	if err != nil {
 		return err
@@ -683,6 +707,13 @@ realm door {
   }
 }
 {{- end}}
+{{- range .X.Folders}}
+realm {{.Name}} {
+  userDB {
+    location {{.File}}
+  }
+}
+{{- end}}
 {{- if .S.Block}}
 accessControl {
   allow ALL
@@ -705,6 +736,36 @@ context /.panel/ {
   location {{.Pages}}/
   allowBrowse 1
 }
+{{- $d := .}}
+{{- define "lsheaders"}}
+  extraHeaders <<<END_headers
+X-Content-Type-Options nosniff
+X-Frame-Options SAMEORIGIN
+Referrer-Policy strict-origin-when-cross-origin
+{{- if .S.HSTS}}
+Strict-Transport-Security max-age=31536000
+{{- end}}
+{{- if .S.NoRobots}}
+X-Robots-Tag noindex, nofollow
+{{- end}}
+  END_headers
+{{- end}}
+{{- if .Alone}}
+{{- range .X.Folders}}
+context {{.Path}}/ {
+  {{- if and $d.Back (not $d.S.PHP.Version)}}
+  type proxy
+  handler app{{$d.S.ID}}
+  addDefaultCharset off
+  {{- else}}
+  location $DOC_ROOT{{.Path}}/
+  allowBrowse 1
+  {{- end}}
+  realm {{.Name}}
+  {{- template "lsheaders" $d}}
+}
+{{- end}}
+{{- end}}
 context / {
   {{- if and .Back (not .S.PHP.Version)}}
   type proxy
@@ -717,27 +778,30 @@ context / {
   {{- if .S.Lock}}
   realm door
   {{- end}}
-  extraHeaders <<<END_headers
-X-Content-Type-Options nosniff
-X-Frame-Options SAMEORIGIN
-Referrer-Policy strict-origin-when-cross-origin
-{{- if .S.HSTS}}
-Strict-Transport-Security max-age=31536000
-{{- end}}
-  END_headers
+  {{- template "lsheaders" .}}
 }
 {{- if and .Back (not .S.PHP.Version)}}
 websocket / {
   address {{.Back}}
 }
-errorpage 503 {
+{{- if not .S.Suspended}}
+{{- range .X.Down}}
+errorpage {{.}} {
   url /.panel/down.html
 }
+{{- end}}
+{{- end}}
 {{- end}}
 {{- if .S.Suspended}}
 errorpage 503 {
   url /.panel/suspended.html
 }
+{{- else}}
+{{- range $code, $page := .S.Pages}}
+errorpage {{$code}} {
+  url {{$page}}
+}
+{{- end}}
 {{- end}}
 rewrite {
   enable 1
@@ -759,9 +823,7 @@ RewriteRule .* https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 RewriteCond %{REQUEST_URI} !^/\.(panel|well-known)/
 RewriteRule .* - [R=503,L]
 {{- end}}
-{{- range .Redirects}}
-RewriteRule "{{.From}}" {{.To}} [R={{.Code}},L]
-{{- end}}
+{{.X.LiteSpeed}}
 {{- end}}
   END_rules
 }
@@ -773,7 +835,7 @@ type lsData struct {
 	Back                                                string
 	Time                                                int
 	Alone                                               bool
-	Redirects                                           []core.Redirect
+	X                                                   extras
 }
 
 // liteSpeedFiles writes the settings of LiteSpeed for all its sites. s is the one that changes just now.
@@ -798,12 +860,9 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 			continue
 		}
 		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
-			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone}
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v)}
 		if !v.LiteSpeed() {
 			d.Back = strings.TrimPrefix(backTo(v), "http://")
-		}
-		for _, r := range v.Redirects {
-			d.Redirects = append(d.Redirects, core.Redirect{Code: r.Code, From: "^/?" + regexp.QuoteMeta(strings.TrimPrefix(r.From, "/")) + "$", To: noRefs.Replace(r.To)})
 		}
 		sites = append(sites, d)
 	}
@@ -934,9 +993,40 @@ func lsXMLSite(d lsData) string {
 		if d.S.Suspended {
 			rules += "RewriteCond %{REQUEST_URI} !^/\\.(panel|well-known)/\nRewriteRule .* - [R=503,L]\n"
 		}
-		for _, r := range d.Redirects {
-			rules += fmt.Sprintf("RewriteRule %s %s [R=%d,L]\n", r.From, r.To, r.Code)
+		rules += d.X.LiteSpeed()
+		// With Nginx in front these are asked for there.
+		var doors []node
+		realm := func(name, file string) {
+			doors = append(doors, in("realm", n("type", "file"), n("name", name), in("userDB", n("location", file))))
 		}
+		if len(d.S.Lock) > 0 {
+			realm("door", d.Etc+"/logins")
+		}
+		for _, f := range d.X.Folders {
+			realm(f.Name, f.File)
+			c := in("context", n("type", "NULL"), n("uri", f.Path+"/"), n("location", "$DOC_ROOT"+f.Path+"/"), n("allowBrowse", "1"), n("realm", f.Name))
+			if d.Back != "" && d.S.PHP.Version == "" {
+				c = in("context", n("type", "proxy"), n("uri", f.Path+"/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off"), n("realm", f.Name))
+			}
+			contexts.Kids = append(contexts.Kids, c)
+		}
+		if len(d.S.Lock) > 0 {
+			if d.Back != "" && d.S.PHP.Version == "" {
+				last := &contexts.Kids[slices.IndexFunc(contexts.Kids, func(c node) bool { return len(c.Kids) > 2 && c.Kids[1].Text == "/" })]
+				last.Kids = append(last.Kids, n("realm", "door"))
+			} else {
+				contexts.Kids = append(contexts.Kids, in("context", n("type", "NULL"), n("uri", "/"), n("location", "$DOC_ROOT/"), n("allowBrowse", "1"), n("realm", "door")))
+			}
+		}
+		deny := strings.Join(d.S.Block, ", ")
+		v.Kids = append(v.Kids, in("security", in("accessControl", n("allow", "ALL"), n("deny", deny)), in("realmList", doors...)))
+	}
+	pages := in("customErrorPages")
+	for _, code := range sortedKeys(d.S.Pages) {
+		pages.Kids = append(pages.Kids, in("errorPage", n("errCode", code), n("url", d.S.Pages[code])))
+	}
+	if len(pages.Kids) > 0 && !d.S.Suspended {
+		v.Kids = append(v.Kids, pages)
 	}
 	v.Kids = append(v.Kids, contexts, in("rewrite", n("enable", "1"), n("rules", rules)))
 	return asXML(v)
