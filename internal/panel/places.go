@@ -46,7 +46,7 @@ type Topic struct {
 var Topics = []Topic{
 	{"site", core.T("A site is down, and when it is back", "Bir site kapanınca ve yeniden açılınca"), "", true},
 	{"certificate", core.T("A certificate ends soon", "Bir sertifikanın süresi dolmak üzereyken"), "", false},
-	{"package", core.T("The disk space of a package is nearly used up", "Bir paketin disk alanı dolmak üzereyken"), "", false},
+	{"package", core.T("The disk space or the traffic of a package is nearly used up", "Bir paketin disk alanı ya da trafiği dolmak üzereyken"), "", false},
 	{"backup", core.T("A backup did not work", "Bir yedek alınamayınca"), "", true},
 	{"login", core.T("Somebody signs in to my account from a new place", "Hesabıma yeni bir yerden giriş yapılınca"), "", false},
 	{"disk", core.T("The disk of a server is nearly full", "Bir sunucunun diski dolmak üzereyken"), Admin, false},

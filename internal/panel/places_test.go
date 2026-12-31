@@ -398,3 +398,44 @@ func TestOneMessageForManySites(t *testing.T) {
 		t.Errorf("%d messages: %+v", len(all()), n)
 	}
 }
+
+func TestTrafficReachesPlaces(t *testing.T) {
+	p, _, _, c, _ := open(t)
+	s, all := receiver(t, 200)
+	for path, wants := range map[string][]string{"/package": {"package"}, "/site": {"site"}} {
+		if _, _, err := p.AddPlace(t.Context(), c, NewPlace{Kind: "address", URL: s.URL + path, Wants: wants}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Limits.Traffic = 100
+	for range 3 { // it is measured again and again
+		p.tellTraffic(t.Context(), c, "2026-12", 85<<20, false)
+	}
+	p.passOn(t.Context())
+	if l := all(); len(l) != 1 || l[0].path != "/package" || !strings.Contains(string(l[0].body), "85") || !strings.Contains(string(l[0].body), c.Email) {
+		t.Errorf("%d messages: %+v", len(l), l)
+	}
+}
+
+func TestDueSites(t *testing.T) {
+	p, _, _, c, other := open(t)
+	for i, u := range []*User{c, other} {
+		if _, err := p.DB.ExecContext(t.Context(), `INSERT INTO sites (user, server, domain, spec, created) VALUES (?, 1, ?, '{}', 0)`, u.ID, "s"+itoa(int64(i))+".example"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.newWatches(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DB.ExecContext(t.Context(), `UPDATE watches SET due = 0`); err != nil {
+		t.Fatal(err)
+	}
+	for set, want := range map[string]int{`suspended = 0, over = 0`: 2, `suspended = 0, over = 1`: 1, `suspended = 1, over = 0`: 1} {
+		if _, err := p.DB.ExecContext(t.Context(), `UPDATE users SET `+set+` WHERE id = ?`, c.ID); err != nil {
+			t.Fatal(err)
+		}
+		if due, err := p.dueSites(t.Context()); err != nil || len(due) != want {
+			t.Errorf("%s: %d sites are due, want %d (%v)", set, len(due), want, err)
+		}
+	}
+}

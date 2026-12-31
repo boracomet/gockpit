@@ -194,15 +194,20 @@ func (p *Panel) lookAround(ctx context.Context) {
 	if err := p.newWatches(ctx); err != nil {
 		slog.Error("new sites are not watched", "err", err)
 	}
-	due, err := store.Query(ctx, p.DB, func(scan func(...any) error) (x watched, err error) {
-		x.Site, err = scanSite(func(f ...any) error { return scan(append(f, x.W.fields()...)...) })
-		return x, err
-	}, `SELECT `+strings.Replace(siteCols, " FROM ", ", "+watchCols+" FROM ", 1)+` JOIN watches w ON w.site = s.id WHERE w.every > 0 AND w.due <= ? AND u.suspended = 0 AND u.over = 0 ORDER BY w.due LIMIT ?`, p.now()+20, perRound)
+	due, err := p.dueSites(ctx)
 	if err != nil {
 		slog.Error("sites not looked at", "err", err)
 		return
 	}
 	p.lookAt(ctx, due)
+}
+
+// dueSites are the sites whose turn it is. A site that is paused, also because its traffic is used up, is away on purpose.
+func (p *Panel) dueSites(ctx context.Context) ([]watched, error) {
+	return store.Query(ctx, p.DB, func(scan func(...any) error) (x watched, err error) {
+		x.Site, err = scanSite(func(f ...any) error { return scan(append(f, x.W.fields()...)...) })
+		return x, err
+	}, `SELECT `+strings.Replace(siteCols, " FROM ", ", "+watchCols+" FROM ", 1)+` JOIN watches w ON w.site = s.id WHERE w.every > 0 AND w.due <= ? AND u.suspended = 0 AND u.over = 0 ORDER BY w.due LIMIT ?`, p.now()+20, perRound)
 }
 
 // lookAt asks for the pages, writes down what came back and tells the people concerned.
@@ -542,7 +547,7 @@ func (p *Panel) LookNow(ctx context.Context, u *User, id int64) (Watch, error) {
 	if wait := p.limit.Take(ruleLook, fmt.Sprint(id)); wait > 0 {
 		return w, tooMany(wait)
 	}
-	if t, err := p.user(ctx, p.DB, s.User); err != nil || t.Suspended || s.Kind.App() && s.App.Stopped {
+	if t, err := p.user(ctx, p.DB, s.User); err != nil || t.Suspended || t.Over || s.Kind.App() && s.App.Stopped {
 		return w, errors.Join(err, core.Conflict(core.T("This site is paused.", "Bu site duraklatılmış.")))
 	}
 	for n := 0; !p.looking.TryLock(); n++ {
