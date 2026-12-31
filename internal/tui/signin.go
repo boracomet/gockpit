@@ -3,7 +3,9 @@ package tui
 import (
 	"cmp"
 	"context"
+	"os"
 	"strconv"
+	"strings"
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/core"
@@ -62,7 +64,7 @@ func signin(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		}
 		return ""
 	}
-	rows := []row{{cells: []string{cmp.Or(v.Panel.Name, core.T("this server, without a name", "bu sunucu, adı yok").In(l)), core.T("everybody", "herkes").In(l), "●", with(v.Panel.Google)}, acts: google("/signin/0", v.Panel.Google)}}
+	rows := []row{{cells: []string{cmp.Or(v.Panel.Name, core.T("this server, without a name", "bu sunucu, adı yok").In(l)), core.T("everybody", "herkes").In(l), "●", with(v.Panel.Google)}, acts: append(google("/signin/0", v.Panel.Google), look(c, 0))}}
 	for _, a := range v.Addresses {
 		at := "/signin/" + itoa(a.ID)
 		r := row{cells: []string{a.Title(), a.Owner, "●", with(a.Google)}}
@@ -74,6 +76,7 @@ func signin(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		}
 		r.acts = append([]action{{title: core.T("Look again", "Yeniden bak"), do: post(c, at+"/check", nil)}}, google(at, a.Google)...)
 		r.acts = append(r.acts, action{title: core.T("Take away…", "Kaldır…"), ask: core.Tf("Nobody can sign in at %s any more, and passkeys made there stop working.", "%s adresinden artık kimse giremez, orada yapılan geçiş anahtarları da çalışmaz.", a.Name), do: post(c, at+"/remove", nil)})
+		r.acts = append(r.acts, look(c, a.User))
 		rows = append(rows, r)
 	}
 	for _, k := range me.Passkeys {
@@ -100,4 +103,47 @@ func signin(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		return c.Post(ctx, "/signin/duty", v)
 	}})
 	return []string{core.T("address", "adres").In(l), core.T("for", "kimin").In(l), core.T("state", "durum").In(l), ""}, rows, news, nil
+}
+
+// look is the form for the name, the colour and the logo of a reseller, or with 0 of the whole panel.
+func look(c *api.Client, owner int64) action {
+	keep := core.T("Empty: it stays. A minus sign takes it away.", "Boş: olduğu gibi kalır. Eksi işareti kaldırır.")
+	return action{title: core.T("Name, colour and logo", "Ad, renk ve logo"), fields: []field{
+		{key: "name", label: core.T("Name", "Ad"), hint: keep},
+		{key: "colour", label: core.T("Colour of buttons and links", "Düğme ve bağlantıların rengi"), hint: core.Tf("For instance #3a6ea5. %s", "Örneğin #3a6ea5. %s", keep.In(c.Locale))},
+		{key: "logo", label: core.T("Logo", "Logo"), hint: core.Tf("A PNG, JPEG or WebP file on this computer, at most 1 MB. %s", "Bu bilgisayardaki bir PNG, JPEG ya da WebP dosyası, en fazla 1 MB. %s", keep.In(c.Locale))},
+	}, do: func(ctx context.Context, v map[string]string) (done api.Done, err error) {
+		in := map[string]any{"user": owner}
+		for _, k := range []string{"name", "colour"} {
+			if x := strings.TrimSpace(v[k]); x == "-" {
+				in[k] = ""
+			} else if x != "" {
+				in[k] = x
+			}
+		}
+		if len(in) > 1 {
+			if done, err = c.Post(ctx, "/signin/brand", in); err != nil {
+				return done, err
+			}
+		}
+		switch file := strings.TrimSpace(v["logo"]); file {
+		case "":
+			return done, nil
+		case "-":
+			return c.Post(ctx, "/signin/logo/remove", map[string]any{"user": owner})
+		default:
+			st, err := os.Stat(file)
+			if err != nil {
+				return done, err
+			}
+			if st.Size() > panel.MostLogo {
+				return done, core.Bad("logo", core.T("The picture is larger than 1 MB.", "Resim 1 MB'tan büyük."))
+			}
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				return done, err
+			}
+			return c.Put(ctx, "/signin/logo?user="+itoa(owner), raw)
+		}
+	}}
 }

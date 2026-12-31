@@ -11,6 +11,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/panel"
 )
 
 // The API for other programs: the same things an AI program can do, one address each, with names instead of numbers.
@@ -79,6 +80,10 @@ func (s *Server) program(c *gin.Context, strict bool) *req {
 		return nil
 	}
 	c.Set("user", u)
+	if !u.May(panel.PartAI) {
+		s.fail(c, u.Refusal([]string{panel.PartAI}))
+		return nil
+	}
 	return &req{Context: c, s: s, U: u, P: s.P}
 }
 
@@ -112,7 +117,7 @@ func (r *req) openAPI() map[string]any {
 	}
 	return map[string]any{
 		"openapi":  "3.1.0",
-		"info":     map[string]any{"title": brand.Name, "version": brand.Version, "description": "What a program can do here with an app password. An app password is made under Account; it can do what its owner can, or only look."},
+		"info":     map[string]any{"title": r.P.BrandOf(r.Request.Context(), r.U).Name, "version": brand.Version, "description": "What a program can do here with an app password. An app password is made under Account; it can do what its owner can, or only look."},
 		"servers":  []any{map[string]any{"url": "https://" + r.s.aiHost(r)}},
 		"security": []any{map[string]any{"app": []string{}}},
 		"paths":    paths,

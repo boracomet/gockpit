@@ -38,10 +38,10 @@ type arg struct {
 }
 
 func (t *tool) allows(u *panel.User) bool {
-	if t.role == panel.Admin && u.Role != panel.Admin || t.role == panel.Reseller && !u.Staff() {
+	if t.role == panel.Admin && u.Role != panel.Admin || t.role == panel.Reseller && u.Role == panel.Customer {
 		return false
 	}
-	return !u.ReadOnly || t.method == http.MethodGet
+	return opens(u, t.method, t.path)
 }
 
 // schema describes a tool in the words of the protocol.
@@ -141,7 +141,15 @@ func (r *req) fits(a *arg, v any) (any, error) {
 // find looks for something by the name people use for it, among what this person may see.
 func (r *req) find(a *arg, name string) (any, error) {
 	where := map[string][2]string{"site": {"/sites", ""}, "person": {"/customers", "people"}, "database": {"/databases", "databases"}, "mail": {"/mail", "domains"}, "zone": {"/dns", "zones"}, "package": {"/plans", "plans"}}[a.kind]
-	code, raw, err := r.inside(http.MethodGet, where[0], nil, nil)
+	code, raw, err := http.StatusOK, []byte(nil), error(nil)
+	if a.kind == "site" { // also for somebody who has their databases or mailboxes, but not their pages
+		all, bad := r.sites(0)
+		if err = bad; err == nil {
+			raw, err = json.Marshal(all)
+		}
+	} else {
+		code, raw, err = r.inside(http.MethodGet, where[0], nil, nil)
+	}
 	if err != nil || code != http.StatusOK {
 		return nil, cmp.Or(err, error(core.ErrDenied))
 	}
@@ -398,6 +406,8 @@ var tools = []tool{
 	{name: "activity", about: "Who changed what lately.", method: look, path: "/activity"},
 	{name: "read_page", about: "Any other page of the panel as data, for what no other tool shows: /access (FTP and SSH), /account/usage, /sites/NUMBER/settings.", method: look, path: "/", args: []arg{need("path", "The address, beginning with /").as("/")}},
 
+	{name: "list_team", about: "The people who work in this account with a sign-in of their own, and what each one may do. Only the owner can change it, on the page of the panel.", method: look, path: "/team", shape: part("people")},
+	{name: "show_sign_in", about: "Where people sign in to the panel: the addresses of resellers and whether they work, the name, the colour and the logo there, and who needs a second step. Only a person can change it, on the page Sign-in.", role: panel.Reseller, method: look, path: "/signin"},
 	{name: "list_accounts", about: "The accounts you look after: resellers and customers with their packages.", role: panel.Reseller, method: look, path: "/customers", shape: part("people")},
 	{name: "show_account", about: "One account: its websites and how much of its limits is used.", role: panel.Reseller, method: look, path: "/customers/{account}", args: []arg{argPerson}},
 	{name: "make_account", about: "Makes an account. Without \"invite\" the answer holds the password.", role: panel.Reseller, method: act, path: "/customers", args: []arg{need("email", "E-mail address"), text("name", "Name of the person"), text("short", "Its name on the server, small letters and numbers. Made from the address when left out").as("account"), text("password", "Its password. The panel makes one when left out"), one("role", "customer when left out", panel.Customer, panel.Reseller), {name: "package", kind: "package", about: "Name of the package, from list_packages", to: "plan", need: true}, yes("invite", "Send a letter with a link to choose the password"), one("locale", "Language of the panel", "tr", "en")}},
@@ -408,7 +418,10 @@ var tools = []tool{
 	{name: "show_traffic", about: "What visitors downloaded from your websites, by month and by website, and how much of the package is used.", method: look, path: "/account/usage"},
 	{name: "open_traffic", about: "Opens the websites of an account whose traffic is used up, until the end of the month.", role: panel.Reseller, method: act, path: "/customers/{account}/traffic", args: []arg{argPerson}},
 	{name: "remove_account", about: "Deletes an account with its websites, databases and letters for good.", role: panel.Reseller, method: act, path: "/customers/{account}/remove", danger: true, args: []arg{argPerson, argConfirm("Its short name, \"account\" in list_accounts")}},
-	{name: "list_packages", about: "The packages and their limits. -1 means no limit; disk and RAM are in MB.", role: panel.Reseller, method: look, path: "/plans", shape: part("plans")},
+	{name: "give_more", about: "Gives one account more than its package has. It stays when the package changes. What is left out stays; 0 takes it back. show_account tells what there is now.", role: panel.Reseller, method: act, path: "/customers/{account}/extra", args: append([]arg{argPerson}, extras()...)},
+	{name: "list_packages", about: "The packages and their limits. -1 means no limit; disk, RAM and traffic are in MB. \"off\" are the parts of the panel it does not have.", role: panel.Reseller, method: look, path: "/plans", shape: part("plans")},
+	{name: "add_package", about: "Makes a package. A limit that is left out has no limit.", role: panel.Reseller, method: act, path: "/plans", args: append([]arg{need("name", "What it is called"), one("role", "For whom", "customer", "reseller")}, limitArgs()...)},
+	{name: "change_package", about: "Changes a package for everybody who has it. What is left out stays.", role: panel.Reseller, method: act, path: "/plans/{package}", danger: true, args: append([]arg{{name: "package", kind: "package", about: "Its name", need: true}, text("name", "A new name")}, limitArgs()...)},
 
 	{name: "list_servers", about: "The servers of this panel.", role: panel.Admin, method: look, path: "/servers"},
 	{name: "show_server", about: "How a server is: load, memory, disk and its services.", role: panel.Admin, method: look, path: "/servers/{server}", args: []arg{argServer}},
@@ -454,7 +467,11 @@ func overview(r *req, raw []byte, _ map[string]any) (any, error) {
 	if m["sites"], err = shortSites(r, sites, nil); err != nil {
 		return nil, err
 	}
-	m["you"] = map[string]any{"email": r.U.Email, "name": r.U.Name, "role": r.U.Role, "language": r.U.Locale, "may_change": !r.U.ReadOnly}
+	you := map[string]any{"email": r.U.Email, "name": r.U.Name, "role": r.U.Role, "language": r.U.Locale, "may_change": !r.U.ReadOnly}
+	if t := r.U.Mate; t != nil {
+		you["email"], you["name"], you["in_the_account_of"], you["what_you_do_there"] = t.Email, t.Name, r.U.Email, t.Rights.Title().EN
+	}
+	m["you"] = you
 	return m, nil
 }
 
@@ -536,4 +553,38 @@ func fileLines(_ *req, raw []byte, args map[string]any) (any, error) {
 		out += fmt.Sprintf("\n[the file has %d lines, these are %d to %d]", len(all), from+1, to)
 	}
 	return out, nil
+}
+
+// extras are the arguments of give_more: one for each limit of a package.
+func extras() (out []arg) {
+	for _, f := range panel.Fields {
+		about := "More " + strings.ToLower(f.Title.EN)
+		if f.Unit != "" {
+			about += ", in " + f.Unit
+		}
+		out = append(out, num(f.Key, about))
+	}
+	for _, r := range panel.Switches {
+		out = append(out, yes(r.Key, r.Title.EN))
+	}
+	return out
+}
+
+// limitArgs are the arguments for the limits of a package.
+func limitArgs() (out []arg) {
+	for _, f := range panel.Fields {
+		about := f.Title.EN
+		if f.Unit != "" {
+			about += " in " + f.Unit
+		}
+		out = append(out, num(f.Key, about+"; -1: no limit").as("limits."+f.Key))
+	}
+	for _, r := range panel.Switches {
+		out = append(out, yes(r.Key, r.Title.EN).as("limits."+r.Key))
+	}
+	var keys []string
+	for _, p := range panel.Features {
+		keys = append(keys, p.Key)
+	}
+	return append(out, list("off", "Parts of the panel it does not have, all of them: "+strings.Join(keys, ", ")).as("limits.off"))
 }

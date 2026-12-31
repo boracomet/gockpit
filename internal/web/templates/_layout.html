@@ -5,10 +5,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{{block "title" .}}{{end}} · {{.Entrance.Name}}</title>
-{{if .Entrance.Logo}}<link rel="icon" href="/brand/logo?{{.Entrance.Logo}}" type="image/png">{{else if .Entrance.Owner}}<link rel="icon" href="data:,">{{else}}<link rel="icon" href="/static/favicon.svg?{{.Stamp}}" type="image/svg+xml">{{end}}
+<title>{{block "title" .}}{{end}} · {{.Brand.Name}}</title>
+{{if .Brand.Logo}}<link rel="icon" href="/brand/logo?{{.Brand.Logo}}" type="image/png">{{else if .Brand.Own}}<link rel="icon" href="data:,">{{else}}<link rel="icon" href="/static/favicon.svg?{{.Stamp}}" type="image/svg+xml">{{end}}
 <link rel="stylesheet" href="/static/app.css?{{.Stamp}}">
 {{if .U}}{{if .Skin}}<link rel="stylesheet" href="/static/{{.Skin}}.css?{{.Stamp}}">{{end}}{{end}}
+{{with .Brand.Colour}}<link rel="stylesheet" href="/brand/colour/{{slice . 1}}?{{$.Stamp}}">{{end}}
 <script src="/static/theme.js?{{.Stamp}}"></script>
 <script src="/static/app.js?{{.Stamp}}" defer></script>
 </head>
@@ -23,9 +24,9 @@
 
 {{define "own"}}<body class="own">
 <a class="skip" href="#main">{{t "Skip to the page" "Sayfaya geç"}}</a>
-<div class="bar"><a class="name" href="/">{{template "mark" .}}{{.Entrance.Name}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
+<div class="bar"><a class="name" href="/">{{template "mark" .}}{{.Brand.Name}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
 <nav class="side" aria-label="{{t "Menu" "Menü"}}">
-	<a class="name" href="/">{{template "mark" .}}{{.Entrance.Name}}</a>
+	<a class="name" href="/">{{template "mark" .}}{{.Brand.Name}}</a>
 	<button class="find" data-search>{{icon "search"}}{{t "Search" "Ara"}}<kbd>⌘K</kbd></button>
 	{{range .Menu}}{{if .Title.EN}}<h2>{{tx .Title}}</h2>{{end}}
 	<ul>{{range .Items}}<li><a href="{{.Path}}"{{if .Here}} aria-current="page"{{end}}>{{icon .Icon}}{{tx .Title}}</a></li>{{end}}</ul>{{end}}
@@ -33,9 +34,11 @@
 </nav>
 <main id="main">{{template "as" .}}{{template "main" .}}</main>{{end}}
 
-{{define "who"}}<div class="who"><a href="/account"><b>{{or .U.Name .U.Email}}</b><small>{{role .U.Role}}</small></a>
+{{define "who"}}<div class="who"><a href="/account"><b>{{or .Me.Name .Me.Email}}</b><small{{with .MyPlace}} title="{{.}}"{{end}}>{{if .MyPlace}}{{or .In.Name .In.Email}}{{else}}{{role .Me.Role}}{{end}}</small></a>
 <button class="bare icon-only" data-theme-next aria-label="{{t "Light or dark" "Açık ya da koyu"}}" title="{{t "Light or dark" "Açık ya da koyu"}}">{{icon "moon"}}</button>
 <form method="post" action="/logout"><button class="bare icon-only" aria-label="{{t "Sign out" "Çıkış yap"}}" title="{{t "Sign out" "Çıkış yap"}}">{{icon "out"}}</button></form></div>{{end}}
+
+{{define "places"}}<div class="tiles">{{range .Menu}}{{range .Items}}{{if ne .Path "/"}}<a class="tile" href="{{.Path}}">{{icon .Icon}}<span><b>{{tx .Title}}</b></span></a>{{end}}{{end}}{{end}}</div>{{end}}
 
 {{define "as"}}{{if .U.By}}<div class="as"><span>{{t "You see the panel as" "Paneli şu kişi olarak görüyorsunuz:"}} <b>{{or .U.Name .U.Email}}</b></span><form method="post" action="/logout"><button>{{t "Back to my account" "Kendi hesabıma dön"}}</button></form></div>{{end}}{{end}}
 
@@ -48,4 +51,4 @@
 
 {{define "keywords"}} data-nokey="{{t "Nothing was chosen, or it took too long." "Bir seçim yapılmadı ya da süre doldu."}}" data-havekey="{{t "This device already has a passkey for your account." "Bu cihazda hesabınız için zaten bir geçiş anahtarı var."}}"{{end}}
 
-{{define "mark"}}{{if .Entrance.Logo}}<img class="brand" src="/brand/logo?{{.Entrance.Logo}}" alt="">{{else if not .Entrance.Owner}}{{logo}}{{end}}{{end}}
+{{define "mark"}}{{if .Brand.Logo}}<img class="brand" src="/brand/logo?{{.Brand.Logo}}" alt="">{{else if not .Brand.Own}}{{logo}}{{end}}{{end}}

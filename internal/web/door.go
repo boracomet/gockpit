@@ -21,8 +21,9 @@ import (
 // The door of the panel: who comes in when it stands behind a VPN. Everything about it is decided in this file. The rules of
 // the firewall stand in front of it and only make it narrower.
 
-// strangers are the addresses that programs of others call. Each of them asks for a secret of its own.
-var strangers = []string{"/static/*path", "/hook/:secret", "/join", "/join/" + brand.Bin}
+// strangers are the addresses that programs of others call, each with a secret of its own, and what the page needs that sends
+// people away.
+var strangers = []string{"/static/*path", "/brand/logo", "/brand/colour/:hex", "/hook/:secret", "/join", "/join/" + brand.Bin}
 
 // door is the first thing a request meets. It marks those from outside, and sends them away when everybody needs the VPN.
 func (s *Server) door(c *gin.Context) {
@@ -56,7 +57,7 @@ func (s *Server) toolDoor(c *gin.Context) {
 // pass keeps administrators out who come from outside, whoever acts for one, and everybody from the pages that are only for
 // administrators. u is nil as long as nobody knows who it is.
 func (s *Server) pass(c *gin.Context, role string, u *panel.User) error {
-	boss := u != nil && (u.Role == panel.Admin || u.By != nil && u.By.Role == panel.Admin)
+	boss := u != nil && (u.OfAdmin() || u.By != nil && u.By.OfAdmin())
 	if panel.Outside(c.Request.Context()) {
 		if boss || role == panel.Admin {
 			return panel.ErrOutside

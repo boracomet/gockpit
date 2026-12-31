@@ -1,0 +1,215 @@
+package web
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/panel"
+)
+
+// Which address belongs to which part of the panel. This is the only list of its kind. Pages, forms, the command line, the
+// terminal view and the tools for AI programs all come through Server.in, and that asks here. An address that is missing
+// stays closed for everybody who works in the account of somebody else, and a test complains about it.
+
+type class struct {
+	parts []string // one of them is enough. None: everybody who is signed in
+	wide  bool     // about the whole account, so nothing for somebody who looks after single websites
+	self  bool     // about the person at the keyboard, not about the account they work in
+	owner bool     // only for the owner of the account, for nobody of the team
+	free  bool     // even for somebody who changes nothing
+	kept  bool     // the owner has it whatever the package leaves out
+	acts  bool     // a page with nothing to read, only good for those who may change something
+}
+
+func in(parts ...string) class   { return class{parts: parts} }
+func wide(parts ...string) class { return class{parts: parts, wide: true} }
+func (c class) form() class      { c.acts = true; return c }
+
+// siteParts are the parts that have a page below a website.
+var siteParts = []string{panel.PartSites, panel.PartFiles, panel.PartTerminal, panel.PartGit, panel.PartBackups, panel.PartStats}
+
+var classes = classify([]struct {
+	class
+	routes string
+}{
+	// What these show is cut down to what somebody may see, in the panel.
+	{in(), `GET / GET /search GET /tasks GET /tasks/:id GET /activity`},
+	{class{free: true}, `POST /logout`},
+
+	{class{self: true}, `GET /account POST /account/look POST /account/password GET /account/second POST /account/sessions/end
+		POST /account/2fa/start POST /account/2fa/confirm POST /account/2fa/stop POST /account/2fa/codes
+		POST /account/passkeys/start POST /account/passkeys POST /account/passkeys/:id POST /account/passkeys/:id/remove
+		POST /account/google POST /account/google/remove POST /account/tokens POST /account/tokens/:id/remove`},
+	{class{self: true, parts: []string{panel.PartAI}}, `GET /ai POST /ai`},
+
+	{class{owner: true}, `GET /team POST /team GET /team/:id POST /team/:id POST /team/:id/pause POST /team/:id/invite POST /team/:id/remove
+		GET /notices POST /notices POST /notices/:id POST /notices/:id/remove POST /notices/:id/try POST /notices/:id/secret
+		GET /signin POST /signin/addresses GET /signin/:id POST /signin/:id/check POST /signin/:id/remove POST /signin/:id/google
+		POST /signin/:id/google/off POST /signin/duty POST /signin/customers POST /signin/brand GET /signin/logo PUT /signin/logo
+		POST /signin/logo/remove
+		GET /plans POST /plans POST /plans/:id POST /plans/:id/remove
+		POST /customers/:id/extra POST /customers/:id/addresses POST /customers/:id/second/remove POST /customers/:id/invite POST /customers/:id/link
+		POST /servers POST /servers/:id/token POST /servers/:id/remove POST /servers/:id/hostname
+		GET /settings POST /settings POST /settings/post POST /settings/storage
+		GET /vpn POST /vpn/make POST /vpn/drop POST /vpn/devices POST /vpn/devices/remove POST /vpn/own POST /vpn/at
+		POST /vpn/close POST /vpn/keep POST /vpn/open`},
+
+	{in(siteParts...), `GET /sites GET /sites/:id`},
+	{in(panel.PartSites, panel.PartGit, panel.PartBackups), `POST /sites/:id`},
+	{in(panel.PartSites), `GET /sites/:id/settings GET /sites/:id/domains GET /sites/:id/ssl GET /sites/:id/security GET /sites/:id/speed
+		POST /sites/:id/redirects POST /sites/:id/logins POST /sites/:id/folders POST /sites/:id/do/:what
+		POST /sites/:id/certificate POST /sites/:id/certificate/own POST /sites/:id/test POST /sites/:id/test/end
+		GET /sites/:id/gate POST /sites/:id/gate POST /sites/:id/gate/rules POST /sites/:id/gate/ready POST /sites/:id/gate/do/:what
+		GET /sites/:id/rules POST /sites/:id/rules/ready POST /sites/:id/rules/header POST /sites/:id/rules/keep POST /sites/:id/rules/move
+		POST /sites/:id/rules/files POST /sites/:id/rules/read POST /sites/:id/rules/do/:what
+		POST /sites/:id/watch POST /sites/:id/watch/now GET /sites/:id/doctor POST /sites/:id/doctor`},
+	{in(panel.PartSites, panel.PartStats), `GET /sites/:id/watch`},
+	{wide(panel.PartSites), `POST /sites POST /sites/:id/remove PUT /takeover/put POST /takeover/read POST /takeover POST /takeover/forget`},
+	{wide(panel.PartSites).form(), `GET /sites/new GET /sites/:id/remove GET /takeover`},
+	{in(panel.PartTerminal), `POST /sites/:id/run`},
+	{in(panel.PartTerminal).form(), `GET /sites/:id/terminal`},
+	{in(panel.PartGit), `GET /sites/:id/deploy POST /sites/:id/deploy`},
+	{in(panel.PartBackups), `GET /sites/:id/backups POST /sites/:id/backups GET /sites/:id/backups/:name
+		POST /sites/:id/backups/:name/restore POST /sites/:id/backups/:name/remove`},
+	{in(panel.PartStats), `GET /sites/:id/logs GET /sites/:id/stats`},
+	{class{parts: []string{panel.PartStats}, kept: true}, `GET /account/usage`},
+	{in(panel.PartFiles), `GET /files GET /files/edit GET /files/get PUT /files/put POST /files/:op`},
+	{wide(panel.PartFiles), `GET /scan POST /scan POST /scan/:what`},
+
+	{in(panel.PartDatabases), `GET /databases POST /databases GET /databases/:id POST /databases/:id/password POST /databases/:id/remove
+		POST /databases/:id/query POST /databases/:id/open GET /databases/:id/export PUT /databases/:id/import`},
+	{wide(panel.PartDatabases), `POST /databases/cache`},
+	{in(panel.PartCron), `GET /cron POST /cron POST /cron/:id/run POST /cron/:id/remove`},
+	{in(panel.PartMail), `GET /mail GET /mail/:id POST /mail/:id/boxes POST /mail/:id/boxes/:box/remove POST /mail/:id/aliases
+		POST /mail/:id/aliases/:alias/remove POST /mail/:id/records`},
+	{wide(panel.PartMail), `POST /mail POST /mail/:id/remove`},
+	{in(panel.PartDNS), `GET /dns GET /dns/:id POST /dns/:id/records POST /dns/:id/records/:record/remove POST /dns/:id/dnssec`},
+	{wide(panel.PartDNS), `POST /dns POST /dns/:id/remove`},
+	{wide(panel.PartCloud), `GET /cloudflare POST /cloudflare POST /cloudflare/settings POST /cloudflare/remove GET /cloudflare/:zone
+		POST /cloudflare/:zone/records POST /cloudflare/:zone/records/:record/remove POST /cloudflare/:zone/records/:record/orange
+		POST /cloudflare/:zone/set/:what POST /cloudflare/:zone/purge POST /cloudflare/:zone/origins
+		POST /cloudflare/:zone/balancers/:balancer
+		GET /sites/:id/cloudflare POST /sites/:id/cloudflare POST /sites/:id/cloudflare/point`},
+	{wide(panel.PartFTP, panel.PartSSH), `GET /access`},
+	{wide(panel.PartFTP), `POST /access/ftp POST /access/ftp/:id/remove`},
+	{wide(panel.PartSSH), `POST /access/password POST /access/keys POST /access/keys/:id/remove`},
+
+	{wide(panel.PartCustomers), `GET /customers POST /customers GET /customers/:id POST /customers/:id POST /customers/:id/traffic
+		POST /customers/:id/pause POST /customers/:id/remove POST /customers/:id/enter`},
+	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
+		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web POST /servers/:id/http3 POST /software/:name/remove POST /tools
+		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
+		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels`},
+})
+
+func classify(all []struct {
+	class
+	routes string
+}) map[string]class {
+	out := map[string]class{}
+	for _, x := range all {
+		f := strings.Fields(x.routes)
+		for i := 0; i+1 < len(f); i += 2 {
+			key := f[i] + " " + f[i+1]
+			if _, twice := out[key]; twice || f[i+1][0] != '/' {
+				panic("classes: " + key)
+			}
+			out[key] = x.class
+		}
+	}
+	return out
+}
+
+// open tells whether somebody may use the addresses of a class.
+func (c class) open(u *panel.User) bool {
+	if u.Mate != nil && (c.owner || c.self && u.By != nil || c.wide && u.Mate.Rights.Only) {
+		return false
+	}
+	if u.Mate == nil && c.kept {
+		return true
+	}
+	return len(c.parts) == 0 || slices.ContainsFunc(c.parts, u.May)
+}
+
+// may tells whether somebody can send such a request to the addresses of a class. For their own things they come as
+// themselves, and those they may change even when they only look at the account.
+func (c class) may(u *panel.User, method string) bool {
+	if !c.open(u) {
+		return false
+	}
+	if c.self {
+		u = u.Self()
+	}
+	return !u.ReadOnly || c.free || method == http.MethodGet && !(c.acts && u.Mate != nil)
+}
+
+// opens asks the same for an address as it stands in a link: /sites/12/backups.
+func opens(u *panel.User, method, address string) bool {
+	address, _, _ = strings.Cut(address, "?")
+	c, ok := classes[method+" "+address]
+	if !ok {
+		c, ok = classOf(method, strings.Split(address, "/"))
+	}
+	return ok && c.may(u, method) || !ok && u.Mate == nil && (method == http.MethodGet || !u.ReadOnly)
+}
+
+func classOf(method string, want []string) (found class, ok bool) {
+	best := -1
+	for key, c := range classes {
+		m, route, _ := strings.Cut(key, " ")
+		have := strings.Split(route, "/")
+		if m != method || len(have) != len(want) {
+			continue
+		}
+		same := 0
+		for i := range have {
+			same <<= 1
+			if have[i] == want[i] {
+				same++
+			} else if !strings.HasPrefix(have[i], ":") {
+				same = -1
+				break
+			}
+		}
+		if same > best {
+			best, found, ok = same, c, true
+		}
+	}
+	return found, ok
+}
+
+// allowed is the one place that says whether somebody may use an address. It also says who they are there: a member of a
+// team works in the account of the owner, except where it is about themself.
+func allowed(u *panel.User, role, method, route string) (*panel.User, error) {
+	c, known := classes[method+" "+route]
+	if !known && u.Mate != nil {
+		return u, panel.ErrPart
+	}
+	if role == panel.Admin && u.Role != panel.Admin || role == panel.Reseller && u.Role == panel.Customer {
+		return u, core.ErrDenied
+	}
+	if known && !c.open(u) {
+		return u, u.Refusal(c.parts)
+	}
+	if !c.may(u, method) {
+		return u, core.ErrDenied
+	}
+	if c.self {
+		u = u.Self()
+	}
+	return u, nil
+}
+
+// whole tells whether somebody sees the account as such, not only single websites of it.
+func whole(u *panel.User) bool { return u.Mate == nil || !u.Mate.Rights.Only }
+
+// sites are the websites somebody may see, without what is only for those who change their settings.
+func (r *req) sites(user int64) ([]panel.Site, error) {
+	all, err := r.P.Sites(r.Request.Context(), r.U, user)
+	for i := range all {
+		all[i] = r.U.Show(all[i])
+	}
+	return all, err
+}

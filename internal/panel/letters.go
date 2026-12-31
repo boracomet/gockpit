@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -133,7 +134,7 @@ type letterBody struct {
 
 // Tell writes to somebody. It only fails when the database does: sending happens later and is tried again.
 func (p *Panel) Tell(ctx context.Context, u *User, l Letter) error {
-	b := letterBody{Path: l.Path, Boss: u.Role == Admin}
+	b := letterBody{Path: l.Path, Boss: u.OfAdmin()}
 	for _, t := range l.Lines {
 		b.Lines = append(b.Lines, t.In(u.Locale))
 	}
@@ -240,11 +241,15 @@ func (p *Panel) send(ctx context.Context, user int64, to, locale, subject, seale
 	if o.From == "" {
 		o.From = "panel@" + mailHost(host)
 	}
-	home, name := p.leadTo(ctx, user)
+	home, look := p.leadTo(ctx, user)
 	if b.Path != "" {
 		b.Path = p.Scheme + "://" + home + b.Path
 	}
-	msg, err := compose(name, o.From, to, locale, subject, b, p.Scheme+"://"+home, p.Now())
+	logo, err := p.Logo(ctx, look.Logo)
+	if err != nil && look.Logo != "" {
+		return err
+	}
+	msg, err := compose(look, logo, o.From, to, locale, subject, b, p.Scheme+"://"+home, p.Now())
 	if err != nil {
 		return err
 	}
@@ -265,8 +270,8 @@ func (p *Panel) TryPost(ctx context.Context, u *User) error {
 var paper = template.Must(template.New("").Parse(`<!doctype html><html lang="{{.Locale}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>{{.Subject}}</title></head>
 <body style="margin:0;background:#f4f6f8"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f8"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;font:16px/1.55 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#272b31"><tr><td style="padding:28px 32px">
-<p style="margin:0 0 18px;font-weight:700;color:#3a6ea5">{{.Brand}}</p><h1 style="margin:0 0 14px;font-size:21px;line-height:1.3">{{.Subject}}</h1>
-{{range .Lines}}<p style="margin:0 0 14px">{{.}}</p>{{end}}{{if .Path}}<p style="margin:22px 0 8px"><a href="{{.Path}}" style="display:inline-block;padding:11px 20px;border-radius:8px;background:#3a6ea5;color:#ffffff;text-decoration:none;font-weight:600">{{.Button}}</a></p><p style="margin:14px 0 0;font-size:13px;color:#59626d;word-break:break-all">{{.Path}}</p>{{end}}
+{{if .Logo}}<p style="margin:0 0 10px"><img src="cid:logo" alt="" style="display:block;max-width:220px;max-height:48px"></p>{{end}}<p style="margin:0 0 18px;font-weight:700;color:{{.Colour}}">{{.Brand}}</p><h1 style="margin:0 0 14px;font-size:21px;line-height:1.3">{{.Subject}}</h1>
+{{range .Lines}}<p style="margin:0 0 14px">{{.}}</p>{{end}}{{if .Path}}<p style="margin:22px 0 8px"><a href="{{.Path}}" style="display:inline-block;padding:11px 20px;border-radius:8px;background:{{.Colour}};color:#ffffff;text-decoration:none;font-weight:600">{{.Button}}</a></p><p style="margin:14px 0 0;font-size:13px;color:#59626d;word-break:break-all">{{.Path}}</p>{{end}}
 </td></tr></table><p style="margin:16px 0 0;font:13px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#59626d">{{.Foot}}</p></td></tr></table></body></html>`))
 
 // mailHost writes a host the way it stands behind the @ of an address. A server without a name has only its number, and mail
@@ -282,10 +287,14 @@ func mailHost(host string) string {
 	}
 }
 
-func compose(name, from, to, locale, subject string, b letterBody, home string, now time.Time) ([]byte, error) {
+func compose(look Brand, logo []byte, from, to, locale, subject string, b letterBody, home string, now time.Time) ([]byte, error) {
+	colour := "#3a6ea5"
+	if look.Colour != "" {
+		colour = core.ShadesOf(look.Colour).Fill[0]
+	}
 	foot := core.Tf("Sent by the panel at %s", "%s adresindeki panel gönderdi", home).In(locale)
 	var page bytes.Buffer
-	if err := paper.Execute(&page, map[string]any{"Locale": locale, "Subject": subject, "Brand": name, "Lines": b.Lines, "Path": b.Path, "Button": b.Button, "Foot": foot}); err != nil {
+	if err := paper.Execute(&page, map[string]any{"Locale": locale, "Subject": subject, "Brand": look.Name, "Logo": len(logo) > 0, "Colour": colour, "Lines": b.Lines, "Path": b.Path, "Button": b.Button, "Foot": foot}); err != nil {
 		return nil, err
 	}
 	plain := strings.Join(b.Lines, "\n\n")
@@ -297,14 +306,20 @@ func compose(name, from, to, locale, subject string, b letterBody, home string, 
 	_, domain, _ := strings.Cut(from, "@")
 	var out bytes.Buffer
 	for _, h := range [][2]string{
-		{"From", (&mail.Address{Name: name, Address: from}).String()}, {"To", (&mail.Address{Address: to}).String()},
+		{"From", (&mail.Address{Name: look.Name, Address: from}).String()}, {"To", (&mail.Address{Address: to}).String()},
 		{"Subject", mime.QEncoding.Encode("utf-8", strings.Join(strings.Fields(subject), " "))}, {"Date", now.Format(time.RFC1123Z)}, {"Message-ID", "<" + core.Secret(12) + "@" + domain + ">"},
 		{"Auto-Submitted", "auto-generated"}, {"MIME-Version", "1.0"}, {"Content-Type", `multipart/alternative; boundary="` + cut + `"`},
 	} {
 		out.WriteString(h[0] + ": " + h[1] + "\r\n")
 	}
+	inner := ""
 	for _, part := range [][2]string{{"text/plain", plain}, {"text/html", page.String()}} {
-		out.WriteString("\r\n--" + cut + "\r\nContent-Type: " + part[0] + "; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+		out.WriteString("\r\n--" + cut + "\r\n")
+		if part[0] == "text/html" && len(logo) > 0 { // the picture travels with the page that shows it
+			inner = "=_" + core.Secret(12)
+			out.WriteString(`Content-Type: multipart/related; type="text/html"; boundary="` + inner + "\"\r\n\r\n--" + inner + "\r\n")
+		}
+		out.WriteString("Content-Type: " + part[0] + "; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
 		w := quotedprintable.NewWriter(&out)
 		if _, err := w.Write([]byte(strings.ReplaceAll(part[1], "\n", "\r\n"))); err != nil {
 			return nil, err
@@ -312,6 +327,15 @@ func compose(name, from, to, locale, subject string, b letterBody, home string, 
 		if err := w.Close(); err != nil {
 			return nil, err
 		}
+	}
+	if inner != "" {
+		out.WriteString("\r\n--" + inner + "\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <logo>\r\nContent-Disposition: inline; filename=\"logo.png\"\r\n\r\n")
+		for text := base64.StdEncoding.EncodeToString(logo); text != ""; {
+			n := min(76, len(text))
+			out.WriteString(text[:n] + "\r\n")
+			text = text[n:]
+		}
+		out.WriteString("--" + inner + "--\r\n")
 	}
 	out.WriteString("\r\n--" + cut + "--\r\n")
 	return out.Bytes(), nil

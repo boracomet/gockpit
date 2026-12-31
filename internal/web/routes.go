@@ -38,6 +38,7 @@ func (s *Server) routes() {
 	s.scan()
 	s.staff()
 	s.signin()
+	s.team()
 	s.server()
 	s.ai()
 	s.vpn()
@@ -221,15 +222,20 @@ func (s *Server) account() {
 	s.get(anyone, "/", "home", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		out := gin.H{"nameservers": r.P.NameServers(ctx)}
-		sites, err := r.P.Sites(ctx, r.U, 0)
-		if err != nil {
-			return nil, err
+		var err error
+		out["sites"], out["used"] = []panel.Site{}, []panel.Share{}
+		if opens(r.U, http.MethodGet, "/sites") {
+			if out["sites"], err = r.sites(0); err != nil {
+				return nil, err
+			}
+			if out["sites"], err = withWatch(ctx, r.P, r.U, out["sites"].([]panel.Site)); err != nil {
+				return nil, err
+			}
 		}
-		if out["sites"], err = withWatch(ctx, r.P, r.U, sites); err != nil {
-			return nil, err
-		}
-		if out["used"], err = r.P.Used(ctx, r.U); err != nil {
-			return nil, err
+		if whole(r.U) {
+			if out["used"], err = r.P.Used(ctx, r.U); err != nil {
+				return nil, err
+			}
 		}
 		if out["tasks"], err = r.P.Tasks(ctx, r.U, 5); err != nil {
 			return nil, err
@@ -241,7 +247,7 @@ func (s *Server) account() {
 			}
 			out["people"] = len(people)
 		}
-		if r.U.Role == panel.Admin {
+		if r.U.May(panel.PartServer) {
 			out["server"] = s.serverState(ctx, 1)
 			servers, err := r.P.Servers(ctx)
 			if err != nil {
@@ -262,17 +268,21 @@ func (s *Server) account() {
 		if err != nil {
 			return nil, err
 		}
-		used, err := r.P.Used(ctx, r.U)
-		if err != nil {
-			return nil, err
+		used := []panel.Share{}
+		if r.U.Boss == 0 {
+			if used, err = r.P.Used(ctx, r.U); err != nil {
+				return nil, err
+			}
 		}
 		out := gin.H{"me": r.U, "sessions": sessions, "tokens": tokens, "used": used, "skins": panel.Skins}
 		return out, s.ways(r, out)
 	})
 	s.get(anyone, "/account/usage", "usage", func(r *req) (any, error) {
-		used, err := r.P.Used(r.Request.Context(), r.U)
-		if err != nil {
-			return nil, err
+		used, err := []panel.Share{}, error(nil)
+		if whole(r.U) {
+			if used, err = r.P.Used(r.Request.Context(), r.U); err != nil {
+				return nil, err
+			}
 		}
 		traffic, err := r.P.Traffic(r.Request.Context(), r.U)
 		return gin.H{"used": used, "traffic": traffic}, err
@@ -359,9 +369,12 @@ func (s *Server) account() {
 				out = append(out, hit{i.Title.In(r.U.Locale), "", i.Path, i.Icon})
 			}
 		}
-		sites, err := r.P.Sites(r.Request.Context(), r.U, 0)
-		if err != nil {
-			return nil, err
+		var sites []panel.Site
+		if opens(r.U, http.MethodGet, "/sites") {
+			var err error
+			if sites, err = r.sites(0); err != nil {
+				return nil, err
+			}
 		}
 		for _, x := range sites {
 			out = append(out, hit{x.Title(), runtimeName(x, r.U.Locale), "/sites/" + strconv.FormatInt(x.ID, 10), "globe"})
@@ -393,7 +406,7 @@ func (s *Server) sitePage(r *req, tab string, extra any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := sitePage{S: x, Tab: tab, Extra: extra}
+	p := sitePage{S: r.U.Show(x), Tab: tab, Extra: extra}
 	if err := r.P.Ask(r.Request.Context(), r.U, x.ID, "site.state", nil, &p.State); err != nil {
 		p.State.State = "unknown"
 	}
@@ -427,7 +440,7 @@ func (s *Server) versions(ctx context.Context, server int64) map[string][]engine
 
 func (s *Server) sites() {
 	s.get(anyone, "/sites", "sites", func(r *req) (any, error) {
-		all, err := r.P.Sites(r.Request.Context(), r.U, 0)
+		all, err := r.sites(0)
 		if err != nil {
 			return nil, err
 		}
@@ -435,7 +448,7 @@ func (s *Server) sites() {
 	})
 	s.get(anyone, "/sites/new", "site-new", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": panel.Catalog, "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}
+		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": catalog(r.U), "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}
 		if r.U.Staff() {
 			people, err := r.P.People(ctx, r.U, "")
 			if err != nil {
@@ -461,9 +474,12 @@ func (s *Server) sites() {
 		return d, nil
 	})
 	s.get(anyone, "/sites/:id", "site", func(r *req) (any, error) {
-		dbs, err := r.P.Databases(r.Request.Context(), r.U, r.id())
-		if err != nil {
-			return nil, err
+		dbs := []panel.Database{}
+		if r.U.May(panel.PartDatabases) {
+			var err error
+			if dbs, err = r.P.Databases(r.Request.Context(), r.U, r.id()); err != nil {
+				return nil, err
+			}
 		}
 		return s.sitePage(r, "", dbs)
 	})
@@ -710,6 +726,11 @@ func (r *req) user() int64 {
 func (s *Server) data() {
 	s.get(anyone, "/files", "files", func(r *req) (any, error) {
 		p := r.DefaultQuery("path", "sites")
+		if m := r.U.Mate; m != nil && m.Rights.Only && r.Query("path") == "" && !wantsJSON(r.Context) { // straight to the only folder they have
+			if all, err := r.sites(0); err == nil && len(all) == 1 {
+				p = "sites/" + all[0].Dir
+			}
+		}
 		list := []engine.File{}
 		if err := r.P.FileCall(r.Request.Context(), r.U, r.user(), "list", map[string]any{"path": p}, &list); err != nil {
 			if core.AsError(err).Code == "conflict" && !wantsJSON(r.Context) {
@@ -767,7 +788,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(ctx, r.U, 0)
+		sites, err := r.sites(0)
 		programs := s.versions(ctx, r.U.Server)["database"]
 		who, _ := strconv.ParseInt(r.Query("user"), 10, 64)
 		caches, away := r.P.Caches(ctx, r.U, who) // without the server the list is still worth showing
@@ -870,7 +891,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(r.Request.Context(), r.U, 0)
+		sites, err := r.sites(0)
 		return gin.H{"jobs": jobs, "sites": sites}, err
 	})
 	s.do(anyone, "/cron", func(r *req) (*Done, error) {
@@ -893,7 +914,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(ctx, r.U, 0)
+		sites, err := r.sites(0)
 		ready := slices.ContainsFunc(s.versions(ctx, r.U.Server)["mail"], func(x engine.Software) bool { return x.Installed })
 		return gin.H{"domains": all, "sites": sites, "ready": ready}, err
 	})
@@ -1009,11 +1030,15 @@ func (s *Server) data() {
 
 	s.get(anyone, "/access", "access", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		keys, err := r.P.Keys(ctx, r.U)
-		if err != nil {
-			return nil, err
+		keys, ftp, err := []panel.Key{}, []panel.FTP{}, error(nil)
+		if r.U.May(panel.PartSSH) {
+			if keys, err = r.P.Keys(ctx, r.U); err != nil {
+				return nil, err
+			}
 		}
-		ftp, err := r.P.FTPs(ctx, r.U)
+		if r.U.May(panel.PartFTP) {
+			ftp, err = r.P.FTPs(ctx, r.U)
+		}
 		ready := slices.ContainsFunc(s.versions(ctx, r.U.Server)["access"], func(x engine.Software) bool { return x.Name == "ftp" && x.Installed })
 		return gin.H{"keys": keys, "ftp": ftp, "host": r.P.Hostname(ctx, r.U.Server), "ftp_ready": ready, "account": r.U.Account}, err
 	})
@@ -1106,7 +1131,7 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		sites, err := r.P.Sites(ctx, r.U, x.ID)
+		sites, err := r.sites(x.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -1118,7 +1143,11 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic}
+		team, err := r.team(ctx, x.ID, sites)
+		if err != nil {
+			return nil, err
+		}
+		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic, "team": team, "fields": panel.Fields}
 		if x.Role == panel.Reseller {
 			own, err := r.P.Addresses(ctx, &x)
 			if err != nil {
@@ -1141,6 +1170,26 @@ func (s *Server) staff() {
 			return nil, err
 		}
 		return said("Saved.", "Kaydedildi."), r.P.EditPerson(r.Request.Context(), r.U, x.ID, in)
+	})
+	s.do(staff, "/customers/:id/extra", func(r *req) (*Done, error) {
+		x, err := r.P.Person(r.Request.Context(), r.U, r.id())
+		if err != nil {
+			return nil, err
+		}
+		in := x.Extra // a program says only what changes, the form says everything
+		if strings.HasPrefix(r.ContentType(), "application/json") {
+			err = r.read(&in)
+		} else {
+			in = core.Limits{}
+			err = r.numbers(&in, core.T("Write how much more, or leave the field empty.", "Ne kadar fazla olacağını yazın ya da alanı boş bırakın."))
+			for _, k := range panel.Switches {
+				k.Set(&in, r.Request.PostForm.Get(k.Key) == "on")
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		return said("Saved. It stays when the package changes.", "Kaydedildi. Paket değişse de kalır."), r.P.SetExtra(r.Request.Context(), r.U, x.ID, in)
 	})
 	s.do(staff, "/customers/:id/invite", func(r *req) (*Done, error) {
 		return said("A letter with a link for a new password is on its way.", "Yeni parola bağlantısı olan ileti yola çıktı."), r.P.Invite(r.Request.Context(), r.U, r.id())
@@ -1182,50 +1231,41 @@ func (s *Server) staff() {
 	})
 	s.get(staff, "/plans", "plans", func(r *req) (any, error) {
 		plans, err := r.P.Plans(r.Request.Context(), r.U)
-		return gin.H{"plans": plans, "fields": panel.Fields}, err
+		return gin.H{"plans": plans, "fields": panel.Fields, "features": r.U.Offers()}, err
 	})
 	save := func(r *req) (*Done, error) {
 		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
+		var old panel.Plan
+		if r.id() != 0 {
+			var err error
+			if old, err = r.P.Plan(r.Request.Context(), r.U, r.id()); err != nil {
+				return nil, err
+			}
+		}
 		if strings.HasPrefix(r.ContentType(), "application/json") {
+			if old.ID != 0 {
+				pl = old // a program says only what changes
+			}
 			if err := r.read(&pl); err != nil {
 				return nil, err
 			}
 		} else {
-			// People write gigabytes and leave a field empty when there is no limit.
-			if err := r.Request.ParseForm(); err != nil {
+			// People leave a field empty when there is no limit.
+			if err := r.numbers(&pl.Limits, core.T("Write a number, or leave the field empty for no limit.", "Bir sayı yazın ya da sınırsız için boş bırakın.")); err != nil {
 				return nil, err
 			}
 			f := r.Request.PostForm
 			pl.Name, pl.Role = f.Get("name"), f.Get("role")
 			on := func(k string) bool { return f.Get(k) == "on" }
 			pl.Limits.Apps, pl.Limits.Shell, pl.Limits.Soft, pl.Limits.Oversell, pl.Limits.Addresses = on("apps"), on("shell"), on("soft"), on("oversell"), on("addresses")
-			raw, err := json.Marshal(pl.Limits)
-			if err != nil {
-				return nil, err
-			}
-			m := map[string]any{}
-			if err := json.Unmarshal(raw, &m); err != nil {
-				return nil, err
-			}
-			for _, x := range panel.Fields {
-				v := strings.ReplaceAll(strings.TrimSpace(f.Get(x.Key)), ",", ".")
-				if v == "" {
-					continue
+			pl.Limits.Off = slices.Clone(old.Limits.Off)
+			if f.Has("_parts") { // the list has only what they can hand out
+				for _, x := range r.U.Offers() {
+					pl.Limits.Off = slices.DeleteFunc(pl.Limits.Off, func(k string) bool { return k == x.Key })
+					if !slices.Contains(f["parts"], x.Key) {
+						pl.Limits.Off = append(pl.Limits.Off, x.Key)
+					}
 				}
-				n, err := strconv.ParseFloat(v, 64)
-				if err != nil || n < 0 || n > 1e9 {
-					return nil, core.Bad(x.Key, core.T("Write a number, or leave the field empty for no limit.", "Bir sayı yazın ya da sınırsız için boş bırakın."))
-				}
-				if x.Unit == "MB" {
-					n *= 1024
-				}
-				m[x.Key] = int(n)
-			}
-			if raw, err = json.Marshal(m); err != nil {
-				return nil, err
-			}
-			if err := json.Unmarshal(raw, &pl.Limits); err != nil {
-				return nil, err
 			}
 		}
 		pl.ID = r.id()
@@ -1648,4 +1688,31 @@ func portLine(l string) (p core.Port, err error) {
 		}
 	}
 	return p, nil
+}
+
+// numbers reads the limits of a form. People write gigabytes; an empty field changes nothing.
+func (r *req) numbers(l *core.Limits, wrong core.Text) error {
+	if err := r.Request.ParseForm(); err != nil {
+		return err
+	}
+	for _, x := range panel.Fields {
+		v := strings.ReplaceAll(strings.TrimSpace(r.Request.PostForm.Get(x.Key)), ",", ".")
+		if v == "" {
+			continue
+		}
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil || !(n >= 0 && n <= 1e9) {
+			return core.Bad(x.Key, wrong)
+		}
+		if x.Unit == "MB" {
+			n *= 1024
+		}
+		x.Set(l, int(n))
+	}
+	return nil
+}
+
+// catalog are the programs somebody can install. Most of them need a database.
+func catalog(u *panel.User) []panel.App {
+	return slices.DeleteFunc(slices.Clone(panel.Catalog), func(a panel.App) bool { return a.DB != "" && slices.Contains(u.Off, panel.PartDatabases) })
 }

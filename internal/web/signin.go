@@ -231,6 +231,9 @@ func (s *Server) login() {
 		ticket := cookieOf(r.Context, cookieGo)
 		keep(r.Context, cookieGo, "") // good for one try
 		me, _ := s.who(r.Context)
+		if me != nil {
+			me = me.Self()
+		}
 		a, err := s.P.BackFromGoogle(r.Request.Context(), me, s.visit(r.Context), ticket, r.Query("state"), r.Query("code"), r.Query("error"))
 		switch {
 		case err != nil && me != nil: // was connecting an account
@@ -291,14 +294,32 @@ func (s *Server) login() {
 		}
 		return byLink(r, in.Word)
 	}))
-	// The picture of the reseller whose address this is
+	// The picture of a reseller or of the whole panel, by its stamp
 	s.router.GET("/brand/logo", func(c *gin.Context) {
-		s.picture(c, s.entrance(c).Owner)
+		s.picture(c, cmp.Or(c.Request.URL.RawQuery, s.entrance(c).Logo))
+	})
+	// The colours that come from the one somebody chose. They depend on nothing but the address.
+	s.router.GET("/brand/colour/:hex", func(c *gin.Context) {
+		v, err := core.Colour("colour", c.Param("hex"))
+		if err != nil || v == "" {
+			s.fail(c, core.ErrNotFound)
+			return
+		}
+		x := core.ShadesOf(v)
+		out := ":root {\n"
+		for _, l := range []struct {
+			name string
+			of   [2]string
+		}{{"fill", x.Fill}, {"press", x.Press}, {"link", x.Link}, {"sky", x.Sky}} {
+			out += "\t--" + l.name + ": light-dark(" + l.of[0] + ", " + l.of[1] + ");\n"
+		}
+		c.Header("Cache-Control", "public, max-age=31536000, immutable") // the page asks with the number of this version
+		c.Data(http.StatusOK, "text/css; charset=utf-8", []byte(out+"}\n"))
 	})
 }
 
-func (s *Server) picture(c *gin.Context, reseller int64) {
-	b, err := s.P.Logo(c.Request.Context(), reseller)
+func (s *Server) picture(c *gin.Context, stamp string) {
+	b, err := s.P.Logo(c.Request.Context(), stamp)
 	if err != nil {
 		s.fail(c, err)
 		return
@@ -314,10 +335,9 @@ var errOwes = &core.Error{Status: 403, Code: "second_step_needed", Msg: core.T("
 
 // owes leads somebody who has to set up a second step to the page for it, and tells whether it did.
 func (s *Server) owes(c *gin.Context, u *panel.User) bool {
-	if mustSecond[c.FullPath()] || !s.P.Owes(c.Request.Context(), u) {
+	if mustSecond[c.FullPath()] || !s.P.Owes(c.Request.Context(), u.Self()) {
 		return false
 	}
-	c.Set("user", u)
 	if wantsJSON(c) || c.Request.Method != http.MethodGet {
 		s.fail(c, errOwes)
 	} else {
@@ -334,7 +354,7 @@ func (s *Server) ways(r *req, out gin.H) error {
 		return err
 	}
 	out["passkeys"], out["can_passkey"], out["here"], out["codes"] = keys, at.CanPasskey(), at.Host, r.P.CodesLeft(ctx, r.U)
-	out["behind"] = r.U.Role == panel.Admin && r.P.Door() != core.DoorOpen // where the panel has a number and no name
+	out["behind"] = r.U.OfAdmin() && r.P.Door() != core.DoorOpen // where the panel has a number and no name
 	out["google"], out["google_on"] = r.P.GoogleLinkOf(ctx, r.U), r.P.GoogleAt(ctx, at)
 	return nil
 }
@@ -457,6 +477,7 @@ func (s *Server) signin() {
 			out["reseller"] = r.P.Reseller(ctx, r.U.ID)
 			return out, nil
 		}
+		out["brand"] = r.P.Mine(ctx, 0)
 		host := r.P.Setting(ctx, "hostname:1")
 		out["panel"], out["duty"] = gin.H{"name": host, "google": r.P.GoogleOn(ctx, 0)}, r.P.Duty(ctx)
 		people, err := r.P.People(ctx, r.U, "")
@@ -548,11 +569,31 @@ func (s *Server) signin() {
 		return said("Saved.", "Kaydedildi."), r.P.SetCustomerDuty(r.Request.Context(), r.U, whose(r, in.User), in.On)
 	})
 	s.do(staff, "/signin/brand", func(r *req) (*Done, error) {
-		var in choice
+		var in struct {
+			User   int64   `json:"user"`
+			Name   *string `json:"name"` // what is left out stays
+			Colour *string `json:"colour"`
+		}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		return said("Saved.", "Kaydedildi."), r.P.SetBrand(r.Request.Context(), r.U, whose(r, in.User), in.Name)
+		if f := r.Request.PostForm; f.Has("name") {
+			in.Name = new(f.Get("name"))
+			if f.Has("_own") { // a field for colours cannot be empty, so there is a box beside it
+				in.Colour = new("")
+				if f.Get("own") == "on" {
+					in.Colour = new(f.Get("colour"))
+				}
+			}
+		}
+		ctx, id, err := r.Request.Context(), whose(r, in.User), error(nil)
+		if in.Name != nil {
+			err = r.P.SetBrand(ctx, r.U, id, *in.Name)
+		}
+		if err == nil && in.Colour != nil {
+			err = r.P.SetColour(ctx, r.U, id, *in.Colour)
+		}
+		return said("Saved.", "Kaydedildi."), err
 	})
 	s.do(staff, "/signin/logo/remove", func(r *req) (*Done, error) {
 		var in choice
@@ -577,11 +618,13 @@ func (s *Server) signin() {
 		return nil
 	}))
 	s.get(staff, "/signin/logo", "", func(r *req) (any, error) {
-		x, err := r.P.ResellerOf(r.Request.Context(), r.U, named(r))
-		if err != nil {
-			return nil, err
+		id := named(r)
+		if r.U.Role != panel.Admin || id != 0 {
+			if _, err := r.P.ResellerOf(r.Request.Context(), r.U, id); err != nil {
+				return nil, err
+			}
 		}
-		s.picture(r.Context, x.ID)
+		s.picture(r.Context, r.P.Mine(r.Request.Context(), id).Logo)
 		return nil, nil
 	})
 	s.do(admin, "/customers/:id/addresses", func(r *req) (*Done, error) {

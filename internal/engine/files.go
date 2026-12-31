@@ -20,6 +20,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/boracomet/gockpit/internal/core"
 )
 
@@ -60,6 +62,53 @@ func openBox(account string) (*box, error) {
 	return &box{r, uid, gid}, nil
 }
 
+// inside opens only one folder of a home, for somebody who may see no more of it. No link leads out of there either.
+func (b *box) inside(dir string) (*box, error) {
+	is, err := b.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !is.IsDir() {
+		return nil, core.ErrNotFound
+	}
+	r, err := b.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	if got, err := r.Stat("."); err != nil || !os.SameFile(is, got) {
+		return nil, errors.Join(core.ErrNotFound, r.Close())
+	}
+	return &box{r, b.uid, b.gid}, nil
+}
+
+// cut makes a path of the home one of the folder within. What lies elsewhere is not there.
+func cut(within, name string) (string, error) {
+	if name == within {
+		return ".", nil
+	}
+	if rest, ok := strings.CutPrefix(name, within+"/"); ok {
+		return rest, nil
+	}
+	return "", core.ErrNotFound
+}
+
+// openWithin opens a home, or with within only that folder of it, and says how name is called there.
+func openWithin(account, within, name string) (*box, string, error) {
+	b, err := openBox(account)
+	if err != nil || within == "" {
+		return b, name, err
+	}
+	defer b.Close()
+	if within, err = core.Rel("within", within); err != nil {
+		return nil, "", err
+	}
+	if name, err = cut(within, name); err != nil {
+		return nil, "", err
+	}
+	in, err := b.inside(within)
+	return in, name, err
+}
+
 func (b *box) mkdirs(dir string) error { return mkdirAll(b.Root, dir, b.uid, b.gid) }
 
 // create opens a file for writing. New ones belong to the customer; a pipe or a device is refused.
@@ -92,6 +141,11 @@ func (b *box) open(name string) (*os.File, os.FileInfo, error) {
 	return f, st, nil
 }
 
+// folder opens a folder and nothing else: opening a pipe would wait for somebody at the other end.
+func (b *box) folder(name string) (*os.File, error) {
+	return b.OpenFile(name, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+}
+
 // readable turns the errors of files into sentences.
 func readable(err error) error {
 	switch {
@@ -118,7 +172,9 @@ type fileArgs struct {
 	Paths   []string
 	Text    string
 	Mode    string
-	Most    int64 // bytes that may be added, 0 = no limit
+	Most    int64  // bytes that may be added, 0 = no limit
+	Within  string // the only folder these paths may be in, "" = the whole home
+	home    *box   // where the bin is
 }
 
 func (e *Engine) files() {
@@ -144,6 +200,13 @@ func (e *Engine) files() {
 				return nil, err
 			}
 			defer b.Close()
+			in.home = b
+			if in.Within != "" {
+				if b, err = in.narrow(b, name); err != nil {
+					return nil, readable(err)
+				}
+				defer b.Close()
+			}
 			out, err := f(b, in)
 			return out, readable(err)
 		})
@@ -185,7 +248,7 @@ func (e *Engine) files() {
 		return nil, b.Lchown(in.Path, b.uid, b.gid)
 	})
 	op("files.move", func(b *box, in fileArgs) (any, error) {
-		if in.Path == "." || in.Path == "sites" || path.Dir(in.Path) == "sites" {
+		if in.Path == "." || in.Within == "" && (in.Path == "sites" || path.Dir(in.Path) == "sites") {
 			return nil, core.Conflict(core.T("The folder of a site keeps its name.", "Bir sitenin klasörünün adı değişmez."))
 		}
 		if _, err := b.Lstat(in.To); err == nil {
@@ -202,7 +265,7 @@ func (e *Engine) files() {
 	})
 	op("files.remove", func(b *box, in fileArgs) (any, error) {
 		for _, p := range in.Paths {
-			if path.Dir(p) == "sites" {
+			if in.Within == "" && path.Dir(p) == "sites" {
 				return nil, core.Conflict(core.T("Delete the site itself, and its folder goes with it.", "Sitenin kendisini silin, klasörü de onunla gider."))
 			}
 			if p == trash || strings.HasPrefix(p, trash+"/") {
@@ -212,10 +275,10 @@ func (e *Engine) files() {
 				continue
 			}
 			to := trash + "/" + time.Now().Format("2006-01-02_15-04-05.000")
-			if err := b.mkdirs(to); err != nil {
+			if err := in.home.mkdirs(to); err != nil {
 				return nil, err
 			}
-			if err := b.Rename(p, to+"/"+path.Base(p)); err != nil {
+			if err := carry(b, p, in.home, to+"/"+path.Base(p)); err != nil {
 				return nil, err
 			}
 		}
@@ -225,8 +288,52 @@ func (e *Engine) files() {
 	op("files.unzip", func(b *box, in fileArgs) (any, error) { return nil, b.unzip(in.Path, in.To, in.Most) })
 }
 
+// narrow makes the call one for the folder in.Within alone.
+func (in *fileArgs) narrow(b *box, op string) (_ *box, err error) {
+	if in.Within, err = core.Rel("within", in.Within); err != nil {
+		return nil, err
+	}
+	if len(in.Paths) == 0 {
+		if in.Path, err = cut(in.Within, in.Path); err != nil {
+			return nil, err
+		}
+	}
+	if op == "files.move" || op == "files.zip" || op == "files.unzip" {
+		if in.To, err = cut(in.Within, in.To); err != nil {
+			return nil, err
+		}
+	}
+	for i, p := range in.Paths {
+		if in.Paths[i], err = cut(in.Within, p); err != nil {
+			return nil, err
+		}
+	}
+	if slices.Contains(in.Paths, ".") || in.Path == "." && op != "files.list" && op != "files.chmod" && len(in.Paths) == 0 {
+		return nil, core.Conflict(core.T("This folder has to stay.", "Bu klasör kalmalı."))
+	}
+	return b.inside(in.Within)
+}
+
+// carry moves something from one box to another one on the same disk.
+func carry(from *box, name string, to *box, at string) error {
+	if from == to {
+		return from.Rename(name, at)
+	}
+	a, err := from.folder(path.Dir(name))
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	b, err := to.folder(path.Dir(at))
+	if err != nil {
+		return err
+	}
+	defer b.Close()
+	return unix.Renameat(int(a.Fd()), path.Base(name), int(b.Fd()), path.Base(at))
+}
+
 func listFiles(b *box, in fileArgs) (any, error) {
-	d, err := b.Open(in.Path)
+	d, err := b.folder(in.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +516,7 @@ func (e *Engine) fileGet(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		b, err := openBox(r.URL.Query().Get("account"))
+		b, name, err := openWithin(r.URL.Query().Get("account"), r.URL.Query().Get("within"), name)
 		if err != nil {
 			return err
 		}
@@ -435,7 +542,7 @@ func (e *Engine) filePut(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		most, _ := strconv.ParseInt(r.URL.Query().Get("most"), 10, 64)
-		b, err := openBox(r.URL.Query().Get("account"))
+		b, name, err := openWithin(r.URL.Query().Get("account"), r.URL.Query().Get("within"), name)
 		if err != nil {
 			return err
 		}

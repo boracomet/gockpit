@@ -127,25 +127,26 @@ type Git struct {
 
 // Limits are what a package gives. -1 means no limit.
 type Limits struct {
-	Domains   int  `json:"domains" form:"domains"`
-	Disk      int  `json:"disk" form:"disk"` // MB
-	RAM       int  `json:"ram" form:"ram"`   // MB
-	CPU       int  `json:"cpu" form:"cpu"`   // percent of one core
-	Procs     int  `json:"procs" form:"procs"`
-	IOPS      int  `json:"iops" form:"iops"`       // reads a second, and as many writes
-	IO        int  `json:"io" form:"io"`           // MB a second read, and as many written
-	Traffic   int  `json:"traffic" form:"traffic"` // MB a month that visitors get
-	Databases int  `json:"databases" form:"databases"`
-	Mailboxes int  `json:"mailboxes" form:"mailboxes"`
-	FTP       int  `json:"ftp" form:"ftp"`
-	Cron      int  `json:"cron" form:"cron"`
-	Backups   int  `json:"backups" form:"backups"`
-	Customers int  `json:"customers" form:"customers"` // resellers only
-	Apps      bool `json:"apps" form:"apps"`           // Node.js, Python and other programs
-	Shell     bool `json:"shell" form:"shell"`         // a command line over SSH
-	Soft      bool `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
-	Oversell  bool `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
-	Addresses bool `json:"addresses" form:"addresses"` // resellers only: may give the panel names of their own
+	Domains   int      `json:"domains" form:"domains"`
+	Disk      int      `json:"disk" form:"disk"` // MB
+	RAM       int      `json:"ram" form:"ram"`   // MB
+	CPU       int      `json:"cpu" form:"cpu"`   // percent of one core
+	Procs     int      `json:"procs" form:"procs"`
+	IOPS      int      `json:"iops" form:"iops"`       // reads a second, and as many writes
+	IO        int      `json:"io" form:"io"`           // MB a second read, and as many written
+	Traffic   int      `json:"traffic" form:"traffic"` // MB a month that visitors get
+	Databases int      `json:"databases" form:"databases"`
+	Mailboxes int      `json:"mailboxes" form:"mailboxes"`
+	FTP       int      `json:"ftp" form:"ftp"`
+	Cron      int      `json:"cron" form:"cron"`
+	Backups   int      `json:"backups" form:"backups"`
+	Customers int      `json:"customers" form:"customers"` // resellers only
+	Apps      bool     `json:"apps" form:"apps"`           // Node.js, Python and other programs
+	Shell     bool     `json:"shell" form:"shell"`         // a command line over SSH
+	Soft      bool     `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
+	Oversell  bool     `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
+	Addresses bool     `json:"addresses" form:"addresses"` // resellers only: may give the panel names of their own
+	Off       []string `json:"off" form:"-"`               // parts of the panel that are not there
 }
 
 // Signposts is where the numbers of signposts begin. A signpost is a site that only sends visitors on to the panel: it

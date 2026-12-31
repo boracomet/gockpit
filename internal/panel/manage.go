@@ -176,7 +176,7 @@ func (p *Panel) SetHostname(ctx context.Context, u *User, server int64, name str
 
 // rules are the limits for people who are not administrators: they never reach programs of this server through a site.
 func (p *Panel) rules(ctx context.Context, u *User, old, s *core.Site) error {
-	if u.Role == Admin {
+	if u.Role == Admin && u.Mate == nil {
 		return nil
 	}
 	if s.Nginx != old.Nginx {

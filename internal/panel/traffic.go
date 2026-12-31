@@ -36,7 +36,7 @@ func (p *Panel) month() string { return p.Now().Format("2006-01") }
 
 // Traffic tells what went out to visitors in the last twelve months. For a reseller the customers count too.
 func (p *Panel) Traffic(ctx context.Context, u *User) (t TrafficUse, err error) {
-	who := usersOf(u)
+	who := usersOf(u) + u.only("site")
 	now := p.Now()
 	from := time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, now.Location()).Format(time.DateOnly)
 	t.Months, err = store.Query(ctx, p.DB, func(scan func(...any) error) (m Month, err error) {
@@ -54,7 +54,7 @@ func (p *Panel) Traffic(ctx context.Context, u *User) (t TrafficUse, err error) 
 
 // usersOf is a condition for the rows of ?1, for a reseller with all customers.
 func usersOf(u *User) string {
-	if u.Role == Reseller {
+	if u.Role == Reseller && u.Staff() {
 		return "IN (SELECT id FROM users WHERE id = ?1 OR parent = ?1)"
 	}
 	return "= ?1"
@@ -97,7 +97,7 @@ func (p *Panel) readTraffic(ctx context.Context, c *wire.Client, server int64) e
 // meter compares the traffic of the month with the packages. It writes letters, pauses sites and opens them again.
 func (p *Panel) meter(ctx context.Context) {
 	month := p.month()
-	people, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE role <> 'admin'`)
+	people, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE role <> 'admin' AND boss IS NULL`)
 	if err != nil {
 		return
 	}

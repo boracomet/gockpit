@@ -22,9 +22,13 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox: it sees neither the files, settings, logs and programs of other customers nor those of the other sites of the same customer. A customer with a command line reads all their own sites, and sees the names of programs of others in the list of processes
+- A package can leave parts of the panel out (mail, domains, databases, FTP, SSH, schedule, backups, Cloudflare, Git, AI programs …): they are gone from every menu and refused at the address, for the command line and AI programs too. SSH, FTP and AI programs let nobody in from then on; mailboxes, databases and jobs that are there go on
+- More than the package for one account (5 GB, two websites, SSH …): added on top, shown where the use is shown, and it stays when the package changes. A reseller gives it out of what they have
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
-- Resellers have addresses of their own for the panel, with own certificate, name and logo; only they and their customers sign in there; the administrator adds them or lets the reseller do it
+- Resellers have addresses of their own for the panel, with own certificate; only they and their customers sign in there; the administrator adds them or lets the reseller do it
+- Own name, logo and colour for resellers and for the whole panel: on the sign-in page, for their customers after signing in too, and in letters with the logo inside. The colour is made darker or lighter until it can be read on light and dark pages
 - Sign-in with passkeys and with Google (each reseller with an own Google client; not tried with the real Google yet), two-step sign-in with an app or a passkey, recovery codes; passkeys and Google need the name of the panel, so not at its address in the VPN; the second step can be a duty for staff, for everybody or for the customers of a reseller
+- A team for every account: other people sign in with their own e-mail address and work there. Ready roles (everything, websites and files, e-mail, databases, only looking) or single parts, for all websites or only some. The panel hides the others, but all websites of an account belong to one Linux user, so a program somebody puts into their website can read them: who has to be kept apart for certain gets an account of their own. One list says for every address who may use it, for pages, command line, API and AI programs alike. What each one did stands in the activity log
 - Sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - The panel behind a VPN, for those who want it: WireGuard on this server with one click, a key for each device as a QR code or a file with steps for iPhone, Android, Mac, Windows and Linux, or a VPN that is there already (Tailscale, a company, a fixed address). Only administrators need it, or everybody. It closes only for somebody who came through, for a minute at first, and `gockpit vpn off` opens it again
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
@@ -55,11 +59,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Mailing lists, calendars and contacts | C P | mail branch |
 | Several users for one database | C P Y | next |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
-| Team users with roles | C P Y L | next |
 | Terminal in the browser | C P | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | DNS: template, more kinds, import, second server | C P Y | next |
-| Feature lists, own limits per customer | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Containers | P Y | later |
 | Billing with other programs (Blesta, HostBill) | C P Y | later |

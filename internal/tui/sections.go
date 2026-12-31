@@ -27,6 +27,7 @@ func sections() []section {
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
 		{title: core.T("File access", "Dosya erişimi"), load: access},
 		{title: core.T("Sign-in", "Giriş ayarları"), load: signin},
+		{title: core.T("Team", "Ekip"), empty: core.T("You work alone here. Press n to let somebody else in.", "Burada yalnız çalışıyorsunuz. Birini içeri almak için n'ye basın."), load: team},
 		{title: core.T("Servers", "Sunucular"), load: servers},
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
 		{title: core.T("Doctor", "Doktor"), load: doctor},
@@ -480,6 +481,15 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	for _, p := range v.People {
 		b := "/customers/" + itoa(p.ID)
 		r := row{cells: []string{p.Email, p.Name, roles[p.Role], names[p.Plan], map[bool]string{true: core.T("paused", "duraklatıldı").In(l), false: "●"}[p.Suspended]}}
+		if p.Role != panel.Admin {
+			if panel.ExtraText(p.Extra, l) != "" {
+				r.cells[3] += " +"
+			}
+			r.acts = append(r.acts, more(c, p, b))
+		}
+		if p.Role == panel.Reseller {
+			r.acts = append(r.acts, look(c, p.ID))
+		}
 		if p.Over && !p.Suspended {
 			r.cells[4] = core.T("traffic used up", "trafik bitti").In(l)
 			r.acts = append(r.acts, action{title: core.T("Open the sites until the end of the month", "Siteleri ay sonuna kadar aç"), do: post(c, b+"/traffic", nil)})
@@ -503,6 +513,62 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	return []string{core.T("e-mail", "e-posta").In(l), core.T("name", "ad").In(l), core.T("kind", "tür").In(l), core.T("package", "paket").In(l), ""}, rows, news, nil
 }
 
+// more is the form for what one account has on top of its package.
+func more(c *api.Client, p panel.User, at string) action {
+	var in []field
+	for _, f := range panel.Fields {
+		if f.Key == "customers" && p.Role != panel.Reseller {
+			continue
+		}
+		x := field{key: f.Key, label: unitOf(f), hint: core.T("Added to the package. Empty means nothing more.", "Pakete eklenir. Boş bırakırsanız fazlası olmaz.")}
+		if n := f.Of(p.Extra); n > 0 {
+			x.value = strconv.Itoa(n)
+		}
+		in = append(in, x)
+	}
+	for _, r := range panel.Switches {
+		in = append(in, field{key: r.Key, label: r.Title, value: map[bool]string{true: "on"}[r.Of(p.Extra)], options: yesNo(c.Locale)})
+	}
+	return action{title: core.T("Give more than the package", "Paketinden fazlasını ver"), fields: in, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+		out := map[string]any{}
+		for _, f := range panel.Fields {
+			s, ok := v[f.Key]
+			if !ok {
+				continue
+			}
+			out[f.Key] = 0
+			if strings.TrimSpace(s) != "" {
+				n, err := f.Read(s)
+				if err != nil {
+					return api.Done{}, err
+				}
+				out[f.Key] = n
+			}
+		}
+		for _, r := range panel.Switches {
+			out[r.Key] = v[r.Key] == "on"
+		}
+		return c.Post(ctx, at+"/extra", out)
+	}}
+}
+
+// unitOf is the title of a limit with what it is counted in.
+func unitOf(f panel.Field) core.Text {
+	if f.Unit == "" {
+		return f.Title
+	}
+	return core.Text{EN: f.Title.EN + " (" + f.Unit + ")", TR: f.Title.TR + " (" + f.Unit + ")"}
+}
+
+func offHint() core.Text {
+	var all []string
+	for _, p := range panel.Features {
+		all = append(all, p.Key)
+	}
+	s := strings.Join(all, ", ")
+	return core.Tf("Any of %s", "Şunlardan seçin: %s", s)
+}
+
 func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
 	l := c.Locale
 	var v struct {
@@ -520,11 +586,7 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		}
 		for _, f := range panel.Fields {
 			hint := core.T("Empty means no limit.", "Boş bırakırsanız sınırsız olur.")
-			label := f.Title
-			if f.Unit != "" {
-				label = core.Text{EN: label.EN + " (" + f.Unit + ")", TR: label.TR + " (" + f.Unit + ")"}
-			}
-			x := field{key: f.Key, label: label, hint: hint}
+			x := field{key: f.Key, label: unitOf(f), hint: hint}
 			if n := f.Of(p.Limits); n >= 0 {
 				x.value = strconv.Itoa(n)
 			}
@@ -533,11 +595,13 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		if p.Role == panel.Reseller {
 			out = append(out, field{key: "addresses", label: core.T("Own addresses of the panel", "Panel için kendi adresleri"), value: on[p.Limits.Addresses], options: yesNo(l)})
 		}
+		out = append(out, field{key: "off", label: core.T("Parts it does not have", "Olmayan bölümler"), hint: offHint(), value: strings.Join(p.Limits.Off, ", ")})
 		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)}, field{key: "soft", label: core.T("Sites stay open when the traffic is used up", "Trafik bitince siteler açık kalsın"), value: on[p.Limits.Soft], options: yesNo(l)})
 	}
 	save := func(p panel.Plan, at string) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, v map[string]string) (api.Done, error) {
 			p.Name, p.Limits.Apps, p.Limits.Shell, p.Limits.Soft = v["name"], v["apps"] == "on", v["shell"] == "on", v["soft"] == "on"
+			p.Limits.Off = words(v["off"])
 			if _, ok := v["addresses"]; ok {
 				p.Limits.Addresses = v["addresses"] == "on"
 			}
@@ -571,6 +635,9 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			if slices.Contains(shown, f.Key) {
 				r.cells = append(r.cells, strings.TrimSuffix(f.Show(f.Of(p.Limits), l), " IOPS"))
 			}
+		}
+		if len(p.Limits.Off) > 0 {
+			r.note = core.T("without", "olmadan").In(l) + " " + strings.Join(p.Limits.Off, ", ")
 		}
 		r.acts = []action{{title: core.T("Change", "Değiştir"), fields: form(p), do: save(p, at)}, {title: core.T("Delete…", "Sil…"), ask: core.Tf("Delete the package %s?", "%s paketi silinsin mi?", p.Name), do: post(c, at+"/remove", nil)}}
 		rows = append(rows, r)

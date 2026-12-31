@@ -21,6 +21,22 @@ func (s *Server) Changes() (out []string) {
 	return out
 }
 
+// Routes are all addresses, each with whether it has a class. Dead are classes nothing answers to.
+func (s *Server) Routes() (all map[string]bool, dead []string) {
+	all = map[string]bool{}
+	for _, r := range s.router.Routes() {
+		if r.Method != "HEAD" {
+			_, all[r.Method+" "+r.Path] = classes[r.Method+" "+r.Path]
+		}
+	}
+	for c := range classes {
+		if _, ok := all[c]; !ok {
+			dead = append(dead, c)
+		}
+	}
+	return all, dead
+}
+
 // CheckTools looks whether every tool of the AI programs leads to an address that exists.
 func (s *Server) CheckTools() error {
 	field := regexp.MustCompile(`\{\w+\}`)

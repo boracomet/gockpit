@@ -98,7 +98,15 @@ func init() {
 		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
 		{"accounts link EMAIL", core.T("a link that signs this person in once, within two minutes", "bu kişiyi iki dakika içinde bir kez içeri alan bağlantı"), accountLink},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
+		{"accounts more EMAIL [--disk 5G] [--traffic 50G] [--domains 2] [--shell on] …", core.T("give one account more than its package; it stays when the package changes, 0 takes it back", "bir hesaba paketinden fazlasını ver; paket değişse de kalır, 0 geri alır"), accountMore},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
+		{"team", core.T("who else works in an account, with --as EMAIL for the one of somebody else", "hesapta başka kimler çalışıyor, başkasının hesabı için --as EPOSTA"), team},
+		{"team add EMAIL [--may ROLE] [--parts a,b] [--sites a.com,b.com] [--look] [--name NAME] [--password P] [--invite]", core.T("let somebody work in the account", "birinin hesapta çalışmasına izin ver"), teamSave(true)},
+		{"team set EMAIL [--may ROLE] [--parts a,b] [--sites a.com,b.com|all] [--look on|off] [--name NAME] [--password P] [--email NEW]", core.T("change what they may do", "yapabileceklerini değiştir"), teamSave(false)},
+		{"team pause EMAIL", core.T("keep them out for now", "şimdilik içeri alma"), teamDo("pause", map[string]bool{"on": true})},
+		{"team resume EMAIL", core.T("let them in again", "yeniden izin ver"), teamDo("pause", map[string]bool{"on": false})},
+		{"team invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), teamDo("invite", nil)},
+		{"team remove EMAIL --yes", core.T("take them off the team", "ekipten çıkar"), teamDo("remove", nil)},
 		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
 		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
@@ -109,7 +117,7 @@ func init() {
 		{"addresses check NAME", core.T("look whether it leads here and get its certificate", "buraya gelip gelmediğine bak ve sertifikasını al"), addressDo("check")},
 		{"addresses allow EMAIL on|off", core.T("let a reseller add addresses without asking", "bayinin kendisinin adres eklemesine izin ver"), addressAllow},
 		{"addresses remove NAME --yes", core.T("take an address away", "adresi kaldır"), addressDo("remove")},
-		{"brand [--for EMAIL] [--name NAME] [--logo FILE] [--no-logo]", core.T("name and logo at the addresses of a reseller", "bir bayinin adreslerindeki ad ve logo"), brandCmd},
+		{"brand [--for EMAIL] [--name NAME] [--colour 3a6ea5|off] [--logo FILE] [--no-logo]", core.T("name, colour and logo of the panel, or of a reseller for their customers", "panelin ya da bir bayinin müşterilerine görünen adı, rengi ve logosu"), brandCmd},
 		{"google [NAME] [--client ID] [--secret S] [--by-mail on|off] [--off]", core.T("sign-in with Google, for the panel or for one address", "Google ile giriş, panel ya da tek bir adres için"), google},
 		{"passkeys", core.T("passkeys of an account, with --as EMAIL", "bir hesabın geçiş anahtarları, --as EPOSTA ile"), passkeys},
 		{"passkeys remove NUMBER --yes", core.T("take a passkey away", "geçiş anahtarını kaldır"), passkeyRemove},
@@ -118,8 +126,8 @@ func init() {
 		{"second-step codes", core.T("ten new recovery codes, with --as EMAIL", "on yeni kurtarma kodu, --as EPOSTA ile"), secondCodes},
 		{"second-step drop EMAIL --yes", core.T("for somebody who lost phone and codes: the password alone opens the account again", "telefonunu ve kodlarını kaybeden için: hesabı yeniden yalnızca parola açar"), secondDrop},
 		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
-		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] [--addresses on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
-		{"plans set NAME [--iops 500] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
+		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] [--addresses on] [--without mail,ftp] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
+		{"plans set NAME [--iops 500] [--without mail,ftp] [--with ftp] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
 		{"plans remove NAME --yes", core.T("delete a package nobody has", "kimsenin kullanmadığı paketi sil"), planRemove},
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
 		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
@@ -216,10 +224,11 @@ func cli(ctx context.Context, what string, f flags) error {
 	x := &cmd{ctx, f, api.New(locale)}
 	if who := f.get("as"); who != "" {
 		p, err := x.person(who)
-		if err != nil {
+		if err == nil {
+			x.As = id(p.ID)
+		} else if x.As = strings.ToLower(who); !strings.Contains(who, "@") || x.Get(x, "/activity", nil) != nil { // somebody of a team stands in no list of accounts
 			return err
 		}
-		x.As = p.ID
 	}
 	return c.do(x)
 }
@@ -1398,7 +1407,7 @@ func accounts(c *cmd) error {
 		} else if p.Over {
 			state = tr("traffic used up", "trafik bitti")
 		}
-		rows = append(rows, []string{p.Email, p.Name, p.Account, p.Role, name[p.Plan], state})
+		rows = append(rows, []string{p.Email, p.Name, p.Account, p.Role, name[p.Plan] + plus(p), state})
 	}
 	return c.show(all, []string{tr("e-mail", "e-posta"), tr("name", "ad"), tr("short name", "kısa ad"), tr("kind", "tür"), tr("package", "paket"), tr("state", "durum")}, rows)
 }
@@ -1659,12 +1668,14 @@ func plans(c *cmd) error {
 	for _, f := range panel.Fields {
 		head = append(head, f.Title.In(locale))
 	}
+	head = append(head, tr("without", "olmayanlar"))
 	rows := [][]string{}
 	for _, p := range all {
 		r := []string{p.Name, p.Role}
 		for _, f := range panel.Fields {
 			r = append(r, f.Show(f.Of(p.Limits), locale))
 		}
+		r = append(r, strings.Join(p.Limits.Off, ","))
 		rows = append(rows, r)
 	}
 	return c.show(all, head, rows)
@@ -1715,6 +1726,13 @@ func planSave(fresh bool) func(*cmd) error {
 			if c.on(flag) {
 				*to = c.get(flag) != "off"
 			}
+		}
+		p.Limits.Off = append(p.Limits.Off, names(c.get("without"))...)
+		for _, k := range names(c.get("with")) {
+			if !slices.ContainsFunc(panel.Features, func(f panel.Part) bool { return f.Key == k }) {
+				return core.Bad("with", core.Tf("There is no part called %s.", "%s adında bir bölüm yok.", k))
+			}
+			p.Limits.Off = slices.DeleteFunc(p.Limits.Off, func(have string) bool { return have == k })
 		}
 		return c.done(c.Post(c, at, p))
 	}
@@ -1945,4 +1963,57 @@ func raw(c *cmd) error {
 	}
 	fmt.Println(strings.TrimSpace(string(out)))
 	return nil
+}
+
+// plus marks an account that has more than its package.
+func plus(p panel.User) string {
+	if s := panel.ExtraText(p.Extra, locale); s != "" {
+		return " (" + s + ")"
+	}
+	return ""
+}
+
+func accountMore(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	in, some := map[string]any{}, false
+	for _, f := range panel.Fields {
+		if !c.on(f.Key) {
+			continue
+		}
+		n, err := f.Read(c.get(f.Key))
+		if err != nil {
+			return err
+		}
+		in[f.Key], some = n, true
+	}
+	for _, r := range panel.Switches {
+		if c.on(r.Key) {
+			in[r.Key], some = c.get(r.Key) != "off", true
+		}
+	}
+	if some {
+		return c.done(c.Post(c, "/customers/"+id(p.ID)+"/extra", in))
+	}
+	_, plans, err := c.people()
+	if err != nil {
+		return err
+	}
+	plan := core.Limits{}
+	for _, x := range plans {
+		if x.ID == p.Plan {
+			plan = x.Limits
+		}
+	}
+	rows := [][]string{}
+	for _, f := range panel.Fields {
+		more := "–"
+		if n := f.Of(p.Extra); n > 0 {
+			more = "+" + f.Show(n, locale)
+		}
+		rows = append(rows, []string{f.Title.In(locale), f.Show(f.Of(plan), locale), more, f.Show(f.Of(p.Limits), locale)})
+	}
+	return c.show(p, []string{"", tr("package", "paket"), tr("on top", "ek"), tr("together", "toplam")}, rows)
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/boracomet/gockpit/internal/brand"
@@ -72,7 +73,7 @@ func addresses(c *cmd) error {
 
 func addressAdd(c *cmd) error {
 	in := map[string]any{"name": c.args[0]}
-	if c.As == 0 {
+	if c.As == "" {
 		if !c.on("for") {
 			return say("Say which reseller it is for: --for EMAIL", "Hangi bayi için olduğunu yazın: --for EPOSTA")
 		}
@@ -140,19 +141,21 @@ func yesNo(s string) (bool, error) {
 // reseller is who a command is for: the one after --for, or the person of --as.
 func (c *cmd) reseller() (int64, error) {
 	if !c.on("for") {
-		if c.As == 0 {
+		if c.As == "" {
 			return 0, say("Say which reseller it is for: --for EMAIL", "Hangi bayi için olduğunu yazın: --for EPOSTA")
 		}
-		return c.As, nil
+		return strconv.ParseInt(c.As, 10, 64)
 	}
 	p, err := c.person(c.get("for"))
 	return p.ID, err
 }
 
 func brandCmd(c *cmd) error {
-	who, err := c.reseller()
-	if err != nil {
-		return err
+	who, err := int64(0), error(nil) // the whole panel
+	if c.on("for") || c.As != "" {
+		if who, err = c.reseller(); err != nil {
+			return err
+		}
 	}
 	if c.on("name") {
 		name := c.get("name")
@@ -160,6 +163,15 @@ func brandCmd(c *cmd) error {
 			name = ""
 		}
 		if err := c.done(c.Post(c, "/signin/brand", map[string]any{"user": who, "name": name})); err != nil {
+			return err
+		}
+	}
+	if c.on("colour") {
+		colour := c.get("colour")
+		if colour == "off" || colour == "on" {
+			colour = ""
+		}
+		if err := c.done(c.Post(c, "/signin/brand", map[string]any{"user": who, "colour": colour})); err != nil {
 			return err
 		}
 	}
@@ -180,10 +192,24 @@ func brandCmd(c *cmd) error {
 		}
 		return c.done(c.Put(c, "/signin/logo?user="+id(who), raw))
 	}
-	if c.on("name") {
+	if c.on("name") || c.on("colour") {
 		return nil
 	}
-	return say("Add --name, --logo FILE or --no-logo.", "--name, --logo DOSYA ya da --no-logo ekleyin.")
+	var v struct {
+		Brand, Reseller *panel.ResellerSet
+	}
+	at := "/signin"
+	if c.on("for") {
+		at = "/customers/" + id(who)
+	}
+	if err := c.Get(c, at, &v); err != nil {
+		return err
+	}
+	b := cmp.Or(v.Reseller, v.Brand)
+	if b == nil {
+		return say("Only resellers and the whole panel have a name and a logo of their own.", "Yalnızca bayilerin ve panelin kendi adı ve logosu olur.")
+	}
+	return c.show(b, nil, [][]string{{tr("name", "ad"), cmp.Or(b.Name, "-")}, {tr("colour", "renk"), cmp.Or(b.Colour, "-")}, {"logo", onOff(b.Logo != "")}})
 }
 
 func google(c *cmd) error {

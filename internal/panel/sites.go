@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -61,7 +62,7 @@ func (p *Panel) Sites(ctx context.Context, u *User, user int64) ([]Site, error) 
 	if user != 0 {
 		where, args = where+" AND s.user = ?", append(args, user)
 	}
-	return store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE `+where+` ORDER BY s.domain`, args...)
+	return store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE `+where+u.only("s.id")+` ORDER BY s.domain`, args...)
 }
 
 func (p *Panel) Site(ctx context.Context, u *User, id int64) (Site, error) {
@@ -69,7 +70,13 @@ func (p *Panel) Site(ctx context.Context, u *User, id int64) (Site, error) {
 	if err == nil && s.User != u.ID {
 		_, err = p.Person(ctx, u, s.User)
 	}
-	return s, err
+	if err == nil && !u.sees(s.ID) {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return Site{}, err
+	}
+	return s, nil
 }
 
 func siteLink(id int64) string   { return "/sites/" + strconv.FormatInt(id, 10) }
@@ -133,6 +140,9 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (Made, error) 
 
 // newSite writes a new site down. The work that makes it true comes back, for whoever runs it.
 func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work func(ctx context.Context, log func(string)) error, err error) {
+	if u.only("") != "" || in.GitURL != "" && !u.May(PartGit) {
+		return m, nil, ErrPart
+	}
 	t, err := p.Person(ctx, u, in.User)
 	if err != nil {
 		return m, nil, err
@@ -353,6 +363,25 @@ func (p *Panel) claim(ctx context.Context, q querier, t *User, site int64, names
 	return nil
 }
 
+// keepsTo refuses changes to a part of a site that is not for somebody. All of the settings come over one address.
+func (p *Panel) keepsTo(u *User, old, s Site) error {
+	if s.Git != old.Git && !u.May(PartGit) || s.Backup != old.Backup && !u.May(PartBackups) {
+		return ErrPart
+	}
+	if u.May(PartSites) {
+		return nil
+	}
+	old.Git, old.Backup = s.Git, s.Backup
+	a, err := json.Marshal(old)
+	if err != nil {
+		return err
+	}
+	if b, err := json.Marshal(s); err != nil || !bytes.Equal(a, b) {
+		return errors.Join(err, ErrPart)
+	}
+	return nil
+}
+
 // EditSite changes a site. The engine tries the new settings first; what it refuses is never kept. A change that has to
 // install a program runs in the background and returns the number of its task.
 func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *Site) error) (int64, error) {
@@ -373,6 +402,9 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		return 0, err
 	}
 	if err := change(&s); err != nil {
+		return 0, err
+	}
+	if err := p.keepsTo(u, old, s); err != nil {
 		return 0, err
 	}
 	// These do not change here, whatever the request says.
@@ -396,6 +428,9 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 	// Names the site already has stay its own, even when somebody else brought mail or DNS of the domain above it here later.
 	fresh := slices.DeleteFunc(s.Names(), func(n string) bool { return slices.Contains(old.Names(), n) })
 	if err := p.claim(ctx, p.DB, &t, id, fresh); err != nil {
+		return 0, err
+	}
+	if err := p.apart(ctx, u, fresh); err != nil {
 		return 0, err
 	}
 	c, err := p.Engine(ctx, s.Server)
@@ -470,6 +505,9 @@ func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm strin
 	}
 	if !strings.EqualFold(strings.TrimSpace(confirm), s.Title()) && confirm != s.Domain {
 		return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", s.Title()))
+	}
+	if u.only("") != "" || dbs && !u.May(PartDatabases) {
+		return ErrPart
 	}
 	c, err := p.Engine(ctx, s.Server)
 	if err != nil {
@@ -603,7 +641,7 @@ func (p *Panel) Hooked(ctx context.Context, secret, ip string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if u.Suspended {
+	if u.Suspended || !u.May(PartGit) {
 		return 0, core.ErrNotFound
 	}
 	u.IP = ip
@@ -798,6 +836,22 @@ func (p *Panel) FileCall(ctx context.Context, u *User, user int64, op string, in
 	if err != nil {
 		return err
 	}
+	paths := []string{}
+	for _, k := range []string{"path", "to"} {
+		if f, _ := in[k].(string); f != "" {
+			paths = append(paths, f)
+		}
+	}
+	if more, ok := in["paths"].([]string); ok {
+		paths = append(paths, more...)
+	}
+	in["within"], err = p.within(ctx, u, paths...)
+	if err != nil {
+		if op == "list" && len(paths) < 2 {
+			return p.listOwn(ctx, u, append(paths, ".")[0], c, t, out, err)
+		}
+		return err
+	}
 	if op == "write" || op == "zip" || op == "unzip" || op == "mkdir" {
 		most, err := p.spare(ctx, t)
 		if err != nil {
@@ -810,16 +864,7 @@ func (p *Panel) FileCall(ctx context.Context, u *User, user int64, op string, in
 		return err
 	}
 	if op != "list" && op != "read" {
-		changed := []string{}
-		for _, k := range []string{"path", "to"} {
-			if f, ok := in[k].(string); ok {
-				changed = append(changed, f)
-			}
-		}
-		if more, ok := in["paths"].([]string); ok {
-			changed = append(changed, more...)
-		}
-		p.staleFiles(ctx, t.ID, changed...)
+		p.staleFiles(ctx, t.ID, paths...)
 	}
 	return nil
 }
@@ -841,7 +886,11 @@ func (p *Panel) FileGet(ctx context.Context, u *User, user int64, path string) (
 	if err != nil {
 		return nil, "", err
 	}
-	r, h, err := c.Get(ctx, "files.get", url.Values{"account": {t.Account}, "path": {path}})
+	within, err := p.within(ctx, u, path)
+	if err != nil {
+		return nil, "", err
+	}
+	r, h, err := c.Get(ctx, "files.get", url.Values{"account": {t.Account}, "path": {path}, "within": {within}})
 	return r, h.Get("Content-Length"), err
 }
 
@@ -850,11 +899,15 @@ func (p *Panel) FilePut(ctx context.Context, u *User, user int64, path string, r
 	if err != nil {
 		return err
 	}
+	within, err := p.within(ctx, u, path)
+	if err != nil {
+		return err
+	}
 	most, err := p.spare(ctx, t)
 	if err != nil {
 		return err
 	}
-	if err := c.Put(ctx, "files.put", url.Values{"account": {t.Account}, "path": {path}, "most": {strconv.FormatInt(most, 10)}}, r); err != nil {
+	if err := c.Put(ctx, "files.put", url.Values{"account": {t.Account}, "path": {path}, "within": {within}, "most": {strconv.FormatInt(most, 10)}}, r); err != nil {
 		return err
 	}
 	p.staleFiles(ctx, t.ID, path)
@@ -972,6 +1025,10 @@ func (p *Panel) nightly(ctx context.Context) {
 		return
 	}
 	sites, err := store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE s.backup = 1 AND u.suspended = 0 ORDER BY s.server, s.id`)
+	sites = slices.DeleteFunc(sites, func(s Site) bool { // nothing is kept for them, so nothing is made
+		t, err := p.user(ctx, p.DB, s.User)
+		return err == nil && t.Limits.Backups == 0
+	})
 	if err != nil || len(sites) == 0 {
 		return
 	}

@@ -13,6 +13,8 @@ import (
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -110,8 +112,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "File access", "not ready", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -272,6 +274,114 @@ func TestCloudflare(t *testing.T) {
 	s.until(func() bool {
 		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
 	})
+}
+
+func TestTeam(t *testing.T) {
+	s := open(t, "en")
+	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Team" })))
+	s.until(func() bool { return !s.m.loading })
+	s.wants("You work alone here")
+	s.press("n")
+	s.wants("What may this person do?", "‹ Everything ›", "Only these websites")
+	for _, r := range "can@ornek.example" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter", "right", "enter", "enter")
+	for _, r := range "panel-blog.example" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter")
+	s.wants("Password", "can@ornek.example")
+	s.press("esc")
+	s.wants("Websites and files", "panel-blog.example")
+	s.press("enter", "down", "enter")
+	s.wants("Command line", "E-mail")
+	s.press("right", "enter")
+	for range 14 {
+		s.press("enter")
+	}
+	s.wants("can@ornek.example")
+	var now struct {
+		People []struct {
+			What  core.Text `json:"what"`
+			Where []string  `json:"websites"`
+		} `json:"people"`
+	}
+	if err := api.New("en").Get(t.Context(), "/team", &now); err != nil || len(now.People) != 1 || now.People[0].What.EN != "Websites" || len(now.People[0].Where) != 1 {
+		t.Errorf("saved as %+v %v", now, err)
+	}
+}
+
+// More than the package for one account, and its mark in the list.
+func TestMoreThanThePackage(t *testing.T) {
+	s := open(t, "en")
+	for range 7 {
+		s.press("tab")
+	}
+	s.wants("kaan@yazilim.example")
+	for range 9 { // the last one, a reseller
+		s.press("down")
+	}
+	s.press("enter")
+	s.wants("Give more than the package")
+	s.press("enter")
+	s.wants("Added to the package")
+	s.press("down") // to the disk space
+	for _, r := range "5G" {
+		s.press(string(r))
+	}
+	for range 16 {
+		s.press("enter")
+	}
+	s.wants("Bayi +")
+}
+
+// A package without some parts of the panel.
+func TestPackageWithoutParts(t *testing.T) {
+	s := open(t, "en")
+	for range 8 {
+		s.press("tab")
+	}
+	s.wants("Başlangıç")
+	s.press("n")
+	s.wants("New package")
+	for _, r := range "Kisa" {
+		s.press(string(r))
+	}
+	for range len(panel.Fields) + 2 { // the name and for whom come before the limits
+		s.press("down")
+	}
+	s.wants("Parts it does not have", "databases, mail")
+	for _, r := range "mail,ftp" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter", "enter", "enter")
+	s.wants("Kisa")
+	for range 5 {
+		s.press("down")
+	}
+	s.wants("without ftp, mail")
+}
+
+// The name and the colour of the whole panel.
+func TestBrandForm(t *testing.T) {
+	for colour, answer := range map[string]string{"red": "Write a colour as #", "7a1fa2": "Saved."} {
+		s := open(t, "en")
+		for range slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Sign-in" }) {
+			s.press("tab")
+		}
+		s.wants("panel.ajans.example")
+		s.press("enter")
+		s.wants("Name, colour and logo")
+		s.press("down", "enter")
+		s.wants("Colour of buttons and links")
+		s.press("down")
+		for _, r := range colour {
+			s.press(string(r))
+		}
+		s.press("enter", "enter")
+		s.wants(answer)
+	}
 }
 
 // The sites of an nginx that was here first: a look, what is left out, and then one of them is made.

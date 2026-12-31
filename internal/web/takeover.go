@@ -56,7 +56,7 @@ func (s *Server) oldPage(r *req, in panel.OldAsk) (*oldPage, error) {
 			return nil, err
 		}
 	}
-	if r.U.Role == panel.Admin {
+	if r.U.Role == panel.Admin && r.U.Mate == nil {
 		if p.Servers, err = r.P.Servers(ctx); err != nil {
 			return nil, err
 		}

@@ -624,3 +624,30 @@ func TestVisitOverTheVPN(t *testing.T) {
 		}
 	}
 }
+
+// Whoever works for an administrator can do what an administrator can, so the VPN is for them too.
+func TestDoorForTheTeamOfAnAdministrator(t *testing.T) {
+	mate(t, "bora@panel.example", panel.SaveMate{Email: "nobet@yardim.example", Role: panel.RoleAll})
+	mate(t, "defne@kahve.example", panel.SaveMate{Email: "tasarim@yardim.example", Role: panel.RoleSites})
+	works, other := session(t, "nobet@yardim.example"), session(t, "tasarim@yardim.example")
+	token := caller{T: t, from: outside, head: map[string]string{"Authorization": "Bearer " + appPassword(works)}}
+	works.want(200, "GET", "/servers", "")
+	works.want(403, "GET", "/vpn", "") // the door itself stays with the owner
+	works.want(403, "POST", "/vpn/open", "{}")
+	shut(t, core.DoorAdmins)
+	for _, path := range []string{"/", "/sites", "/servers", "/account"} {
+		for name, c := range map[string]caller{"session": works, "app password": token} {
+			if text := c.want(403, "GET", path, ""); !strings.Contains(text, `"vpn"`) {
+				t.Errorf("%s at %s: %.200s", name, path, text)
+			}
+			c.at(device).want(200, "GET", path, "")
+		}
+	}
+	other.want(200, "GET", "/sites", "")
+	in := `{"email":"nobet@yardim.example","password":"` + stand.Password + `"}`
+	guest := caller{T: t, from: outside, head: map[string]string{"Accept": "application/json"}}
+	if right, wrong := guest.want(401, "POST", "/login", in), guest.want(401, "POST", "/login", strings.Replace(in, stand.Password, "not-the-one", 1)); right != wrong {
+		t.Errorf("from outside one can find out the password: %s, %s", right, wrong)
+	}
+	guest.at(device).want(200, "POST", "/login", in)
+}

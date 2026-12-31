@@ -3,6 +3,7 @@ package web_test
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"mime"
@@ -20,7 +21,7 @@ import (
 	"github.com/boracomet/gockpit/internal/panel"
 )
 
-type got struct{ to, subject, plain, html string }
+type got struct{ from, to, subject, plain, html, logo string }
 
 // postbox is a mail server that takes everything.
 func postbox(t *testing.T) (port int, in chan got) {
@@ -93,11 +94,30 @@ func (g *got) read(t *testing.T, raw string) {
 		return
 	}
 	g.subject, _ = (&mime.WordDecoder{}).DecodeHeader(m.Header.Get("Subject"))
-	_, p, _ := mime.ParseMediaType(m.Header.Get("Content-Type"))
-	for r := multipart.NewReader(m.Body, p["boundary"]); ; {
+	if a, err := mail.ParseAddress(m.Header.Get("From")); err == nil {
+		g.from = a.Name
+	}
+	g.parts(t, m.Body, m.Header.Get("Content-Type"))
+}
+
+func (g *got) parts(t *testing.T, body io.Reader, kind string) {
+	_, p, _ := mime.ParseMediaType(kind)
+	for r := multipart.NewReader(body, p["boundary"]); ; {
 		part, err := r.NextRawPart()
 		if err != nil {
 			return
+		}
+		switch kind := part.Header.Get("Content-Type"); {
+		case strings.HasPrefix(kind, "multipart/related"):
+			g.parts(t, part, kind)
+			continue
+		case kind == "image/png" && part.Header.Get("Content-ID") == "<logo>":
+			b, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
+			if err != nil {
+				t.Errorf("the logo cannot be read: %v", err)
+			}
+			g.logo = string(b)
+			continue
 		}
 		b, _ := io.ReadAll(quotedprintable.NewReader(part))
 		if strings.HasPrefix(part.Header.Get("Content-Type"), "text/html") {
