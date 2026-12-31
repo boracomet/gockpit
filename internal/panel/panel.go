@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -39,6 +41,14 @@ type Panel struct {
 	away    map[int64]int // answers a server did not give
 	Port    int           // where the panel answers
 	Now     func() time.Time
+
+	Scheme    string // https; only the preview on somebody's own computer has http
+	Google    *auth.Issuer
+	Lookup    func(ctx context.Context, name string) ([]netip.Addr, error)
+	questions map[string]question // about passkeys, see askNew
+	pictures  sync.Mutex
+	reach     func(ctx context.Context, c *wire.Client, names []string) (yes, no []string, err error)
+	orderCert func(ctx context.Context, server int64, names []string, log func(string)) (cert, key string, err error)
 }
 
 func Open(ctx context.Context, dir string) (*Panel, error) {
@@ -54,7 +64,12 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now}
+	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now,
+		Scheme: "https", Google: auth.NewGoogle(time.Now), questions: map[string]question{}, reach: reaches,
+		Lookup: func(ctx context.Context, name string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", name)
+		}}
+	p.orderCert = p.order
 	// Work that ran when the panel stopped is not running any more.
 	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())

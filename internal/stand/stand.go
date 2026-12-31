@@ -147,6 +147,9 @@ func (e *Engine) samples() {
 // Password is the one of everybody in the sample.
 const Password = "Ornek-Parola-2026"
 
+// Small is little enough for a reseller to give it to several customers.
+var Small = core.Limits{Domains: 3, Disk: 2048, RAM: 512, CPU: 50, Procs: 40, IOPS: 300, IO: 5, Databases: 2, Mailboxes: 5, FTP: 2, Cron: 2, Backups: 3, Apps: true}
+
 // Fill makes a small company: an administrator, a reseller, customers, sites and all that belongs to them.
 func Fill(ctx context.Context, p *panel.Panel) error {
 	boss, err := p.AddPerson(ctx, nil, panel.NewPerson{Role: panel.Admin, Email: "bora@panel.example", Name: "Bora", Account: "yonetici", Password: Password, Locale: "tr"})
@@ -176,8 +179,21 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 		x, err := p.AddPerson(ctx, u, panel.NewPerson{Role: role, Email: email, Name: name, Account: account, Password: Password, Plan: of(role), Locale: "tr"})
 		return &x, err
 	}
-	if _, err := add(panel.Reseller, "Ege Ajans", "ege@ajans.example", "egeajans"); err != nil {
+	ege, err := add(panel.Reseller, "Ege Ajans", "ege@ajans.example", "egeajans")
+	if err != nil {
 		return err
+	}
+	shop := panel.Plan{Name: "Dükkân", Role: panel.Customer, Limits: Small}
+	if shop.ID, err = p.SavePlan(ctx, ege, shop); err != nil {
+		return err
+	}
+	if _, err := p.AddPerson(ctx, ege, panel.NewPerson{Role: panel.Customer, Email: "selin@butik.example", Name: "Selin Butik", Account: "selin", Password: Password, Plan: shop.ID, Locale: "tr"}); err != nil {
+		return err
+	}
+	for _, n := range []string{"panel.ajans.example", "giris.ajans.example"} {
+		if _, _, err := p.AddAddress(ctx, u, ege.ID, n); err != nil {
+			return err
+		}
 	}
 	d, err := add(panel.Customer, "Defne Kahve", "defne@kahve.example", "defne")
 	if err != nil {
@@ -206,6 +222,9 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	p.Wait(10 * time.Second)
 	// The names of the sample do not exist, so no certificate can be fetched. All but one look as if it had worked.
 	if _, err := p.DB.ExecContext(ctx, `UPDATE sites SET cert_until = ?, cert_error = '' WHERE domain <> 'rapor.example'`, time.Now().AddDate(0, 0, 71).Unix()); err != nil {
+		return err
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET cert_until = ?, cert_error = '' WHERE name = 'panel.ajans.example'`, time.Now().AddDate(0, 0, 71).Unix()); err != nil {
 		return err
 	}
 	if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: "wp", Engine: "mariadb", Site: first}); err != nil {

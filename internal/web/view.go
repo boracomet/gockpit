@@ -30,6 +30,8 @@ type view struct {
 	Skin   string
 	Stamp  string
 	Host   string
+	Place  panel.Place // whose name and logo stand at the top
+	Bare   bool        // without a menu
 	Menu   []group
 	Used   []panel.Share
 	Sites  []panel.Site
@@ -64,6 +66,7 @@ func menu(u *panel.User, at string) []group {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
 			{core.T("Accounts", "Hesaplar"), core.Text{}, "people", "/customers", false},
 			{core.T("Packages", "Paketler"), core.Text{}, "box", "/plans", false},
+			{core.T("Sign-in", "Giriş"), core.Text{}, "lock", "/signin", false},
 		}})
 	}
 	if u.Role == panel.Admin {
@@ -521,7 +524,7 @@ func actionName(a string) core.Text {
 
 var actions = map[string]core.Text{
 	"login": core.T("Signed in", "Giriş yaptı"), "login.wrong": core.T("Wrong password", "Yanlış parola"), "login.as": core.T("Signed in as a customer", "Müşteri olarak giriş yaptı"), "logout": core.T("Signed out", "Çıkış yaptı"),
-	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
+	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "person.second_off": core.T("Took away a second step", "İkinci adımı kaldırdı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"),
@@ -531,6 +534,8 @@ var actions = map[string]core.Text{
 	"dns.add": core.T("Added a domain", "Alan adı ekledi"), "dns.remove": core.T("Deleted a domain", "Alan adını sildi"), "dns.record": core.T("Saved a DNS record", "DNS kaydı kaydetti"), "dns.record_remove": core.T("Deleted a DNS record", "DNS kaydını sildi"), "dns.dnssec": core.T("Changed DNSSEC", "DNSSEC'i değiştirdi"), "dns.mail": core.T("Added the mail records", "E-posta kayıtlarını ekledi"), "dns.acme": core.T("Proved a domain for a certificate", "Sertifika için alan adını kanıtladı"),
 	"ftp.add": core.T("Added an FTP account", "FTP hesabı ekledi"), "ftp.remove": core.T("Deleted an FTP account", "FTP hesabını sildi"), "key.add": core.T("Added an SSH key", "SSH anahtarı ekledi"), "key.remove": core.T("Deleted an SSH key", "SSH anahtarını sildi"), "access.password": core.T("Changed the SFTP password", "SFTP parolasını değiştirdi"),
 	"account.password": core.T("Changed the password", "Parolasını değiştirdi"), "account.2fa_on": core.T("Turned two-step sign-in on", "İki adımlı girişi açtı"), "account.2fa_off": core.T("Turned two-step sign-in off", "İki adımlı girişi kapattı"), "token.add": core.T("Made an access token", "Erişim anahtarı oluşturdu"), "token.remove": core.T("Deleted an access token", "Erişim anahtarını sildi"),
+	"login.google": core.T("Signed in with Google", "Google ile giriş yaptı"), "login.passkey": core.T("Signed in with a passkey", "Geçiş anahtarıyla giriş yaptı"), "login.copied": core.T("Refused a passkey that may have been copied", "Kopyalanmış olabilecek bir geçiş anahtarı reddedildi"), "passkey.add": core.T("Added a passkey", "Geçiş anahtarı ekledi"), "passkey.remove": core.T("Removed a passkey", "Geçiş anahtarını kaldırdı"), "google.connect": core.T("Connected Google", "Google hesabını bağladı"), "google.disconnect": core.T("Disconnected Google", "Google bağlantısını kaldırdı"), "account.codes": core.T("Made new recovery codes", "Yeni kurtarma kodları oluşturdu"),
+	"address.add": core.T("Added an address of the panel", "Panel adresi ekledi"), "address.remove": core.T("Removed an address of the panel", "Panel adresini kaldırdı"), "address.let": core.T("Changed who may add addresses", "Kimlerin adres ekleyebileceğini değiştirdi"), "brand.name": core.T("Changed the name on the sign-in page", "Giriş sayfasındaki adı değiştirdi"), "brand.logo": core.T("Changed the logo", "Logoyu değiştirdi"), "brand.no_logo": core.T("Removed the logo", "Logoyu kaldırdı"), "google.set": core.T("Set up sign-in with Google", "Google ile girişi kurdu"), "google.off": core.T("Turned sign-in with Google off", "Google ile girişi kapattı"), "duty.set": core.T("Changed who needs a second step", "İkinci adımın kime zorunlu olduğunu değiştirdi"), "duty.customers": core.T("Changed whether customers need a second step", "Müşteriler için ikinci adım zorunluluğunu değiştirdi"),
 	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"),
 }
 

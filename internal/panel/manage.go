@@ -88,6 +88,13 @@ func (p *Panel) SetHostname(ctx context.Context, u *User, server int64, name str
 	if strings.HasPrefix(name, "*.") {
 		return 0, core.Bad("hostname", core.T("A server needs one whole name, such as server.example.com.", "Sunucunun sunucu.ornek.com gibi tam bir adı olmalı."))
 	}
+	var n int
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM addresses WHERE name = ?`, name).Scan(&n); err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		return 0, core.Bad("hostname", core.T("This is the address of a reseller. Choose another name.", "Bu, bir bayinin adresi. Başka bir ad seçin."))
+	}
 	if err := p.SetSetting(ctx, "hostname:"+itoa(server), name); err != nil {
 		return 0, err
 	}

@@ -392,6 +392,7 @@ func (p *Panel) renew(ctx context.Context) {
 			p.renewServer(ctx, s.ID)
 		}
 	}
+	p.renewAddresses(ctx)
 }
 
 func must[T any](v T, _ error) T { return v }

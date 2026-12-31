@@ -53,6 +53,9 @@ svg.icon { width: 18px; height: 18px; flex: none }
 .tile .logo { width: 24px; height: 21px; flex: none; margin-top: 2px }
 h1.mono { font-size: 23px }
 .name .logo { width: 38px; height: 33px }
+.brand { display: block; max-width: 180px; max-height: 40px; padding: 4px; border-radius: 6px; background: light-dark(transparent, #e6eaef) }
+.name .brand { max-width: 110px; margin-left: -4px }
+.tile .brand { max-width: 64px; max-height: 32px; align-self: center }
 .find { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 12px; padding: 0 10px; height: 36px; border: 1px solid var(--line); border-radius: var(--r); background: none; color: var(--dim); font: inherit; font-size: 14px; cursor: pointer; text-align: left }
 .find:hover { border-color: var(--edge) }
 .find kbd { margin-left: auto; font: 12px var(--mono) }
@@ -252,7 +255,13 @@ dialog .acts { justify-content: flex-end; margin-top: 4px }
 .gate > div { width: min(380px, 100%); display: grid; gap: 22px }
 .gate .logo { width: 76px; height: 65px }
 .gate h1 { margin-top: 14px }
-.gate button { min-height: 44px }
+.gate .brand { max-width: 100%; max-height: 72px }
+.gate button, .gate .btn { min-height: 44px }
+.gate dialog button { min-height: 36px }
+.ways { display: grid; gap: 12px }
+.ways > :is(button, .btn), .ways form button { width: 100%; white-space: normal }
+.steps { list-style: decimal; padding-left: 22px; display: grid; gap: 12px }
+.steps .copy { margin-top: 6px }
 
 @media (max-width: 860px) {
 	.own { display: block }
