@@ -9,6 +9,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
+	"github.com/boracomet/gockpit/internal/stand"
 )
 
 // form sends a form as the page does it.
@@ -159,5 +160,72 @@ func TestContainerNeedsPrograms(t *testing.T) {
 	defer set(old)
 	if code := enter(t, who).json("POST", "/sites", `{"domain":"kaan-kutu.example","kind":"container","image":"nginx"}`, nil); code != 409 {
 		t.Errorf("%d", code)
+	}
+}
+
+// A deleted site with a container comes back with the password for its registry. When its image does not come, its files
+// do, and it is switched off.
+func TestContainerComesBack(t *testing.T) {
+	p := enter(t, "bora@panel.example")
+	var plan int64
+	if err := here.Panel.DB.QueryRow(`SELECT id FROM plans WHERE role = 'customer' AND limits LIKE '%"apps":true%' ORDER BY id`).Scan(&plan); err != nil {
+		t.Fatal(err)
+	}
+	id := p.send("/customers", `{"role":"customer","email":"kap@liman.example","name":"Kap","account":"kap","password":"`+stand.Password+`","plan":`+jsonID(plan)+`}`).Data.ID
+	p.send("/sites", `{"user":`+jsonID(id)+`,"domain":"kap.example","kind":"container","image":"ghcr.io/owner/app:1","registry_user":"ayse","registry_password":"cok-gizli"}`)
+	site := func() (n int64, stopped bool) {
+		t.Helper()
+		var raw string
+		if err := here.Panel.DB.QueryRow(`SELECT id, spec FROM sites WHERE domain = 'kap.example'`).Scan(&n, &raw); err != nil {
+			t.Fatal(err)
+		}
+		var s core.Site
+		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+			t.Fatal(err)
+		}
+		return n, s.App.Stopped
+	}
+	p.send("/backups", `{"user":`+jsonID(id)+`}`)
+	s := p.backups(id)
+	for _, c := range here.Engine.Calls("vault.save") {
+		if strings.Contains(string(c.In), "cok-gizli") {
+			t.Error("the password lies open in the backup")
+		}
+	}
+	remove := func() {
+		t.Helper()
+		n, _ := site()
+		if code := p.json("POST", "/sites/"+jsonID(n)+"/remove", `{"confirm":"kap.example","files":true}`, nil); code != 200 {
+			t.Fatal(code)
+		}
+	}
+	remove()
+	p.send(s.newest()+"/restore", `{"all":true}`)
+	all := here.Engine.Calls("site.apply")
+	if last := string(all[len(all)-1].In); !strings.Contains(last, `"password":"cok-gizli"`) {
+		t.Errorf("the password did not come back: %s", last)
+	}
+
+	remove()
+	old := here.Engine.Answers["site.apply"]
+	defer here.Engine.On("site.apply", old)
+	here.Engine.On("site.apply", func(in json.RawMessage) (any, error) {
+		var s core.Site
+		if err := json.Unmarshal(in, &s); err != nil {
+			return nil, err
+		}
+		if s.Domain == "kap.example" && !s.App.Stopped {
+			return nil, core.Bad("image", core.T("No image.", "İmaj yok."))
+		}
+		return old(in)
+	})
+	files := len(here.Engine.Calls("vault.files"))
+	var d struct{ Task int64 }
+	p.json("POST", s.newest()+"/restore", `{"all":true}`, &d)
+	if x := p.wait(d.Task); x.State != "failed" || !strings.Contains(x.Log, "kap.example") {
+		t.Errorf("%s: %s", x.State, x.Log)
+	}
+	if _, stopped := site(); !stopped || len(here.Engine.Calls("vault.files")) != files+1 {
+		t.Error("the site has to be off, and its files back")
 	}
 }
