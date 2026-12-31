@@ -651,7 +651,7 @@ func (p *Panel) mailToZones(ctx context.Context, b *back) error {
 		if err != nil {
 			return err
 		}
-		recs, err := p.MailRecords(ctx, d)
+		recs, _, err := p.MailRecords(ctx, d)
 		if err != nil {
 			return err
 		}

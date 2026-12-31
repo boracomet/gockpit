@@ -102,7 +102,16 @@ ALTER TABLE resellers ADD COLUMN colour TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN shell TEXT NOT NULL DEFAULT '';
 `, `
 ALTER TABLE zones ADD COLUMN soa TEXT NOT NULL DEFAULT '';
-`, backupTables, moveTables, importTables}
+`, backupTables, moveTables, importTables, `
+ALTER TABLE mail_domains ADD COLUMN created INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mail_domains ADD COLUMN cert_until INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mail_domains ADD COLUMN cert_try INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mail_domains ADD COLUMN cert_error TEXT NOT NULL DEFAULT '';
+ALTER TABLE mail_domains ADD COLUMN cert_names TEXT NOT NULL DEFAULT '';
+ALTER TABLE mail_domains ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE mailboxes ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE mail_sessions (hash TEXT PRIMARY KEY, box INTEGER NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE, created INTEGER NOT NULL, seen INTEGER NOT NULL, ip TEXT NOT NULL);
+`}
 
 // Open opens the file, or the PostgreSQL database behind an address, and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {

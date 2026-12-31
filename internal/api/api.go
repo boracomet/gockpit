@@ -53,6 +53,12 @@ type Done struct {
 	Data    json.RawMessage `json:"data"`
 }
 
+// With adds such a line.
+func (d Done) With(name, value string) Done {
+	d.Show = append(d.Show, Shown{Name: name, Value: value})
+	return d
+}
+
 var ErrAway = &core.Error{Status: 503, Code: "away", Msg: core.Tf("The panel does not answer. Is it running? systemctl status %s", "Panel yanıt vermiyor. Çalışıyor mu? systemctl status %s", brand.Bin)}
 
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {

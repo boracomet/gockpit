@@ -216,6 +216,31 @@ func (e *Engine) samples() {
 	e.Say("account.usage", []engine.Usage{{Name: "yonetici", Disk: 5 << 30, Memory: 310 << 20, CPU: 4, Procs: 14, IOPS: 60, IO: 3e6}, {Name: "defne", Disk: 2400 << 20, Memory: 420 << 20, CPU: 11, Procs: 21, IOPS: 240, IO: 9e6}})
 	e.Say("mail.queue", json.RawMessage(`{"all":2,"list":[{"id":"4cXyZ12abcz1Fq","queue":"deferred","at":`+strconv.FormatInt(time.Now().Unix()-5400, 10)+`,"size":41200,"from":"info@kahve.example","to":[{"address":"satis@tedarik.example","why":"connect to tedarik.example[192.0.2.14]:25: Connection timed out"}]},{"id":"4cXyZ22abcz1Fr","queue":"active","at":`+strconv.FormatInt(time.Now().Unix()-20, 10)+`,"size":2100,"from":"info@kahve.example","to":[{"address":"ayse@posta.example","why":""}]}]}`))
 	e.Say("mail.usage", map[string]int64{"info@kahve.example": 212 << 20})
+	e.Say("mail.places", map[string]core.MailPlace{"kahve.example": {Host: "mail.kahve.example", Web: "https://webmail.kahve.example", Dav: "https://webmail.kahve.example/dav/", Open: core.MailNames("kahve.example"), Names: core.MailNames("kahve.example"), Until: time.Now().Unix() + 71*86400}})
+	e.On("mail.list_people", func(raw json.RawMessage) (any, error) {
+		var in core.ListChange
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return nil, err
+		}
+		out := core.ListPeople{Members: []core.ListMember{{Address: "ayse@posta.example", Since: now - 40*86400}, {Address: "mehmet@isyeri.example", Since: now - 12*86400, Bad: 3, LastBad: now - 86400, Paused: true}}, Waiting: 1, Added: len(in.Add), Removed: len(in.Remove)}
+		for _, a := range in.Add {
+			out.Members = append(out.Members, core.ListMember{Address: a, Since: now})
+		}
+		return out, nil
+	})
+	e.Say("mail.fetch", engine.Fetched{Folders: 6, Letters: 1240, Known: 12, Bytes: 310 << 20})
+	e.Say("mail.sending", []engine.Sending{{Key: "box:info@kahve.example", Kind: "box", Name: "info@kahve.example", Hour: 214, Day: 240, Limit: 200, Refused: 38, Held: now - 900}, {Key: "site:1", Kind: "site", Name: "kahve.example", Hour: 12, Day: 130, Limit: 500, Own: true}, {Key: "domain:kahve.example", Kind: "domain", Name: "kahve.example", Hour: 214, Day: 260, Limit: 400}})
+	e.Say("mail.trace", []engine.Trail{
+		{ID: "4cXyZ12abcz1Fq", At: now - 600, From: "info@kahve.example", Via: "info@kahve.example", Size: 41200, To: []engine.Fate{{Address: "satis@tedarik.example", State: "waiting", Why: "connect to tedarik.example[192.0.2.14]:25: Connection timed out", At: now - 60}, {Address: "ayse@posta.example", State: "sent", At: now - 599}}},
+		{ID: "4cXyZ22abcz1Fr", At: now - 5400, From: "kampanya@reklam.example", Via: "out.reklam.example[192.0.2.44]", Size: 9000, To: []engine.Fate{{Address: "info@kahve.example", State: "folder", Folder: "Junk", At: now - 5400}}},
+		{At: now - 9000, From: "x@bad.example", To: []engine.Fate{{Address: "info@kahve.example", State: "refused", Why: "5.7.1 Spam message rejected", At: now - 9000}}}})
+	e.Say("mail.ticket", core.MailTicket{Code: "ornekOrnekOrnekOrnekOrnekOrnekOrnekOrnek", Hosts: []string{"panel.lab", "172.17.0.2"}})
+	e.Say("mail.back", "info@kahve.example")
+	e.On("mail.check", func(in json.RawMessage) (any, error) {
+		var v struct{ Password string }
+		err := json.Unmarshal(in, &v)
+		return v.Password == Password, err
+	})
 	e.Say("mail.dkim", map[string]string{"kahve.example": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsamplesamplesample"})
 	e.Say("dns.ds", []string{"kahve.example. 3600 IN DS 31337 13 2 A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"})
 	e.On("site.look", func(in json.RawMessage) (any, error) { // every site answers

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
@@ -42,12 +43,42 @@ type Software struct {
 // notEverywhere are programs that some versions of the supported systems do not have.
 var notEverywhere = map[string]string{"waf": "libnginx-mod-http-modsecurity"}
 
+// asked are answers of apt-cache. Each takes half a second, so they are kept until the lists or the programs change.
+var asked struct {
+	sync.Mutex
+	when string
+	said map[string]string
+}
+
+func aptCache(ctx context.Context, args ...string) (string, error) {
+	when := ""
+	for _, f := range []string{"/var/lib/apt/lists", "/var/lib/dpkg/status", "/etc/apt/sources.list.d", "/etc/apt/preferences.d"} {
+		if st, err := os.Stat(f); err == nil {
+			when += st.ModTime().String()
+		}
+	}
+	asked.Lock()
+	defer asked.Unlock()
+	if asked.when != when {
+		asked.when, asked.said = when, map[string]string{}
+	}
+	key := strings.Join(args, " ")
+	if s, ok := asked.said[key]; ok {
+		return s, nil
+	}
+	s, err := output(ctx, "env", append([]string{"LC_ALL=C", "apt-cache"}, args...)...)
+	if err == nil {
+		asked.said[key] = s
+	}
+	return s, err
+}
+
 func missing(ctx context.Context, name string) bool {
 	p, ok := notEverywhere[name]
 	if !ok {
 		return false
 	}
-	s, err := output(ctx, "env", "LC_ALL=C", "apt-cache", "policy", p)
+	s, err := aptCache(ctx, "policy", p)
 	return err == nil && (!strings.Contains(s, "Candidate: ") || strings.Contains(s, "Candidate: (none)"))
 }
 
@@ -74,7 +105,8 @@ var packets = []packet{
 	{"openlitespeed", "web", "OpenLiteSpeed", core.T("A fast web server with a cache for WordPress. Works behind Nginx or alone.", "WordPress için önbelleği olan hızlı bir web sunucusu. Nginx'in arkasında ya da tek başına çalışır."), []string{"openlitespeed"}, lsRoot + "/bin/openlitespeed", (*Engine).afterOpenLiteSpeed},
 	{"waf", "web", "ModSecurity", core.T("Stops known attacks on sites before they reach the program (OWASP rules).", "Sitelere yönelik bilinen saldırıları programa ulaşmadan durdurur (OWASP kuralları)."), []string{"libnginx-mod-http-modsecurity", "modsecurity-crs"}, "/usr/share/modsecurity-crs", (*Engine).afterWAF},
 	{"pictures", "web", "WebP, AVIF", core.T("Makes WebP and AVIF copies of the pictures of a site, for the switch on its Speed page. Needs about 250 MB of disk.", "Bir sitenin resimlerinden WebP ve AVIF kopyalar hazırlar; Hız sayfasındaki seçenek için. Yaklaşık 250 MB disk kaplar."), []string{"webp", "libavif-bin"}, pictures.Encoders["webp"], nil},
-	{"mail", "mail", "E-mail", core.T("Mailboxes for your domains, with a spam filter (Postfix, Dovecot, Rspamd).", "Alan adlarınız için posta kutuları ve spam filtresi (Postfix, Dovecot, Rspamd)."), []string{"postfix", "dovecot-imapd", "dovecot-pop3d", "dovecot-lmtpd", "dovecot-sieve", "dovecot-managesieved", "rspamd", "redis-server"}, "/usr/bin/rspamd", (*Engine).afterMail},
+	{"mail", "mail", "E-mail", core.T("Mailboxes for your domains, with a spam filter (Postfix, Dovecot, Rspamd).", "Alan adlarınız için posta kutuları ve spam filtresi (Postfix, Dovecot, Rspamd)."), []string{"postfix", "dovecot-imapd", "dovecot-pop3d", "dovecot-lmtpd", "dovecot-sieve", "dovecot-managesieved", "rspamd", "redis-server", "libsasl2-modules"}, "/usr/bin/rspamd", (*Engine).afterMail},
+	{"webmail", "mail", "Webmail", core.T("Mail in the browser for every mailbox, and settings that phones and mail programs find by themselves.", "Her posta kutusu için tarayıcıda posta; telefon ve posta programlarının kendiliğinden bulduğu ayarlar."), nil, "/etc/systemd/system/" + doorWeb, (*Engine).openDoor},
 	{"dns", "dns", "DNS", core.T("Lets this server answer for your domains itself (BIND).", "Bu sunucunun alan adlarınız için kendisinin yanıt vermesini sağlar (BIND)."), []string{"bind9", "bind9-dnsutils"}, "/usr/sbin/named", (*Engine).afterDNS},
 	{"ftp", "access", "FTP", core.T("For old programs that cannot do SFTP. Encrypted when the program can.", "SFTP bilmeyen eski programlar için. Program destekliyorsa şifreli çalışır."), []string{"pure-ftpd"}, "/usr/sbin/pure-ftpd", (*Engine).afterFTP},
 	{"cloudflared", "access", "Cloudflare Tunnel", core.T("Gives sites a test address, and leads visitors to a server without open ports.", "Sitelere test adresi verir, açık portu olmayan sunucuya ziyaretçi getirir."), []string{"cloudflared"}, cloudflared, (*Engine).afterCloudflared},
@@ -101,7 +133,7 @@ var rePHP = regexp.MustCompile(`^php([0-9]+\.[0-9]+)-fpm`)
 func software(ctx context.Context) []Software {
 	out := []Software{}
 	seen := []string{}
-	list, _ := output(ctx, "apt-cache", "search", "--names-only", `^php[0-9]+\.[0-9]+-fpm$`)
+	list, _ := aptCache(ctx, "search", "--names-only", `^php[0-9]+\.[0-9]+-fpm$`)
 	for l := range strings.Lines(list) {
 		if m := rePHP.FindStringSubmatch(l); m != nil && !slices.Contains(seen, m[1]) {
 			seen = append(seen, m[1])
@@ -357,6 +389,20 @@ func (e *Engine) install(ctx context.Context, name string, log func(string)) err
 var phpParts = []string{"cli", "fpm", "common", "mysql", "pgsql", "sqlite3", "curl", "gd", "mbstring", "xml", "zip", "intl", "bcmath", "soap", "opcache", "readline", "json", "redis", "memcached", "imagick", "mongodb", "gmp", "ldap", "imap", "xsl", "bz2", "apcu", "igbinary"}
 
 func (e *Engine) installPHP(ctx context.Context, v string, log func(string)) error {
+	if err := e.installBarePHP(ctx, v, log); err != nil {
+		return err
+	}
+	if core.IonCube(v) {
+		log("› ionCube")
+		if err := installIonCube(ctx, v); err != nil {
+			log("ionCube: " + err.Error())
+		}
+	}
+	return installTools(ctx, log)
+}
+
+// installBarePHP is PHP without what only some sites need. ionCube comes from a server that can be very slow.
+func (e *Engine) installBarePHP(ctx context.Context, v string, log func(string)) error {
 	all, _ := output(ctx, "apt-cache", "pkgnames", "php"+v+"-")
 	there := strings.Fields(all)
 	var pkgs []string
@@ -372,16 +418,7 @@ func (e *Engine) installPHP(ctx context.Context, v string, log func(string)) err
 		return err
 	}
 	// Every site has a PHP of its own, so the shared one stays off.
-	if err := systemctl(ctx, "disable", "--now", "php"+v+"-fpm.service"); err != nil {
-		return err
-	}
-	if core.IonCube(v) {
-		log("› ionCube")
-		if err := installIonCube(ctx, v); err != nil {
-			log("ionCube: " + err.Error())
-		}
-	}
-	return installTools(ctx, log)
+	return systemctl(ctx, "disable", "--now", "php"+v+"-fpm.service")
 }
 
 func ionCubeFile(v string) string { return brand.Opt + "/ioncube/ioncube_loader_lin_" + v + ".so" }
@@ -487,12 +524,19 @@ func fetchChecked(ctx context.Context, url, sums, name, to string, mode os.FileM
 	if err != nil {
 		return err
 	}
-	sum := sha256.Sum256(raw)
-	if want == "" || hex.EncodeToString(sum[:]) != want {
-		return &core.Error{Status: 502, Code: "checksum", Msg: core.Tf("%s is not the file its maker published. Nothing was installed.", "%s, yayıncısının yayımladığı dosya değil. Hiçbir şey kurulmadı.", url)}
+	if err := sameSum(url, raw, want); err != nil {
+		return err
 	}
 	_, err = write(to, string(raw), mode)
 	return err
+}
+
+func sameSum(url string, raw []byte, want string) error {
+	sum := sha256.Sum256(raw)
+	if want == "" || hex.EncodeToString(sum[:]) != strings.ToLower(want) {
+		return &core.Error{Status: 502, Code: "checksum", Msg: core.Tf("%s is not the file its maker published. Nothing was installed.", "%s, yayıncısının yayımladığı dosya değil. Hiçbir şey kurulmadı.", url)}
+	}
+	return nil
 }
 
 // Node.js

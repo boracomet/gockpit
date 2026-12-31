@@ -1,0 +1,3 @@
+{{define "title"}}{{t "Find a letter" "Posta ara"}} · {{.D.server.Name}}{{end}}
+{{define "main"}}{{template "servermail" .}}
+{{template "trace" (dict "D" .D "at" (printf "/servers/%d/trace" .D.server.ID))}}{{end}}

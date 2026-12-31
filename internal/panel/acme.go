@@ -202,10 +202,17 @@ func (p *Panel) order(ctx context.Context, user, server int64, names []string, l
 	if err != nil {
 		return "", "", err
 	}
-	if o, err = a.WaitOrder(ctx, o.URI); err != nil {
+	at := o.URI
+	if o, err = a.WaitOrder(ctx, at); err != nil {
 		return "", "", err
 	}
 	chain, _, err := a.CreateOrderCert(ctx, o.FinalizeURL, csr, true)
+	if err != nil {
+		// A service that needs a moment does not always repeat the address of the order, and then the library loses it.
+		if o, again := a.WaitOrder(ctx, at); again == nil && o.CertURL != "" {
+			chain, err = a.FetchCert(ctx, o.CertURL, true)
+		}
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -413,6 +420,7 @@ func (p *Panel) renew(ctx context.Context) {
 			slog.Info("no certificate yet", "site", s.Domain, "why", err)
 		}
 	}
+	p.renewMail(ctx)
 	for _, s := range must(p.Servers(ctx)) {
 		if s.Joined {
 			p.renewServer(ctx, s.ID)

@@ -1,0 +1,22 @@
+:root {
+	color-scheme: light dark;
+	--page: light-dark(#f4f6f8, #1a1d21); --bg: light-dark(#fff, #22262b); --line: light-dark(#dde2e8, #363c45); --edge: light-dark(#858f9b, #77818e);
+	--ink: light-dark(#272b31, #edeff2); --dim: light-dark(#59626d, #abb3be); --fill: light-dark(#3a6ea5, #9cc0ec); --on: light-dark(#fff, #18222f); --warm: light-dark(#e2954f, #f0b27a);
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere }
+main { max-width: 620px; margin: 0 auto; padding: 36px 18px 60px }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 20px }
+h2 { font-size: 17px; margin: 0 0 6px }
+p { margin: 0 0 10px }
+section { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 18px; margin-top: 16px }
+label { display: block; margin-bottom: 4px }
+.row { display: flex; gap: 8px }
+input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit }
+button, .button { display: inline-block; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--fill); color: var(--on); font: inherit; text-decoration: none; cursor: pointer }
+table { border-collapse: collapse; width: 100% }
+th { text-align: left; font-weight: 400; color: var(--dim); padding: 6px 14px 6px 0; vertical-align: top; width: 40% }
+td { padding: 6px 0 }
+code { font: .92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+summary { cursor: pointer; margin-top: 8px }
+:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px }

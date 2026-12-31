@@ -79,6 +79,8 @@ main > * + * { margin-top: 24px }
 .as { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-radius: var(--r); background: var(--sand); color: var(--ink) }
 .as form { margin-left: auto }
 
+main.alone { max-width: 760px }
+
 /* Head of a page */
 .head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px }
 .head > div:first-child { flex: 1 1 320px; min-width: 0 }
@@ -158,6 +160,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14.5px }
 th, td { text-align: left; padding: 9px 18px; vertical-align: middle }
 th { font-weight: 550; color: var(--dim); font-size: 13.5px; white-space: nowrap; border-bottom: 1px solid var(--line) }
 tbody tr + tr td { border-top: 1px solid var(--line) }
+.kind { white-space: nowrap }
 td.num, th.num { text-align: right; white-space: nowrap }
 .records td:nth-child(-n+2) { overflow-wrap: normal; white-space: nowrap }
 .records td:nth-child(3) { min-width: 11em }
