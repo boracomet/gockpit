@@ -499,7 +499,7 @@ func FuzzOldApache(f *testing.F) {
 func TestOldNamed(t *testing.T) {
 	for text, want := range map[string]bool{
 		"server { listen 80 default_server; server_name _; root /var/www/html; }\n# server { server_name example.com; }": false,
-		"server { listen 80; server_name _ a.example; }": true, "http { server { server_name b.example; } }": true, "": false, "}": false, "server_name": false,
+		"server { listen 80; server_name _ a.example; }":                                                                 true, "http { server { server_name b.example; } }": true, "": false, "}": false, "server_name": false,
 	} {
 		if OldNamed(text) != want {
 			t.Errorf("%q", text)

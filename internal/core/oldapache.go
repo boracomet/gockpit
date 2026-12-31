@@ -407,7 +407,7 @@ type oldHost struct {
 	passAt  int
 	php     bool
 	front   bool // what is no file goes to index.php
-	follow  int // length of the folder that decided about .htaccess files
+	follow  int  // length of the folder that decided about .htaccess files
 	conds   []stanza
 	proxies map[string][]stanza
 }
