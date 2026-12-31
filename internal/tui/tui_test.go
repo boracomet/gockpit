@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,8 +110,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "defne@kahve.example", "IOPS", "panel.ajans.example", "panel.lab", "●", "PHP 8.4", "Php.Trojan", "Yapay zekâ", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "reseller", "50 MB/s", "not ready", "Servers", "Services", "installed", "Virus scan", "AI assistant", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.ajans.example", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Php.Trojan", "Yapay zekâ", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "not ready", "Servers", "Services", "Redis does not run", "installed", "Virus scan", "AI assistant", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -190,7 +191,9 @@ func TestLogOfWork(t *testing.T) {
 
 func TestSignIn(t *testing.T) {
 	s := open(t, "en")
-	s.press("9")
+	for range slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Sign-in" }) {
+		s.press("tab")
+	}
 	s.wants("panel.ajans.example", "not ready", "everybody")
 	s.press("n")
 	s.wants("New address for a reseller", "Who needs a second step")

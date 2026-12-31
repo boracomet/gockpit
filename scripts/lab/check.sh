@@ -91,6 +91,8 @@ echo "$(hostname -I | cut -d' ' -f1) $P" >> /etc/hosts; sleep 6 # programs remem
 ok address-check "" g addresses check $P; late address-ready '"ready": true' g addresses show $P --json
 ok address-page Bayi there https://$P:8443/login; ok address-no-other-name "" sh -c "! openssl s_client -connect 127.0.0.1:8443 -servername other.test </dev/null 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep $P"
 for w in apache openlitespeed nginx; do g web $w >/dev/null 2>&1; late "address-signpost on $w" https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login; done
+bad address-healthy sh -c "gockpit doctor --en | grep $P"; S=$(grep -l "\"$P\"" /etc/gockpit/state/sites/*.json); [ -n "$S" ] && rm "$S" /etc/gockpit/nginx/$(basename "$S" .json).conf; systemctl reload nginx
+ok address-lost "$P does not lead to the panel" g doctor; ok address-repair Done g doctor --only "$(g doctor --json | grep -o '"address:[0-9]*"' | tr -d '"')"; late address-back https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login
 for u in ali info; do g password $u@lab.test --password Uzun-Parola-2026x >/dev/null; done
 ok address-customer "200" sign ali@lab.test; ok address-stranger "401" sign info@lab.test; ok address-secrets 600 stat -c %a /var/lib/gockpit/addresses/$P.key
 ok duty Saved g second-step customers on --for bayi@lab.test; ok duty-sign 200 sign ali@lab.test; ok duty-holds second_step_needed there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites; ok duty-off Saved g second-step customers off --for bayi@lab.test; ok duty-gone php.lab.test there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites
@@ -101,6 +103,10 @@ ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok u
 cp /usr/local/bin/gockpit /root/new; ok update "kept running" gockpit update /root/new --en; ok update-panel "Sign in" curl -sk https://127.0.0.1:8443/login; ok update-data ali@lab.test g accounts
 printf '#!/bin/sh\n[ "$1" = version ] && echo "Gockpit 9.9" && exit 0\nexit 1\n' > /root/broken; chmod +x /root/broken; bad broken-update gockpit update /root/broken --en; ok came-back ali@lab.test g accounts
 echo nonsense > /root/nonsense; bad nonsense-update gockpit update /root/nonsense --en; ok still-there ali@lab.test g accounts
+
+part "watch and doctor"
+g watch now php.lab.test >/dev/null; ok watch online g watch php.lab.test; ok watch-list EVERY g watch; ok places admin@lab.test g notices; bad inner-place g notices add address --url https://127.0.0.1/x
+ok doctor "are in order" g doctor; g doctor | grep -A2 '^▲' && no "the doctor finds something on a new server"
 
 part "pause and remove"
 ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; ok resume "" g accounts resume ali@lab.test; late resumed "Fork me" page st.lab.test

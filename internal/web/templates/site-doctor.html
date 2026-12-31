@@ -1,0 +1,5 @@
+{{define "title"}}{{t "Problems" "Sorunlar"}} · {{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$b := printf "/sites/%d" .D.S.ID}}{{$n := 0}}{{range .D.Extra}}{{if and (ne .State "ok") .Fix (not .Alone)}}{{$n = add $n 1}}{{end}}{{end}}
+<section class="card"><header><div><h2>{{t "What the panel found" "Panelin buldukları"}}</h2><p>{{t "A repair says beforehand what it does. It never deletes files." "Onarım, ne yapacağını önceden söyler. Hiçbir zaman dosya silmez."}}</p></div><a class="btn" href="{{$b}}/watch">{{t "Back" "Geri"}}</a>{{if gt $n 1}}<form method="post" action="{{$b}}/doctor"><button class="main">{{icon "heal"}}{{t "Repair all" "Hepsini onar"}}</button></form>{{end}}</header>
+{{template "findings" (dict "list" .D.Extra "action" (printf "%s/doctor" $b))}}</section>
+<p class="dim">{{t "Nothing here explains it? The logs often do." "Burada bir neden yok mu? Çoğu zaman günlüklerde yazar."}} <a href="{{$b}}/logs">{{t "Open the logs" "Günlükleri aç"}}</a></p>{{end}}

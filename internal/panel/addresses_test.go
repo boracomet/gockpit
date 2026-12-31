@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -346,6 +347,68 @@ func TestAddressGoneMeanwhile(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", a.Name+".key")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("its key stays")
+	}
+}
+
+// The doctor misses a way to the panel that is gone on the server and sets it up again, and it tells of a certificate that
+// could not be renewed.
+func TestDoctorAndAddresses(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	boss, ege := who(t, "bora@panel.example"), who(t, "ege@ajans.example")
+	orders := 0
+	p.Pretend(t, func(string) bool { return true }, func(names []string) (string, string, error) {
+		if names[0] == "yol.ege.com.tr" {
+			orders++
+		}
+		c, k := pair(t, names)
+		return c, k, nil
+	})
+	a, task, err := p.AddAddress(ctx, boss, ege.ID, "yol.ege.com.tr")
+	do(t, err)
+	_, err = wait(t, boss, task)
+	do(t, err)
+	defer func() { do(t, p.RemoveAddress(ctx, boss, a.ID)) }()
+	usual := here.Engine.Answers["doctor.look"]
+	defer func() { here.Engine.On("doctor.look", usual) }()
+	here.Engine.Say("doctor.look", []core.Finding{})
+	name := fmt.Sprintf("address:%d", a.ID)
+	look := func() *core.Finding {
+		t.Helper()
+		all, err := p.Doctor(ctx, boss, 1)
+		do(t, err)
+		for _, f := range all {
+			if f.ID == name {
+				return &f
+			}
+		}
+		return nil
+	}
+	if f := look(); f != nil {
+		t.Errorf("nothing is wrong with it: %+v", f)
+	}
+	asked := here.Engine.Calls("doctor.look")
+	if in := string(asked[len(asked)-1].In); !strings.Contains(in, fmt.Sprint(core.Signposts+a.ID)) {
+		t.Errorf("the engine would call it a leftover: %s", in)
+	}
+
+	here.Engine.Say("doctor.look", []core.Finding{{ID: fmt.Sprintf("%s%d", core.LostSite, core.Signposts+a.ID), Site: core.Signposts + a.ID, State: core.Sick}})
+	if f := look(); f == nil || f.State != core.Sick || f.Fix == nil || f.Alone || f.Link != fmt.Sprintf("/signin/%d", a.ID) || !strings.Contains(f.Title.EN, a.Name) {
+		t.Fatalf("a way that is gone: %+v", f)
+	}
+	before := len(here.Engine.Calls("site.apply"))
+	id, err := p.Repair(ctx, boss, 1, []string{name})
+	do(t, err)
+	_, err = wait(t, boss, id)
+	do(t, err)
+	if all := here.Engine.Calls("site.apply"); len(all) != before+1 || !strings.Contains(string(all[before].In), a.Name) || orders != 1 {
+		t.Errorf("%d sites were set up with %d certificates", len(all)-before, orders)
+	}
+
+	here.Engine.Say("doctor.look", []core.Finding{})
+	_, err = p.DB.ExecContext(ctx, `UPDATE addresses SET cert_error = ? WHERE id = ?`, "no answer\nyanıt yok", a.ID)
+	do(t, err)
+	if f := look(); f == nil || f.State != core.Warn || !f.Alone || f.Why.EN != "no answer" {
+		t.Errorf("a certificate that could not be renewed: %+v", f)
 	}
 }
 

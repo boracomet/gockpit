@@ -8,13 +8,17 @@ import (
 	"errors"
 	"hash/fnv"
 	"io"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/peek"
 )
 
 // Traffic is what the visitors of a site got on one day.
@@ -151,6 +155,7 @@ func (c *counted) read(f *os.File) error {
 	r := bufio.NewReaderSize(f, 64<<10)
 	var first []byte // the beginning of a line that is longer than the buffer
 	long := int64(0)
+	mine := sync.OnceValue(func() []net.Addr { a, _ := net.InterfaceAddrs(); return a })
 	for {
 		l, err := r.ReadSlice('\n')
 		if errors.Is(err, bufio.ErrBufferFull) {
@@ -170,11 +175,27 @@ func (c *counted) read(f *os.File) error {
 		if long > 0 {
 			l, long = first, 0
 		}
-		if v, ok := visitOf(l); ok {
+		if v, ok := visitOf(l); ok && !ownLook(&v, mine) {
 			n := c.Days[v.day]
 			c.Days[v.day] = [2]int64{n[0] + 1, n[1] + v.bytes}
 		}
 	}
+}
+
+// ownLook says whether the panel itself looked at the site. Anybody can use its name, so the address has to be one of this server.
+func ownLook(v *visit, mine func() []net.Addr) bool {
+	if string(v.agent) != peek.Agent {
+		return false
+	}
+	ip, err := netip.ParseAddr(v.ip)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsLoopback() || slices.ContainsFunc(mine(), func(a net.Addr) bool {
+		n, err := netip.ParsePrefix(a.String())
+		return err == nil && n.Addr().Unmap() == ip
+	})
 }
 
 // visit is one line of an access log. The parts point into the line.

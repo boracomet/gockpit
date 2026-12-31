@@ -285,6 +285,44 @@ func someNil(m map[string]any) bool {
 	return false
 }
 
+func TestMCPWatch(t *testing.T) {
+	h := hire(t, "defne@kahve.example", "change")
+	h.must("set_watch", map[string]any{"site": "kahve.example", "every": 5, "word": "Kahve"})
+	if s := h.must("show_watch", map[string]any{"site": "kahve.example"}); !strings.Contains(s, `"every":5`) || !strings.Contains(s, `"word":"Kahve"`) || !strings.Contains(s, `"path":"/"`) {
+		t.Errorf("show_watch: %s", s)
+	}
+	h.must("set_watch", map[string]any{"site": "kahve.example", "every": 15, "word": ""})
+	h.not("set_watch", map[string]any{"site": "kahve.example", "every": 2}, "")
+	h.must("look_at_site", map[string]any{"site": "kahve.example"})
+	h.must("check_site", map[string]any{"site": "kahve.example"})
+	h.must("repair_site", map[string]any{"site": "kahve.example"})
+	h.not("add_place", map[string]any{"kind": "address", "url": "https://127.0.0.1/x", "wants": []string{"site"}}, "")
+	h.not("add_place", map[string]any{"kind": "pigeon"}, "Choose one")
+	if s := h.must("add_place", map[string]any{"kind": "address", "url": "https://yapay.example/x", "name": "yapay", "wants": []string{"site"}}); !strings.Contains(s, "ecret") {
+		t.Errorf("add_place: %s", s)
+	}
+	var l struct {
+		Places []struct {
+			ID   int64
+			Kind string
+			Name string
+		}
+	}
+	text := h.must("list_places", nil)
+	if err := json.Unmarshal([]byte(text), &l); err != nil || strings.Contains(text, "yapay.example/x") {
+		t.Fatal(err, text)
+	}
+	for _, x := range l.Places {
+		if x.Name == "yapay" {
+			h.must("change_place", map[string]any{"id": x.ID, "wants": []string{"site", "backup"}})
+			h.must("remove_place", map[string]any{"id": x.ID})
+			h.not("remove_place", map[string]any{"id": x.ID}, "")
+			return
+		}
+	}
+	t.Error("the new place is not in the list")
+}
+
 func TestMCPBorders(t *testing.T) {
 	h := hire(t, "defne@kahve.example", "change")
 	_, r := h.ask("tools/list", nil, nil)
