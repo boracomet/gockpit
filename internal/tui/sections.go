@@ -21,10 +21,12 @@ func sections() []section {
 		{title: core.T("E-mail", "E-posta"), empty: core.T("No domain with mail yet. Press n to add one.", "Henüz e-postalı alan adı yok. Eklemek için n'ye basın."), load: mail},
 		{title: core.T("Domains", "Alan adları"), empty: core.T("No DNS is kept here. Press n to add a domain.", "Burada tutulan DNS yok. Alan adı eklemek için n'ye basın."), load: domains},
 		{title: core.T("Schedule", "Zamanlama"), empty: core.T("No job yet.", "Henüz iş yok."), load: schedule},
+		{title: core.T("Notifications", "Bildirimler"), load: notices},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
 		{title: core.T("Servers", "Sunucular"), load: servers},
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
+		{title: core.T("Doctor", "Doktor"), load: doctor},
 		{title: core.T("Programs", "Programlar"), load: programs},
 		{title: core.T("Work", "İşler"), empty: core.T("Nothing yet.", "Henüz bir şey yok."), load: work, every: 3 * time.Second},
 	}
@@ -118,6 +120,12 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		} else {
 			r.note = "https://" + s.Title()
 		}
+		if s.Watch != nil {
+			r.cells = append(r.cells, upWord(s.Watch.State, l))
+			if s.Watch.Failing() {
+				r.bad, r.note = true, "▲ "+panel.WhyText(s.Watch).In(l)
+			}
+		}
 		if s.Kind == core.KindPHP {
 			f := []field{{key: "php", label: core.T("PHP version", "PHP sürümü"), value: s.PHP.Version, options: php}}
 			if forms.Webs.Front == "nginx" {
@@ -165,6 +173,18 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				return c.Post(ctx, b+"/gate/rules", map[string]any{"do": v["do"], "path": v["path"], "from": words(v["from"])})
 			}},
 			action{title: core.T("Make a backup", "Yedek al"), do: post(c, b+"/backups", nil)},
+			action{title: core.T("Look whether it is up", "Açık mı diye bak"), do: post(c, b+"/watch/now", nil)},
+			action{title: core.T("How it is watched", "Nasıl izleniyor"), fields: watchForm(s, l), do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				n, _ := strconv.Atoi(v["every"])
+				in := map[string]any{"every": n}
+				for _, k := range []string{"path", "word"} { // an empty field stays as it is
+					if v[k] != "" {
+						in[k] = v[k]
+					}
+				}
+				return c.Post(ctx, b+"/watch", in)
+			}},
+			action{title: core.T("Repair files, rights and its program", "Dosyaları, izinleri ve programını onar"), ask: core.T("Gives files back to their customer, lets the site read them and starts its program. Nothing is deleted.", "Dosyaları müşterisine geri verir, sitenin onları okumasını sağlar ve programını başlatır. Hiçbir şey silinmez."), do: post(c, b+"/doctor", map[string]any{"ids": []string{}})},
 			action{title: core.T("Run a command", "Komut çalıştır"), fields: []field{{key: "command", label: core.T("Command", "Komut")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/run", map[string]string{"command": v["command"]})
 			}})
@@ -561,4 +581,108 @@ func work(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 		rows = append(rows, r)
 	}
 	return nil, rows, nil, nil
+}
+
+func upWord(s, l string) string {
+	return map[string]core.Text{panel.Up: core.T("● online", "● yayında"), panel.Slow: core.T("◆ slow", "◆ yavaş"), panel.Wrong: core.T("▲ wrong answer", "▲ yanlış yanıt"), panel.Down: core.T("▲ down", "▲ kapalı")}[s].In(l)
+}
+
+func watchForm(s panel.Site, l string) []field {
+	every := "0"
+	if s.Watch != nil {
+		every = strconv.Itoa(s.Watch.Every)
+	}
+	min := func(n string) string { return core.Tf("every %s min", "%s dakikada bir", n).In(l) }
+	return []field{{key: "every", label: core.T("How often", "Ne sıklıkla"), value: every, options: []option{{"15", min("15")}, {"5", min("5")}, {"1", min("1")}, {"0", core.T("not at all", "hiç").In(l)}}},
+		{key: "path", label: core.T("Page", "Sayfa"), hint: core.T("starts with /; empty leaves it as it is", "/ ile başlar; boş, olduğu gibi bırakır")},
+		{key: "word", label: core.T("A word that has to be on it", "Üzerinde olması gereken sözcük"), hint: core.T("empty leaves it as it is", "boş, olduğu gibi bırakır")}}
+}
+
+func notices(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
+	l := c.Locale
+	var v struct {
+		Places []panel.Place `json:"places"`
+		Topics []panel.Topic `json:"topics"`
+	}
+	if err := c.Get(ctx, "/notices", &v); err != nil {
+		return nil, nil, nil, err
+	}
+	all := []string{}
+	for _, t := range v.Topics {
+		all = append(all, t.Name)
+	}
+	about := core.Tf("some of: %s", "şunlardan: %s", strings.Join(all, ", "))
+	var rows []row
+	for _, x := range v.Places {
+		at := "/notices/" + itoa(x.ID)
+		if x.Kind == "mail" {
+			at = "/notices/mail"
+		}
+		r := row{cells: []string{x.Name, x.Kind, when(x.Sent)}, note: strings.Join(x.Wants, ", ")}
+		if x.Error != "" {
+			r.bad, r.note = true, "▲ "+x.Error
+		}
+		r.acts = []action{{title: core.T("Send a try", "Deneme gönder"), do: post(c, at+"/try", nil)},
+			{title: core.T("What to write about", "Neler yazılsın"), fields: []field{{key: "wants", label: core.T("About", "Konular"), value: strings.Join(x.Wants, ", "), hint: about}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, at, map[string]any{"wants": words(v["wants"])})
+			}}}
+		if x.Kind != "mail" {
+			r.acts = append(r.acts, action{title: core.T("Remove…", "Kaldır…"), ask: core.Tf("Send nothing to %s any more?", "%s artık ileti almasın mı?", x.Name), do: post(c, at+"/remove", nil)})
+		}
+		rows = append(rows, r)
+	}
+	add := func(kind string, f ...field) action {
+		return action{title: core.Tf("Add %s", "%s ekle", map[string]string{"telegram": "Telegram", "slack": "Slack", "discord": "Discord", "address": core.T("your own address", "kendi adresinizi").In(l)}[kind]), fields: append(f, field{key: "name", label: core.T("Name (optional)", "Ad (isteğe bağlı)")}, field{key: "wants", label: core.T("About", "Konular"), value: strings.Join(all, ", ")}), do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+			return c.Post(ctx, "/notices", map[string]any{"kind": kind, "name": v["name"], "token": v["token"], "chat": v["chat"], "url": v["url"], "wants": words(v["wants"])})
+		}}
+	}
+	url := func(en, tr string) field {
+		return field{key: "url", label: core.T("Address", "Adres"), hint: core.T(en, tr), secret: true}
+	}
+	return []string{core.T("name", "ad").In(l), core.T("kind", "tür").In(l), core.T("last", "son").In(l)}, rows, []action{
+		add("telegram", field{key: "token", label: core.T("Token of the bot", "Botun anahtarı"), hint: core.T("@BotFather gives it to you after /newbot", "@BotFather, /newbot yazınca verir"), secret: true}, field{key: "chat", label: core.T("Chat ID", "Sohbet numarası"), hint: core.T("open your bot, press Start; @userinfobot tells the number", "botunuzu açıp Başlat'a basın; numarayı @userinfobot söyler")}),
+		add("slack", url("Apps, Incoming Webhooks", "Uygulamalar, Incoming Webhooks")),
+		add("discord", url("settings of the channel, Integrations, Webhooks", "kanalın ayarları, Entegrasyonlar, Webhook'lar")),
+		add("address", url("https://…, gets JSON by POST", "https://…, JSON'u POST ile alır"))}, nil
+}
+
+func doctor(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
+	l := c.Locale
+	var all []server
+	if err := c.Get(ctx, "/servers", &all); err != nil {
+		return nil, nil, nil, err
+	}
+	var rows []row
+	var news []action
+	for _, s := range all {
+		if !s.Joined {
+			continue
+		}
+		at := "/doctor?server=" + itoa(s.ID)
+		var v struct {
+			Findings []core.Finding `json:"findings"`
+			Away     *core.Text     `json:"away"`
+			Together int            `json:"together"`
+		}
+		if err := c.Get(ctx, at, &v); err != nil {
+			return nil, nil, nil, err
+		}
+		if v.Away != nil {
+			rows = append(rows, row{cells: []string{"▲", s.Name}, bad: true, note: v.Away.In(l)})
+		}
+		for _, f := range v.Findings {
+			r := row{cells: []string{map[string]string{core.Fine: "●", core.Warn: "◆", core.Sick: "▲"}[f.State] + " " + f.Title.In(l)}, bad: f.State == core.Sick, note: f.Why.In(l)}
+			if len(all) > 1 {
+				r.cells = append(r.cells, s.Name)
+			}
+			if f.Fix != nil {
+				r.acts = []action{{title: core.T("Repair", "Onar"), ask: *f.Fix, do: post(c, at, map[string]any{"ids": []string{f.ID}})}}
+			}
+			rows = append(rows, r)
+		}
+		if v.Together > 0 {
+			news = append(news, action{title: core.Tf("Repair what is safe on %s (%d)", "%s: güvenli olanları onar (%d)", s.Name, v.Together), do: post(c, at, map[string]any{"ids": []string{}})})
+		}
+	}
+	return nil, rows, news, nil
 }

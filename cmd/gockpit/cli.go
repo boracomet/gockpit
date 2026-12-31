@@ -106,6 +106,8 @@ func init() {
 		{"api METHOD PATH [JSON]", core.T("any address of the panel, answered in JSON", "panelin her adresi, JSON yanıtla"), raw},
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
+	at := slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })
+	commands = slices.Insert(commands, at, watchCommands...)
 }
 
 func help() {

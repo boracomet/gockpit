@@ -311,7 +311,7 @@ func helpers(locale string) template.FuncMap {
 		"span":    func(n any) string { return span(int64(toFloat(n)), tr) },
 		"ports":   portText,
 		"browser": browser,
-		"upshare": upShare,
+		"upshare": func(p float64) string { return upShare(p, tr) },
 		"secs":    func(ms any) string { return seconds(ms, tr) },
 		"hours":   func(l []panel.Hour) template.HTML { return hours(l, time.Now(), tr) },
 		"why":     func(w panel.Watch) string { return whyWatch(w, locale) },

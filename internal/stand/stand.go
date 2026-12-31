@@ -139,7 +139,7 @@ func (e *Engine) samples() {
 		_ = json.Unmarshal(in, &v)
 		out := []core.Seen{}
 		for _, l := range v {
-			out = append(out, core.Seen{ID: l.ID, Code: 200, MS: int(180 + l.ID%7*40), Word: l.Word != "", Until: now + 71*86400, Trusted: true})
+			out = append(out, core.Seen{ID: l.ID, Code: 200, MS: int(180 + l.ID%7*40), Word: true, Until: now + 71*86400, Trusted: true})
 		}
 		return out, nil
 	})
@@ -332,7 +332,7 @@ func history(ctx context.Context, p *panel.Panel, first int64) error {
 	if _, err := p.DB.ExecContext(ctx, `UPDATE watches SET state = 'up', code = 200, ms = 240, outside = 'up', until = ?, trusted = 1, since = ?, seen = ?, due = ?`, now+71*86400, now-9*86400, now-140, now+760); err != nil {
 		return err
 	}
-	if _, err := p.DB.ExecContext(ctx, `UPDATE watches SET state = 'down', why = 'broken', code = 502, outside = 'down', misses = 3, since = ? WHERE site IN (SELECT id FROM sites WHERE domain = 'rapor.example')`, now-2400); err != nil {
+	if _, err := p.DB.ExecContext(ctx, `UPDATE watches SET state = 'down', why = 'code', code = 502, outside = 'down', misses = 3, since = ? WHERE site IN (SELECT id FROM sites WHERE domain = 'rapor.example')`, now-2400); err != nil {
 		return err
 	}
 	for i := range int64(24 * 30) {
@@ -345,7 +345,7 @@ func history(ctx context.Context, p *panel.Panel, first int64) error {
 		}
 	}
 	for _, o := range [][2]int64{{now - 7*3600, 1700}, {now - 200*3600, 1700}} {
-		if _, err := p.DB.ExecContext(ctx, `INSERT INTO outages (site, began, ended, state, why, code) VALUES (?, ?, ?, 'down', 'broken', 502)`, first, o[0], o[0]+o[1]); err != nil {
+		if _, err := p.DB.ExecContext(ctx, `INSERT INTO outages (site, began, ended, state, why, code) VALUES (?, ?, ?, 'down', 'code', 502)`, first, o[0], o[0]+o[1]); err != nil {
 			return err
 		}
 	}

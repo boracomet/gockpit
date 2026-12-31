@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"strconv"
 	"strings"
 	"time"
 
@@ -190,15 +191,15 @@ func placeID(r *req) int64 {
 }
 
 // upShare writes a share of time. Rounding never makes 100 out of something that was not.
-func upShare(p float64) string {
-	switch {
-	case p < 0:
+func upShare(p float64, tr bool) string {
+	if p < 0 {
 		return "–"
-	case p >= 100:
-		return "100 %"
 	}
-	s := fmt.Sprintf("%.2f", float64(int(p*100))/100)
-	return strings.TrimSuffix(strings.TrimRight(s, "0"), ".") + " %"
+	s := strconv.FormatFloat(float64(int(min(p, 100)*100))/100, 'f', -1, 64)
+	if tr {
+		return "%" + strings.Replace(s, ".", ",", 1)
+	}
+	return s + " %"
 }
 
 func whyWatch(w panel.Watch, locale string) string { return panel.WhyText(&w).In(locale) }

@@ -78,7 +78,7 @@ func (p *Panel) examine(ctx context.Context, server int64) (own []remedy, theirs
 }
 
 func (p *Panel) certAil(s *Site) remedy {
-	r := remedy{Finding: core.Finding{ID: "cert:" + itoa(s.ID), State: core.Warn, Site: s.ID, Title: core.Tf("%s has no certificate that browsers accept", "%s için tarayıcıların kabul ettiği bir sertifika yok", s.Title()), Why: *s.CertError, Link: siteLink(s.ID) + "/ssl"}}
+	r := remedy{Finding: core.Finding{ID: "cert:" + itoa(s.ID), State: core.Warn, Site: s.ID, Title: core.Tf("%s has no certificate that browsers accept", "%s için tarayıcıların kabul ettiği bir sertifika yok", s.Title()), Why: *s.CertError, Link: siteLink(s.ID) + "/ssl", Alone: true}} // the panel tries every day anyway, and mostly the DNS has to change first
 	if s.CertUntil > 0 {
 		r.Title = core.Tf("The certificate of %s could not be renewed", "%s sertifikası yenilenemedi", s.Title())
 	}
@@ -163,7 +163,7 @@ func (p *Panel) Repair(ctx context.Context, u *User, server int64, ids []string)
 		if n == 0 {
 			log(core.T("There is nothing to repair.", "Onarılacak bir şey yok.").In(u.Locale))
 		}
-		return bad
+		return notAll(bad)
 	})
 }
 
@@ -215,12 +215,23 @@ func (p *Panel) SiteRepair(ctx context.Context, u *User, id int64, ids []string)
 		if len(ids) == 0 || len(rest) > 0 {
 			bad = c.Call(ctx, "site.heal", map[string]any{"id": id, "ids": rest, "locale": u.Locale}, nil, log)
 		}
-		if (mine || len(ids) == 0) && s.CertError != nil && s.Cert == "acme" {
+		if mine && s.CertError != nil && s.Cert == "acme" {
 			log("› " + s.CertError.In(u.Locale))
-			bad = errors.Join(bad, p.certify(ctx, &s, log))
+			if err := p.certify(ctx, &s, log); err != nil {
+				log("  ✗ " + core.AsError(err).Msg.In(u.Locale))
+				bad = errors.Join(bad, err)
+			}
 		}
-		return bad
+		return notAll(bad)
 	})
+}
+
+// notAll says in one sentence that something is left. What it was stands in the log.
+func notAll(err error) error {
+	if err == nil {
+		return nil
+	}
+	return core.Conflict(core.T("Not everything could be repaired. The log shows why.", "Her şey onarılamadı. Nedeni günlükte yazıyor.")).With(err)
 }
 
 // Rescues are what the watchdog of a server did, the newest first.
