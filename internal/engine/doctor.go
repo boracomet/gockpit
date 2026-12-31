@@ -211,6 +211,8 @@ func serviceWhy(name string) core.Text {
 		return core.T("Domains that use this server for DNS cannot be found.", "DNS için bu sunucuyu kullanan alan adları bulunamaz.")
 	case "pure-ftpd":
 		return core.T("Nobody can upload files over FTP.", "FTP ile kimse dosya yükleyemez.")
+	case VPNName:
+		return core.T("Devices do not reach the panel through its VPN.", "Cihazlar panele VPN'i üzerinden ulaşamaz.")
 	}
 	return core.T("Sites that use it become slow or show errors.", "Onu kullanan siteler yavaşlar ya da hata verir.")
 }
@@ -245,6 +247,15 @@ func (e *Engine) webAils(ctx context.Context) []ail {
 	return []ail{a}
 }
 
+// nginxMain writes the file of nginx that holds for all sites.
+func nginxMain(st *steps) error {
+	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
+	if err != nil {
+		return err
+	}
+	return st.put("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644)
+}
+
 // rewriteWeb writes everything the panel tells the web server again. Files of others are never touched.
 func (e *Engine) rewriteWeb(ctx context.Context, log func(string)) error {
 	e.mu.Lock()
@@ -255,11 +266,7 @@ func (e *Engine) rewriteWeb(ctx context.Context, log func(string)) error {
 	}
 	st := &steps{changed: map[string]bool{}}
 	err = func() error {
-		text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
-		if err != nil {
-			return err
-		}
-		if err := errors.Join(certFor(0, []string{"localhost"}), writePages(), st.put("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644)); err != nil {
+		if err := errors.Join(certFor(0, []string{"localhost"}), writePages(), nginxMain(st)); err != nil {
 			return err
 		}
 		if front() == "apache" {

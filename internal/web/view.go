@@ -79,6 +79,9 @@ func menu(u *panel.User, at string) []group {
 			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
 		}})
 	}
+	if at == "/vpn" {
+		at = "/security" // it lies behind that page
+	}
 	for g := range out {
 		for i := range out[g].Items {
 			p := out[g].Items[i].Path
@@ -194,7 +197,18 @@ func helpers(locale string) template.FuncMap {
 			}
 			return m
 		},
-		"list":  func(v ...string) []string { return v },
+		"list":     func(v ...string) []string { return v },
+		"file":     fileURL,
+		"image":    func(s string) template.URL { return template.URL(s) }, // only for pictures made here
+		"brandbin": func() string { return brand.Bin },
+		"devicekind": func(name string) string {
+			for _, g := range deviceGuides("") {
+				if g.Name == name {
+					return g.Title
+				}
+			}
+			return name
+		},
 		"lines": func(v []string) string { return strings.Join(v, "\n") },
 		"envs": func(m map[string]string) string {
 			keys := []string{}
@@ -570,6 +584,8 @@ var actions = map[string]core.Text{
 	"ftp.add": core.T("Added an FTP account", "FTP hesabı ekledi"), "ftp.remove": core.T("Deleted an FTP account", "FTP hesabını sildi"), "key.add": core.T("Added an SSH key", "SSH anahtarı ekledi"), "key.remove": core.T("Deleted an SSH key", "SSH anahtarını sildi"), "access.password": core.T("Changed the SFTP password", "SFTP parolasını değiştirdi"),
 	"account.password": core.T("Changed the password", "Parolasını değiştirdi"), "account.2fa_on": core.T("Turned two-step sign-in on", "İki adımlı girişi açtı"), "account.2fa_off": core.T("Turned two-step sign-in off", "İki adımlı girişi kapattı"), "token.add": core.T("Made an access token", "Erişim anahtarı oluşturdu"), "token.remove": core.T("Deleted an access token", "Erişim anahtarını sildi"),
 	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "software.remove": core.T("Removed a program", "Program kaldırdı"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"),
+	"vpn.make": core.T("Made the VPN of the panel", "Panelin VPN'ini kurdu"), "vpn.drop": core.T("Removed the VPN of the panel", "Panelin VPN'ini kaldırdı"), "vpn.device": core.T("Added a device to the VPN", "VPN'e bir cihaz ekledi"), "vpn.device_remove": core.T("Removed a device from the VPN", "VPN'den bir cihazı çıkardı"), "vpn.own": core.T("Named the VPN that leads to the panel", "Panele giden VPN'i belirledi"),
+	"vpn.close": core.T("Closed the panel to the outside, on trial", "Paneli deneme için dışarıya kapattı"), "vpn.keep": core.T("Closed the panel to the outside", "Paneli dışarıya kapattı"), "vpn.open": core.T("Opened the panel to everyone", "Paneli herkese açtı"),
 }
 
 type crumb struct{ Name, Path string }

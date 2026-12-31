@@ -80,6 +80,9 @@ func (s *Server) openVisit(r *req) error {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
+	if in := r.P.VPN().Inner(); ctx.Value(rootKey{}) != nil && in != "" && r.P.Door() != core.DoorOpen {
+		host = in // the terminal has no address of its own to go by
+	}
 	to := "https://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(s.toolPort)) + "/enter/" + s.addVisit(v)
 	if wantsJSON(r.Context) {
 		d := said("Open this address in your browser within a minute. It works once.", "Bu adresi bir dakika içinde tarayıcınızda açın. Bir kez çalışır.").secret(panel.ToolTitles[o.Tool], to).with(gin.H{"url": to, "tool": o.Tool})
@@ -99,7 +102,7 @@ func (s *Server) Tools(port int) http.Handler {
 	g := gin.New()
 	g.HandleMethodNotAllowed = true
 	_ = g.SetTrustedProxies(nil)
-	g.Use(s.recover)
+	g.Use(s.recover, s.toolDoor)
 	g.GET("/static/*path", func(c *gin.Context) { s.router.ServeHTTP(c.Writer, c.Request) }) // for the page that says it is over
 	g.GET("/enter/:ticket", s.headers, func(c *gin.Context) {
 		c.Header("Referrer-Policy", "no-referrer")
@@ -127,8 +130,8 @@ func (s *Server) Tools(port int) http.Handler {
 
 // visitor tells whether the person who opened a visit is still signed in.
 func (s *Server) visitor(c *gin.Context, v *dataVisit) bool {
-	if v.local {
-		return true
+	if v.local { // nobody is signed in who could be asked, so with a closed door this is only for the inside
+		return !panel.Outside(c.Request.Context())
 	}
 	c.Request.Header.Del("Authorization")
 	u, err := s.who(c)

@@ -238,7 +238,9 @@ func (m *model) finished(a acted) tea.Cmd {
 	if len(a.done.Show) > 0 {
 		m.show = nil
 		for _, s := range a.done.Show {
-			m.show = append(m.show, s.Name, s.Value)
+			if s.Image == "" { // a terminal shows the text it stands for
+				m.show = append(m.show, s.Name, s.Value+s.Link)
+			}
 		}
 		m.showOpen = true
 	}
@@ -584,7 +586,9 @@ func (m *model) keys() string {
 func (m *model) secrets(bold, dim lipgloss.Style) []string {
 	out := []string{"", bold.Render(m.t("Copy this now", "Bunları şimdi kopyalayın")), ""}
 	for i := 0; i+1 < len(m.show); i += 2 {
-		out = append(out, dim.Render(m.show[i]))
+		for l := range strings.SplitSeq(ansi.Wordwrap(m.show[i], max(30, m.w-32), ""), "\n") {
+			out = append(out, dim.Render(l))
+		}
 		out = append(out, strings.Split(m.show[i+1], "\n")...)
 		out = append(out, "")
 	}

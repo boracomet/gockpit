@@ -188,6 +188,14 @@ func panelPort() int {
 	return n
 }
 
+// toolPorts is where the tools for databases answer: beside the panel, so only where the panel runs.
+func toolPorts() []int {
+	if !exists(PortFile) {
+		return nil
+	}
+	return []int{core.ToolPort(panelPort())}
+}
+
 func set(name string, a netip.Addr) string {
 	if a.Is4() {
 		return name + "4"
@@ -225,7 +233,7 @@ func Rules(f core.Firewall, always, customers, closed []int, more ...string) str
 	b.WriteString("\tchain input {\n\t\ttype filter hook input priority -5; policy accept;\n\t\tiif lo accept\n" +
 		"\t\tip saddr @trust4 accept\n\t\tip6 saddr @trust6 accept\n\t\tip saddr @block4 drop\n\t\tip6 saddr @block6 drop\n\t\tip saddr @ban4 drop\n\t\tip6 saddr @ban6 drop\n")
 	if f.On {
-		b.WriteString("\t\tct state established,related accept\n\t\tct state invalid drop\n\t\tmeta l4proto { icmp, ipv6-icmp } accept\n\t\tudp dport { 68, 546 } accept\n")
+		b.WriteString("\t\tct state established,related accept\n\t\tct state invalid drop\n\t\tmeta l4proto { icmp, icmpv6 } accept\n\t\tudp dport { 68, 546 } accept\n")
 		for _, p := range always {
 			fmt.Fprintf(&b, "\t\ttcp dport %d accept\n", p)
 		}
@@ -286,13 +294,13 @@ func putWall(ctx context.Context, f core.Firewall) error {
 			ids = append(ids, uid)
 		}
 	}
-	always := append(sshPorts(ctx), panelPort())
-	if exists(PortFile) { // the panel itself runs here
-		always = append(always, core.ToolPort(panelPort()))
-	}
+	always := append(append(sshPorts(ctx), panelPort()), toolPorts()...)
 	more := ""
 	if uid, there := relayUID(); there {
 		more = relayRules(uid)
+	}
+	if v, err := savedVPN(); err == nil && v.Port > 0 {
+		f.Open = append(slices.Clone(f.Open), core.Port{Number: v.Port, Proto: "udp"})
 	}
 	text := Rules(f, always, ids, closedPorts, more)
 	for _, b := range keep {
@@ -369,7 +377,15 @@ func Guesser(line string) string {
 func (e *Engine) raiseWall(ctx context.Context) error {
 	e.wall.mu.Lock()
 	defer e.wall.mu.Unlock()
+	return e.lift(ctx)
+}
+
+// lift writes the rules anew that stand at the moment, also when they are on trial.
+func (e *Engine) lift(ctx context.Context) error {
 	f, err := savedWall()
+	if e.wall.timer != nil {
+		f, err = load[core.Firewall]("firewall", "trial")
+	}
 	if err != nil {
 		return err
 	}

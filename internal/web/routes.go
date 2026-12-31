@@ -38,6 +38,7 @@ func (s *Server) routes() {
 	s.staff()
 	s.server()
 	s.ai()
+	s.vpn()
 	s.mcp()
 	s.api()
 }
@@ -123,6 +124,9 @@ func (s *Server) forgotten() {
 	})
 	s.open(http.MethodGet, "/reset/:token", "reset", func(r *req) (any, *Done, error) {
 		u, err := s.P.ResetFor(r.Request.Context(), r.Param("token"))
+		if err == nil {
+			err = s.pass(r.Context, "", &u)
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -134,6 +138,11 @@ func (s *Server) forgotten() {
 		}
 		if err := r.read(&in); err != nil {
 			return nil, nil, err
+		}
+		if u, err := s.P.ResetFor(r.Request.Context(), r.Param("token")); err == nil {
+			if err := s.pass(r.Context, "", &u); err != nil {
+				return nil, nil, err
+			}
 		}
 		u, err := s.P.Reset(r.Request.Context(), r.Param("token"), in.Password, ip(r.Context))
 		if err != nil {
@@ -626,7 +635,7 @@ func (s *Server) sites() {
 		if err != nil {
 			return nil, err
 		}
-		return s.sitePage(r, "deploy", gin.H{"key": key, "hook": "https://" + s.address(r.Context) + "/hook/" + hook})
+		return s.sitePage(r, "deploy", gin.H{"key": key, "hook": "https://" + s.outer(r.Context) + "/hook/" + hook})
 	})
 	s.do(anyone, "/sites/:id/deploy", func(r *req) (*Done, error) {
 		id, err := r.P.Deploy(r.Request.Context(), r.U, r.id())
@@ -1332,7 +1341,7 @@ func (s *Server) server() {
 		return out, nil
 	})
 	command := func(r *req, token string) string {
-		host := s.address(r.Context)
+		host := s.outer(r.Context)
 		pin := s.pin()
 		return "curl -fsSk --pinnedpubkey 'sha256//" + s.keyPin() + "' https://" + host + "/join/" + brand.Bin + " -o /usr/local/bin/" + brand.Bin + " && chmod +x /usr/local/bin/" + brand.Bin + " && " + brand.Bin + " join " + host + " " + pin + " " + token
 	}
@@ -1513,7 +1522,7 @@ func (s *Server) server() {
 		servers, err := r.P.Servers(r.Request.Context())
 		var waf []string
 		_ = r.call("waf.log", nil, &waf)
-		return gin.H{"wall": w, "server": r.server(), "servers": servers, "waf": waf, "me": ip(r.Context)}, err
+		return gin.H{"wall": w, "server": r.server(), "servers": servers, "waf": waf, "me": ip(r.Context), "door": r.P.Door()}, err
 	})
 	s.do(admin, "/security", func(r *req) (*Done, error) {
 		var in struct {
@@ -1575,7 +1584,7 @@ func (s *Server) server() {
 		if err != nil {
 			return nil, err
 		}
-		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "database": r.P.Kept(), "post": post, "can_post": r.P.CanPost(ctx), "letters": letters}, nil
+		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "database": r.P.Kept(), "post": post, "can_post": r.P.CanPost(ctx), "letters": letters, "door": r.P.Door()}, nil
 	})
 	s.do(admin, "/settings", func(r *req) (*Done, error) {
 		var in struct {

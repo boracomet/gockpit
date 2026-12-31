@@ -55,6 +55,7 @@ func Serve(ctx context.Context) error {
 	if err := os.Chown(Socket, 0, gid); err != nil {
 		return err
 	}
+	e.raiseDoor(ctx)
 	go e.Refresh(ctx)
 	go e.Watch(ctx)
 	go e.Follow(ctx)

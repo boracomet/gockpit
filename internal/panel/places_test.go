@@ -417,6 +417,31 @@ func TestTrafficReachesPlaces(t *testing.T) {
 	}
 }
 
+// Behind the VPN the address outside opens nothing for an administrator. Customers go on using it.
+func TestLinksBehindTheVPN(t *testing.T) {
+	p, boss, _, c, _ := open(t)
+	s, all := receiver(t, 200)
+	for _, u := range []*User{boss, c} {
+		if _, _, err := p.AddPlace(t.Context(), u, NewPlace{Kind: "address", URL: s.URL + "/" + u.Role, Wants: []string{"site"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.vpn.Store(&core.VPN{Range: "10.71.12.0/24", Here: "10.71.12.1", Door: core.DoorAdmins})
+	for _, u := range []*User{boss, c} {
+		p.give(t.Context(), u, true, report{Letter: Letter{Path: "/sites/1", Subject: core.T("Down", "Kapalı")}, topic: "site"})
+	}
+	p.passOn(t.Context())
+	l := all()
+	if len(l) != 2 {
+		t.Fatalf("%d messages", len(l))
+	}
+	for _, m := range l {
+		if inside := strings.Contains(string(m.body), "https://10.71.12.1:8443/sites/1"); inside != (m.path == "/"+Admin) {
+			t.Errorf("%s: %s", m.path, m.body)
+		}
+	}
+}
+
 func TestDueSites(t *testing.T) {
 	p, _, _, c, other := open(t)
 	for i, u := range []*User{c, other} {
