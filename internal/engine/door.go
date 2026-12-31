@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/user"
@@ -576,8 +577,15 @@ func (e *Engine) openDoor(ctx context.Context, log func(string)) error {
 	}
 	if doorVersion() == "" {
 		log("› PHP 8.4")
-		if err := e.installPHP(ctx, "8.4", log); err != nil {
+		if err := errors.Join(e.installBarePHP(ctx, "8.4", log), installTools(ctx, log)); err != nil {
 			return err
+		}
+		if core.IonCube("8.4") { // for sites that take this PHP later; mail does not wait for it
+			go func() {
+				if err := installIonCube(context.WithoutCancel(ctx), "8.4"); err != nil {
+					slog.Warn("ionCube not fetched", "err", err)
+				}
+			}()
 		}
 		if doorVersion() == "" {
 			return core.ErrNotFound

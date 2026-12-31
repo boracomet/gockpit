@@ -375,6 +375,20 @@ func (e *Engine) install(ctx context.Context, name string, log func(string)) err
 var phpParts = []string{"cli", "fpm", "common", "mysql", "pgsql", "sqlite3", "curl", "gd", "mbstring", "xml", "zip", "intl", "bcmath", "soap", "opcache", "readline", "json", "redis", "memcached", "imagick", "gmp", "ldap", "imap", "xsl", "bz2", "apcu", "igbinary"}
 
 func (e *Engine) installPHP(ctx context.Context, v string, log func(string)) error {
+	if err := e.installBarePHP(ctx, v, log); err != nil {
+		return err
+	}
+	if core.IonCube(v) {
+		log("› ionCube")
+		if err := installIonCube(ctx, v); err != nil {
+			log("ionCube: " + err.Error())
+		}
+	}
+	return installTools(ctx, log)
+}
+
+// installBarePHP is PHP without what only some sites need. ionCube comes from a server that can be very slow.
+func (e *Engine) installBarePHP(ctx context.Context, v string, log func(string)) error {
 	all, _ := output(ctx, "apt-cache", "pkgnames", "php"+v+"-")
 	there := strings.Fields(all)
 	var pkgs []string
@@ -390,16 +404,7 @@ func (e *Engine) installPHP(ctx context.Context, v string, log func(string)) err
 		return err
 	}
 	// Every site has a PHP of its own, so the shared one stays off.
-	if err := systemctl(ctx, "disable", "--now", "php"+v+"-fpm.service"); err != nil {
-		return err
-	}
-	if core.IonCube(v) {
-		log("› ionCube")
-		if err := installIonCube(ctx, v); err != nil {
-			log("ionCube: " + err.Error())
-		}
-	}
-	return installTools(ctx, log)
+	return systemctl(ctx, "disable", "--now", "php"+v+"-fpm.service")
 }
 
 func ionCubeFile(v string) string { return brand.Opt + "/ioncube/ioncube_loader_lin_" + v + ".so" }
