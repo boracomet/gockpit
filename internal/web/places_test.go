@@ -315,7 +315,7 @@ func TestMCPBackups(t *testing.T) {
 			t.Errorf("a program that may only look can use %s", name)
 		}
 	}
-	if _, r := h.ask("tools/call", map[string]any{"name": "backup_panel", "arguments": map[string]any{}}, nil); r.Error == nil {
+	if _, r := h.ask("tools/call", map[string]any{"name": "move_account", "arguments": map[string]any{}}, nil); r.Error == nil {
 		t.Error("a customer can back up the panel")
 	}
 

@@ -26,6 +26,8 @@ dig +short @127.0.0.1 x.test ANY | grep -q root && no "a file of the server is i
 bad half c import file $F/half.tar.gz; bad nonsense c import file /etc/hostname --domain a.test; c import drop > /dev/null 2>&1
 
 part "imports that want all the memory"
+# The reader may take 1.5 GB. Here it gets less, because the servers of the lab share the memory of one machine; FULL=1 tries the real limit.
+less=/run/systemd/system/gockpit-vault-read-.service.d; [ -n "${FULL:-}" ] || { mkdir -p $less; printf '[Service]\nMemoryMax=320M\n' > $less/90-lab.conf; systemctl daemon-reload; }
 E=$(systemctl show -p MainPID --value gockpit-engine); mem() { awk "/$1/ { print int(\$2 / 1024) }" /proc/$E/status; }
 # greedy NAME COMMAND...: it ends with one plain sentence, nothing of it stays, and the engine itself never needed more than before
 greedy() { local n=$1 was o top; shift; echo 5 > /proc/$E/clear_refs; was=$(mem VmRSS); o=$("$@" 2>&1); top=$(mem VmHWM)
@@ -37,7 +39,7 @@ mkdir -p /run/sshd; printf 'Port 2229\nListenAddress 127.0.0.1\nPasswordAuthenti
 echo "root:Uzak-Parola-2026x" | chpasswd; echo "PermitRootLogin yes" >> /tmp/endless.conf; systemd-run -q --collect -u lab-endless-ssh /usr/sbin/sshd -D -f /tmp/endless.conf; systemd-run -q --collect -u lab-endless-ftp python3 -I /root/lab/endless.py 2121; sleep 2
 greedy endless-sftp g import from sftp 127.0.0.1:2229 . --domain kotu.test --login root --password Uzak-Parola-2026x --user goc@lab.test
 greedy endless-ftp g import from ftp 127.0.0.1:2121 / --domain kotu.test --login a --password b --user goc@lab.test
-systemctl stop lab-endless-ssh lab-endless-ftp; passwd -l root > /dev/null; systemctl list-units --all "gockpit-vault-read-*" --no-legend | grep -q . && no "a reader is still there"
+systemctl stop lab-endless-ssh lab-endless-ftp; passwd -l root > /dev/null; rm -rf $less; systemctl daemon-reload; systemctl list-units --all "gockpit-vault-read-*" --no-legend | grep -q . && no "a reader is still there"
 
 part "imports from another server"
 rm -f /run/nologin; getent passwd uzak > /dev/null || useradd -m -s /bin/bash uzak; echo "uzak:Uzak-Parola-2026x" | chpasswd; mkdir -p /home/uzak/htdocs/bulut.test; cp /home/goc/sites/plesk.test/public/index.php /home/uzak/htdocs/bulut.test/
