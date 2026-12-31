@@ -50,7 +50,7 @@ func TestPackagesWithoutAPart(t *testing.T) {
 			p, want := enter(t, "defne@kahve.example"), regexp.MustCompile(gone[f.Key])
 			for _, r := range slices.Sorted(maps.Keys(routes)) {
 				method, route, _ := strings.Cut(r, " ")
-				if slices.Contains(strangers, r) || strings.HasPrefix(route, "/customers") || strings.HasPrefix(route, "/plans") ||
+				if slices.Contains(strangers, r) || strings.HasPrefix(route, "/customers") || strings.HasPrefix(route, "/plans") || strings.HasPrefix(route, "/orders") ||
 					regexp.MustCompile(`^/(dns/(template|second)|backups/(gone|panel|all|standard)|import/give)`).MatchString(route) { // nothing for customers
 					continue
 				}

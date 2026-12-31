@@ -302,21 +302,22 @@ func (p *Panel) fits(ctx context.Context, server int64, a *App) string {
 
 // NewApp is what the form of the shop sends.
 type NewApp struct {
-	App      string `json:"app"`
-	Site     int64  `json:"site"`   // an existing site, or
-	Domain   string `json:"domain"` // a new one
-	WWW      bool   `json:"www"`
-	User     int64  `json:"user"`
-	Path     string `json:"path"`    // /blog, or nothing
-	Version  string `json:"version"` // of PHP, Node.js or Python, for a new site
-	DB       string `json:"db"`
-	Language string `json:"language"`
-	Title    string `json:"title"`
-	Admin    string `json:"admin"`
-	Password string `json:"password"`
-	Email    string `json:"email"`
-	Auto     string `json:"auto"`
-	Release  string `json:"release"` // an older version of the program
+	App      string                               `json:"app"`
+	Site     int64                                `json:"site"`   // an existing site, or
+	Domain   string                               `json:"domain"` // a new one
+	WWW      bool                                 `json:"www"`
+	User     int64                                `json:"user"`
+	Path     string                               `json:"path"`    // /blog, or nothing
+	Version  string                               `json:"version"` // of PHP, Node.js or Python, for a new site
+	DB       string                               `json:"db"`
+	Language string                               `json:"language"`
+	Title    string                               `json:"title"`
+	Admin    string                               `json:"admin"`
+	Password string                               `json:"password"`
+	Email    string                               `json:"email"`
+	Auto     string                               `json:"auto"`
+	Release  string                               `json:"release"` // an older version of the program
+	after    func(ctx context.Context, err error) // told when the installation ends
 }
 
 // MadeApp is the answer to an installation.
@@ -456,7 +457,10 @@ func (p *Panel) AddApp(ctx context.Context, u *User, in NewApp) (m MadeApp, err 
 	if a.Login {
 		m.Admin, m.Password = a.who(&in), in.Password
 	}
-	m.Task, err = p.Start(ctx, u, core.Tf("Install %s", "%s kuruluyor", a.Title), "/apps/mine", func(ctx context.Context, log func(string)) error {
+	m.Task, err = p.Start(ctx, u, core.Tf("Install %s", "%s kuruluyor", a.Title), "/apps/mine", func(ctx context.Context, log func(string)) (err error) {
+		if in.after != nil {
+			defer func() { in.after(ctx, err) }()
+		}
 		defer free()
 		if s.Kind != a.Kind {
 			if err := p.vacant(ctx, &s, &a, "", log); err != nil {
@@ -466,7 +470,7 @@ func (p *Panel) AddApp(ctx context.Context, u *User, in NewApp) (m MadeApp, err 
 				return err
 			}
 		}
-		_, err := p.putApp(ctx, &t, &s, &a, &in, log)
+		_, err = p.putApp(ctx, &t, &s, &a, &in, log)
 		return err
 	})
 	if err != nil {

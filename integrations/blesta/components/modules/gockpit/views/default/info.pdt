@@ -1,0 +1,4 @@
+<table class="table">
+<tr><th><?php $this->_('Gockpit.service.domain'); ?></th><td><?php echo $this->Html->safe($fields->gockpit_domain ?? ''); ?></td></tr>
+<tr><th><?php $this->_('Gockpit.login'); ?></th><td><?php echo $this->Html->safe($fields->gockpit_login ?? ''); ?></td></tr>
+</table>

@@ -319,7 +319,14 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if err != nil {
 		return err
 	}
-	if _, err := add(panel.Customer, "Kaan Yazılım", "kaan@yazilim.example", "kaan"); err != nil {
+	kaan, err := add(panel.Customer, "Kaan Yazılım", "kaan@yazilim.example", "kaan")
+	if err != nil {
+		return err
+	}
+	if err := p.AdoptOrder(ctx, u, "whmcs-1042", kaan.ID); err != nil {
+		return err
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE orders SET shop = 'WHMCS'`); err != nil {
 		return err
 	}
 	var first int64

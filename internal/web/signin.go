@@ -275,11 +275,11 @@ func (s *Server) login() {
 			return byLink(r, word)
 		}
 		// Somebody is signed in here. Nobody becomes another person without being asked.
-		switch to := s.P.LinkFor(word); {
+		switch to, next := s.P.LinkFor(word); {
 		case to == 0:
 			s.loginPage(r.Context, "", "", panel.ErrLink)
 		case to == me.ID && me.By == nil:
-			r.Redirect(http.StatusSeeOther, "/")
+			r.Redirect(http.StatusSeeOther, next)
 		default:
 			return s.show(r.Context, http.StatusOK, "link", nil, gin.H{"me": cmp.Or(me.Name, me.Email), "to": s.P.Called(r.Request.Context(), to), "word": word})
 		}

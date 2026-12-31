@@ -1,0 +1,8 @@
+<div class="module_manage">
+<p><a class="btn btn-secondary" href="<?php echo $this->Html->safe($this->base_uri . 'settings/company/modules/addrow/' . $module->id); ?>"><?php $this->_('Gockpit.row.add'); ?></a></p>
+<?php if (empty($module->rows)) { ?><p><?php $this->_('Gockpit.row.none'); ?></p><?php } else { ?>
+<table class="table"><?php foreach ($module->rows as $row) { ?>
+<tr><td><?php echo $this->Html->safe($row->meta->server_name ?? ''); ?></td><td><?php echo $this->Html->safe(($row->meta->host ?? '') . ':' . ($row->meta->port ?? '')); ?></td>
+<td><a href="<?php echo $this->Html->safe($this->base_uri . 'settings/company/modules/editrow/' . $module->id . '/' . $row->id); ?>"><?php $this->_('Gockpit.edit'); ?></a>
+<?php $this->Form->create($this->base_uri . 'settings/company/modules/deleterow/'); $this->Form->fieldHidden('id', $module->id); $this->Form->fieldHidden('row_id', $row->id); $this->Form->fieldSubmit('delete', $this->_('Gockpit.delete', true), ['class' => 'btn btn-link']); $this->Form->end(); ?></td></tr><?php } ?></table><?php } ?>
+</div>

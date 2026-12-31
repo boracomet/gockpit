@@ -40,6 +40,7 @@ func (s *Server) routes() {
 	s.mailServer()
 	s.scan()
 	s.staff()
+	s.orders()
 	s.moves()
 	s.imports()
 	s.signin()

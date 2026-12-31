@@ -40,7 +40,7 @@ import (
 type Topic struct {
 	Name  string    `json:"name"`
 	Title core.Text `json:"title"`
-	Role  string    `json:"-"` // only for administrators, or for everybody
+	Role  string    `json:"-"` // only for administrators, for those who sell, or for everybody
 	Mail  bool      `json:"-"` // comes by e-mail only when it is chosen; about the others the panel writes anyway
 }
 
@@ -52,6 +52,7 @@ var Topics = []Topic{
 	{"app", core.T("A program could not be updated by itself", "Bir program kendiliğinden güncellenemeyince"), "", false},
 	{"virus", core.T("The virus scan found something", "Virüs taraması bir şey bulunca"), "", false},
 	{"login", core.T("Somebody signs in to my account from a new place", "Hesabıma yeni bir yerden giriş yapılınca"), "", false},
+	{"order", core.T("An order of my shop is ready, or could not be set up", "Mağazamın bir siparişi hazır olunca ya da kurulamayınca"), Reseller, false},
 	{"disk", core.T("The disk of a server is nearly full", "Bir sunucunun diski dolmak üzereyken"), Admin, false},
 	{"load", core.T("A server runs out of memory, or has too much to do", "Bir sunucunun belleği dolunca ya da işi çok yoğunlaşınca"), Admin, false},
 	{"service", core.T("A service was started again, or stopped", "Bir servis yeniden başlatılınca ya da durunca"), Admin, true},
@@ -59,7 +60,9 @@ var Topics = []Topic{
 
 // TopicsFor are the kinds a person can get.
 func TopicsFor(u *User) []Topic {
-	return slices.DeleteFunc(slices.Clone(Topics), func(t Topic) bool { return t.Role == Admin && u.Role != Admin })
+	return slices.DeleteFunc(slices.Clone(Topics), func(t Topic) bool {
+		return t.Role == Admin && u.Role != Admin || t.Role == Reseller && u.Role == Customer
+	})
 }
 
 // Place is where messages go.
@@ -366,11 +369,12 @@ func (p *Panel) placeState(ctx context.Context, id int64, err error) {
 type News struct {
 	ID     string   `json:"id"`
 	Kind   string   `json:"kind"`  // one of the topics, or try
-	State  string   `json:"state"` // down, back, warn or info
+	State  string   `json:"state"` // down, back, warn, info, ready or failed
 	Title  string   `json:"title"`
 	Text   string   `json:"text"`
 	Sites  []string `json:"sites,omitempty"`
 	Server string   `json:"server,omitempty"`
+	Order  string   `json:"order,omitempty"`
 	Link   string   `json:"link,omitempty"`
 	At     int64    `json:"at"`
 }
@@ -381,6 +385,7 @@ type report struct {
 	topic, state string
 	sites        []string
 	server       string
+	order        string
 	at           int64
 	letter       bool // also goes by e-mail to those who want it. The older letters are written anyway
 }
@@ -395,7 +400,7 @@ func (p *Panel) queue(ctx context.Context, l *Place, u *User, r *report) {
 	for _, t := range r.Lines {
 		lines = append(lines, t.In(u.Locale))
 	}
-	n := News{ID: core.Secret(10), Kind: r.topic, State: r.state, Title: r.Subject.In(u.Locale), Text: strings.Join(lines, "\n"), Sites: r.sites, Server: r.server, Link: r.Path, At: r.at}
+	n := News{ID: core.Secret(10), Kind: r.topic, State: r.state, Title: r.Subject.In(u.Locale), Text: strings.Join(lines, "\n"), Sites: r.sites, Server: r.server, Order: r.order, Link: r.Path, At: r.at}
 	if n.At == 0 {
 		n.At = p.now()
 	}

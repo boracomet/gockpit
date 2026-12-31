@@ -1,0 +1,11 @@
+<?php if (!$order) { ?><p><?php $this->_('Gockpit.away'); ?></p><?php } else { ?>
+<table class="table">
+<tr><th><?php $this->_('Gockpit.login'); ?></th><td><?php echo $this->Html->safe($order['login'] ?? ''); ?></td></tr>
+<tr><th><?php $this->_('Gockpit.state'); ?></th><td><?php echo $this->Html->safe($order['state']); ?></td></tr>
+<tr><th><?php $this->_('Gockpit.disk'); ?></th><td><?php echo (int) $order['disk'] . ($order['disk_limit'] < 0 ? '' : ' / ' . (int) $order['disk_limit']); ?> MB</td></tr>
+<tr><th><?php $this->_('Gockpit.traffic'); ?></th><td><?php echo (int) $order['traffic'] . ($order['traffic_limit'] < 0 ? '' : ' / ' . (int) $order['traffic_limit']); ?> MB</td></tr>
+</table>
+<?php $this->Form->create(); ?>
+<button class="btn btn-primary" name="gockpit_open" value="panel"><?php $this->_('Gockpit.tab'); ?></button>
+<?php if (!empty($order['app_enter'])) { ?><button class="btn btn-secondary" name="gockpit_open" value="app"><?php echo $this->Html->safe($order['app_title']); ?></button><?php } ?>
+<?php $this->Form->end(); } ?>

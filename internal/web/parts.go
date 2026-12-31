@@ -22,11 +22,13 @@ type class struct {
 	kept  bool     // the owner has it whatever the package leaves out
 	acts  bool     // a page with nothing to read, only good for those who may change something
 	whole bool     // for those who have every part of an account
+	shop  bool     // also with an app password that is only for orders
 }
 
 func in(parts ...string) class   { return class{parts: parts} }
 func wide(parts ...string) class { return class{parts: parts, wide: true} }
 func (c class) form() class      { c.acts = true; return c }
+func (c class) sells() class     { c.shop = true; return c }
 
 // siteParts are the parts that have a page below a website.
 var siteParts = []string{panel.PartSites, panel.PartFiles, panel.PartTerminal, panel.PartGit, panel.PartBackups, panel.PartStats}
@@ -124,6 +126,11 @@ var classes = classify([]struct {
 	{wide(panel.PartCustomers), `GET /customers POST /customers GET /customers/:id POST /customers/:id POST /customers/:id/traffic
 		POST /customers/:id/pause POST /customers/:id/remove POST /customers/:id/enter POST /customers/:id/move POST /customers/:id/move/clear
 		GET /backups/gone/:vault POST /backups/gone/:vault/erase POST /import/give`},
+	{wide(panel.PartCustomers).sells(), `GET /orders GET /orders/choices POST /orders GET /orders/:order POST /orders/:order POST /orders/:order/extra
+		POST /orders/:order/pause POST /orders/:order/remove`},
+	{class{owner: true, shop: true}, `POST /orders/:order/link`},
+	{class{owner: true}, `POST /orders/shops`},
+	{wide(panel.PartCustomers), `POST /orders/adopt GET /orders/module/:kit`},
 	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
 		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web POST /software/:name/remove POST /tools
 		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
@@ -153,6 +160,9 @@ func classify(all []struct {
 
 // open tells whether somebody may use the addresses of a class.
 func (c class) open(u *panel.User) bool {
+	if u.Scope != "" && !c.shop {
+		return false
+	}
 	if u.Mate != nil && (c.owner || c.self && u.By != nil || c.wide && u.Mate.Rights.Only) {
 		return false
 	}
@@ -184,7 +194,7 @@ func opens(u *panel.User, method, address string) bool {
 	if !ok {
 		c, ok = classOf(method, strings.Split(address, "/"))
 	}
-	return ok && c.may(u, method) || !ok && u.Mate == nil && (method == http.MethodGet || !u.ReadOnly)
+	return ok && c.may(u, method) || !ok && u.Scope == "" && u.Mate == nil && (method == http.MethodGet || !u.ReadOnly)
 }
 
 func classOf(method string, want []string) (found class, ok bool) {
@@ -212,12 +222,17 @@ func classOf(method string, want []string) (found class, ok bool) {
 	return found, ok
 }
 
+var errShop = &core.Error{Status: 403, Code: "shop", Msg: core.T("This app password is only for orders.", "Bu uygulama parolası yalnızca siparişler içindir.")}
+
 // allowed is the one place that says whether somebody may use an address. It also says who they are there: a member of a
 // team works in the account of the owner, except where it is about themself.
 func allowed(u *panel.User, role, method, route string) (*panel.User, error) {
 	c, known := classes[method+" "+route]
 	if !known && u.Mate != nil {
 		return u, panel.ErrPart
+	}
+	if u.Scope != "" && !c.shop {
+		return u, errShop
 	}
 	if role == panel.Admin && u.Role != panel.Admin || role == panel.Reseller && u.Role == panel.Customer {
 		return u, core.ErrDenied

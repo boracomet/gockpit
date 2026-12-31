@@ -23,6 +23,7 @@ type link struct {
 	user  int64
 	mark  string // of the password: with another one the link is over
 	until int64
+	next  string // the page it leads to
 }
 
 // ErrLink answers a link that no longer opens anything.
@@ -30,6 +31,10 @@ var ErrLink = &core.Error{Status: 401, Code: "link_old", Msg: core.T("This link 
 
 // SignInLink makes one for a customer or a reseller u looks after.
 func (p *Panel) SignInLink(ctx context.Context, u *User, id int64) (string, error) {
+	return p.signInLink(ctx, u, id, "/")
+}
+
+func (p *Panel) signInLink(ctx context.Context, u *User, id int64, next string) (string, error) {
 	if u.Mate != nil {
 		return "", errTeam // it opens a session that no longer says who of the team is behind it
 	}
@@ -55,20 +60,20 @@ func (p *Panel) SignInLink(ctx context.Context, u *User, id int64) (string, erro
 			delete(l.open, k)
 		}
 	}
-	l.open[auth.HashToken(word)] = link{t.ID, passwordMark(&t), p.now() + linkLife}
+	l.open[auth.HashToken(word)] = link{t.ID, passwordMark(&t), p.now() + linkLife, next}
 	p.Audit(ctx, u, "login.link_made", t.Email)
 	home, _ := p.leadTo(ctx, t.ID)
 	return p.Scheme + "://" + home + "/login/link?word=" + word, nil
 }
 
-// LinkFor says whom a link opens, without using it up.
-func (p *Panel) LinkFor(word string) (user int64) {
+// LinkFor says whom a link opens and where it leads, without using it up.
+func (p *Panel) LinkFor(word string) (user int64, next string) {
 	p.links.mu.Lock()
 	defer p.links.mu.Unlock()
 	if x := p.links.open[auth.HashToken(word)]; x.until > p.now() {
-		return x.user
+		return x.user, cmp.Or(x.next, "/")
 	}
-	return 0
+	return 0, ""
 }
 
 // ByLink signs in with a link. It works once, whatever comes of it.
@@ -96,10 +101,10 @@ func (p *Panel) ByLink(ctx context.Context, v Visit, word string) (a Arrival, er
 	}
 	p.limit.Reset(ruleNet, auth.Network(v.IP))
 	if u.TwoFactor {
-		a.Half, err = p.sealTicket(ticket{Entrance: v.Entrance.ID, User: u.ID, Mark: x.mark, Next: "/", Second: true, How: "login.link"})
+		a.Half, err = p.sealTicket(ticket{Entrance: v.Entrance.ID, User: u.ID, Mark: x.mark, Next: x.next, Second: true, How: "login.link"})
 		return a, err
 	}
-	a.Next = "/"
+	a.Next = x.next
 	a.Token, err = p.enter(ctx, &u, v, "login.link")
 	return a, err
 }

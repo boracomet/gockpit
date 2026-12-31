@@ -593,17 +593,22 @@ type Token struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	ReadOnly bool   `json:"readonly"`
+	Scope    string `json:"scope,omitempty"` // orders: a shop, for which the rest of the panel is not there
 	Created  int64  `json:"created"`
 	Used     int64  `json:"used"`
 }
 
 func (p *Panel) Tokens(ctx context.Context, u *User) ([]Token, error) {
 	return store.Query(ctx, p.DB, func(scan func(...any) error) (t Token, err error) {
-		return t, scan(&t.ID, &t.Name, &t.ReadOnly, &t.Created, &t.Used)
-	}, `SELECT id, name, readonly, created, used FROM tokens WHERE user = ? ORDER BY id`, u.ID)
+		return t, scan(&t.ID, &t.Name, &t.ReadOnly, &t.Scope, &t.Created, &t.Used)
+	}, `SELECT id, name, readonly, scope, created, used FROM tokens WHERE user = ? ORDER BY id`, u.ID)
 }
 
 func (p *Panel) AddToken(ctx context.Context, u *User, name string, readonly bool) (string, error) {
+	return p.addToken(ctx, u, name, readonly, "")
+}
+
+func (p *Panel) addToken(ctx context.Context, u *User, name string, readonly bool, scope string) (string, error) {
 	if err := own(u); err != nil {
 		return "", err
 	}
@@ -612,7 +617,7 @@ func (p *Panel) AddToken(ctx context.Context, u *User, name string, readonly boo
 		return "", core.Bad("name", core.T("Give the token a name.", "Anahtara bir ad verin."))
 	}
 	token := "gp_" + core.Secret(30)
-	_, err = p.DB.ExecContext(ctx, `INSERT INTO tokens (user, name, hash, readonly, created) VALUES (?,?,?,?,?)`, u.ID, name, auth.HashToken(token), readonly, p.now())
+	_, err = p.DB.ExecContext(ctx, `INSERT INTO tokens (user, name, hash, readonly, scope, created) VALUES (?,?,?,?,?,?)`, u.ID, name, auth.HashToken(token), readonly, scope, p.now())
 	p.Audit(ctx, u, "token.add", name)
 	return token, err
 }
@@ -635,8 +640,8 @@ func (p *Panel) ByToken(ctx context.Context, token, ip string) (*User, error) {
 	}
 	var id, user, used int64
 	var readonly bool
-	var name string
-	err := p.DB.QueryRowContext(ctx, `SELECT id, user, name, readonly, used FROM tokens WHERE hash = ?`, auth.HashToken(token)).Scan(&id, &user, &name, &readonly, &used)
+	var name, scope string
+	err := p.DB.QueryRowContext(ctx, `SELECT id, user, name, readonly, scope, used FROM tokens WHERE hash = ?`, auth.HashToken(token)).Scan(&id, &user, &name, &readonly, &scope, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, core.ErrLogin
 	}
@@ -651,7 +656,7 @@ func (p *Panel) ByToken(ctx context.Context, token, ip string) (*User, error) {
 	if u.Suspended {
 		return nil, errPaused
 	}
-	u.IP, u.ReadOnly, u.Via = ip, readonly, name
+	u.IP, u.ReadOnly, u.Via, u.Scope = ip, readonly, name, scope
 	if p.now()-used > 60 {
 		_, _ = p.DB.ExecContext(ctx, `UPDATE tokens SET used = ? WHERE id = ?`, p.now(), id)
 	}

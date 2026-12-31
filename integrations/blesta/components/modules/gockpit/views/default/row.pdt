@@ -1,0 +1,8 @@
+<h3><?php echo $this->Html->safe($title); ?></h3>
+<?php $this->Form->create(); ?>
+<?php foreach (['server_name', 'host', 'port', 'password', 'fingerprint'] as $key) { ?>
+<div class="form-group mb-3"><?php $this->Form->label($this->_('Gockpit.row.' . $key, true), $key); ?>
+<?php if ($key === 'password') { $this->Form->fieldPassword($key, ['id' => $key, 'class' => 'form-control', 'autocomplete' => 'off']); } else { $this->Form->fieldText($key, $vars->{$key} ?? ($key === 'port' ? '8443' : ''), ['id' => $key, 'class' => 'form-control']); } ?></div>
+<?php } ?>
+<?php $this->Form->fieldSubmit('save', $this->_('Gockpit.save', true), ['class' => 'btn btn-primary']); ?>
+<?php $this->Form->end(); ?>

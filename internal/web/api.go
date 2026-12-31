@@ -80,7 +80,7 @@ func (s *Server) program(c *gin.Context, strict bool) *req {
 		return nil
 	}
 	c.Set("user", u)
-	if !u.May(panel.PartAI) {
+	if u.Scope == "" && !u.May(panel.PartAI) {
 		s.fail(c, u.Refusal([]string{panel.PartAI}))
 		return nil
 	}

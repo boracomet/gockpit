@@ -60,6 +60,7 @@ type Panel struct {
 	came      atomic.Int64 // when an administrator last came through the VPN
 	waits     sync.Map     // sites whose copies at Cloudflare are cleared in a moment
 	reading   sync.Mutex   // one archive of another server at a time
+	leaving   sync.Map     // accounts that are being deleted, with the task that does it
 	busy      sync.Map     // sites in which a program is being installed, updated or copied
 	Makers    asker        // asks the makers of programs for their newest version
 	Port      int          // where the panel answers

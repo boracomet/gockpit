@@ -55,6 +55,7 @@ func run(t *testing.T, args ...string) (string, error) {
 }
 
 func TestCommands(t *testing.T) {
+	tmp := t.TempDir()
 	zone := filepath.Join(t.TempDir(), "zone")
 	if err := os.WriteFile(zone, []byte("$TTL 1h\ndosya A 192.0.2.77\n$INCLUDE /etc/passwd\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -229,6 +230,18 @@ func TestCommands(t *testing.T) {
 		{"accounts pause ali@ornek.example", "●"},
 		{"accounts resume ali@ornek.example", "●"},
 		{"accounts remove ali@ornek.example --yes", "●"},
+		{"orders", "whmcs-1042"},
+		{"orders add el-7 ali.siparis@ornek.example --package Başlangıç --domain siparis.example --name Ali", "●"},
+		{"orders show el-7", "siparis.example"},
+		{"orders show el-7 --json", `"order": "el-7"`},
+		{"orders set el-7 --name Veli", "●"},
+		{"orders pause el-7", "●"},
+		{"orders resume el-7", "●"},
+		{"orders link el-7 --open mail", "/login/link?word="},
+		{"orders remove el-7 --yes", "●"},
+		{"orders", "deleted"},
+		{"orders connect whmcs", "gp_"},
+		{"orders module blesta --out TMP/blesta.zip", "blesta.zip"},
 		{"team --as defne@kahve.example", "elif@tasarim.example"},
 		{"team add ayse@ornek.example --may sites --sites rapor.example --name Ayşe --as defne@kahve.example", "Password"},
 		{"team --as defne@kahve.example", "rapor.example"},
@@ -371,7 +384,7 @@ func TestCommands(t *testing.T) {
 		{"api GET /sites", `"kahve.example"`},
 		{"sites remove yeni.example --yes --files", "●"},
 	} {
-		got, err := run(t, words(c.line)...)
+		got, err := run(t, words(strings.ReplaceAll(c.line, "TMP/", tmp+"/"))...)
 		if err != nil {
 			t.Errorf("%s: %v", c.line, err)
 		} else if !strings.Contains(got, c.want) {
@@ -503,7 +516,7 @@ func TestFiles(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "team add x@y.example", "team add x@y.example --may king", "team remove nobody@y.example --yes", "sites --as nobody@y.example", "databases --as elif@tasarim.example", "team --as elif@tasarim.example", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "brand --colour red", "brand --for kaan@yazilim.example --name x", "brand --as kaan@yazilim.example", "brand --logo /etc/hosts", "plans add Yanlis --without server", "plans add Yanlis --without mail --with nichts", "accounts more kaan@yazilim.example --disk off", "accounts more kaan@yazilim.example --disk much", "accounts more bora@panel.example --disk 1G", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
+	for _, line := range []string{"nothing", "team add x@y.example", "orders show yok-1", "orders add bad", "orders adopt a-1 nobody@y.example", "orders connect shopware", "orders module yok", "orders remove whmcs-1042", "team add x@y.example --may king", "team remove nobody@y.example --yes", "sites --as nobody@y.example", "databases --as elif@tasarim.example", "team --as elif@tasarim.example", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "brand --colour red", "brand --for kaan@yazilim.example --name x", "brand --as kaan@yazilim.example", "brand --logo /etc/hosts", "plans add Yanlis --without server", "plans add Yanlis --without mail --with nichts", "accounts more kaan@yazilim.example --disk off", "accounts more kaan@yazilim.example --disk much", "accounts more bora@panel.example --disk 1G", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
 		"terminal yok.example", "terminal --as kaan@yazilim.example", "terminal --server 1 --as kaan@yazilim.example", "accounts terminal kaan@yazilim.example", "accounts terminal kaan@yazilim.example maybe", "root-terminal maybe",
 		"dns import kahve.example", "dns import kahve.example /yok", "dns remove kahve.example yok --yes", "dns remove kahve.example www", "dns set kahve.example @ MX mail.kahve.example --prio x", "dns sign kahve.example maybe", "dns template add x A nowhere", "dns template --as defne@kahve.example", "dns second --as ege@ajans.example", "dns second add", "dns second add yok", "dns second key 99 --yes",
 		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes",

@@ -1,0 +1,1 @@
+{"name": "gockpit/blesta-module", "type": "blesta-module", "description": "Web hosting accounts on a Gockpit panel", "require": {"blesta/composer-installer": "~1.0"}}

@@ -247,16 +247,16 @@ func (p *Panel) reviveUser(ctx context.Context, u *User, v *Vault, a *core.Parce
 				return err
 			}
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO users (role, parent, email, name, password, changed, locale, plan, limits, extra, shell, server, account, note, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			mine.Role, parent, a.Owner.Email, a.Owner.Name, mine.Password, p.now(), a.Owner.Locale, plan, string(raw), string(extra), a.Owner.Shell, v.Server, v.Account, mine.Note, p.now())
+		id, err := store.Next(ctx, p.DB, tx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO users (id, role, parent, email, name, password, changed, locale, plan, limits, extra, shell, server, account, note, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			id, mine.Role, parent, a.Owner.Email, a.Owner.Name, mine.Password, p.now(), a.Owner.Locale, plan, string(raw), string(extra), a.Owner.Shell, v.Server, v.Account, mine.Note, p.now())
 		if err != nil {
 			if strings.Contains(err.Error(), "users.email") {
 				return core.Conflict(core.Tf("Somebody else uses the address %s now. Change it there first.", "%s adresini artık başka biri kullanıyor. Önce orada değiştirin.", a.Owner.Email))
 			}
-			return err
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
 			return err
 		}
 		if mine.TOTP != "" {

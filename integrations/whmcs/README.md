@@ -1,16 +1,19 @@
 # WHMCS
 
-Makes an account in the panel when an order is paid, pauses it when an invoice is not, and changes or deletes it. Tried with a real panel and a stand-in for WHMCS, not with WHMCS itself: that needs a licence.
+Tried with a real panel and a stand-in for WHMCS, not with WHMCS itself: that needs a licence. Make a test order before you sell.
 
-1. Copy the folder `modules/servers/gockpit` into the folder of WHMCS, to `modules/servers/gockpit`.
-2. In the panel, open "Account" and make an app password that may change things. Use an account of the kind that owns the customers: an administrator, or a reseller for their own shop.
-3. In WHMCS, under "Servers", add one: type "Gockpit", the host name of the panel, port 8443, "Secure" ticked, the app password in the field "Password". The user name stays empty. "Test Connection" says whether it works.
-4. In a product, under "Module Settings", choose that server and write the name of the package as it stands in the panel.
+First press "Connect a shop" on the page "Orders" of the panel. It shows the address, the port, an app password and a fingerprint. Leave the fingerprint out when the panel has a name of its own under "Settings"; then its certificate is enough.
 
-The panel needs a certificate programs accept: give the server a name under "Settings" there. Without one, put the fingerprint of its key into the field "Access Hash". It is printed by this command on the server:
+1. Unpack the module in the folder of WHMCS. It lands in `modules/servers/gockpit`.
+2. Under "Servers", add one: type "Gockpit", the address of the panel, its port, "Secure" ticked, the app password in the field "Password", the fingerprint in "Access Hash". The user name stays empty. "Test Connection" says whether it works.
+3. In a product, under "Module Settings", choose that server, then the package and, if you like, a program that is installed.
 
-    openssl s_client -connect 127.0.0.1:8443 </dev/null 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64 | sed 's/^/sha256\/\//'
+"Run Module Command → Create" may be pressed again when something failed.
 
-Clients who are signed in to WHMCS open their panel with one click there. The link behind it works once and for two minutes. Whoever has a second step in the panel is still asked for it.
+## From the older module
 
-A client with several orders gets several accounts. The first one signs in with the address of the client, the others with that address and the user name of the service behind a plus sign.
+The module used to find accounts by their short name. Now it uses the number of the order, `whmcs-` and the number of the service. Tell the panel once for every service you have: `gockpit orders adopt whmcs-123 EMAIL` on the server.
+
+A click on "Open the panel" signs the customer in, and your staff the same way. The link behind it works once and for two minutes. Whoever has a second step in the panel is still asked for it.
+
+A customer with several orders gets several accounts. The first one signs in with their e-mail address, the others with that address and a short name behind a plus sign.

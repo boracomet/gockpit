@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -209,6 +210,19 @@ func After(ctx context.Context, db *sql.DB, tx *sql.Tx, table string, last int64
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)`, table, last)
 	return err
+}
+
+// Next is the number for a new account. SQLite gives the highest one out again when its row is deleted, and work that
+// still waits for the old account would then reach the new one.
+func Next(ctx context.Context, db *sql.DB, tx *sql.Tx) (id int64, err error) {
+	if _, ok := db.Driver().(pgDriver); ok {
+		return id, tx.QueryRowContext(ctx, `SELECT nextval(pg_get_serial_sequence('users', 'id')::regclass)`).Scan(&id)
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT 1 + max((SELECT coalesce(max(id), 0) FROM users), (SELECT coalesce(max(CAST(value AS INTEGER)), 0) FROM settings WHERE key = 'last_user'))`).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES ('last_user', ?1) ON CONFLICT (key) DO UPDATE SET value = ?1`, strconv.FormatInt(id, 10))
+	return id, err
 }
 
 type pgConnector struct{ driver.Connector }

@@ -55,6 +55,7 @@ type User struct {
 	ReadOnly bool   `json:"-"`
 	Root     bool   `json:"-"` // came over the socket that only root of the server can open
 	Via      string `json:"-"` // the app password a program came with, empty for the person themself
+	Scope    string `json:"-"` // what that app password is for: orders, or empty for everything
 	Open     string `json:"-"` // a month in which the traffic does not count
 	Here     bool   `json:"-"` // root on the server of the panel itself
 	password string
@@ -273,8 +274,12 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO users (role, parent, email, name, password, changed, locale, plan, limits, server, account, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-			in.Role, parent, in.Email, in.Name, hash, p.now(), in.Locale, plan, string(raw), in.Server, in.Account, p.now())
+		id, err := store.Next(ctx, p.DB, tx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO users (id, role, parent, email, name, password, changed, locale, plan, limits, server, account, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			id, in.Role, parent, in.Email, in.Name, hash, p.now(), in.Locale, plan, string(raw), in.Server, in.Account, p.now())
 		if err != nil {
 			switch {
 			case strings.Contains(err.Error(), "users.email"):
@@ -284,10 +289,6 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 			case strings.Contains(err.Error(), "FOREIGN KEY"):
 				return core.Bad("server", core.T("Choose a server.", "Bir sunucu seçin."))
 			}
-			return err
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
 			return err
 		}
 		n, err = p.user(ctx, tx, id)
@@ -617,8 +618,17 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 	if kids > 0 {
 		return 0, core.Conflict(core.Tf("This reseller still has %d customers. Delete or move them first.", "Bu bayinin hâlâ %d müşterisi var. Önce onları silin ya da taşıyın.", kids))
 	}
+	// Asked twice, the same work answers twice.
+	defer p.turn("leaving")()
+	if task, ok := p.leaving.Load(t.ID); ok {
+		return task.(int64), nil
+	}
 	p.Audit(ctx, u, "person.remove", t.Email)
-	return p.Start(ctx, u, core.Tf("Delete %s", "%s siliniyor", t.Email), "/customers", func(ctx context.Context, log func(string)) error {
+	set := make(chan struct{})
+	defer close(set)
+	task, err := p.Start(ctx, u, core.Tf("Delete %s", "%s siliniyor", t.Email), "/customers", func(ctx context.Context, log func(string)) error {
+		<-set
+		defer p.leaving.Delete(t.ID)
 		defer p.CheckTerms(ctx)
 		c, err := p.Engine(ctx, t.Server)
 		if err != nil {
@@ -706,6 +716,10 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 		}
 		return err
 	})
+	if err == nil {
+		p.leaving.Store(t.ID, task)
+	}
+	return task, err
 }
 
 // applyAccount tells the server about somebody's limits. It does nothing until they have their first site.

@@ -25,7 +25,7 @@ docker cp -q "dist/tty-linux-$arch" "$name:/root/lab/tty-browser"
 docker cp -q "dist/http3-linux-$arch" "$name:/root/lab/http3-visitor"
 docker cp -q "dist/next-linux-$arch" "$name:/root/lab/next"
 docker cp -q "dist/release-linux-$arch" "$name:/root/lab/release"
-docker cp -q integrations/whmcs "$name:/root/lab/whmcs"
+docker cp -q integrations "$name:/root/lab/integrations"
 docker cp -q scripts/install.sh "$name:/root/lab/install.sh"
 for _ in 1 2 3 4 5 6 7 8 9 10; do docker exec "$name" systemctl is-system-running 2>/dev/null | grep -q 'running\|degraded' && break; sleep 1; done
 echo "$name is up"

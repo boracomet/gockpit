@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "name": "Gockpit.name",
+  "description": "Gockpit.description",
+  "authors": [{"name": "Gockpit"}],
+  "service": {"name_key": "gockpit_domain"},
+  "module": {"row": "Gockpit.module_row", "rows": "Gockpit.module_rows", "group": "Gockpit.module_group", "row_key": "server_name"},
+  "email_tags": {"module": ["host"], "package": ["package"], "service": ["gockpit_domain", "gockpit_login", "gockpit_password"]}
+}

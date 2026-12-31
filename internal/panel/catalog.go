@@ -203,7 +203,7 @@ var Catalog = []App{
 	{Name: "actual", Title: "Actual Budget", Group: "numbers", Kind: core.KindNode, Home: "https://actualbudget.org", From: "22", Login: true, from: npm("@actual-app/sync-server"), start: "ACTUAL_HOSTNAME=127.0.0.1 ACTUAL_PORT=$PORT ACTUAL_DATA_DIR=./data npx actual-server",
 		Note: core.T("A household budget by the envelope method.", "Zarf yöntemiyle ev bütçesi.")},
 
-	{Name: "n8n", Title: "n8n", Group: "auto", Kind: core.KindNode, Home: "https://n8n.io", From: "24", Memory: 1024, Login: true, Mail: true, from: npm("n8n"), start: "N8N_PORT=$PORT N8N_LISTEN_ADDRESS=127.0.0.1 npx n8n start", env: map[string]string{"N8N_DIAGNOSTICS_ENABLED": "false", "N8N_PROXY_HOPS": "1", "WEBHOOK_URL": "$URL/", "N8N_EDITOR_BASE_URL": "$URL/", "N8N_USER_FOLDER": "./data"},
+	{Name: "n8n", Title: "n8n", Group: "auto", Kind: core.KindNode, Home: "https://n8n.io", From: "24", Memory: 2048, Login: true, Mail: true, from: npm("n8n"), start: "N8N_PORT=$PORT N8N_LISTEN_ADDRESS=127.0.0.1 npx n8n start", env: map[string]string{"N8N_DIAGNOSTICS_ENABLED": "false", "N8N_PROXY_HOPS": "1", "WEBHOOK_URL": "$URL/", "N8N_EDITOR_BASE_URL": "$URL/", "N8N_USER_FOLDER": "./data"},
 		Note: core.T("Connects services with each other without programming.", "Servisleri programlama bilmeden birbirine bağlar.")},
 	{Name: "nodered", Title: "Node-RED", Group: "auto", Kind: core.KindNode, Home: "https://nodered.org", From: "22", Login: true, Door: "/", from: npm("node-red"), start: "npx node-red --userDir ./data --port $PORT",
 		Note: core.T("Connect devices and services by drawing lines.", "Cihazları ve servisleri çizgi çekerek bağlayın.")},

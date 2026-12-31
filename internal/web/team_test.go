@@ -145,7 +145,7 @@ func TestRolesAndAddresses(t *testing.T) {
 	all, _ := here.Web.Routes()
 	const (
 		always = `^(GET /|GET /search|GET /tasks|GET /tasks/:id|POST /tasks/:id/stop|GET /activity|POST /logout|GET /account|GET /account/second|POST /account/.*|(GET|POST) /ai)$`
-		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn|/backups/(panel|all|standard))|/customers/:id/(addresses|second/remove|invite|link|terminal)|POST /servers$|/servers/:id/(token|remove|hostname|terminal.*)$`
+		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn|/backups/(panel|all|standard)|/orders/shops)|/orders/:order/link|/customers/:id/(addresses|second/remove|invite|link|terminal)|POST /servers$|/servers/:id/(token|remove|hostname|terminal.*)$`
 		server = `| /(servers|software|security|doctor|dns/second)|/scan/nights`
 	)
 	boss, ege, defne := "bora@panel.example", "ege@ajans.example", "defne@kahve.example"
@@ -154,14 +154,14 @@ func TestRolesAndAddresses(t *testing.T) {
 		in          panel.SaveMate
 		may, not    string
 	}{
-		{"everything", defne, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server + `|/customers|/dns/template|/backups/gone|/import/give`},
+		{"everything", defne, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server + `|/customers|/orders|/dns/template|/backups/gone|/import/give`},
 		{"websites", defne, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/apps|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
 		{"one website", defne, panel.SaveMate{Role: panel.RoleSites, Only: true, Sites: []int64{x.site}}, always + `| (/sites|/apps|/files|/cron|/backups/of|/account/usage)|^POST /backups$`, never + `| /apps$|/apps/(new/|find)|/apps/:id/(copy|live|remove)$|/cloudflare|/sites/new|POST /sites$|/sites/:id/remove$`},
 		{"e-mail", defne, panel.SaveMate{Role: panel.RoleMail}, always + `| /mail`, `^$`},
 		{"databases", defne, panel.SaveMate{Role: panel.RoleDatabases}, always + `| /databases`, `^$`},
 		{"domains", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartDNS}}, always + `| /dns`, `/dns/(template|second)`},
 		{"files", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartFiles}}, always + `| (/files|/scan)|^GET /sites$|^GET /sites/:id$`, `/scan/nights`},
-		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/backups/gone|/sites/new|/apps/new/|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template|/boxes/:box/open$`},
+		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/orders|/backups/gone|/sites/new|/apps/new/|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template|/boxes/:box/open$`},
 		{"looking at e-mail", defne, panel.SaveMate{Role: panel.RoleMail, Look: true}, always + `|^GET /mail`, `/boxes/:box/open$`},
 		{"a reseller", ege, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server},
 		{"websites of a reseller", ege, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/apps|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},

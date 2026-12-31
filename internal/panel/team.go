@@ -431,14 +431,14 @@ func (p *Panel) SaveMate(ctx context.Context, u *User, in SaveMate) (m User, err
 			return core.Conflict(core.Tf("A team can have %d people.", "Bir ekipte en fazla %d kişi olabilir.", mostMates))
 		}
 		// The name of an account has to be there and is never used: nothing on a server belongs to this person.
-		res, err := tx.ExecContext(ctx, `INSERT INTO users (role, boss, rights, email, name, password, changed, locale, limits, server, account, created) VALUES (?,?,?,?,?,?,?,?,'{}',?,?,?)`,
-			Customer, u.ID, string(raw), in.Email, in.Name, hash, p.now(), in.Locale, u.Server, "~"+core.Secret(12), p.now())
-		if err != nil {
-			return taken(err)
-		}
-		id, err := res.LastInsertId()
+		id, err := store.Next(ctx, p.DB, tx)
 		if err != nil {
 			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO users (id, role, boss, rights, email, name, password, changed, locale, limits, server, account, created) VALUES (?,?,?,?,?,?,?,?,?,'{}',?,?,?)`,
+			id, Customer, u.ID, string(raw), in.Email, in.Name, hash, p.now(), in.Locale, u.Server, "~"+core.Secret(12), p.now())
+		if err != nil {
+			return taken(err)
 		}
 		m, err = p.user(ctx, tx, id)
 		return err
