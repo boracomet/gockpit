@@ -222,6 +222,9 @@ func (e *Engine) sites() {
 		}
 		return siteStats(in.ID)
 	})
+	add(e, "site.traffic", func(ctx context.Context, in struct{ Since string }, _ func(string)) (any, error) {
+		return traffic(ctx, in.Since)
+	})
 	add(e, "cert.put", func(ctx context.Context, in struct {
 		ID        int64
 		Cert, Key string

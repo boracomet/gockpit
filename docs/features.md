@@ -17,6 +17,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
+- Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
 - Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
@@ -38,7 +39,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
-| Traffic limit and history | C P Y | next |
 | Terminal in the browser | C P | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
 | DNS: template, more kinds, import, second server | C P Y | next |

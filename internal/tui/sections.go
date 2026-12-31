@@ -387,6 +387,10 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	for _, p := range v.People {
 		b := "/customers/" + itoa(p.ID)
 		r := row{cells: []string{p.Email, p.Name, roles[p.Role], names[p.Plan], map[bool]string{true: core.T("paused", "duraklatıldı").In(l), false: "●"}[p.Suspended]}}
+		if p.Over && !p.Suspended {
+			r.cells[4] = core.T("traffic used up", "trafik bitti").In(l)
+			r.acts = append(r.acts, action{title: core.T("Open the sites until the end of the month", "Siteleri ay sonuna kadar aç"), do: post(c, b+"/traffic", nil)})
+		}
 		if p.Suspended {
 			r.acts = append(r.acts, action{title: core.T("Switch on again", "Yeniden aç"), do: post(c, b+"/pause", map[string]bool{"on": false})})
 		} else {
@@ -433,11 +437,11 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			}
 			out = append(out, x)
 		}
-		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)})
+		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)}, field{key: "soft", label: core.T("Sites stay open when the traffic is used up", "Trafik bitince siteler açık kalsın"), value: on[p.Limits.Soft], options: yesNo(l)})
 	}
 	save := func(p panel.Plan, at string) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, v map[string]string) (api.Done, error) {
-			p.Name, p.Limits.Apps, p.Limits.Shell = v["name"], v["apps"] == "on", v["shell"] == "on"
+			p.Name, p.Limits.Apps, p.Limits.Shell, p.Limits.Soft = v["name"], v["apps"] == "on", v["shell"] == "on", v["soft"] == "on"
 			if r, ok := v["role"]; ok {
 				p.Role = r
 			}
@@ -452,7 +456,7 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		}
 	}
 	head := []string{core.T("package", "paket").In(l), core.T("accounts", "hesap").In(l)}
-	shown := []string{"disk", "ram", "cpu", "iops", "io"} // the others are in the form
+	shown := []string{"disk", "ram", "cpu", "traffic", "iops", "io"} // the others are in the form
 	for _, f := range panel.Fields {
 		if f.Key == "iops" {
 			head = append(head, f.Unit)
