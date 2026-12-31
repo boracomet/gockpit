@@ -51,6 +51,7 @@ type Panel struct {
 	vpn       atomic.Pointer[core.VPN]
 	came      atomic.Int64 // when an administrator last came through the VPN
 	waits     sync.Map     // sites whose copies at Cloudflare are cleared in a moment
+	reading   sync.Mutex   // one archive of another server at a time
 	Port      int          // where the panel answers
 	API       string       // where the API of Cloudflare answers
 	Now       func() time.Time

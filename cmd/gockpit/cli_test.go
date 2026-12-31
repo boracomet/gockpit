@@ -167,6 +167,11 @@ func TestCommands(t *testing.T) {
 		{"ai add --for codex --change --as defne@kahve.example", "http_headers"},
 		{"ai", "only looks"},
 		{"ai --as defne@kahve.example", "Codex"},
+		{"takeover here", "Left out"},
+		{"takeover here --json", `"copy": "/var/www/cicek"`},
+		{"takeover here --sites cicek.example --user defne@kahve.example --yes", "1840 files copied"},
+		{"takeover here", "already belongs"},
+		{"sites show cicek.example --json", `"to": "/yeni-sayfa"`},
 		{"scan --user defne@kahve.example", "Php.Webshell"},
 		{"scan run --user defne@kahve.example", "Done."},
 		{"scan lock sites/kahve.example/public/x.php --user defne@kahve.example", "●"},
@@ -186,7 +191,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
