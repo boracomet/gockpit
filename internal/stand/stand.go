@@ -146,6 +146,11 @@ func (e *Engine) samples() {
 	})
 	e.Say("mail.dkim", map[string]string{"kahve.example": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsamplesamplesample"})
 	e.Say("dns.ds", []string{"kahve.example. 3600 IN DS 31337 13 2 A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"})
+	e.On("land.of", func(in json.RawMessage) (any, error) {
+		var v struct{ Address string }
+		_ = json.Unmarshal(in, &v)
+		return map[string]string{"land": map[string]string{"78.160.0.1": "TR", "1.0.1.1": "CN", "8.8.8.8": "US", "127.0.0.1": core.AtHome, "::1": core.AtHome}[v.Address]}, nil
+	})
 	e.Say("cron.last", []engine.JobRun{{ID: 1, At: now - 240, OK: true}})
 	e.Say("site.run", map[string]any{"code": 0})
 	e.Say("files.list", []engine.File{{Name: "wp-admin", Dir: true, Mode: "755", At: now - 9e5}, {Name: "wp-content", Dir: true, Mode: "755", At: now - 9e4}, {Name: ".htaccess", Size: 520, Mode: "644", At: now - 7e5}, {Name: "index.php", Size: 405, Mode: "644", At: now - 9e5}, {Name: "logo.png", Size: 48213, Mode: "644", At: now - 3e4}, {Name: "yedek.zip", Size: 12 << 20, Mode: "644", At: now - 3600}, {Name: "wp-config.php", Size: 3120, Mode: "600", At: now - 9e5}})
@@ -203,6 +208,13 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 		if i == 0 {
 			first = m.ID
 		}
+	}
+	if err := p.SetGate(ctx, u, first, func(g *core.Gate) error {
+		*g = core.Gate{Mode: core.GateNot, Lands: []string{"CN", "KP"}, Rules: []core.GateRule{
+			{Do: "allow", From: []string{"203.0.113.7"}, Path: "/wp-login.php", Note: "Ofis"}, {Do: "block", Path: "/wp-login.php"}, {Do: "block", Agents: []string{"GPTBot", "CCBot"}, Off: true}}}
+		return nil
+	}); err != nil {
+		return err
 	}
 	p.Wait(10 * time.Second)
 	// The names of the sample do not exist, so no certificate can be fetched. All but one look as if it had worked.

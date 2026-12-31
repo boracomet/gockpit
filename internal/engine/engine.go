@@ -42,6 +42,7 @@ func New() *Engine {
 	e := &Engine{ops: map[string]op{}, stale: map[string]bool{}, count: newCounting(), since: time.Now()}
 	e.system()
 	e.sites()
+	e.gates()
 	e.web()
 	e.databases()
 	e.files()

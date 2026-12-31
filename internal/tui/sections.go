@@ -36,6 +36,11 @@ func post(c *api.Client, path string, in any) func(context.Context, map[string]s
 	return func(ctx context.Context, _ map[string]string) (api.Done, error) { return c.Post(ctx, path, in) }
 }
 
+// words splits a list a person typed.
+func words(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
+}
+
 func yesNo(l string) []option {
 	return []option{{"", core.T("no", "hayır").In(l)}, {"on", core.T("yes", "evet").In(l)}}
 }
@@ -152,6 +157,12 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			}},
 			action{title: core.T("Password for a folder", "Klasöre parola"), fields: []field{{key: "path", label: core.T("Folder", "Klasör"), hint: core.T("for instance /admin", "örneğin /yonetim")}, {key: "name", label: core.T("User name", "Kullanıcı adı")}, {key: "password", label: core.T("Password", "Parola"), secret: true}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/folders", map[string]any{"path": v["path"], "name": v["name"], "password": v["password"]})
+			}},
+			action{title: core.T("Countries that get in", "Girebilen ülkeler"), fields: []field{{key: "mode", label: core.T("Who may come in", "Kimler girebilsin"), value: s.Gate.Mode, options: []option{{"", core.T("everybody", "herkes").In(l)}, {core.GateOnly, core.T("only these countries", "yalnızca bu ülkeler").In(l)}, {core.GateNot, core.T("everybody but these countries", "bu ülkeler dışında herkes").In(l)}}}, {key: "lands", label: core.T("Countries", "Ülkeler"), value: strings.Join(s.Gate.Lands, ", "), hint: core.T("their two letters: TR, DE", "iki harfli kodları: TR, DE")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/gate", map[string]any{"mode": v["mode"], "lands": words(v["lands"])})
+			}},
+			action{title: core.T("Rule for visitors", "Ziyaretçi kuralı"), fields: []field{{key: "do", label: core.T("What happens", "Ne olsun"), options: []option{{"block", core.T("stop them", "durdur").In(l)}, {"allow", core.T("let them in", "içeri al").In(l)}}}, {key: "path", label: core.T("Page or folder", "Sayfa ya da klasör"), hint: core.T("for instance /wp-login.php; empty means all", "örneğin /wp-login.php; boş, hepsi demektir")}, {key: "from", label: core.T("From where", "Nereden"), hint: core.T("addresses, networks or countries; empty means everybody", "adresler, ağlar ya da ülkeler; boş, herkes demektir")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/gate/rules", map[string]any{"do": v["do"], "path": v["path"], "from": words(v["from"])})
 			}},
 			action{title: core.T("Make a backup", "Yedek al"), do: post(c, b+"/backups", nil)},
 			action{title: core.T("Run a command", "Komut çalıştır"), fields: []field{{key: "command", label: core.T("Command", "Komut")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {

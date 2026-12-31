@@ -171,11 +171,6 @@ func mailSpam(c *cmd) error {
 	return c.done(c.Post(c, at, map[string]any{"strength": now.Strength, "allow": now.Allow, "block": now.Block}))
 }
 
-// names cuts a list with commas.
-func names(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
-}
-
 func mailFilter(c *cmd) error {
 	b, at, err := c.mailAt(c.args[0])
 	if err != nil {

@@ -56,6 +56,13 @@ ok gone-remove "" g mail remove gone@lab.test --yes; bad gone-files test -e /var
 printf 'Subject: uzak\n\nx\n' | gockpit sendmail -f info@lab.test biri@uzak.invalid.lab; ok queue "" g mail queue; ok queue-empty Deleted g mail queue empty
 for w in apache openlitespeed nginx; do g web $w >/tmp/web 2>&1; late "$w-autoconfig" "<username>%EMAILADDRESS%" page autoconfig.lab.test /mail/config-v1.1.xml; done
 ok apple-profile "info@lab.test" page webmail.lab.test "/apple.mobileconfig?email=info@lab.test"; ok setup-page IMAP page webmail.lab.test /setup; bad door-stranger runuser -u ali -- curl -s -m 5 http://127.0.0.1:8087/setup
+link=$(g mail open info@lab.test | grep -o 'https://.*'); ok webmail "signed in as info@lab.test" bash /root/lab/webmail.sh "$link"; bad webmail-twice bash /root/lab/webmail.sh "$link"
+g mail box kural@lab.test --password Kutu-Parola-2026x >/dev/null; ok filter "" g mail filter kural@lab.test --in subject --has Fatura --folder Muhasebe; ok spam-block "" g mail spam kural@lab.test --block kotu.test
+mailed() { printf "From: $2\nSubject: $3\n\nmerhaba\n" | runuser -u ali -- gockpit sendmail -t -f "$2" "$1"; }
+ok filter-mail "" mailed kural@lab.test ali@else.test "Fatura 12"; ok block-mail "" mailed kural@lab.test x@kotu.test Selam
+late filter-folder "Fatura 12" doveadm fetch -u kural@lab.test hdr mailbox Muhasebe; late block-folder Selam doveadm fetch -u kural@lab.test hdr mailbox Junk
+bad address-of-others mailed info@lab.test info@lab.test Sahte; bad past-the-limit runuser -u ali -- sh -c "printf 'Subject: x\n\nx\n' | /usr/sbin/sendmail info@lab.test"
+ok sending ali g mail sending; ok trace "went into the spam folder" g mail trace x@kotu.test
 ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
 late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
 
