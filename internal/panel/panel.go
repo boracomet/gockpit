@@ -319,7 +319,7 @@ func (p *Panel) Activity(ctx context.Context, u *User, n int) ([]Entry, error) {
 	where, args := p.below(u, "user")
 	if u.Mate != nil && !u.Mate.Rights.whole() { // the names of things the others work on are not for them
 		m := u.Mate.Email
-		where, args = where+" AND (email = ? OR by = ? OR instr(by, ?) = 1)", append(args, m, m, m+viaMark)
+		where, args = where+" AND (email = ? OR by = ? OR substr(by, 1, length(?)) = ?)", append(args, m, m, m+viaMark, m+viaMark)
 	}
 	return store.Query(ctx, p.DB, func(scan func(...any) error) (e Entry, err error) {
 		return e, scan(&e.At, &e.Email, &e.By, &e.IP, &e.Action, &e.Detail)

@@ -125,6 +125,12 @@ func (u *User) OfAdmin() bool {
 	return role == Admin
 }
 
+// runs tells whether somebody has the servers or all customers in their hands: an administrator, or somebody of the team of
+// one who may change things there.
+func (u *User) runs() bool {
+	return u.OfAdmin() && (u.Boss == 0 || !u.Rights.Looks() && (u.Rights.has(PartServer) || u.Rights.has(PartCustomers)))
+}
+
 // Acting is the account somebody works in: their own one, or for somebody of a team the one of the owner, with the rights
 // the owner gave. What m says about this visit goes along.
 func (p *Panel) Acting(ctx context.Context, m *User) (*User, error) {
@@ -192,7 +198,7 @@ func (u *User) onlyZones() string {
 	if u.only("") == "" {
 		return ""
 	}
-	return u.onlyNames("zones.name") + " AND NOT EXISTS (SELECT 1 FROM names n JOIN sites s ON s.id = n.site WHERE (n.name = zones.name OR substr(n.name, -length(zones.name) - 1) = '.' || zones.name) AND NOT (1 = 1" + u.only("s.id") + "))"
+	return u.onlyNames("zones.name") + " AND NOT EXISTS (SELECT 1 FROM names n JOIN sites s ON s.id = n.site WHERE (n.name = zones.name OR length(n.name) > length(zones.name) AND substr(n.name, length(n.name) - length(zones.name)) = '.' || zones.name) AND NOT (1 = 1" + u.only("s.id") + "))"
 }
 
 var (
@@ -236,12 +242,14 @@ func (p *Panel) Team(ctx context.Context, u *User, id int64) ([]Mate, error) {
 	}
 	return store.Query(ctx, p.DB, func(scan func(...any) error) (m Mate, err error) {
 		var rights string
-		if err := scan(&m.ID, &m.Email, &m.Name, &rights, &m.Paused, &m.TwoFactor, &m.Created, &m.Seen); err != nil {
+		var did int64
+		if err := scan(&m.ID, &m.Email, &m.Name, &rights, &m.Paused, &m.TwoFactor, &m.Created, &m.Seen, &did); err != nil {
 			return m, err
 		}
+		m.Seen = max(m.Seen, did)
 		return m, json.Unmarshal([]byte(rights), &m.Rights)
-	}, `SELECT id, email, name, rights, suspended, totp_on OR EXISTS (SELECT 1 FROM passkeys k WHERE k.user = users.id), created,
-		max(COALESCE((SELECT max(seen) FROM sessions s WHERE s.user = users.id), 0), COALESCE((SELECT max(at) FROM audit a WHERE a.user = ?1 AND a.email = users.email), 0)) FROM users WHERE boss = ?1 ORDER BY name, email`, t.ID)
+	}, `SELECT id, email, name, rights, suspended, totp_on = 1 OR EXISTS (SELECT 1 FROM passkeys k WHERE k.user = users.id), created,
+		COALESCE((SELECT max(seen) FROM sessions s WHERE s.user = users.id), 0), COALESCE((SELECT max(at) FROM audit a WHERE a.user = ?1 AND a.email = users.email), 0) FROM users WHERE boss = ?1 ORDER BY name, email`, t.ID)
 }
 
 // SaveMate is what the form for somebody of a team sends.
@@ -505,8 +513,12 @@ func (p *Panel) opens(ctx context.Context, u *User, address string) error {
 	if u.Mate == nil {
 		return nil
 	}
-	n := 0
-	err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id <> ?1 AND (email = ?2 OR substr(?2, 1, 1) = '@' AND substr(email, instr(email, '@')) = ?2)`, u.Mate.ID, strings.ToLower(address)).Scan(&n)
+	address = strings.ToLower(address)
+	same, n := "email", 0
+	if strings.HasPrefix(address, "@") {
+		same = "substr(email, length(email) - " + strconv.Itoa(len(address)-1) + ")"
+	}
+	err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id <> ? AND `+same+` = ?`, u.Mate.ID, address).Scan(&n)
 	if err == nil && n > 0 {
 		err = errMailKey
 	}
@@ -518,8 +530,14 @@ func (p *Panel) signedIn(ctx context.Context, u *User, zone string) ([]string, e
 	if u.Mate == nil {
 		return nil, nil
 	}
-	return store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) },
-		`SELECT DISTINCT substr(email, instr(email, '@') + 1) AS d FROM users WHERE id <> ?1 AND (d = ?2 OR substr(d, -length(?2) - 1) = '.' || ?2)`, u.Mate.ID, zone)
+	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT email FROM users WHERE id <> ? AND email LIKE '%' || ?`, u.Mate.ID, zone)
+	out := []string{}
+	for _, a := range all {
+		if _, d, _ := strings.Cut(a, "@"); (d == zone || strings.HasSuffix(d, "."+zone)) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	return out, err
 }
 
 // mailMoves tells whether a change of a zone could lead letters to one of these domains somewhere else.

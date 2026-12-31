@@ -207,6 +207,9 @@ progress::-moz-progress-bar { background: var(--fill); border-radius: 3px }
 .chart .line { fill: none; stroke: var(--fill); stroke-width: 1.5 }
 .chart .area { fill: var(--fill); opacity: .13 }
 .tiles > .meter:nth-child(even) .chart { --fill: var(--warm) }
+.chart.course { height: 150px }
+.chart .rule { fill: none; stroke: var(--line); stroke-width: 1 }
+.axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: var(--dim) }
 .chart .col { fill: var(--fill) }
 .chart g:last-child .col { fill: var(--warm) }
 .chart .gone { fill: var(--bad) }

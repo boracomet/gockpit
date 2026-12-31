@@ -175,12 +175,12 @@ func TestColourSheet(t *testing.T) {
 func TestBrandInLetters(t *testing.T) {
 	p, ctx := here.Panel, context.Background()
 	port, in := postbox(t)
-	if err := p.SetPost(ctx, panel.Post{Host: "127.0.0.1", Port: port, From: "panel@example.com"}); err != nil {
+	if err := p.SetPost(ctx, nil, panel.Post{Host: "127.0.0.1", Port: port, From: "panel@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	boss, ege := somebody(t, "bora@panel.example"), somebody(t, "ege@ajans.example")
 	t.Cleanup(func() {
-		_ = p.SetPost(ctx, panel.Post{})
+		_ = p.SetPost(ctx, nil, panel.Post{})
 		_, _, _ = p.SetBrand(ctx, ege, ege.ID, ""), p.SetColour(ctx, ege, ege.ID, ""), p.DropLogo(ctx, ege, ege.ID)
 		_, _ = p.SetBrand(ctx, boss, 0, ""), p.SetColour(ctx, boss, 0, "")
 	})

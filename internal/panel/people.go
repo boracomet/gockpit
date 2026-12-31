@@ -178,6 +178,11 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 	if u != nil && (!u.Staff() || (u.Role == Reseller || u.Mate != nil) && in.Role != Customer) || in.Role != Admin && in.Role != Reseller && in.Role != Customer {
 		return n, core.ErrDenied
 	}
+	if in.Role == Admin {
+		if err := byHand(u); err != nil {
+			return n, err
+		}
+	}
 	if in.Invite && !p.CanPost(ctx) {
 		return n, errNoPost
 	}
@@ -385,6 +390,11 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 	if u.Mate != nil && (!strings.EqualFold(strings.TrimSpace(in.Email), t.Email) || in.Password != "" || in.Plan != 0 && in.Plan != t.Plan) {
 		return errTeam // how a customer signs in and what they get stays with the owner
 	}
+	if t.Role == Admin {
+		if err := byHand(u); err != nil {
+			return err
+		}
+	}
 	if in.Email, err = core.Email("email", in.Email); err != nil {
 		return err
 	}
@@ -549,6 +559,11 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 	}
 	if t.ID == u.ID || u.Mate != nil && t.Role != Customer {
 		return 0, core.ErrDenied
+	}
+	if t.Role == Admin {
+		if err := byHand(u); err != nil {
+			return 0, err
+		}
 	}
 	if name != t.Account {
 		return 0, core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", t.Account))

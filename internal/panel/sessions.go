@@ -351,6 +351,15 @@ func own(u *User) error {
 	return nil
 }
 
+// byHand keeps programs with an app password away from everything that would make them more than they are: administrators,
+// the mail server that carries links for new passwords, and the name those links lead to.
+func byHand(u *User) error {
+	if u != nil && u.Via != "" {
+		return errProgram
+	}
+	return nil
+}
+
 func changePassword(ctx context.Context, tx *sql.Tx, id int64, hash, keep string, now int64) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET password = ?, changed = ? WHERE id = ?`, hash, now, id); err != nil {
 		return err

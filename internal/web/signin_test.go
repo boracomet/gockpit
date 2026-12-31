@@ -991,10 +991,10 @@ func TestLogo(t *testing.T) {
 func TestSignInLetters(t *testing.T) {
 	p, ctx := here.Panel, context.Background()
 	port, in := postbox(t)
-	if err := p.SetPost(ctx, panel.Post{Host: "127.0.0.1", Port: port, From: "panel@example.com"}); err != nil {
+	if err := p.SetPost(ctx, nil, panel.Post{Host: "127.0.0.1", Port: port, From: "panel@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = p.SetPost(ctx, panel.Post{}) }()
+	defer func() { _ = p.SetPost(ctx, nil, panel.Post{}) }()
 	ege := somebody(t, "ege@ajans.example")
 	u := made(t, ege, panel.Customer, "pia@butik.example")
 	v := visit("panel.ajans.example")
@@ -1061,6 +1061,51 @@ func TestCertificates(t *testing.T) {
 	time.Sleep(5100 * time.Millisecond) // it looks at the files every five seconds
 	if got := name("own.example"); got != "main.example" {
 		t.Errorf("an address that was removed still has its certificate: %s", got)
+	}
+}
+
+// A program with the app password of an administrator looks after customers, but it cannot make an administrator, take over
+// another one, or lead the letters with new passwords to itself.
+func TestProgramsAndAdministrators(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	bora := somebody(t, "bora@panel.example")
+	other, err := p.AddPerson(ctx, bora, panel.NewPerson{Role: panel.Admin, Email: "ikinci@panel.example", Name: "Ikinci", Password: "Uzun-Bir-Parola-77"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := p.AddToken(ctx, bora, "WHMCS", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(path, body string) int {
+		req, _ := http.NewRequest("POST", site.URL+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+secret)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	at := "/customers/" + jsonID(other.ID)
+	for path, body := range map[string]string{
+		"/customers": `{"role":"admin","email":"sahte@panel.example","name":"Sahte","password":"Uzun-Bir-Parola-78"}`, at: `{"email":"sahte@panel.example","name":"Ikinci","password":"Uzun-Bir-Parola-78"}`,
+		at + "/remove": `{"confirm":"` + other.Account + `"}`, at + "/invite": `{}`, "/settings/post": `{"host":"203.0.113.9","port":25,"from":"panel@evil.example"}`, "/servers/1/hostname": `{"hostname":"panel.evil.example"}`,
+	} {
+		if code := send(path, body); code != http.StatusForbidden {
+			t.Errorf("a program with an app password at %s: %d", path, code)
+		}
+	}
+	if now := somebody(t, "ikinci@panel.example"); now.ID != other.ID || p.Post(ctx).Host == "203.0.113.9" || p.Setting(ctx, "hostname:1") == "panel.evil.example" {
+		t.Error("it was refused and happened all the same")
+	}
+	if code := send("/customers/"+jsonID(somebody(t, "selin@butik.example").ID), `{"email":"selin@butik.example","name":"Selin"}`); code != http.StatusOK {
+		t.Errorf("a customer: %d", code) // that is what billing programs are for
+	}
+	if _, err := p.DB.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, other.ID); err != nil {
+		t.Fatal(err)
 	}
 }
 

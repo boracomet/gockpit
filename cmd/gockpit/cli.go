@@ -149,6 +149,8 @@ func init() {
 	commands = slices.Insert(commands, at+1, vpnCommands()...)
 	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })
 	commands = slices.Insert(commands, at, watchCommands...)
+	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "web [") })
+	commands = slices.Insert(commands, at, loadCommands...)
 }
 
 func help() {

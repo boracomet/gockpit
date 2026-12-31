@@ -33,12 +33,28 @@ func (p *Panel) Doctor(ctx context.Context, u *User, server int64) ([]core.Findi
 	for _, r := range own {
 		theirs = append(theirs, r.Finding)
 	}
+	away := p.aside(ctx, server)
+	for i := range theirs {
+		theirs[i].Aside = slices.Contains(away, theirs[i].ID)
+	}
 	return worstFirst(theirs), nil
 }
 
 func worstFirst(all []core.Finding) []core.Finding {
-	rank := map[string]int{core.Sick: 0, core.Warn: 1, core.Fine: 2}
-	slices.SortStableFunc(all, func(a, b core.Finding) int { return rank[a.State] - rank[b.State] })
+	rank := func(f *core.Finding) int {
+		switch {
+		case f.Aside:
+			return 4
+		case f.State == core.Sick:
+			return 0
+		case f.State == core.Fine:
+			return 3
+		case strings.HasPrefix(f.ID, core.Advice):
+			return 2
+		}
+		return 1
+	}
+	slices.SortStableFunc(all, func(a, b core.Finding) int { return rank(&a) - rank(&b) })
 	return all
 }
 
@@ -79,6 +95,13 @@ func (p *Panel) examine(ctx context.Context, server int64) (own []remedy, theirs
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	for i := range theirs {
+		placed(&theirs[i], server)
+	}
+	if more := p.advice(ctx, server, sites); len(more) > 0 {
+		own = append(own, more...)
+		theirs = slices.DeleteFunc(theirs, func(f core.Finding) bool { return f.ID == core.Advice+"none" })
 	}
 	missing := map[int64]bool{}
 	theirs = slices.DeleteFunc(theirs, func(f core.Finding) bool {

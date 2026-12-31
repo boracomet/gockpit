@@ -254,14 +254,19 @@ func helpers(locale string) template.FuncMap {
 			slices.Sort(keys)
 			return strings.Join(keys, "\n")
 		},
-		"join":     strings.Join,
-		"cut":      func(s, p string) string { return strings.TrimPrefix(s, p) },
-		"newmate":  func() mateRow { return mateRow{} },
-		"has":      func(l []string, s string) bool { return slices.Contains(l, s) },
-		"prefix":   strings.HasPrefix,
-		"add":      func(a, b int) int { return a + b },
-		"chart":    chart,
-		"bars":     bars,
+		"join":    strings.Join,
+		"cut":     func(s, p string) string { return strings.TrimPrefix(s, p) },
+		"newmate": func() mateRow { return mateRow{} },
+		"has":     func(l []string, s string) bool { return slices.Contains(l, s) },
+		"prefix":  strings.HasPrefix,
+		"add":     func(a, b int) int { return a + b },
+		"chart":   chart,
+		"bars":    bars,
+		"course": func(points []engine.Sample, of string, most any, days int) template.HTML {
+			return course(points, of, most, days, tr)
+		},
+		"daily":    daily,
+		"clock":    func(at int64) string { return clock(at, tr) },
 		"month":    func(m string) string { return monthName(m, tr) },
 		"share":    func(f panel.Share) string { return shareText(f, locale) },
 		"kind":     func(k core.Kind) string { return kindName(k).In(locale) },
@@ -617,7 +622,7 @@ var actions = map[string]core.Text{
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "scan.run": core.T("Scanned files for viruses", "Dosyalarda virüs taradı"), "scan_lock": core.T("Locked up a suspicious file", "Şüpheli dosyayı kilitledi"), "scan_back": core.T("Brought a locked file back", "Kilitli dosyayı geri koydu"), "scan_fine": core.T("Called a file harmless", "Bir dosyaya zararsız dedi"), "scan_remove": core.T("Deleted a locked file", "Kilitli dosyayı sildi"), "scan.nights": core.T("Changed the scan of every night", "Gece taramasını değiştirdi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"), "updates.self": core.T("Installed a new version of the panel", "Panelin yeni sürümünü kurdu"), "updates.selfauto": core.T("Changed whether new versions install themselves", "Yeni sürümlerin kendiliğinden kurulmasını değiştirdi"),
 	"team.add": core.T("Added somebody to the team", "Ekibe birini ekledi"), "team.edit": core.T("Changed what somebody of the team may do", "Ekipten birinin yetkilerini değiştirdi"), "team.pause": core.T("Paused somebody of the team", "Ekipten birini duraklattı"), "team.resume": core.T("Let somebody of the team in again", "Ekipten birine yeniden izin verdi"), "team.invite": core.T("Invited somebody of the team", "Ekipten birini davet etti"), "team.remove": core.T("Took somebody off the team", "Ekipten birini çıkardı"),
 	"watch.set": core.T("Changed how a site is watched", "Bir sitenin izlenmesini değiştirdi"), "place.add": core.T("Added a place for messages", "İletiler için yer ekledi"), "place.set": core.T("Changed a place for messages", "İletiler için bir yeri değiştirdi"), "place.remove": core.T("Removed a place for messages", "İletiler için bir yeri kaldırdı"), "place.secret": core.T("Made a new secret for messages", "İletiler için yeni gizli anahtar oluşturdu"),
-	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
+	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "doctor.aside": core.T("Put a piece of advice aside", "Bir öneriyi kenara koydu"), "doctor.mind": core.T("Took a piece of advice back", "Bir öneriyi geri aldı"), "server.levels": core.T("Changed when a server warns", "Sunucunun ne zaman uyaracağını değiştirdi"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"), "takeover": core.T("Took over sites of another server", "Başka sunucunun sitelerini aktardı"),
 	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
@@ -701,6 +706,107 @@ func chart(points []engine.Sample, of string, most any) template.HTML {
 		k++
 	}
 	return template.HTML(fmt.Sprintf(`<svg class="chart" viewBox="0 0 %g %g" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="%sL%.1f %gL0 %gZ"/><path class="line" d="%s" vector-effect="non-scaling-stroke"/></svg>`, w, h, line.String(), last, h, h, line.String()))
+}
+
+// clock is a moment without its year: 5 Ocak 14:00.
+func clock(at int64, tr bool) string {
+	t := time.Unix(at, 0)
+	m, _, _ := strings.Cut(monthName(t.Format("2006-01"), tr), " ")
+	return t.Format("2 ") + m + t.Format(" 15:04")
+}
+
+// course draws one line over the last days. Where the server was off there is a hole, and the mouse shows what a place
+// of the line stands for. most is the top of the chart, 0 = a little above the largest value.
+func course(points []engine.Sample, of string, most any, days int, tr bool) template.HTML {
+	const w, h, low = 900.0, 150.0, 3.0
+	pick := map[string]func(engine.Sample) (float64, string){
+		"cpu":    func(s engine.Sample) (float64, string) { return s.CPU, fmt.Sprintf("%.0f %%", s.CPU) },
+		"memory": func(s engine.Sample) (float64, string) { return float64(s.Memory), size(float64(s.Memory)) },
+		"disk":   func(s engine.Sample) (float64, string) { return float64(s.Disk), size(float64(s.Disk)) },
+		"traffic": func(s engine.Sample) (float64, string) {
+			return float64(s.In + s.Out), size(float64(s.In+s.Out)) + "/s"
+		},
+	}[of]
+	if len(points) < 2 || pick == nil {
+		return ""
+	}
+	top := toFloat(most)
+	if top == 0 {
+		for _, p := range points {
+			v, _ := pick(p)
+			top = math.Max(top, v)
+		}
+		top = math.Max(top*1.1, 1)
+	}
+	end := points[len(points)-1].At
+	from := min(end-int64(days)*86400, points[0].At)
+	x := func(at int64) float64 { return float64(at-from) / float64(max(end-from, 1)) * w }
+	y := func(p engine.Sample) float64 { v, _ := pick(p); return h - math.Min(v/top, 1)*(h-6) - low }
+	gaps := make([]int64, 0, len(points))
+	for i := 1; i < len(points); i++ {
+		gaps = append(gaps, points[i].At-points[i-1].At)
+	}
+	slices.Sort(gaps)
+	hole := gaps[len(gaps)/2] * 3
+	var line, area, hits strings.Builder
+	open := -1
+	shut := func(i int) {
+		if open >= 0 {
+			fmt.Fprintf(&area, "L%.1f %gL%.1f %gZ", x(points[i].At), h, x(points[open].At), h)
+		}
+	}
+	for i, p := range points {
+		cmd := "L"
+		if i == 0 || p.At-points[i-1].At > hole {
+			if i > 0 {
+				shut(i - 1)
+			}
+			open, cmd = i, "M"
+		}
+		fmt.Fprintf(&line, "%s%.1f %.1f", cmd, x(p.At), y(p))
+		fmt.Fprintf(&area, "%s%.1f %.1f", cmd, x(p.At), y(p))
+	}
+	shut(len(points) - 1)
+	step := (len(points) + 99) / 100
+	for i := 0; i < len(points); i += step {
+		p := points[min(i+step/2, len(points)-1)]
+		left, right := x(points[i].At), w
+		if i+step < len(points) {
+			right = x(points[i+step].At)
+		}
+		_, said := pick(p)
+		fmt.Fprintf(&hits, `<g><title>%s: %s</title><rect class="hit" x="%.1f" y="0" width="%.1f" height="%g"/></g>`, clock(p.At, tr), said, left, math.Max(right-left, 1), h)
+	}
+	edge := func(at int64) string {
+		if days > 90 { // the same day of two years would look the same
+			t := time.Unix(at, 0)
+			return t.Format("2 ") + monthName(t.Format("2006-01"), tr)
+		}
+		return clock(at, tr)
+	}
+	return template.HTML(fmt.Sprintf(`<svg class="chart course" viewBox="0 0 %g %g" preserveAspectRatio="none" aria-hidden="true"><path class="rule" d="M0 %g H%g M0 %g H%g" vector-effect="non-scaling-stroke"/>%s<path class="area" d="%s"/><path class="line" d="%s" vector-effect="non-scaling-stroke"/></svg><p class="axis"><span>%s</span><span>%s</span></p>`,
+		w, h, low, w, h/2, w, hits.String(), area.String(), line.String(), edge(from), edge(end)))
+}
+
+// daily makes one line of a table for each day, the newest first.
+func daily(points []engine.Sample) (out []engine.Sample) {
+	n := 0.0
+	for _, p := range points {
+		day := time.Unix(p.At, 0).Format(time.DateOnly)
+		if len(out) == 0 || time.Unix(out[len(out)-1].At, 0).Format(time.DateOnly) != day {
+			out, n = append(out, p), 1
+			continue
+		}
+		n++
+		l := &out[len(out)-1]
+		near := func(have, next int64) int64 { return have + int64(float64(next-have)/n) }
+		l.CPU += (p.CPU - l.CPU) / n
+		l.Peak = max(l.Peak, p.Peak)
+		l.Memory, l.In, l.Out = near(l.Memory, p.Memory), near(l.In, p.In), near(l.Out, p.Out)
+		l.At, l.Disk, l.DiskAll, l.MemTotal = p.At, p.Disk, p.DiskAll, p.MemTotal
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // bars draws one bar for each day.

@@ -52,6 +52,7 @@ var Topics = []Topic{
 	{"virus", core.T("The virus scan found something", "Virüs taraması bir şey bulunca"), "", false},
 	{"login", core.T("Somebody signs in to my account from a new place", "Hesabıma yeni bir yerden giriş yapılınca"), "", false},
 	{"disk", core.T("The disk of a server is nearly full", "Bir sunucunun diski dolmak üzereyken"), Admin, false},
+	{"load", core.T("A server runs out of memory, or has too much to do", "Bir sunucunun belleği dolunca ya da işi çok yoğunlaşınca"), Admin, false},
 	{"service", core.T("A service was started again, or stopped", "Bir servis yeniden başlatılınca ya da durunca"), Admin, true},
 }
 

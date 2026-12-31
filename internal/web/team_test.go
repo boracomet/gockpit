@@ -198,7 +198,7 @@ func TestRolesAndAddresses(t *testing.T) {
 }
 
 func looks(op string) bool {
-	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim)|account\.usage|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.rescues|site\.doctor|history)`).MatchString(op)
+	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim)|account\.usage|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.(rescues|history)|site\.doctor|history)`).MatchString(op)
 }
 
 // Somebody who looks after one website must not learn that there are others. Every page they can reach is read, in every
@@ -562,5 +562,101 @@ func TestTeamPage(t *testing.T) {
 	}
 	if code := p.json("POST", at+"/remove", "{}", nil); code != 200 || find().ID != 0 {
 		t.Errorf("they are still there: %d", code)
+	}
+}
+
+// Who is on the team is a matter for people: no app password adds, changes or takes off anybody, whoever made it, over the
+// pages, the API or the tools. And nobody of a team passes anything on, least of all more than they have.
+func TestOnlyTheOwnerLeadsTheTeam(t *testing.T) {
+	p, ctx := here.Panel, t.Context()
+	all := func() string {
+		rows, err := p.DB.QueryContext(ctx, `SELECT email, rights, suspended, boss, password FROM users WHERE boss IS NOT NULL ORDER BY id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := ""
+		for rows.Next() {
+			var email, rights, paused, boss, hash string
+			if err := rows.Scan(&email, &rights, &paused, &boss, &hash); err != nil {
+				t.Fatal(err)
+			}
+			out += strings.Join([]string{email, rights, paused, boss, hash}, " ") + "\n"
+		}
+		return out
+	}
+	send := func(secret, path, body string) int {
+		req, _ := http.NewRequest("POST", site.URL+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+secret)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	for i, owner := range []string{"bora@panel.example", "ege@ajans.example", "defne@kahve.example"} {
+		o := somebody(t, owner)
+		m, page := mate(t, owner, panel.SaveMate{Role: panel.RoleAll, Email: "her-" + jsonID(int64(i)) + "@ekip.example"})
+		weak, weakPage := mate(t, owner, panel.SaveMate{Role: panel.RoleMail, Look: true, Email: "az-" + jsonID(int64(i)) + "@ekip.example"})
+		requests := map[string]string{}
+		for _, x := range []*panel.User{m, weak} {
+			at := "/team/" + jsonID(x.ID)
+			requests[at] = `{"email":"` + x.Email + `","role":"all","password":"Uzun-Bir-Parola-79"}`
+			requests[at+"/pause"], requests[at+"/invite"], requests[at+"/remove"] = `{"on":true}`, `{}`, `{"confirm":"`+x.Email+`"}`
+		}
+		requests["/team"] = `{"email":"yeni@ekip.example","role":"all","password":"Uzun-Bir-Parola-79"}`
+		before := all()
+		for who, u := range map[string]*panel.User{"the owner": o, "somebody with everything": m} {
+			u := *u
+			secret, err := p.AddToken(ctx, &u, "Program", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for path, body := range requests {
+				if code := send(secret, path, body); code != http.StatusForbidden && code != http.StatusConflict {
+					t.Errorf("%s: a program of %s at %s: %d", owner, who, path, code)
+				}
+			}
+			// Somebody of a team is no account, so nothing leads to them there either.
+			for _, end := range []string{"", "/remove", "/invite", "/pause", "/extra"} {
+				if code := send(secret, "/customers/"+jsonID(weak.ID)+end, `{"email":"x@ekip.example","name":"x","password":"Uzun-Bir-Parola-79","confirm":"`+weak.Account+`","on":true}`); code < 400 {
+					t.Errorf("%s: a program of %s changes somebody of the team as an account at %q: %d", owner, who, end, code)
+				}
+			}
+			if u.Role == panel.Admin || u.OfAdmin() {
+				for path, body := range map[string]string{"/customers": `{"role":"admin","email":"sahte@panel.example","name":"Sahte","password":"Uzun-Bir-Parola-78"}`,
+					"/settings/post": `{"host":"203.0.113.9","port":25,"from":"panel@evil.example"}`, "/servers/1/hostname": `{"hostname":"panel.evil.example"}`, "/signin/brand": `{"name":"Sahte"}`} {
+					if code := send(secret, path, body); code != http.StatusForbidden && code != http.StatusConflict {
+						t.Errorf("%s: a program of %s at %s: %d", owner, who, path, code)
+					}
+				}
+			}
+		}
+		for who, q := range map[string]person{"somebody with everything": page, "somebody who looks at the mail": weakPage} {
+			for path, body := range requests {
+				if code := q.json("POST", path, body, nil); code != http.StatusForbidden {
+					t.Errorf("%s: %s at %s: %d", owner, who, path, code)
+				}
+			}
+		}
+		if after := all(); after != before {
+			t.Errorf("%s: it was refused and happened all the same\n%s\n%s", owner, before, after)
+		}
+		if p.Setting(ctx, "brand_name") != "" || p.Setting(ctx, "hostname:1") == "panel.evil.example" || p.Post(ctx).Host == "203.0.113.9" {
+			t.Error("the panel was changed")
+		}
+	}
+	// A tool for AI programs shows the team to its owner, and none changes it.
+	_, list := hire(t, "bora@panel.example", "change").ask("tools/list", nil, nil)
+	if len(list.Result.Tools) < 20 {
+		t.Fatalf("%d tools", len(list.Result.Tools))
+	}
+	for _, x := range list.Result.Tools {
+		if strings.Contains(x.Name, "team") && !x.Notes.Look {
+			t.Errorf("%s changes the team", x.Name)
+		}
 	}
 }

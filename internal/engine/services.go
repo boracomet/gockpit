@@ -338,6 +338,9 @@ func (e *Engine) afterFTP(ctx context.Context, log func(string)) error {
 	if err := applyFTP(ctx, nil); err != nil {
 		return err
 	}
+	if err := systemctl(ctx, "restart", "pure-ftpd.service"); err != nil {
+		return err
+	}
 	return systemctl(ctx, "enable", "pure-ftpd.service")
 }
 
@@ -408,10 +411,9 @@ func applyFTP(ctx context.Context, users []core.FTPUser) error {
 	if _, err := write("/etc/pure-ftpd/pureftpd.passwd", b.String(), 0o600); err != nil {
 		return err
 	}
-	if err := run(ctx, "pure-pw", "mkdb", "/etc/pure-ftpd/pureftpd.pdb", "-f", "/etc/pure-ftpd/pureftpd.passwd"); err != nil {
-		return err
-	}
-	return systemctl(ctx, "restart", "pure-ftpd.service")
+	// The server looks into this file at every sign-in. A restart for each change would be one too many soon: after a few of
+	// them systemd starts it no more.
+	return run(ctx, "pure-pw", "mkdb", "/etc/pure-ftpd/pureftpd.pdb", "-f", "/etc/pure-ftpd/pureftpd.passwd")
 }
 
 // E-mail

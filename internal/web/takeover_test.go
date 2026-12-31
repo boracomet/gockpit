@@ -82,6 +82,10 @@ func TestTakeover(t *testing.T) {
 	if code, _ := defne.put("/takeover/put", bytes.Repeat([]byte("a"), core.MaxArchive+1)); code != 422 {
 		t.Errorf("a file that is too large: %d", code)
 	}
+	// Small as an archive and large as a file: the answer says so, and not that there is no website in it.
+	if code, body := defne.put("/takeover/put", packed(t, map[string]string{"etc/nginx/nginx.conf": oldShop + strings.Repeat("# x\n", 1<<19)})); code != 422 || !strings.Contains(string(body), "too much") && !strings.Contains(string(body), "çok fazla") {
+		t.Errorf("an archive with a file that is too large: %d %s", code, body)
+	}
 	if code, body := defne.put("/takeover/put", packed(t, map[string]string{"etc/nginx/nginx.conf": "http { include sites-enabled/*; }", "etc/nginx/sites-enabled/dukkan": oldShop, "../../etc/cron.d/x": "server { server_name kotu.example; }"})); code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
