@@ -70,8 +70,11 @@ for w in "$@"; do
 		one "$w rule" g sites rule $S remove 1; one "$w open" g sites gate $S --open; late "$w China again" "200 HTTP/3.0" from $CN $S /
 		one "$w only Cloudflare" g api POST /sites/$(site $S) '{"only_cloud":true}'
 		late "$w only Cloudflare: not over HTTP/3" 0 eval "from $CN $S / | grep -c '200 '"; ok "$w only Cloudflare: not even from there" 0 eval "from $CF $S / | grep -c '200 '"
+		for x in /index.html /.panel/../index.html /.panel/%2e%2e/index.html /.well-known/../index.html; do ok "$w only Cloudflare: $x" 0 eval "curl -sk --path-as-is -o /dev/null -w '%{http_code}' --interface $HERE --resolve $S:443:$HERE 'https://$S$x' | grep -c 200"; done
 		one "$w open" g api POST /sites/$(site $S) '{"only_cloud":false}'; late "$w open again" "200 HTTP/3.0" from $CN $S /
-		one "$w one site without" g sites set $S --http3 off; late "$w one site without" 0 eval "three $S / | grep -c '200 '"; ok "$w browsers are not sent there" 0 eval "two $S / | grep -ic 'h3='"; ok "$w the other one stays" "200 HTTP/3.0" three $P /index.php
+		one "$w one site without" g sites set $S --http3 off; late "$w browsers forget that the site has it" "alt-svc: clear" eval "two $S / | tr A-Z a-z"; ok "$w browsers are not sent there" 0 eval "two $S / | grep -ic 'h3='"
+		# LiteSpeed has one switch for the whole port: whoever insists gets an answer, by the same rules.
+		[ $f = nginx ] && ok "$w one site without" 0 eval "three $S / | grep -c '200 '"; ok "$w the other one stays" "200 HTTP/3.0" three $P /index.php
 		one "$w firewall" g firewall on; one "$w firewall" g firewall confirm; ok "$w through the firewall" "200 HTTP/3.0" from $TR $P /index.php; ok "$w through the firewall, IPv6" "200 HTTP/3.0" from $TR6 $P /index.php
 		one "$w ban" g firewall ban $CN; one "$w ban" g firewall ban $CN6; ok "$w a banned address" none from $CN $P /index.php; ok "$w a banned address, IPv6" none from $CN6 $P /index.php
 		one "$w unban" g firewall unban $CN; one "$w unban" g firewall unban $CN6; one "$w firewall off" g firewall off
@@ -101,7 +104,8 @@ for w in "$@"; do
 		ok "$n only the head" "image/avif" two $h /foto.jpg -I -H "$CHROME"; ok "$n a part" "206" two $h /foto.jpg -r 0-9 -H "$CHROME"
 		knows $f && ok "$n over HTTP/3" "Content-Type: image/avif" three $h /foto.jpg "$CHROME"
 		ok "$n password" 401 two $h /gizli/ic.jpg -H "$CHROME"; ok "$n with the password" "image/" two $h /gizli/ic.jpg -H "$CHROME" -u nil:Klasor-Parola-2026
-		for x in /.pictures/avif/gizli/ic.jpg /.panel/pictures/avif/gizli/ic.jpg /%2Epanel/pictures/avif/gizli/ic.jpg /.panel//pictures/avif/gizli/ic.jpg /x/../.panel/pictures/webp/gizli/ic.jpg /.panel/pictures/plain/gizli/ic.jpg //.panel/pictures/avif/gizli/ic.jpg /.panel/./pictures/avif/gizli/ic.jpg /.PANEL/pictures/avif/gizli/ic.jpg; do
+		N=$(sed -n "s#^context \(/.panel/pictures[^/]*\)/avif/.*#\1#p" $(grep -l "sites/$h/" /etc/gockpit/sites/*/litespeed.conf 2>/dev/null) /dev/null | head -1); N=${N:-/.panel/pictures}; n6=${N#/.panel/}
+		for x in $N/avif/gizli/ic.jpg /x/..$N/webp/gizli/ic.jpg /.$N/plain/gizli/ic.jpg /.panel/./$n6/avif/gizli/ic.jpg /.panel/x/../$n6/avif/gizli/ic.jpg /x/%2e%2e$N/webp/gizli/ic.jpg /%2Epanel/$n6/webp/gizli/ic.jpg /.pane%6C/$n6/webp/gizli/ic.jpg /.panel//$n6/webp/gizli/ic.jpg /.panel%2F$n6/webp/gizli/ic.jpg /.pictures/avif/gizli/ic.jpg /.panel/pictures/avif/gizli/ic.jpg /%2Epanel/pictures/avif/gizli/ic.jpg /.panel//pictures/avif/gizli/ic.jpg /x/../.panel/pictures/webp/gizli/ic.jpg /.panel/pictures/plain/gizli/ic.jpg //.panel/pictures/avif/gizli/ic.jpg /.panel/./pictures/avif/gizli/ic.jpg /.PANEL/pictures/avif/gizli/ic.jpg; do
 			ok "$n no other way to it: $x" closed eval "two $h '$x' -H '$CHROME' | head -1 | grep -q ' 40[134]\| 301' || grep -q 'sayfa' /tmp/http3.body && echo closed"
 		done
 		one "$n hotlink" g sites set $h --hotlink on; late "$n borrowed" " 403" two $h /foto.jpg -H "$CHROME" -e https://baska.example/; ok "$n own page" "image/avif" two $h /foto.jpg -H "$CHROME" -e https://$h/; one "$n hotlink off" g sites set $h --hotlink off

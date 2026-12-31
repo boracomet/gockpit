@@ -33,6 +33,8 @@ func rulesOf(s *core.Site) rules {
 	}
 	if front() == "nginx" && http3For(s) { // LiteSpeed says it by itself
 		standard = append(standard, core.Standard{Name: "Alt-Svc", Value: `h3=":443"; ma=86400`})
+	} else if s.NoHTTP3 && http3On() { // browsers remember it for days
+		standard = append(standard, core.Standard{Name: "Alt-Svc", Value: "clear"})
 	}
 	// PHP has to see the address the visitor asked for. Behind another web server it does only when the one that runs PHP
 	// follows the rules.

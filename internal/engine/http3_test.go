@@ -88,6 +88,9 @@ func TestHTTP3InNginx(t *testing.T) {
 	off, cloud := site, site
 	off.NoHTTP3, cloud.OnlyCloud = true, true
 	quic(off, "a site without it")
+	if text, _ := nginxText(&off); !strings.Contains(text, `add_header Alt-Svc "clear"`) && !strings.Contains(text, "add_header Alt-Svc clear") {
+		t.Error("browsers that know the site by HTTP/3 are not told to forget it")
+	}
 	quic(cloud, "a site for Cloudflare only")
 	with3(t, false)
 	quic(site, "a server without the module")
@@ -137,18 +140,24 @@ func TestPicturesInWebServers(t *testing.T) {
 	must("apache", a.Apache(), nil, `RewriteCond %{HTTP:CF-Ray} ^$`, `RewriteCond %{REQUEST_URI} -U`, "[T=image/avif,NS,END]", "AllowOverride None", `ExpiresByType image/webp "access plus 3600 seconds"`, "Header merge Vary Accept")
 	ls := site
 	ls.Web = "openlitespeed"
+	old := lsKey
+	lsKey = func() (string, error) { return "secret", nil }
+	t.Cleanup(func() { lsKey = old })
 	c := copiesOf(&ls)
+	if other, _ := lsAddress(ls.ID + 1); len(c.At) != len(lsPictures)+33 || c.At == other {
+		t.Errorf("the address of the copies can be guessed: %q, %q", c.At, other)
+	}
 	c.Skip, c.Realm = []string{"/intern(?:/|$)"}, "door"
-	must("litespeed", c.LsRules(), nil, "/"+pictures.Folder+"/ruled -f", "!^/intern(?:/|$)", "/.panel/pictures/plain%{REQUEST_URI}")
+	must("litespeed", c.LsRules(), nil, "/"+pictures.Folder+"/ruled -f", "!^/intern(?:/|$)", c.At+"plain%{REQUEST_URI}")
 	files.Web = "openlitespeed"
 	must("litespeed, only files", copiesOf(&files).LsRules(), nil, "NO /ruled")
 	d := lsData{S: &ls, Alone: true, X: extrasOf(&ls), W: rulesOf(&ls), Small: c}
 	text, err = render(lsSite, d)
-	must("open", text, err, "context /.panel/pictures/avif/", "realm door", "addMIMEType image/webp jpg", "enable 0", "RewriteCond %{REQUEST_URI} ^/*\\.panel/+pictures")
-	if strings.Index(text, "+pictures\nRewriteRule .* - [F,L]") > strings.Index(text, lsPictures+"avif%{REQUEST_URI} [L]") {
+	must("open", text, err, "context "+c.At+"avif/", "realm door", "addMIMEType image/webp jpg", "enable 0", "RewriteCond %{REQUEST_URI} /\\.panel/(.*/)?pictures [NC]", lsDots)
+	if strings.Index(text, "?pictures [NC]\nRewriteRule .* - [F,L]") > strings.Index(text, c.At+"avif%{REQUEST_URI} [L]") || strings.Index(text, lsDots) > strings.Index(text, "?pictures [NC]") {
 		t.Error("the way in from outside is closed too late")
 	}
-	must("paid", lsXMLSite(d), nil, "<uri>/.panel/pictures/avif/</uri>", "<realm>door</realm>", "/.panel/pictures/webp%{REQUEST_URI}")
+	must("paid", lsXMLSite(d), nil, "<uri>"+c.At+"avif/</uri>", "<realm>door</realm>", c.At+"webp%{REQUEST_URI}")
 	d.Small = nil
 	text, err = render(lsSite, d)
 	must("without", text, err, "NO pictures")

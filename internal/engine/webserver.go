@@ -864,7 +864,7 @@ context /.well-known/acme-challenge/ {
   allowBrowse 1
 }
 {{- range .Small.LsFolders}}
-context /.panel/pictures/{{index . 0}}/ {
+context {{$.Small.At}}{{index . 0}}/ {
   location {{index . 1}}
   allowBrowse 1
   {{- with index . 2}}
@@ -969,6 +969,7 @@ rewrite {
   enable 1
   autoLoadHtaccess {{if .S.PHP.Version}}1{{else}}0{{end}}
   rules <<<END_rules
+{{.Dots}}
 {{- with .Small.LsGuard}}
 {{.}}
 {{- end}}
@@ -1013,6 +1014,12 @@ type lsData struct {
 	G                                                   gate
 	W                                                   rules
 }
+
+// OpenLiteSpeed shows rules the address as it was written, but opens the file it means: /.panel/../page would pass a rule
+// that leaves out /.panel/. No browser asks like that, so nobody gets anything that way.
+const lsDots = "RewriteCond %{REQUEST_URI} \"/\\.\\.?(/|$)\"\nRewriteRule .* - [F,L]\n"
+
+func (d lsData) Dots() string { return lsDots }
 
 // Handler is the kind of program behind a proxy site.
 func (d lsData) Handler() string {
@@ -1190,7 +1197,7 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 
 func lsXMLSite(d lsData) string {
 	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", cmp.Or(d.W.Index, "index.html"))))
-	rules := d.Small.LsGuard() + "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
+	rules := lsDots + d.Small.LsGuard() + "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
 	contexts := in("contextList", in("context", n("type", "NULL"), n("uri", "/.well-known/acme-challenge/"), n("location", d.Acme+"/.well-known/acme-challenge/"), n("allowBrowse", "1")), in("context", n("type", "NULL"), n("uri", "/.panel/"), n("location", d.Pages+"/"), n("allowBrowse", "1")))
 	if d.S.ID == 0 {
 		v.Kids = append(v.Kids, in("customErrorPages", in("errorPage", n("errCode", "404"), n("url", "/nothing.html"))), contexts,
@@ -1274,7 +1281,7 @@ func lsXMLSite(d lsData) string {
 		v.Kids = append(v.Kids, pages)
 	}
 	for i, f := range d.Small.LsFolders() {
-		c := in("context", n("type", "NULL"), n("uri", lsPictures+f[0]+"/"), n("location", f[1]), n("allowBrowse", "1"), n("extraHeaders", "Vary: Accept"), in("rewrite", n("enable", "0")))
+		c := in("context", n("type", "NULL"), n("uri", d.Small.At+f[0]+"/"), n("location", f[1]), n("allowBrowse", "1"), n("extraHeaders", "Vary: Accept"), in("rewrite", n("enable", "0")))
 		if f[2] != "" {
 			c.Kids = append(c.Kids, n("addMIMEType", f[2]))
 		}

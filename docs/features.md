@@ -12,6 +12,8 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Who gets in, per site: only some countries or everybody but some, rules by address, country, page, kind of request and robot, read from the top as in a firewall, ready ones for WordPress, and a try-out for any visitor (not with LiteSpeed Enterprise in front)
 - Rules about addresses, headers and files without knowing a web server: a form, ready ones, and the .htaccess file of the site, which works with nginx too and is followed when it changes. Rules of another server (.htaccess or nginx) are translated line by line, and those of a site can be written out for Apache, nginx or OpenLiteSpeed (not tested with LiteSpeed Enterprise)
 - Blocked addresses, request limit, ModSecurity with the OWASP rules, page cache
+- HTTP/3 with Nginx (where the system's package has it: Debian 13 and newer, not Debian 12) and LiteSpeed, a switch for the server and one per site. Apache has none, and the page says so. A site that opens only through Cloudflare does not listen to it with Nginx. LiteSpeed has one port for all: a site that is switched off is no longer announced, but answers whoever insists, by the same rules
+- Smaller pictures: browsers that know AVIF or WebP get a small copy of a JPEG or PNG, made in the background by the customer's own user within the limits of the package. The copies count as disk space, go with the original and stay out of backups; the page says how much they save. Not for sites that hand out their files themselves, not for visitors through Cloudflare, not for pictures above 40 megapixels; with LiteSpeed not for pictures a rule in .htaccess could touch (not tested with LiteSpeed Enterprise)
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB and PostgreSQL with a table view, SQL, import and export
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
@@ -49,7 +51,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Watching every site, messages to Telegram, Slack or an address of your own | P L | next |
 | A tool that finds and repairs what is wrong with the server | C P | next |
 | Take over settings of an existing nginx or Apache server | - | next |
-| HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |
 | Virus scan | C P Y | later |
 | API description, billing (WHMCS) | C P Y | later |

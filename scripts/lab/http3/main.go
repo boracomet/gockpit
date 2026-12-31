@@ -67,7 +67,7 @@ func ask(to, from, name, path, who, data string, headers []string, show, early b
 		return err
 	}
 	if data != "" {
-		req.Method, req.Body = http.MethodPost, io.NopCloser(strings.NewReader(data))
+		req.Method, req.Body, req.ContentLength = http.MethodPost, io.NopCloser(strings.NewReader(data)), int64(len(data)) // browsers say how long a form is
 	}
 	if u, p, ok := strings.Cut(who, ":"); ok {
 		req.SetBasicAuth(u, p)

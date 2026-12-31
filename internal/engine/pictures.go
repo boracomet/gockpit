@@ -3,6 +3,10 @@ package engine
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -373,6 +377,7 @@ type copies struct {
 	Ruled bool
 	Skip  []string // LiteSpeed: folders with a password, as patterns
 	Realm string   // LiteSpeed: the password of the whole site
+	At    string   // LiteSpeed: the address of the copies
 }
 
 func copiesOf(s *core.Site) *copies {
@@ -380,6 +385,13 @@ func copiesOf(s *core.Site) *copies {
 		return nil
 	}
 	c := &copies{Dir: siteDir(s), Root: filepath.Join(siteDir(s), s.Public), To: filepath.Join(siteDir(s), pictures.Folder), Ruled: s.Kind == core.KindPHP && s.LiteSpeed()}
+	if s.LiteSpeed() || front() == "openlitespeed" || front() == "litespeed" {
+		var err error
+		if c.At, err = lsAddress(s.ID); err != nil {
+			slog.Error("the copies of pictures have no address", "site", s.ID, "err", err)
+			return nil
+		}
+	}
 	for _, k := range s.Rules.Keep {
 		if k.Type == "image/jpeg" || k.Type == "image/png" {
 			c.Keep = max(c.Keep, k.Time)
@@ -420,14 +432,46 @@ RewriteRule ^ "%[3]s/%[1]s%%{REQUEST_URI}" [T=image/%[1]s,NS,END]
 }
 
 // The rules of LiteSpeed lead to a folder below /.panel/, because it needs an address to know the kind of a file by. Nobody
-// may ask for one from outside: the rules of the site would not have been asked.
-const lsPictures = "/.panel/pictures/"
+// may ask for one from outside: the rules of the site would not have been asked. The first rule refuses it, and should that
+// ever read an address in another way than LiteSpeed does, the name of the folder cannot be guessed.
+const lsPictures = "/.panel/pictures-"
+
+var lsSecret sync.Mutex
+
+// lsKey is the secret of this server the names are made of.
+var lsKey = func() (string, error) {
+	lsSecret.Lock()
+	defer lsSecret.Unlock()
+	type secret struct {
+		Key string `json:"key"`
+	}
+	k, err := load[secret]("web", "pictures")
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return "", err
+	}
+	if k.Key != "" {
+		return k.Key, nil
+	}
+	k.Key = rand.Text()
+	return k.Key, save("web", "pictures", k)
+}
+
+// lsAddress is another one for each site, so that nobody learns that of a neighbour from the own.
+func lsAddress(id int64) (string, error) {
+	key, err := lsKey()
+	if err != nil {
+		return "", err
+	}
+	h := hmac.New(sha256.New, []byte(key))
+	h.Write([]byte(siteName(id)))
+	return lsPictures + hex.EncodeToString(h.Sum(nil)[:16]) + "/", nil
+}
 
 func (c *copies) LsGuard() string {
 	if c == nil {
 		return ""
 	}
-	return "RewriteCond %{REQUEST_URI} ^/*\\.panel/+pictures\nRewriteRule .* - [F,L]\n"
+	return "RewriteCond %{REQUEST_URI} /\\.panel/(.*/)?pictures [NC]\nRewriteRule .* - [F,L]\n"
 }
 
 func (c *copies) LsRules() string {
@@ -447,7 +491,7 @@ func (c *copies) LsRules() string {
 		for _, a := range asks {
 			b.WriteString("RewriteCond " + a + "\n")
 		}
-		b.WriteString("RewriteRule .* " + lsPictures + to + "%{REQUEST_URI} [L]\n")
+		b.WriteString("RewriteRule .* " + c.At + to + "%{REQUEST_URI} [L]\n")
 	}
 	for _, k := range pictureKinds {
 		rule(k, "%{HTTP:CF-Ray} ^$", "%{HTTP_ACCEPT} image/"+k, c.To+"/"+k+"%{REQUEST_URI} -f")
