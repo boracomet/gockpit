@@ -135,7 +135,10 @@ func syncFiles(ctx context.Context, s Source, account string) error {
 	if !a.Shell {
 		from, to = from+"/sites", to+"/sites"
 	}
-	return s.do(ctx, false, job{uid: strconv.Itoa(uid), change: []string{to + ":/to"}, out: io.Discard}, "restore", "--no-lock", s.Snap+":"+from, "--target", "/to", "--overwrite", "if-changed", "--delete")
+	if err := s.do(ctx, false, job{uid: strconv.Itoa(uid), change: []string{to + ":/to"}, out: io.Discard}, "restore", "--no-lock", s.Snap+":"+from, "--target", "/to", "--overwrite", "if-changed", "--delete"); err != nil || a.Shell {
+		return err
+	}
+	return s.beside(ctx, a.Name, true)
 }
 
 func vaultFile(r *http.Request) (string, string, error) {
@@ -217,7 +220,7 @@ func (e *Engine) mailGet(w http.ResponseWriter, r *http.Request) {
 	defer root.Close()
 	if err := tarRoot(root, "", w, func(p string, st fs.FileInfo) bool {
 		in := path.Base(path.Dir(p))
-		return st.IsDir() || st.Mode().IsRegular() && (in == "cur" || in == "new") && st.ModTime().Unix() >= since
+		return st.IsDir() || st.Mode().IsRegular() && (in == "cur" || in == "new") && changed(st).Unix() >= since // the time of the file is the one of the letter, which may be old
 	}); err != nil {
 		panic(http.ErrAbortHandler)
 	}

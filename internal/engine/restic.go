@@ -678,6 +678,7 @@ func (r Repo) erase(ctx context.Context) error {
 type Entry struct {
 	Name string `json:"name"`
 	Dir  bool   `json:"dir"`
+	Link bool   `json:"link,omitempty"`
 	Size int64  `json:"size"`
 	At   int64  `json:"at"`
 }
@@ -713,7 +714,7 @@ func (r Repo) look(ctx context.Context, snap, at string) (all []Entry, dir bool,
 		case n.Path == at:
 			all = append(all, Entry{Name: n.Name, Size: n.Size, At: n.Mtime.Unix()})
 		case path.Dir(n.Path) == at && len(all) < 10_000:
-			all = append(all, Entry{Name: n.Name, Dir: n.Type == "dir", Size: n.Size, At: n.Mtime.Unix()})
+			all = append(all, Entry{Name: n.Name, Dir: n.Type == "dir", Link: n.Type == "symlink", Size: n.Size, At: n.Mtime.Unix()})
 		}
 	}
 }

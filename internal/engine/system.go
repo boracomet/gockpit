@@ -406,6 +406,14 @@ func applyAccount(ctx context.Context, a core.Account) error {
 			return err
 		}
 	}
+	if a.Suspended { // who is inside already would stay there: SFTP, SSH and scheduled jobs that run
+		endAll(ctx, a.Name, uid)
+		if exists("/etc/systemd/system/" + tunnelUnit(a.Name)) { // it leads to the page that says so, or to the new server
+			if err := systemctl(ctx, "start", "--no-block", tunnelUnit(a.Name)); err != nil {
+				return err
+			}
+		}
+	}
 	a.Password = ""
 	return save("accounts", a.Name, a)
 }
@@ -503,6 +511,12 @@ func quotaOn(ctx context.Context) bool {
 	return strings.Contains(s, "is on") || strings.Contains(s, "enforced")
 }
 
+// endAll ends every program of a customer.
+func endAll(ctx context.Context, name string, uid int) {
+	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
+	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
+}
+
 func (e *Engine) removeAccount(ctx context.Context, name string) error {
 	if _, err := owned(name); err != nil {
 		return err
@@ -525,8 +539,7 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 	if err := e.putTunnel(ctx, name, "", quiet); err != nil {
 		return err
 	}
-	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
-	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
+	endAll(ctx, name, uid)
 	// Root never follows a link here: RemoveAll removes the links themselves.
 	if err := os.RemoveAll(home(name)); err != nil {
 		return err

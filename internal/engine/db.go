@@ -96,6 +96,8 @@ func (e *Engine) databases() {
 			return nil, core.Bad("password", core.T("Use at least 8 characters.", "En az 8 karakter kullanın."))
 		}
 		if in.Engine == "mariadb" {
+			visits.Lock()
+			defer visits.Unlock()
 			h := nativeHash(in.Password)
 			return nil, mariadb(ctx, "ALTER USER '"+in.User+"'@'localhost' IDENTIFIED BY PASSWORD '"+h+"', '"+in.User+"'@'127.0.0.1' IDENTIFIED BY PASSWORD '"+h+"';", nil)
 		}
@@ -202,15 +204,20 @@ func dumpDB(ctx context.Context, d Database, w io.Writer) error {
 
 var reDefiner = regexp.MustCompile("DEFINER=`[^`]*`@`[^`]*`")
 
-// guest makes a database user for one visit that can reach nothing but this one database. done takes it away again.
+// guest opens a way in for one visit that leads to nothing but this one database. done closes it again.
 func guest(ctx context.Context, d Database, clean bool) (name, pw string, done func(), err error) {
 	name, pw = "visit_"+core.Secret(5), core.Secret(20)
 	if d.Engine == "mariadb" {
-		q := ""
 		if clean {
-			q = "DROP DATABASE IF EXISTS `" + d.Name + "`; CREATE DATABASE `" + d.Name + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+			if err := mariadb(ctx, "DROP DATABASE IF EXISTS `"+d.Name+"`; CREATE DATABASE `"+d.Name+"` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", nil); err != nil {
+				return "", "", nil, err
+			}
 		}
-		q += "CREATE USER '" + name + "'@'localhost' IDENTIFIED BY '" + pw + "'; GRANT ALL PRIVILEGES ON `" + pattern(d.Name) + "`.* TO '" + name + "'@'localhost';"
+		if own := ownUser(ctx, d); own != "" {
+			done, err := visitAs(ctx, own, pw)
+			return own, pw, done, err
+		}
+		q := "CREATE USER '" + name + "'@'localhost' IDENTIFIED BY '" + pw + "'; GRANT ALL PRIVILEGES ON `" + pattern(d.Name) + "`.* TO '" + name + "'@'localhost';"
 		return name, pw, func() {
 			_ = mariadb(context.WithoutCancel(ctx), "DROP USER IF EXISTS '"+name+"'@'localhost';", nil)
 		}, mariadb(ctx, q, nil)
@@ -236,10 +243,6 @@ func guest(ctx context.Context, d Database, clean bool) (name, pw string, done f
 // loadDB plays SQL from outside. The clients of both databases can start programs and read files, so they run as the
 // customer.
 func loadDB(ctx context.Context, d Database, r io.Reader, clean bool) error {
-	uid, gid, err := idsOf(d.Account)
-	if err != nil {
-		return err
-	}
 	tmp, pw, done, err := guest(ctx, d, clean)
 	if done != nil {
 		defer done()
@@ -247,14 +250,14 @@ func loadDB(ctx context.Context, d Database, r io.Reader, clean bool) error {
 	if err != nil {
 		return err
 	}
-	as := []string{"--reuid", strconv.Itoa(uid), "--regid", strconv.Itoa(gid), "--clear-groups", "--no-new-privs", "--"}
 	if d.Engine == "mariadb" {
 		pr, pw2 := io.Pipe()
 		go func() { pw2.CloseWithError(withoutDefiner(pw2, r)) }()
 		defer pr.Close()
-		err = cmd{name: "setpriv", args: append(as, "mariadb", "--no-defaults", "--user="+tmp, "--socket=/run/mysqld/mysqld.sock", d.Name), env: []string{"MYSQL_PWD=" + pw, "HOME=/nonexistent"}, in: pr, dir: "/"}.run(ctx)
+		// In binary mode only the server reads the lines: "\!" would start a program here.
+		err = client(ctx, d.Account, "MYSQL_PWD="+pw, pr, nil, "mariadb", "--no-defaults", "--binary-mode", "--user="+tmp, "--socket=/run/mysqld/mysqld.sock", d.Name)
 	} else {
-		err = cmd{name: "setpriv", args: append(as, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", tmp, d.Name), env: []string{"PGPASSWORD=" + pw, "HOME=/nonexistent"}, in: r, out: io.Discard, dir: "/"}.run(ctx)
+		err = client(ctx, d.Account, "PGPASSWORD="+pw, older(r), io.Discard, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", tmp, d.Name)
 	}
 	var te *toolError
 	if errors.As(err, &te) {

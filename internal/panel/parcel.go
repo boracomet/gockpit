@@ -735,7 +735,16 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 	err := func() error {
 		defer p.lock(-b.t.Server)()
 		for _, m := range mail {
-			err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+			// Nothing of an earlier owner of the domain may be left, or it would lie in the new mailboxes.
+			n := 0
+			err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE name = ?`, m.Domain).Scan(&n)
+			if err == nil && n == 0 {
+				err = p.clearMail(ctx, b.t.Server, nil, []string{m.Domain})
+			}
+			if !b.step(ctx, m.Domain, err) {
+				continue
+			}
+			err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
 				var id, owner int64
 				err := tx.QueryRowContext(ctx, `SELECT id, user FROM mail_domains WHERE name = ?`, m.Domain).Scan(&id, &owner)
 				if err != nil && !errors.Is(err, sql.ErrNoRows) {
