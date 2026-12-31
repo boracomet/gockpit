@@ -138,7 +138,11 @@ func (e *Engine) system() {
 			_ = systemctl(ctx, "enable", unit)
 			_ = systemctl(ctx, "reset-failed", unit)
 		}
-		return nil, systemctl(ctx, in.Do, unit)
+		err := systemctl(ctx, in.Do, unit)
+		if in.Do == "stop" {
+			_ = systemctl(ctx, "reset-failed", unit) // some end with an error even when they were asked to
+		}
+		return nil, err
 	})
 	add(e, "sys.reboot", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
 		return nil, run(ctx, "shutdown", "-r", "+1", brand.Name)

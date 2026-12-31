@@ -245,9 +245,11 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 			if err := systemctl(ctx, "disable", "--now", webUnit(was)); err != nil {
 				return err
 			}
+			_ = systemctl(ctx, "reset-failed", webUnit(was)) // LiteSpeed says 255 when it is asked to stop
 		}
 		if name != "nginx" && name != "apache" || name == "nginx" && was == "openlitespeed" {
 			_ = systemctl(ctx, "stop", "lsws.service") // it has to let go of its old ports
+			_ = systemctl(ctx, "reset-failed", "lsws.service")
 		}
 		if err := systemctl(ctx, "enable", webUnit(name)); err != nil {
 			return err
@@ -271,6 +273,7 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 		_ = systemctl(ctx, "daemon-reload")
 		if was != name {
 			_ = systemctl(ctx, "disable", "--now", webUnit(name))
+			_ = systemctl(ctx, "reset-failed", webUnit(name))
 		}
 		_ = systemctl(ctx, "enable", webUnit(was))
 		_ = systemctl(ctx, "restart", webUnit(was))
