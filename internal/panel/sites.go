@@ -93,6 +93,9 @@ type NewSite struct {
 	Pass    string    `json:"password" form:"password"`
 	Email   string    `json:"email" form:"email"`
 	IonCube bool      `json:"ioncube" form:"ioncube"`
+
+	old  *core.OldSite // the site of another server it takes over
+	copy bool          // with its files, which lie on this server
 }
 
 // Made is the answer to a new site.
@@ -101,6 +104,7 @@ type Made struct {
 	Task     int64  `json:"task"`
 	Admin    string `json:"admin,omitempty"`
 	Password string `json:"password,omitempty"`
+	name     string
 }
 
 // usual is the version a site gets when nobody chose one: the newest that is installed and still looked after.
@@ -118,30 +122,40 @@ func (p *Panel) usual(ctx context.Context, server int64, kind core.Kind) string 
 	return best
 }
 
-func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err error) {
-	t, err := p.Person(ctx, u, in.User)
+func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (Made, error) {
+	m, work, err := p.newSite(ctx, u, in)
 	if err != nil {
 		return m, err
 	}
+	m.Task, err = p.Start(ctx, u, core.Tf("Create %s", "%s oluşturuluyor", m.name), siteLink(m.ID), work)
+	return m, err
+}
+
+// newSite writes a new site down. The work that makes it true comes back, for whoever runs it.
+func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work func(ctx context.Context, log func(string)) error, err error) {
+	t, err := p.Person(ctx, u, in.User)
+	if err != nil {
+		return m, nil, err
+	}
 	if t.Suspended {
-		return m, errPaused
+		return m, nil, errPaused
 	}
 	if t.Over {
-		return m, core.Conflict(core.T("The traffic of this month is used up, so new websites wait too. A larger package opens them at once.", "Bu ayın trafiği bitti, yeni siteler de bekliyor. Daha büyük bir paket hemen açar."))
+		return m, nil, core.Conflict(core.T("The traffic of this month is used up, so new websites wait too. A larger package opens them at once.", "Bu ayın trafiği bitti, yeni siteler de bekliyor. Daha büyük bir paket hemen açar."))
 	}
 	if err := p.room(ctx, &t, "domains"); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	s := core.Site{ID: 1, Account: t.Account, Domain: in.Domain, Kind: in.Kind, Web: in.Web, Cert: "acme", ForceHTTPS: true, Proxy: in.Proxy, Git: core.Git{URL: in.GitURL, Branch: in.Branch}}
 	if in.App != "" {
 		a, ok := AppByName(in.App)
 		if !ok {
-			return m, core.ErrNotFound
+			return m, nil, core.ErrNotFound
 		}
 		s.Kind, s.Public = a.Kind, a.Public
 		if a.DB != "" {
 			if err := p.room(ctx, &t, "databases"); err != nil {
-				return m, err
+				return m, nil, err
 			}
 		}
 	}
@@ -154,29 +168,34 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 	case s.Kind.App():
 		s.App = core.App{Version: in.Version, Start: in.Start}
 		if !t.Limits.Apps {
-			return m, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
+			return m, nil, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
 		}
 	}
 	// People who come from other panels expect that a .htaccess file works.
 	s.Rules.Follow = s.Kind == core.KindPHP || s.Kind == core.KindStatic
+	if in.old != nil {
+		o := in.old.Site
+		o.ID, o.Account, o.Web, o.Cert, o.App, o.PHP.Version = s.ID, s.Account, s.Web, s.Cert, s.App, s.PHP.Version
+		s = o
+	}
 	if strings.TrimSpace(in.Domain) == "" {
 		// Somebody who has no domain yet gets a name that leads nowhere. A test address shows the site to others.
 		in.Domain, in.WWW = strings.ReplaceAll(t.Account, "_", "-")+"-"+strings.ToLower(rand.Text()[:4])+core.NoName, false
 	}
 	if s.Domain, err = core.Domain("domain", in.Domain); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	if s.Nameless() {
-		s.Cert, s.ForceHTTPS = "self", false
+		s.Cert, s.ForceHTTPS = "self", s.ForceHTTPS && in.old != nil // an old site keeps its way
 	}
 	if in.WWW && !strings.HasPrefix(s.Domain, "www.") {
 		s.Aliases = []string{"www." + s.Domain}
 	}
 	if err := s.Clean(); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	if err := p.rules(ctx, u, &core.Site{}, &s); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	if in.App != "" {
 		if in.Email == "" {
@@ -186,12 +205,12 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 			in.Admin = t.Account
 		}
 		if err := core.LoginName("admin", in.Admin); err != nil {
-			return m, err
+			return m, nil, err
 		}
 		if in.Pass == "" {
 			in.Pass = core.Password()
 		} else if err := p.checkPassword(in.Pass, in.Email, in.Admin); err != nil {
-			return m, err
+			return m, nil, err
 		}
 		if in.Title == "" {
 			in.Title = core.ShowDomain(s.Domain)
@@ -205,7 +224,7 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 		err = c.Call(ctx, "site.last", struct{}{}, &last, nil)
 	}
 	if err != nil {
-		return m, err
+		return m, nil, err
 	}
 	err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
 		if err := p.claim(ctx, tx, &t, 0, s.Names()); err != nil {
@@ -222,11 +241,11 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 		return keepSpec(ctx, tx, &s)
 	})
 	if err != nil {
-		return m, err
+		return m, nil, err
 	}
-	m.ID = s.ID
+	m.ID, m.name = s.ID, core.ShowDomain(s.Domain)
 	p.Audit(ctx, u, "site.add", s.Domain)
-	m.Task, err = p.Start(ctx, u, core.Tf("Create %s", "%s oluşturuluyor", core.ShowDomain(s.Domain)), siteLink(s.ID), func(ctx context.Context, log func(string)) error {
+	return m, func(ctx context.Context, log func(string)) error {
 		if err := p.bringUp(ctx, &t, &s, log); err != nil {
 			_, _ = p.DB.ExecContext(context.WithoutCancel(ctx), `DELETE FROM sites WHERE id = ?`, s.ID)
 			return err
@@ -234,6 +253,11 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 		site, err := scanSite(p.DB.QueryRowContext(ctx, `SELECT `+siteCols+` WHERE s.id = ?`, s.ID).Scan)
 		if err != nil {
 			return err
+		}
+		if in.old != nil && in.copy {
+			if err := p.copyOld(ctx, u, &t, &site, in.old, log); err != nil {
+				return err
+			}
 		}
 		p.cloudNames(ctx, &site, nil, log)
 		log("› SSL")
@@ -248,8 +272,7 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 			return err
 		}
 		return nil
-	})
-	return m, err
+	}, nil
 }
 
 func (p *Panel) bringUp(ctx context.Context, t *User, s *core.Site, log func(string)) error {
