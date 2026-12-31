@@ -62,6 +62,7 @@ type Panel struct {
 	Google    *auth.Issuer
 	Lookup    func(ctx context.Context, name string) ([]netip.Addr, error)
 	questions map[string]question // about passkeys, see askNew
+	links     links
 	pictures  sync.Mutex
 	reach     func(ctx context.Context, c *wire.Client, names []string) (yes, no []string, err error)
 	orderCert func(ctx context.Context, user, server int64, names []string, log func(string)) (cert, key string, err error)

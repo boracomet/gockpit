@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1100,6 +1101,76 @@ func TestProgramsAndAdministrators(t *testing.T) {
 	}
 	if _, err := p.DB.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, other.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A shop leads its customer on into the panel. The link stands for the password, once, and for nothing more.
+func TestLinks(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	bora, selin := somebody(t, "bora@panel.example"), somebody(t, "selin@butik.example")
+	plans, err := p.Plans(ctx, bora)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := plans[slices.IndexFunc(plans, func(x panel.Plan) bool { return x.Role == panel.Customer })].ID
+	olga, err := p.AddPerson(ctx, bora, panel.NewPerson{Role: panel.Customer, Email: "link@butik.example", Name: "Olga", Password: "Uzun-Bir-Parola-79", Plan: plan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = p.DB.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, olga.ID) }()
+	made := func(u *panel.User, id int64) string {
+		t.Helper()
+		to, err := p.SignInLink(ctx, u, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, path, _ := strings.Cut(to, "/login/")
+		return "/login/" + path
+	}
+	for name, bad := range map[string]struct {
+		u  *panel.User
+		id int64
+	}{"an administrator": {bora, bora.ID}, "a customer for a neighbour": {&olga, selin.ID}, "a customer for themself": {&olga, olga.ID}} {
+		if to, err := p.SignInLink(ctx, bad.u, bad.id); err == nil {
+			t.Errorf("%s: %s", name, to)
+		}
+	}
+
+	link := made(bora, olga.ID)
+	b := at(t, "main.example")
+	if status, path, body := b.page(link); status != 200 || path != "/" || !strings.Contains(body, "Olga") {
+		t.Fatalf("%d %s", status, path)
+	}
+	if status, _, _ := at(t, "main.example").page(link); status != 401 {
+		t.Errorf("a second time: %d", status)
+	}
+	old := made(bora, olga.ID)
+	made(bora, olga.ID)
+	if status, _, _ := at(t, "main.example").page(old); status != 401 {
+		t.Errorf("an older one still works: %d", status)
+	}
+
+	// Who is signed in as somebody else is asked first, and the question does not use the link up.
+	link = made(bora, selin.ID)
+	status, path, body := b.page(link)
+	if status != 200 || !strings.HasPrefix(path, "/login/link") || !strings.Contains(body, "Selin") || !strings.Contains(body, "Olga") {
+		t.Fatalf("%d %s %s", status, path, body)
+	}
+	_, word, _ := strings.Cut(link, "word=")
+	if status, path, body := b.form("/login/link", url.Values{"word": {word}}); status != 200 || path != "/" || !strings.Contains(body, "Selin") {
+		t.Errorf("%d %s", status, path)
+	}
+
+	// The second step stays.
+	if _, err := p.DB.ExecContext(ctx, `UPDATE users SET totp = 'x', totp_on = 1 WHERE id = ?`, olga.ID); err != nil {
+		t.Fatal(err)
+	}
+	c := at(t, "main.example")
+	if _, path, _ := c.page(made(bora, olga.ID)); path != "/login/second" {
+		t.Errorf("without the second step: %s", path)
+	}
+	if _, path, _ := c.page("/sites"); !strings.HasPrefix(path, "/login") {
+		t.Errorf("the link alone opened %s", path)
 	}
 }
 

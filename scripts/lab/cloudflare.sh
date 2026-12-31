@@ -78,7 +78,8 @@ for w in "$@"; do
 	for h in st.lab.test php.lab.test lb.lab.test; do
 		p=/; [ $h = st.lab.test ] && p=/a.txt; [ $h = php.lab.test ] && p=/who.php
 		one "$w $h only" g api POST /sites/$(site $h) '{"only_cloud":true}'; n="$w $h only through Cloudflare"
-		late "$n: stranger" 403 number $OTHER $h $p; ok "$n: with a claim" 403 number $OTHER $h $p -H 'CF-Connecting-IP: 198.51.100.8' -H "X-Forwarded-For: $CF"
+		late "$n: stranger" 403 number $OTHER $h $p; sleep 1 # until the last process with the old settings is gone
+		ok "$n: with a claim" 403 number $OTHER $h $p -H 'CF-Connecting-IP: 198.51.100.8' -H "X-Forwarded-For: $CF"
 		ok "$n: visitor" 200 number $CF $h $p -H 'CF-Connecting-IP: 198.51.100.7'; ok "$n: certificates" stand-in from $OTHER $h /.well-known/acme-challenge/lab
 		one "$w $h open" g api POST /sites/$(site $h) '{"only_cloud":false}'; late "$w $h is open again" 200 number $OTHER $h $p
 	done

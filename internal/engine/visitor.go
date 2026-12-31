@@ -163,7 +163,7 @@ func visitorFiles(st *steps) error {
 	for _, n := range append([]string{"127.0.0.0/8", "::1/128"}, cloudNets()...) {
 		fmt.Fprintf(&b, "SetEnvIfExpr \"%%{CONN_REMOTE_ADDR} -ipmatch '%s'\" panel_through=1\n", n)
 	}
-	if err := os.MkdirAll(brand.Etc+"/apache", 0o755); err != nil {
+	if err := os.MkdirAll(brand.Etc+"/apache", 0o700); err != nil {
 		return err
 	}
 	if err := st.put(brand.Etc+"/apache/visitor.conf", b.String(), 0o644); err != nil {

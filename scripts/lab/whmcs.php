@@ -17,7 +17,7 @@ namespace {
     define('WHMCS', true);
     function logModuleCall($module, $action, $request, $response, $data, $hide) { foreach ($hide as $h) { if ($h !== '' && strlen($h) < 4) { exit('hides too much'); } } }
     require $argv[1];
-    $params = json_decode($argv[3] ?? '{}', true) + ['serverid' => 1, 'serverhostname' => '127.0.0.1', 'serverip' => '127.0.0.1', 'serverport' => '8443', 'serverpassword' => getenv('APP'), 'serveraccesshash' => getenv('PIN'), 'username' => 'shop1', 'password' => 'Kahve-Fincan-91', 'domain' => 'shop.lab.test', 'configoption1' => 'Starter', 'configoption2' => 'customer', 'configoption3' => 'on', 'configoption4' => 'en', 'clientsdetails' => ['email' => 'shop@lab.test', 'firstname' => 'Shop', 'lastname' => 'Owner']];
+    $params = json_decode($argv[3] ?? '{}', true) + ['serverid' => 1, 'serverhostname' => '127.0.0.1', 'serverip' => '127.0.0.1', 'serverport' => '8443', 'serverpassword' => getenv('APP'), 'serveraccesshash' => getenv('PIN'), 'username' => 'shop1', 'password' => 'Kahve-Fincan-91', 'domain' => 'shop.test', 'configoption1' => 'Starter', 'configoption2' => 'customer', 'configoption3' => 'on', 'configoption4' => 'en', 'clientsdetails' => ['email' => 'shop@lab.test', 'firstname' => 'Shop', 'lastname' => 'Owner']];
     \WHMCS\Database\Capsule::$rows = [(object) ['id' => 7, 'username' => 'shop1'], (object) ['id' => 8, 'username' => 'gone']];
     $out = ('gockpit_' . $argv[2])($params);
     echo is_array($out) ? json_encode($out) : $out, "\n";
