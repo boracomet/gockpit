@@ -119,6 +119,10 @@ func frontFiles(st *steps, s *core.Site) error {
 		if err := nginxFile(st, s); err != nil {
 			return err
 		}
+	default:
+		if s.Stick && len(backsOf(s)) > 0 {
+			return core.Conflict(core.Tf("LiteSpeed cannot keep a visitor of %s at the same address. Turn that off, or put Nginx in front.", "LiteSpeed, %s ziyaretçisini aynı adreste tutamaz. Bunu kapatın ya da öne Nginx koyun.", core.ShowDomain(s.Domain)))
+		}
 	}
 	return liteSpeedFiles(st, s)
 }
@@ -574,6 +578,9 @@ type back struct {
 	Weight                  int
 }
 
+// Room is the weight in the words of LiteSpeed: how many visitors a target takes at once.
+func (b back) Room() int { return 100 * b.Weight }
+
 // backsOf are the targets when there is more than one.
 func backsOf(s *core.Site) (out []back) {
 	if s.Kind != core.KindProxy {
@@ -776,7 +783,7 @@ scripthandler {
 extprocessor app{{$s.ID}}{{.Name}} {
   type proxy
   address {{if eq .Scheme "https"}}https://{{end}}{{.Host}}
-  maxConns 200
+  maxConns {{.Room}}
   initTimeout 5
   retryTimeout 0
   respBuffer 0
@@ -851,7 +858,7 @@ X-Robots-Tag noindex, nofollow
 {{- range .X.Folders}}
 context {{.Path}}/ {
   {{- if and $d.Back (not $d.S.PHP.Version)}}
-  type proxy
+  type {{$d.Handler}}
   handler app{{$d.S.ID}}
   addDefaultCharset off
   {{- else}}
@@ -865,7 +872,7 @@ context {{.Path}}/ {
 {{- end}}
 context / {
   {{- if and .Back (not .S.PHP.Version)}}
-  type proxy
+  type {{.Handler}}
   handler app{{.S.ID}}
   addDefaultCharset off
   {{- else}}
@@ -942,11 +949,19 @@ type lsData struct {
 	G                                                   gate
 }
 
-// Workers names the targets for LiteSpeed. It knows no weights, so a target stands there as often as it weighs.
+// Handler is the kind of program behind a proxy site.
+func (d lsData) Handler() string {
+	if len(d.Backs) > 0 {
+		return "loadbalancer"
+	}
+	return "proxy"
+}
+
+// Workers names the targets for LiteSpeed. It gives the next visitor to the one with the most room left.
 func (d lsData) Workers() string {
 	var w []string
 	for _, b := range d.Backs {
-		for range b.Weight {
+		if b.Weight > 0 {
 			w = append(w, "proxy::app"+siteName(d.S.ID)+b.Name)
 		}
 	}
@@ -1121,7 +1136,7 @@ func lsXMLSite(d lsData) string {
 		if len(d.Backs) > 0 {
 			for _, b := range d.Backs {
 				if b.Weight > 0 {
-					list.Kids = append(list.Kids, in("extProcessor", n("type", "proxy"), n("name", "app"+siteName(d.S.ID)+b.Name), n("address", strings.TrimPrefix(b.URL, "http://")), n("maxConns", "200"), n("initTimeout", "5"), n("retryTimeout", "0"), n("respBuffer", "0")))
+					list.Kids = append(list.Kids, in("extProcessor", n("type", "proxy"), n("name", "app"+siteName(d.S.ID)+b.Name), n("address", strings.TrimPrefix(b.URL, "http://")), n("maxConns", fmt.Sprint(b.Room())), n("initTimeout", "5"), n("retryTimeout", "0"), n("respBuffer", "0")))
 				}
 			}
 			list.Kids = append(list.Kids, in("extProcessor", n("type", "loadbalancer"), n("name", "app"+siteName(d.S.ID)), n("workers", d.Workers())))
@@ -1130,7 +1145,7 @@ func lsXMLSite(d lsData) string {
 		}
 		v.Kids = append(v.Kids, list,
 			in("websocketList", in("websocket", n("uri", "/"), n("address", d.Back))))
-		contexts.Kids = append(contexts.Kids, in("context", n("type", "proxy"), n("uri", "/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off")))
+		contexts.Kids = append(contexts.Kids, in("context", n("type", d.Handler()), n("uri", "/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off")))
 	}
 	if d.Alone {
 		if d.S.ForceHTTPS {
@@ -1152,7 +1167,7 @@ func lsXMLSite(d lsData) string {
 			realm(f.Name, f.File)
 			c := in("context", n("type", "NULL"), n("uri", f.Path+"/"), n("location", "$DOC_ROOT"+f.Path+"/"), n("allowBrowse", "1"), n("realm", f.Name))
 			if d.Back != "" && d.S.PHP.Version == "" {
-				c = in("context", n("type", "proxy"), n("uri", f.Path+"/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off"), n("realm", f.Name))
+				c = in("context", n("type", d.Handler()), n("uri", f.Path+"/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off"), n("realm", f.Name))
 			}
 			contexts.Kids = append(contexts.Kids, c)
 		}
