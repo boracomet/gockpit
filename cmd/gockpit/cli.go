@@ -178,7 +178,7 @@ func cli(ctx context.Context, what string, f flags) error {
 	if len(f.args) > need && need == 0 && !strings.Contains(c.use, "[") {
 		return errors.New(tr("There is no command ", "Böyle bir komut yok: ") + strings.Join(words, " ") + ". " + brand.Bin + " help")
 	}
-	if strings.Contains(c.use, "--yes") && !f.on("yes") {
+	if strings.Contains(c.use, "--yes") && !strings.Contains(c.use, "[--yes]") && !strings.Contains(c.use, "--forever") && !f.on("yes") {
 		return say("This cannot be undone. Add --yes when you are sure.", "Bu geri alınamaz. Eminseniz --yes ekleyin.")
 	}
 	x := &cmd{ctx, f, api.New(locale)}

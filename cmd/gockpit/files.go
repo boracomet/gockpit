@@ -28,6 +28,7 @@ func fileCommands() []command {
 		{"files find FOLDER [NAME] [--text WORDS]", core.T("look for files by name or by the text in them", "dosyaları adına ya da içindeki metne göre ara"), fileFind},
 		{"files info PLACE", core.T("everything about one file or folder, with its size", "bir dosya ya da klasörün bütün bilgileri ve boyutu"), fileInfo},
 		{"files show FILE", core.T("the text of a file", "dosyanın metni"), fileShow},
+		{"files edit FILE [--yes]", core.T("change a text in the editor of this machine; --yes saves in spite of a mistake or somebody else's change", "metni bu makinenin düzenleyicisinde değiştir; --yes hataya ya da başkasının değişikliğine rağmen kaydeder"), fileEdit},
 		{"files get PLACE… [--to FILE]", core.T("bring a file here; a folder or several things come as one archive", "dosyayı buraya getir; klasör ya da birden fazla şey tek arşiv olarak gelir"), fileGet},
 		{"files put FILE… FOLDER [--exists replace|both|skip]", core.T("send files and folders from here", "buradaki dosya ve klasörleri gönder"), filePut},
 		{"files load ADDRESS FOLDER [--name NAME] [--exists replace|both|skip]", core.T("load a file from an https address", "bir https adresinden dosya indir"), fileLoad},
@@ -35,7 +36,7 @@ func fileCommands() []command {
 		{"files copy PLACE… FOLDER [--exists replace|both|skip]", core.T("copy into a folder, also into the one of another website", "bir klasöre kopyala, başka sitenin klasörü de olur"), fileCarry("copy")},
 		{"files move PLACE… FOLDER [--exists replace|both|skip]", core.T("move into a folder", "bir klasöre taşı"), fileCarry("move")},
 		{"files rename PLACE NAME", core.T("give a file or folder another name", "dosya ya da klasörün adını değiştir"), fileRename},
-		{"files remove PLACE… [--forever]", core.T("put into the bin; --forever deletes at once", "çöp kutusuna taşı; --forever hemen siler"), fileRemove},
+		{"files remove PLACE… [--forever --yes]", core.T("put into the bin; --forever deletes at once", "çöp kutusuna taşı; --forever hemen siler"), fileRemove},
 		{"files bin [--user EMAIL]", core.T("what is in the bin", "çöp kutusunda ne var"), fileBin},
 		{"files bin restore NUMBER… [--exists replace|both|skip]", core.T("put things back where they were", "eski yerine geri koy"), fileBinDo("restore")},
 		{"files bin empty --yes [NUMBER…]", core.T("delete what is in the bin for good", "çöp kutusundakileri kalıcı olarak sil"), fileBinDo("empty")},
@@ -250,6 +251,42 @@ func fileShow(c *cmd) error {
 	}
 	_, err = fmt.Print(t.Text)
 	return err
+}
+
+func fileEdit(c *cmd) error {
+	user, p, err := c.place(c.args[0])
+	if err != nil {
+		return err
+	}
+	d, err := c.Draft(c, user, p)
+	if err != nil {
+		return err
+	}
+	e, err := d.Editor()
+	if err != nil {
+		d.Close()
+		return err
+	}
+	e.Stdin, e.Stdout, e.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := e.Run(); err != nil {
+		d.Close()
+		return say("The editor ended with a mistake, so nothing was saved.", "Düzenleyici hatayla kapandı, hiçbir şey kaydedilmedi.")
+	}
+	if is, err := d.Changed(); err != nil || !is {
+		d.Close()
+		fmt.Println("● " + tr("Nothing changed.", "Değişiklik yok."))
+		return err
+	}
+	done, err := d.Save(c, c.on("yes"))
+	if err != nil {
+		var e *core.Error
+		if errors.As(err, &e) {
+			err = errors.New(e.Msg.In(locale)) // the text is not lost, so it says where it is
+		}
+		return fmt.Errorf("%w\n  %s %s", err, tr("Your text is in", "Metniniz burada:"), d.File())
+	}
+	d.Close()
+	return c.done(done, nil)
 }
 
 // calm takes out what a terminal would obey. The file belongs to a customer, and the person who reads it may be root.
