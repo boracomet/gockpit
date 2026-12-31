@@ -1,0 +1,7 @@
+{{define "title"}}{{.D.box.Address}}{{end}}
+{{define "main"}}<div class="head"><div><h1>{{.D.box.Address}}</h1><p>{{t "The settings of your mailbox." "Posta kutunuzun ayarları."}}</p></div><div class="acts"><a class="btn main" href="/mailbox/open">{{icon "mail"}}{{t "Open mail" "Postayı aç"}}</a><form method="post" action="/mailbox/logout"><button>{{icon "out"}}{{t "Sign out" "Çıkış yap"}}</button></form></div></div>
+{{template "away" .D}}
+{{template "filters" .D}}
+{{template "boxspam" .D}}
+{{template "boxpassword" .D}}
+{{template "boxsetup" .D}}{{end}}

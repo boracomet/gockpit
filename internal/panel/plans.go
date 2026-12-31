@@ -290,6 +290,10 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 
 // room refuses what a package has no place for. A reseller's own limits hold for all customers together.
 func (p *Panel) room(ctx context.Context, u *User, key string) error {
+	return p.roomFor(ctx, u, key, 1)
+}
+
+func (p *Panel) roomFor(ctx context.Context, u *User, key string, more int) error {
 	check := func(x *User) error {
 		if part, _ := partOf(partOfLimit[key]); part.Key != "" && slices.Contains(x.Off, part.Key) {
 			return core.Conflict(core.Text{EN: part.Title.EN + ": the package of this account does not have this part.", TR: part.Title.TR + ": bu hesabın paketinde bu bölüm yok."})
@@ -299,7 +303,7 @@ func (p *Panel) room(ctx context.Context, u *User, key string) error {
 			return err
 		}
 		for _, s := range all {
-			if s.Key == key && s.Most >= 0 && s.Used+1 > s.Most {
+			if s.Key == key && s.Most >= 0 && s.Used+more > s.Most {
 				return core.Conflict(core.Text{EN: fmt.Sprintf("%s: the package allows %d, and all are used.", s.Title.EN, s.Most), TR: fmt.Sprintf("%s: paket %d tane veriyor ve hepsi dolu.", s.Title.TR, s.Most)})
 			}
 			if s.Key == "disk" && key != "targets" && s.Most > 0 && s.Used >= s.Most {

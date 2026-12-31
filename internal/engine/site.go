@@ -27,12 +27,17 @@ import (
 
 var acmeDir = brand.Lib + "-acme"
 
-func siteDir(s *core.Site) string { return filepath.Join(home(s.Account), "sites", s.Dir) }
-func siteEtc(id int64) string     { return fmt.Sprintf("%s/sites/%d", brand.Etc, id) }
-func siteRun(id int64) string     { return fmt.Sprintf("%s/site-%d", brand.Run, id) }
-func siteLog(id int64) string     { return fmt.Sprintf("%s/%d", brand.Log, id) }
-func siteNginx(id int64) string   { return fmt.Sprintf("%s/nginx/%d.conf", brand.Etc, id) }
-func certDir(id int64) string     { return fmt.Sprintf("%s/certs/%d", brand.Etc, id) }
+func siteDir(s *core.Site) string {
+	if s.ID <= 0 { // a door has no files, but some web servers want to see a folder
+		return brand.Etc + "/pages"
+	}
+	return filepath.Join(home(s.Account), "sites", s.Dir)
+}
+func siteEtc(id int64) string   { return fmt.Sprintf("%s/sites/%d", brand.Etc, id) }
+func siteRun(id int64) string   { return fmt.Sprintf("%s/site-%d", brand.Run, id) }
+func siteLog(id int64) string   { return fmt.Sprintf("%s/%d", brand.Log, id) }
+func siteNginx(id int64) string { return fmt.Sprintf("%s/nginx/%d.conf", brand.Etc, id) }
+func certDir(id int64) string   { return fmt.Sprintf("%s/certs/%d", brand.Etc, id) }
 func webFiles(id int64) []string {
 	return []string{siteNginx(id), fmt.Sprintf("%s/apache/sites/%d.conf", brand.Etc, id)}
 }
@@ -62,7 +67,8 @@ func render(t *template.Template, data any) (string, error) {
 type steps struct {
 	undo    []func()
 	changed map[string]bool
-	lands   string // which networks of countries are written already
+	after   []string // folders to delete once the change stands
+	lands   string   // which networks of countries are written already
 }
 
 func (s *steps) put(path, content string, mode os.FileMode) error {
@@ -406,6 +412,9 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 		}
 	}
 	e.albums.watch(&s)
+	if err := e.moveDoors(ctx); err != nil { // the site may use a name that mail had
+		return err
+	}
 	return e.reloadWeb(ctx)
 }
 
@@ -921,7 +930,7 @@ func phpFiles(st *steps, s *core.Site, gid int) error {
 		ini += core.IniLine(k, p.Ini[k])
 	}
 	// The own mail program passes messages on over SMTP, because sendmail of Postfix needs rights a site does not have.
-	ini += "sendmail_path = /usr/local/bin/" + brand.Bin + " sendmail -t -i\n"
+	ini += "sendmail_path = /usr/local/bin/" + brand.Bin + " sendmail --site=" + strconv.FormatInt(s.ID, 10) + " -t -i\n"
 	if err := st.putFor(etc+"/php.d/99-site.ini", ini, 0o640, gid); err != nil {
 		return err
 	}
@@ -1015,6 +1024,9 @@ func (e *Engine) removeSite(ctx context.Context, id int64, files bool) error {
 		return err
 	}
 	if err := liteSpeedFiles(&steps{changed: map[string]bool{}}, nil); err != nil {
+		return err
+	}
+	if err := e.moveDoors(ctx); err != nil {
 		return err
 	}
 	if err := e.reloadWeb(ctx); err != nil {
@@ -1132,6 +1144,9 @@ func (e *Engine) putCert(ctx context.Context, s *core.Site, cert, key string) er
 	}
 	if err != nil {
 		st.back()
+		return err
+	}
+	if err := e.siteCert(ctx, s.ID); err != nil {
 		return err
 	}
 	return e.reloadWeb(ctx)

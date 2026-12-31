@@ -27,6 +27,9 @@ var strangers = []string{
 	"GET /login/google", "GET /login/google/back", "GET /brand/logo", "GET /brand/colour/:hex", "GET /forgot", "POST /forgot", "GET /reset/:token", "POST /reset/:token",
 	"POST /hook/:secret", "POST /join", "GET /join/gockpit", "GET /static/*path",
 	"POST /local/first", "POST /local/password", // only over the socket of root
+	// The small page of a mailbox, for its owner, who needs no account here
+	"GET /mailbox/login", "POST /mailbox/login", "GET /mailbox/in", "GET /mailbox", "GET /mailbox/open", "POST /mailbox/logout", "POST /mailbox/password",
+	"POST /mailbox/away", "POST /mailbox/spam", "POST /mailbox/filters", "POST /mailbox/filters/remove",
 	"GET /mcp", "POST /mcp", "GET /api", "POST /api/:tool", // app passwords: every tool goes to an address of the list
 }
 
@@ -127,6 +130,14 @@ func (x things) fill(route string) string {
 	})
 }
 
+// visit opens a page. The one that leads on to mail in the browser, at another address, is asked as a program asks.
+func (p person) visit(path string) (int, string) {
+	if strings.HasPrefix(path, "/mail/") && strings.HasSuffix(path, "/open") {
+		return p.json("GET", path, "", nil), ""
+	}
+	return p.get(path)
+}
+
 // Each role against every address there is. The lists here say by themselves what somebody may reach, so a slip in parts.go
 // shows up.
 func TestRolesAndAddresses(t *testing.T) {
@@ -150,8 +161,8 @@ func TestRolesAndAddresses(t *testing.T) {
 		{"databases", defne, panel.SaveMate{Role: panel.RoleDatabases}, always + `| /databases`, `^$`},
 		{"domains", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartDNS}}, always + `| /dns`, `/dns/(template|second)`},
 		{"files", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartFiles}}, always + `| (/files|/scan)|^GET /sites$|^GET /sites/:id$`, `/scan/nights`},
-		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/backups/gone|/sites/new|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template`},
-		{"looking at e-mail", defne, panel.SaveMate{Role: panel.RoleMail, Look: true}, always + `|^GET /mail`, `^$`},
+		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/backups/gone|/sites/new|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template|/boxes/:box/open$`},
+		{"looking at e-mail", defne, panel.SaveMate{Role: panel.RoleMail, Look: true}, always + `|^GET /mail`, `/boxes/:box/open$`},
 		{"a reseller", ege, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server},
 		{"websites of a reseller", ege, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
 		{"an administrator", boss, panel.SaveMate{Role: panel.RoleAll}, `.`, never},
@@ -169,7 +180,7 @@ func TestRolesAndAddresses(t *testing.T) {
 				}
 				if may.MatchString(r) && !not.MatchString(r) {
 					if method == "GET" {
-						if code, _ := p.get(x.fill(route)); code == 403 {
+						if code, _ := p.visit(x.fill(route)); code == 403 {
 							t.Errorf("%s is closed", r)
 						}
 					}
@@ -199,7 +210,7 @@ func TestRolesAndAddresses(t *testing.T) {
 }
 
 func looks(op string) bool {
-	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim)|account\.usage|cache\.get|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read|all|bin|find|have|info|peek|places|size|tree)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.(rescues|history)|site\.doctor|history)`).MatchString(op)
+	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim|places|sending|ticket|trace|list_people)|account\.usage|cache\.get|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read|all|bin|find|have|info|peek|places|size|tree)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.(rescues|history)|site\.doctor|history)`).MatchString(op)
 }
 
 // Somebody who looks after one website must not learn that there are others. Every page they can reach is read, in every

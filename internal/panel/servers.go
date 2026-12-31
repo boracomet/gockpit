@@ -215,6 +215,7 @@ func (p *Panel) tend(ctx context.Context) {
 		`DELETE FROM letters WHERE created < ?`:                      {now - 60*86400},
 		`DELETE FROM traffic WHERE day < ?`:                          {p.Now().AddDate(0, -13, 0).Format(time.DateOnly)},
 		`DELETE FROM resets WHERE until < ?`:                         {now},
+		`DELETE FROM mail_sessions WHERE seen < ?`:                   {now - int64(boxLife.Seconds())},
 		`DELETE FROM looks WHERE hour < ?`:                           {(now - 31*86400) / 3600},
 		`DELETE FROM outages WHERE began < ? AND ended > 0`:          {now - 90*86400},
 		`DELETE FROM messages WHERE created < ?`:                     {now - 30*86400},

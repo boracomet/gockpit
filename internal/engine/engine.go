@@ -33,7 +33,9 @@ type Engine struct {
 	ops     map[string]op
 	jobs    scheduler
 	wall    wall
-	door    *time.Timer // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
+	count   *counting
+	stale   map[string]bool // mail programs whose settings changed since they read them; for mu
+	door    *time.Timer     // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
 	terms   terms
 	albums  albums
@@ -48,7 +50,7 @@ type Engine struct {
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
 
 func New() *Engine {
-	e := &Engine{ops: map[string]op{}, since: time.Now()}
+	e := &Engine{ops: map[string]op{}, stale: map[string]bool{}, count: newCounting(), since: time.Now()}
 	e.albums.wake = make(chan struct{}, 1)
 	e.system()
 	e.watchdog()

@@ -399,7 +399,7 @@ func (p *Panel) cloudMail(ctx context.Context, u *User, c *cloudflare.Client, z 
 		after = append(after, plain(*r))
 	}
 	if mailMoves(z.Name, in, before, after) {
-		return errMailKey
+		return notYours(u, nil)
 	}
 	return nil
 }
