@@ -30,6 +30,8 @@ check)
 	docker exec "$B" bash /root/lab/pair-names.sh bir.test "$(ip "$A")"
 	fails=$(mktemp); export fails A B; ipA=$(ip "$A") ipB=$(ip "$B")
 	. scripts/lab/pair-lib.sh
+	# Wrong passwords belong to the tries, and who has too many of them is locked out for an hour.
+	a gockpit firewall unban "$ipB" --en >/dev/null 2>&1; b gockpit firewall unban "$ipA" --en >/dev/null 2>&1
 	for x in "$@"; do . "scripts/lab/pair-$x.sh"; done
 	[ -s "$fails" ] && { echo; echo "not good:"; cat "$fails"; rm "$fails"; exit 1; }
 	rm "$fails"; echo "all good"

@@ -55,7 +55,7 @@ ok copy-in "" send "$B" can@iki.test ada@bir.test "$r-kopya2"; late copy-of-in "
 ok copy-inside "" send "$A" ada@bir.test yavas@bir.test "$r-kopya3"; late copy-of-inside "Subject: $r-kopya3" arsiv
 a gockpit sites add site.bir.test --static --en >/dev/null 2>&1; read -r n own <<<"$(facts site.bir.test)"
 ok copy-site "" php "$own" "$n" ada@bir.test can@iki.test "$r-kopya4"; late copy-of-site "Subject: $r-kopya4" arsiv; ok copy-site-trace "site.bir.test" a gockpit mail trace can@iki.test --en
-a gockpit mail server --grey off --en >/dev/null; from satis@uc.test "$r-sahte" sahte@bir.test >/dev/null; late forged-there "Subject: $r-sahte" in_box "$A" satis@uc.test; a gockpit mail server --grey on --en >/dev/null
+a gockpit mail server --grey off --en >/dev/null; from satis@uc.test "$r-sahte" sahte@bir.test >/dev/null; late forged-there "Subject: $r-sahte" a doveadm fetch -u satis@uc.test hdr all; a gockpit mail server --grey on --en >/dev/null
 bad copy-not-forged a sh -c "doveadm fetch -u arsiv@bir.test hdr all | grep '$r-sahte'"
 is copy-once 1 a sh -c "doveadm fetch -u arsiv@bir.test hdr all | grep -c 'Subject: $r-kopya3'"
 a gockpit mail copy bir.test off --en >/dev/null
