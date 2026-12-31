@@ -1,0 +1,47 @@
+{{define "page" -}}
+<!doctype html>
+<html lang="{{.Locale}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{block "title" .}}{{end}} · {{brand}}</title>
+<link rel="icon" href="/static/favicon.svg?{{.Stamp}}" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?{{.Stamp}}">
+{{if .U}}{{if .Skin}}<link rel="stylesheet" href="/static/{{.Skin}}.css?{{.Stamp}}">{{end}}{{end}}
+<script src="/static/theme.js?{{.Stamp}}"></script>
+<script src="/static/app.js?{{.Stamp}}" defer></script>
+</head>
+{{if not .U}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>
+{{else if eq .Skin "cpanel"}}{{template "cpanel" .}}
+{{else if eq .Skin "plesk"}}{{template "plesk" .}}
+{{else}}{{template "own" .}}{{end}}
+{{if .U}}{{template "windows" .}}{{end}}
+</body>
+</html>
+{{end}}
+
+{{define "own"}}<body class="own">
+<a class="skip" href="#main">{{t "Skip to the page" "Sayfaya geç"}}</a>
+<div class="bar"><a class="name" href="/">{{logo}}{{brand}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
+<nav class="side" aria-label="{{t "Menu" "Menü"}}">
+	<a class="name" href="/">{{logo}}{{brand}}</a>
+	<button class="find" data-search>{{icon "search"}}{{t "Search" "Ara"}}<kbd>⌘K</kbd></button>
+	{{range .Menu}}{{if .Title.EN}}<h2>{{tx .Title}}</h2>{{end}}
+	<ul>{{range .Items}}<li><a href="{{.Path}}"{{if .Here}} aria-current="page"{{end}}>{{icon .Icon}}{{tx .Title}}</a></li>{{end}}</ul>{{end}}
+	<footer>{{template "who" .}}</footer>
+</nav>
+<main id="main">{{template "as" .}}{{template "main" .}}</main>{{end}}
+
+{{define "who"}}<div class="who"><a href="/account"><b>{{or .U.Name .U.Email}}</b><small>{{role .U.Role}}</small></a>
+<button class="bare icon-only" data-theme-next aria-label="{{t "Light or dark" "Açık ya da koyu"}}" title="{{t "Light or dark" "Açık ya da koyu"}}">{{icon "moon"}}</button>
+<form method="post" action="/logout"><button class="bare icon-only" aria-label="{{t "Sign out" "Çıkış yap"}}" title="{{t "Sign out" "Çıkış yap"}}">{{icon "out"}}</button></form></div>{{end}}
+
+{{define "as"}}{{if .U.By}}<div class="as"><span>{{t "You see the panel as" "Paneli şu kişi olarak görüyorsunuz:"}} <b>{{or .U.Name .U.Email}}</b></span><form method="post" action="/logout"><button>{{t "Back to my account" "Kendi hesabıma dön"}}</button></form></div>{{end}}{{end}}
+
+{{define "windows"}}
+<dialog id="search" aria-label="{{t "Search" "Ara"}}"><input type="search" autocomplete="off" placeholder="{{t "Site, person or page" "Site, kişi ya da sayfa"}}" aria-label="{{t "Search" "Ara"}}"><ul role="listbox"></ul></dialog>
+<dialog id="secrets"><div class="body"><h2>{{t "Copy this now" "Bunları şimdi kopyalayın"}}</h2><p></p><div class="fields wide"></div><div class="acts"><button class="main" data-close>{{t "I copied it" "Kopyaladım"}}</button></div></div></dialog>
+<dialog id="ask"><div class="body"><h2></h2><p></p><div class="acts"><button data-no>{{t "Cancel" "Vazgeç"}}</button><button class="main" data-yes></button></div></div></dialog>
+<dialog id="work" class="big"><div class="body"><h2></h2><span class="state busy">{{t "Working" "Sürüyor"}}</span><pre hidden></pre><p>{{t "You can close this window. The work goes on." "Bu pencereyi kapatabilirsiniz. İş sürer."}}</p><div class="acts"><button data-close>{{t "Close" "Kapat"}}</button></div></div></dialog>
+<div id="words" hidden data-copied="{{t "Copied" "Kopyalandı"}}" data-copy="{{t "Copy" "Kopyala"}}" data-done="{{t "Done" "Tamam"}}" data-failed="{{t "It did not work" "Olmadı"}}" data-offline="{{t "The panel does not answer. Please try again." "Panel yanıt vermiyor. Lütfen yeniden deneyin."}}" data-nothing="{{t "Nothing found" "Bir şey bulunamadı"}}" data-uploading="{{t "Uploading" "Yükleniyor"}}" data-cancel="{{t "Cancel" "Vazgeç"}}" data-rows="{{t "rows" "satır"}}" data-changed="{{t "rows changed" "satır değişti"}}" data-more="{{t "Only the first 1000 rows are shown." "Yalnızca ilk 1000 satır gösteriliyor."}}" data-light="{{t "Light" "Açık"}}" data-dark="{{t "Dark" "Koyu"}}" data-auto="{{t "Like the device" "Cihaz gibi"}}"></div>{{end}}

@@ -1,0 +1,9 @@
+{{define "title"}}Git · {{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$b := printf "/sites/%d" $s.ID}}
+<form method="post" action="{{$b}}" class="fields">
+	<div class="pair">{{template "field" (dict "name" "git.url" "value" $s.Git.URL "code" true "place" "git@github.com:me/site.git" "label" (t "Repository" "Depo"))}}{{template "field" (dict "name" "git.branch" "value" $s.Git.Branch "code" true "place" "main" "label" (t "Branch" "Dal"))}}</div>
+	<div class="acts"><button{{if not $s.Git.URL}} class="main"{{end}}>{{t "Save" "Kaydet"}}</button></div>
+</form>
+{{if $s.Git.URL}}<section class="card"><header><div><h2>{{t "Bring the newest version" "En yeni sürümü getir"}}</h2><p>{{if $s.Commit}}{{t "Now online:" "Şu an yayında:"}} {{$s.Commit}}{{else}}{{t "Nothing was fetched yet." "Henüz bir şey getirilmedi."}}{{end}}</p></div><form method="post" action="{{$b}}/deploy"><button class="main">{{icon "down"}}{{t "Update now" "Şimdi güncelle"}}</button></form></header></section>{{end}}
+<section class="card"><header><div><h2>{{t "Private repositories" "Özel depolar"}}</h2><p>{{t "Add this key to the repository as a deploy key. It may only read." "Bu anahtarı depoya deploy key olarak ekleyin. Yalnızca okuma izni yeter."}}</p></div></header><div class="body">{{template "copy" .D.Extra.key}}</div></section>
+<section class="card"><header><div><h2>{{t "Update by itself" "Kendiliğinden güncelle"}}</h2><p>{{t "Add this address as a webhook. Every push updates the site. Keep it secret." "Bu adresi webhook olarak ekleyin. Her push siteyi günceller. Adresi gizli tutun."}}</p></div></header><div class="body">{{template "copy" .D.Extra.hook}}</div></section>{{end}}

@@ -1,0 +1,17 @@
+#!/bin/sh
+# up.sh NAME [IMAGE] [docker options]: a fresh server in a container with the program of this folder in it.
+#   scripts/lab/up.sh gklab12 debian:12 -p 127.0.0.1:18443:8443
+#   docker exec gklab12 bash /root/lab/check.sh
+set -e
+cd "$(dirname "$0")/../.."
+name=$1; base=${2:-debian:12}; shift; [ $# -gt 0 ] && shift
+tag=gklab:$(echo "$base" | tr ':/' '--')
+docker build -q -t "$tag" --build-arg "BASE=$base" scripts/lab >/dev/null
+mkdir -p dist
+arch=$(docker version -f '{{.Server.Arch}}')
+CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags nomsgpack -trimpath -ldflags "-s -w" -o "dist/gockpit-linux-$arch" ./cmd/gockpit
+docker run -d --name "$name" --hostname panel.lab --privileged --cgroupns private --security-opt label=disable --tmpfs /run --tmpfs /run/lock "$@" "$tag" >/dev/null
+docker cp -q "dist/gockpit-linux-$arch" "$name:/usr/local/bin/gockpit"
+docker cp -q scripts/lab "$name:/root/lab"
+for _ in 1 2 3 4 5 6 7 8 9 10; do docker exec "$name" systemctl is-system-running 2>/dev/null | grep -q 'running\|degraded' && break; sleep 1; done
+echo "$name is up"

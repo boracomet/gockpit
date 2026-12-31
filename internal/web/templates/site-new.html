@@ -1,0 +1,42 @@
+{{define "title"}}{{t "New website" "Yeni web sitesi"}}{{end}}
+{{define "version"}}<select id="f-version-{{.name}}" name="version">{{range .list}}<option value="{{.version}}"{{if .on}} selected{{end}}>{{.title}}</option>{{end}}</select>{{end}}
+{{define "main"}}<div class="head"><div><a class="up" href="/sites">{{icon "right"}}{{t "Websites" "Web siteleri"}}</a><h1>{{t "New website" "Yeni web sitesi"}}</h1><p>{{t "Two answers are enough: its name and what it runs on." "İki yanıt yeter: adı ve üzerinde çalışacağı şey."}}</p></div></div>
+<form method="post" action="/sites" class="fields wide">
+	<div class="fields">
+	{{if .D.people}}<div class="field"><label for="f-user">{{t "For whom" "Kimin için"}}</label><select id="f-user" name="user"><option value="0">{{t "Myself" "Kendim"}}</option>{{range .D.people}}<option value="{{.ID}}"{{if eq (print .ID) ($.Query.Get "user")}} selected{{end}}>{{.Name}} ({{.Email}})</option>{{end}}</select></div>{{end}}
+	{{template "field" (dict "name" "domain" "label" (t "Domain" "Alan adı") "place" (t "example.com" "ornek.com") "need" true "focus" true "hint" (t "Point it at this server at your registrar, now or later." "Alan adını aldığınız yerde bu sunucuya yönlendirin; şimdi ya da sonra."))}}
+	{{template "check" (dict "name" "www" "on" true "label" (t "Also with www in front" "Başında www ile de açılsın"))}}
+	</div>
+	<fieldset class="field"><legend class="label"><b>{{t "What does it run on?" "Ne üzerinde çalışacak?"}}</b></legend>
+	<div class="tiles">
+		{{range .D.kinds}}{{$off := and (ne . "php") (ne . "static") (ne . "proxy") (not $.U.Limits.Apps)}}
+		<label class="tile"><input type="radio" name="kind" value="{{.}}"{{if eq . "php"}} checked{{end}}{{if $off}} disabled{{end}}>{{template "kindicon" .}}<span><b>{{kind .}}</b><small>{{template "kindnote" .}}</small></span></label>{{end}}
+	</div></fieldset>
+	<div class="fields">
+	<div data-show="kind=php" class="fields">
+		<div class="field"><label for="f-app">{{t "Install a program" "Program kur"}}</label><select id="f-app" name="app"><option value="">{{t "Nothing, I bring my own files" "Hiçbiri, dosyaları ben getireceğim"}}</option>{{range .D.apps}}{{if eq .Kind "php"}}<option value="{{.Name}}">{{.Title}} · {{tx .Note}}</option>{{end}}{{end}}</select></div>
+		<div class="field"><label for="f-php">{{t "PHP version" "PHP sürümü"}}</label><select id="f-php" name="version">{{range $i, $v := index .D.versions "php"}}<option value="{{cut $v.Name "php-"}}"{{if eq $v.Name "php-8.4"}} selected{{end}}>{{$v.Title}}{{if $v.Old}} · {{t "old, no more security updates" "eski, güvenlik güncellemesi yok"}}{{end}}{{if not $v.Installed}} · {{t "is installed now" "şimdi kurulur"}}{{end}}</option>{{end}}</select></div>
+		{{template "check" (dict "name" "ioncube" "label" (t "Files are protected with ionCube" "Dosyalar ionCube ile şifreli") "hint" (t "Works with PHP 5.6 to 7.4 and 8.1 to 8.5." "PHP 5.6–7.4 ve 8.1–8.5 ile çalışır."))}}
+		{{if eq .D.webs.Front "nginx"}}<div class="field"><label for="f-web">{{t "Web server" "Web sunucusu"}}</label><select id="f-web" name="web">{{range .D.webs.Choices}}{{if or (not .Paid) .Installed}}<option value="{{.Name}}">{{.Title}} · {{tx .Note}}</option>{{end}}{{end}}</select><small>{{t "Leave Nginx when you are unsure. You can change it later." "Emin değilseniz Nginx kalsın. Sonra değiştirebilirsiniz."}}</small></div>{{end}}
+	</div>
+	<div data-show="kind=node" class="fields">
+		<div class="field"><label for="f-app-n">{{t "Install a program" "Program kur"}}</label><select id="f-app-n" name="app"><option value="">{{t "Nothing, I bring my own files" "Hiçbiri, dosyaları ben getireceğim"}}</option>{{range .D.apps}}{{if eq .Kind "node"}}<option value="{{.Name}}">{{.Title}} · {{tx .Note}}</option>{{end}}{{end}}</select></div>
+		<div class="field"><label for="f-node">{{t "Node.js version" "Node.js sürümü"}}</label><select id="f-node" name="version">{{range index .D.versions "node"}}<option value="{{cut .Name "node-"}}">{{.Title}}{{if .Old}} · {{t "old" "eski"}}{{end}}{{if not .Installed}} · {{t "is installed now" "şimdi kurulur"}}{{end}}</option>{{end}}</select></div>
+	</div>
+	<div data-show="kind=python" class="fields">
+		<div class="field"><label for="f-app-p">{{t "Install a program" "Program kur"}}</label><select id="f-app-p" name="app"><option value="">{{t "Nothing, I bring my own files" "Hiçbiri, dosyaları ben getireceğim"}}</option>{{range .D.apps}}{{if eq .Kind "python"}}<option value="{{.Name}}">{{.Title}} · {{tx .Note}}</option>{{end}}{{end}}</select></div>
+		<div class="field"><label for="f-py">{{t "Python version" "Python sürümü"}}</label><select id="f-py" name="version">{{range index .D.versions "python"}}<option value="{{cut .Name "python-"}}">{{.Title}}{{if not .Installed}} · {{t "is installed now" "şimdi kurulur"}}{{end}}</option>{{end}}</select></div>
+	</div>
+	<div data-show="kind=node,python,other;app=" class="field"><label for="f-start">{{t "Start command" "Başlatma komutu"}}</label><input id="f-start" name="start" class="code" placeholder="npm start" autocomplete="off"><small>{{t "Your program listens on the port in $PORT. You can fill this in later." "Programınız $PORT içindeki portu dinler. Bunu sonra da doldurabilirsiniz."}}</small></div>
+	<div data-show="kind=proxy" class="field"><label for="f-proxy">{{t "Where to" "Nereye"}}</label><input id="f-proxy" name="proxy" class="code" placeholder="http://127.0.0.1:3000" autocomplete="off"><small>{{t "Visitors stay on your domain and see what this address shows." "Ziyaretçiler sizin alan adınızda kalır ve bu adresin gösterdiğini görür."}}</small></div>
+	<div data-show="kind=php,node,python;app=*" class="fields">
+		{{template "field" (dict "name" "title" "label" (t "Title" "Başlık") "hint" (t "You can change it later." "Sonra değiştirebilirsiniz."))}}
+		<div class="pair">{{template "field" (dict "name" "admin" "label" (t "User name" "Kullanıcı adı") "place" .U.Account)}}{{template "field" (dict "name" "email" "label" (t "E-mail" "E-posta") "type" "email" "place" .U.Email)}}</div>
+		{{template "field" (dict "name" "password" "label" (t "Password" "Parola") "type" "password" "auto" "new-password" "hint" (t "Leave it empty and we make a strong one." "Boş bırakın, güçlü bir tane oluşturalım."))}}
+	</div>
+	<details class="more" data-show="app="><summary>{{t "Bring the files from git" "Dosyaları git'ten getir"}}</summary><div class="pair">{{template "field" (dict "name" "git_url" "label" (t "Repository" "Depo") "place" "https://github.com/me/site.git" "code" true)}}{{template "field" (dict "name" "git_branch" "label" (t "Branch" "Dal") "place" "main" "code" true)}}</div></details>
+	<div class="acts"><button class="main">{{t "Make the website" "Siteyi oluştur"}}</button><a class="btn bare" href="/sites">{{t "Cancel" "Vazgeç"}}</a></div>
+	</div>
+</form>{{end}}
+{{define "kindicon"}}{{if eq . "php"}}{{icon "code"}}{{else if eq . "node"}}{{icon "box"}}{{else if eq . "python"}}{{icon "terminal"}}{{else if eq . "static"}}{{icon "file"}}{{else if eq . "proxy"}}{{icon "right"}}{{else}}{{icon "gear"}}{{end}}{{end}}
+{{define "kindnote"}}{{if eq . "php"}}{{t "WordPress, Laravel, shops and most ready-made sites" "WordPress, Laravel, mağazalar ve hazır sitelerin çoğu"}}{{else if eq . "node"}}{{t "Next.js, Express and other JavaScript programs" "Next.js, Express ve diğer JavaScript programları"}}{{else if eq . "python"}}{{t "Django, FastAPI, Flask" "Django, FastAPI, Flask"}}{{else if eq . "static"}}{{t "HTML, CSS and pictures without a program" "Program olmadan HTML, CSS ve resimler"}}{{else if eq . "proxy"}}{{t "Show what runs at another address" "Başka bir adreste çalışanı göster"}}{{else}}{{t "Go, Ruby, Java, .NET or anything that listens on a port" "Go, Ruby, Java, .NET ya da port dinleyen her şey"}}{{end}}{{end}}

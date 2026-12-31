@@ -1,0 +1,2 @@
+{{define "title"}}{{.D.Status}}{{end}}
+{{define "main"}}<div class="none">{{icon "alert"}}<h2>{{tx .D.Msg}}</h2><p>{{if ge .D.Status 500}}{{t "The reason is in the log of the panel." "Nedeni panelin günlüğünde yazıyor."}}{{end}}</p><a class="btn main" href="/">{{t "To the first page" "İlk sayfaya"}}</a></div>{{end}}

@@ -1,0 +1,1187 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/panel"
+)
+
+// A command is one line of the help. The words before the first < or [ choose it.
+type command struct {
+	use  string
+	help core.Text
+	do   func(c *cmd) error
+}
+
+// cmd is what a command works with.
+type cmd struct {
+	context.Context
+	flags
+	*api.Client
+}
+
+var commands []command
+
+func init() {
+	commands = []command{
+		{"status", core.T("the server and its services", "sunucu ve servisleri"), status},
+		{"sites", core.T("all websites", "bütün web siteleri"), sites},
+		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL]", core.T("make a website", "web sitesi oluştur"), siteAdd},
+		{"sites show DOMAIN", core.T("everything about one site", "bir sitenin bütün bilgileri"), siteShow},
+		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites restart DOMAIN", core.T("start its program again", "programını yeniden başlat"), siteDo("restart")},
+		{"sites purge DOMAIN", core.T("empty its page store", "sayfa önbelleğini boşalt"), siteDo("purge")},
+		{"sites remove DOMAIN --yes [--files] [--databases]", core.T("delete a site", "siteyi sil"), siteRemove},
+		{"ssl DOMAIN", core.T("get a certificate now", "şimdi sertifika al"), siteTask("certificate")},
+		{"deploy DOMAIN", core.T("bring the newest version from git", "git'ten en yeni sürümü getir"), siteTask("deploy")},
+		{"backup DOMAIN", core.T("make a backup now", "şimdi yedek al"), siteTask("backups")},
+		{"backups DOMAIN", core.T("list the backups", "yedekleri listele"), backups},
+		{"restore DOMAIN BACKUP --yes [--files] [--databases]", core.T("bring a backup back", "yedeği geri yükle"), restore},
+		{"logs DOMAIN [--which access|error|app|cron]", core.T("the last lines of a log", "günlüğün son satırları"), logs},
+		{"run DOMAIN COMMAND…", core.T("run a command inside a site", "sitenin içinde komut çalıştır"), runIn},
+		{"databases", core.T("all databases", "bütün veritabanları"), databases},
+		{"databases add NAME [--engine postgresql] [--site DOMAIN] [--password P]", core.T("make a database", "veritabanı oluştur"), databaseAdd},
+		{"databases password NAME", core.T("give it a new password", "yeni parola ver"), databasePassword},
+		{"databases remove NAME --yes", core.T("delete a database", "veritabanını sil"), databaseRemove},
+		{"databases query NAME SQL", core.T("run SQL", "SQL çalıştır"), databaseQuery},
+		{"mail", core.T("domains with mail and their mailboxes", "e-postalı alan adları ve kutuları"), mailList},
+		{"mail add DOMAIN", core.T("turn mail on for a domain", "alan adında e-postayı aç"), mailAdd},
+		{"mail box ADDRESS [--password P] [--quota MB]", core.T("make or change a mailbox", "posta kutusu oluştur ya da değiştir"), mailBox},
+		{"mail forward FROM TO", core.T("send mail on to another address", "postayı başka adrese yönlendir"), mailForward},
+		{"mail records DOMAIN", core.T("the DNS records mail needs", "e-postanın gerektirdiği DNS kayıtları"), mailRecords},
+		{"dns", core.T("domains whose DNS is here", "DNS'i burada olan alan adları"), dns},
+		{"dns add DOMAIN", core.T("keep the DNS of a domain here", "alan adının DNS'ini burada tut"), dnsAdd},
+		{"dns show DOMAIN", core.T("its records", "kayıtları"), dnsShow},
+		{"dns set DOMAIN NAME TYPE VALUE [--ttl 3600] [--prio 10]", core.T("add a record", "kayıt ekle"), dnsSet},
+		{"cron", core.T("scheduled jobs", "zamanlanmış işler"), cron},
+		{"cron add DOMAIN WHEN COMMAND", core.T(`for instance "0 3 * * *" "php artisan backup"`, `örneğin "0 3 * * *" "php artisan backup"`), cronAdd},
+		{"accounts", core.T("resellers and customers", "bayiler ve müşteriler"), accounts},
+		{"accounts add EMAIL [--role customer|reseller|admin] [--plan NAME] [--name NAME] [--account SHORT] [--parent EMAIL] [--server NAME]", core.T("make an account", "hesap oluştur"), accountAdd},
+		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
+		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
+		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
+		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code turns two-step sign-in off", "panel için yeni parola; --drop-code iki adımlı girişi kapatır"), password},
+		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
+		{"servers", core.T("all servers", "bütün sunucular"), servers},
+		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
+		{"web [nginx|apache|openlitespeed|litespeed] [--key LICENCE] [--server NAME]", core.T("which web server answers", "hangi web sunucusu yanıt verir"), webServer},
+		{"software [--server NAME]", core.T("what is installed", "kurulu programlar"), software},
+		{"software install NAME [--server NAME]", core.T("for instance php-8.4, node-24, mail, dns, ftp", "örneğin php-8.4, node-24, mail, dns, ftp"), softwareInstall},
+		{"firewall [on|off|confirm]", core.T("show or switch the firewall", "güvenlik duvarını göster ya da değiştir"), firewall},
+		{"firewall ban IP", core.T("lock an address out", "bir adresi engelle"), firewallIP("ban")},
+		{"firewall unban IP", core.T("let it in again", "yeniden izin ver"), firewallIP("unban")},
+		{"tasks", core.T("what runs or ran in the background", "arka plandaki işler"), tasks},
+		{"api METHOD PATH [JSON]", core.T("any address of the panel, answered in JSON", "panelin her adresi, JSON yanıtla"), raw},
+		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
+	}
+}
+
+func help() {
+	fmt.Printf("%s %s\n\n", brand.Name, brand.Version)
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 3, ' ', 0)
+	fmt.Fprintf(w, "  %s\t%s\n", brand.Bin, tr("open the terminal view", "terminal görünümünü aç"))
+	fmt.Fprintf(w, "  %s setup\t%s\n", brand.Bin, tr("put the panel on this server", "paneli bu sunucuya kur"))
+	for _, c := range commands {
+		head, _, _ := strings.Cut(c.use, " [")
+		head, _, _ = strings.Cut(head, " --yes")
+		fmt.Fprintf(w, "  %s %s\t%s\n", brand.Bin, head, c.help.In(locale))
+	}
+	fmt.Fprintf(w, "  %s uninstall\t%s\n", brand.Bin, tr("take the panel off, the sites stay", "paneli kaldır, siteler kalır"))
+	_ = w.Flush()
+	fmt.Println("\n  " + tr("COMMAND --help shows its options. --json prints JSON. --as EMAIL acts as that person.", "KOMUT --help seçenekleri gösterir. --json JSON yazar. --as EPOSTA o kişi olarak çalışır."))
+}
+
+func cli(ctx context.Context, what string, f flags) error {
+	if what == "" && terminal() {
+		return terminalView(ctx)
+	}
+	if what == "" || what == "help" || what == "--help" || what == "-h" {
+		help()
+		return nil
+	}
+	words := append([]string{what}, f.args...)
+	best, n := -1, 0
+	for i, c := range commands {
+		w := fixed(c.use)
+		if len(w) > n && len(w) <= len(words) && slices.Equal(w, words[:len(w)]) {
+			best, n = i, len(w)
+		}
+	}
+	if best < 0 {
+		return errors.New(tr("There is no command ", "Böyle bir komut yok: ") + what + ". " + brand.Bin + " help")
+	}
+	c := commands[best]
+	f.args = words[n:]
+	need := 0
+	for _, w := range strings.Fields(strings.Split(c.use, "[")[0])[n:] {
+		if !strings.HasPrefix(w, "--") {
+			need++
+		}
+	}
+	if f.on("help") || len(f.args) < need {
+		fmt.Printf("%s %s\n  %s\n", brand.Bin, c.use, c.help.In(locale))
+		if f.on("help") {
+			return nil
+		}
+		return say("Something is missing.", "Eksik bir şey var.")
+	}
+	if len(f.args) > need && need == 0 && !strings.Contains(c.use, "[") {
+		return errors.New(tr("There is no command ", "Böyle bir komut yok: ") + strings.Join(words, " ") + ". " + brand.Bin + " help")
+	}
+	if strings.Contains(c.use, "--yes") && !f.on("yes") {
+		return say("This cannot be undone. Add --yes when you are sure.", "Bu geri alınamaz. Eminseniz --yes ekleyin.")
+	}
+	x := &cmd{ctx, f, api.New(locale)}
+	if who := f.get("as"); who != "" {
+		p, err := x.person(who)
+		if err != nil {
+			return err
+		}
+		x.As = p.ID
+	}
+	return c.do(x)
+}
+
+func fixed(use string) (out []string) {
+	for _, w := range strings.Fields(use) {
+		if strings.ToLower(w) != w || strings.HasPrefix(w, "[") || strings.HasPrefix(w, "-") {
+			break
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+func terminal() bool {
+	a, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	b, err := os.Stdout.Stat()
+	return err == nil && a.Mode()&os.ModeCharDevice != 0 && b.Mode()&os.ModeCharDevice != 0
+}
+
+// show prints v as JSON or lets table write the lines.
+func (c *cmd) show(v any, head []string, rows [][]string) error {
+	if c.on("json") {
+		e := json.NewEncoder(os.Stdout)
+		e.SetIndent("", "  ")
+		return e.Encode(v)
+	}
+	if len(rows) == 0 {
+		fmt.Println(tr("Nothing here yet.", "Henüz bir şey yok."))
+		return nil
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 3, ' ', 0)
+	if head != nil {
+		fmt.Fprintln(w, strings.ToUpper(strings.Join(head, "\t")))
+	}
+	for _, r := range rows {
+		fmt.Fprintln(w, strings.Join(r, "\t"))
+	}
+	return w.Flush()
+}
+
+// done prints the answer to an action and follows its work to the end.
+func (c *cmd) done(d api.Done, err error) error {
+	if err != nil {
+		return err
+	}
+	if d.Task != 0 {
+		if err := c.Watch(c, d.Task, func(s string) {
+			if !c.on("json") {
+				fmt.Print(s)
+			}
+		}); err != nil {
+			return err
+		}
+	}
+	if c.on("json") {
+		return json.NewEncoder(os.Stdout).Encode(d)
+	}
+	if d.Task != 0 {
+		fmt.Println("● " + tr("Done.", "Tamam."))
+	} else if d.Message != "" {
+		fmt.Println("● " + d.Message)
+	}
+	for _, s := range d.Show {
+		fmt.Printf("  %s: %s\n", s.Name, s.Value)
+	}
+	return nil
+}
+
+func id(n int64) string { return strconv.FormatInt(n, 10) }
+
+func when(at int64) string {
+	if at == 0 {
+		return "-"
+	}
+	return time.Unix(at, 0).Format("2006-01-02 15:04")
+}
+
+func size(n int64) string {
+	f := float64(n)
+	for _, u := range []string{"B", "KB", "MB", "GB"} {
+		if f < 1024 {
+			return strconv.FormatFloat(f, 'f', map[bool]int{true: 0, false: 1}[f >= 100 || u == "B"], 64) + " " + u
+		}
+		f /= 1024
+	}
+	return strconv.FormatFloat(f, 'f', 1, 64) + " TB"
+}
+
+func none(en, trText string, name string) error {
+	return errors.New(tr(en, trText) + " " + name)
+}
+
+func (c *cmd) site(name string) (panel.Site, error) {
+	var all []panel.Site
+	if err := c.Get(c, "/sites", &all); err != nil {
+		return panel.Site{}, err
+	}
+	d, err := core.Domain("domain", name)
+	if err != nil {
+		return panel.Site{}, err
+	}
+	for _, s := range all {
+		if s.Domain == d || slices.Contains(s.Aliases, d) {
+			return s, nil
+		}
+	}
+	return panel.Site{}, none("There is no website", "Böyle bir web sitesi yok:", name)
+}
+
+func (c *cmd) people() ([]panel.User, []panel.Plan, error) {
+	var out struct {
+		People []panel.User `json:"people"`
+		Plans  []panel.Plan `json:"plans"`
+	}
+	err := c.Get(c, "/customers", &out)
+	return out.People, out.Plans, err
+}
+
+func (c *cmd) person(email string) (panel.User, error) {
+	all, _, err := c.people()
+	if err != nil {
+		return panel.User{}, err
+	}
+	for _, p := range all {
+		if strings.EqualFold(p.Email, email) || p.Account == email {
+			return p, nil
+		}
+	}
+	return panel.User{}, none("There is no account", "Böyle bir hesap yok:", email)
+}
+
+// server returns the number of the server named by --server, the first one without it.
+func (c *cmd) server() (int64, error) {
+	name := c.get("server")
+	if name == "" {
+		return 1, nil
+	}
+	var all []panel.Server
+	if err := c.Get(c, "/servers", &all); err != nil {
+		return 0, err
+	}
+	for _, s := range all {
+		if s.Name == name || id(s.ID) == name {
+			return s.ID, nil
+		}
+	}
+	return 0, none("There is no server", "Böyle bir sunucu yok:", name)
+}
+
+type serverView struct {
+	Server panel.Server `json:"server"`
+	State  struct {
+		Away     string                `json:"away"`
+		Info     engine.Info           `json:"info"`
+		Hour     []engine.Sample       `json:"hour"`
+		Services []engine.ServiceState `json:"services"`
+		Web      engine.Web            `json:"web"`
+	} `json:"state"`
+}
+
+func status(c *cmd) error {
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	var v serverView
+	if err := c.Get(c, "/servers/"+id(n), &v); err != nil {
+		return err
+	}
+	if c.on("json") {
+		return c.show(v, nil, nil)
+	}
+	if v.State.Away != "" {
+		return errors.New(v.State.Away)
+	}
+	i := v.State.Info
+	fmt.Printf("%s   %s, %s, %d %s\n", i.Hostname, i.OS, i.Arch, i.Cores, tr("cores", "çekirdek"))
+	if l := len(v.State.Hour); l > 0 {
+		s := v.State.Hour[l-1]
+		fmt.Printf("%s %.0f %%   %s %s / %s   %s %s / %s\n", tr("processor", "işlemci"), s.CPU, tr("memory", "bellek"), size(s.Memory), size(s.MemTotal), tr("disk", "disk"), size(s.Disk), size(s.DiskAll))
+	}
+	fmt.Println()
+	rows := [][]string{}
+	for _, s := range v.State.Services {
+		mark := "●"
+		if !s.Active {
+			mark = "▲"
+		}
+		rows = append(rows, []string{mark, s.Title, s.State})
+	}
+	return c.show(nil, nil, rows)
+}
+
+func kind(s panel.Site) string {
+	switch s.Kind {
+	case core.KindPHP:
+		return "PHP " + s.PHP.Version
+	case core.KindNode:
+		return "Node.js " + s.App.Version
+	case core.KindPython:
+		return "Python " + s.App.Version
+	case core.KindStatic:
+		return tr("plain files", "düz dosyalar")
+	case core.KindProxy:
+		return s.Proxy
+	}
+	return tr("program", "program")
+}
+
+func sites(c *cmd) error {
+	var all []panel.Site
+	if err := c.Get(c, "/sites", &all); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, s := range all {
+		state := "●"
+		if s.Suspended {
+			state = tr("paused", "duraklatıldı")
+		} else if s.CertError != nil {
+			state = "▲ " + tr("no certificate", "sertifika yok")
+		}
+		rows = append(rows, []string{s.Title(), kind(s), s.Web, s.Owner, state})
+	}
+	return c.show(all, []string{tr("site", "site"), tr("runs on", "tür"), "web", tr("owner", "sahip"), tr("state", "durum")}, rows)
+}
+
+func siteAdd(c *cmd) error {
+	in := panel.NewSite{Domain: c.args[0], WWW: !c.on("no-www"), Kind: core.KindPHP, Version: c.get("php"), Web: c.get("web"), Start: c.get("start"), App: c.get("app"), Proxy: c.get("proxy"),
+		GitURL: c.get("git"), Branch: c.get("branch"), Title: c.get("title"), Admin: c.get("admin"), Pass: c.get("password"), Email: c.get("email"), IonCube: c.on("ioncube")}
+	switch {
+	case c.on("node"):
+		in.Kind, in.Version = core.KindNode, c.get("node")
+	case c.on("python"):
+		in.Kind, in.Version = core.KindPython, c.get("python")
+	case c.on("static"):
+		in.Kind = core.KindStatic
+	case c.on("proxy"):
+		in.Kind = core.KindProxy
+	case c.on("other"):
+		in.Kind = core.KindOther
+	}
+	if a, ok := panel.AppByName(in.App); ok && !c.on("php") && !c.on("node") && !c.on("python") {
+		in.Kind = a.Kind
+	}
+	if in.Kind == core.KindPHP && in.Version == "" {
+		in.Version = "8.4"
+	}
+	if who := c.get("user"); who != "" {
+		p, err := c.person(who)
+		if err != nil {
+			return err
+		}
+		in.User = p.ID
+	}
+	return c.done(c.Post(c, "/sites", in))
+}
+
+func siteShow(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	if c.on("json") {
+		return c.show(s, nil, nil)
+	}
+	var v struct {
+		State panel.State
+	}
+	_ = c.Get(c, "/sites/"+id(s.ID), &v)
+	rows := [][]string{{tr("domain", "alan adı"), s.Title()}, {tr("also", "ayrıca"), strings.Join(s.Aliases, ", ")}, {tr("runs on", "tür"), kind(s)}, {tr("web server", "web sunucusu"), s.Web}, {tr("owner", "sahip"), s.Owner},
+		{tr("folder", "klasör"), "/home/" + s.Account + "/" + path.Join("sites", s.Dir)}, {tr("state", "durum"), v.State.State}, {tr("memory", "bellek"), size(v.State.Memory)}}
+	if v.State.Cert != nil {
+		rows = append(rows, []string{tr("certificate", "sertifika"), v.State.Cert.Issuer + ", " + v.State.Cert.Until.Format("2006-01-02")})
+	}
+	if s.CertError != nil {
+		rows = append(rows, []string{"▲", s.CertError.In(locale)})
+	}
+	return c.show(nil, nil, rows)
+}
+
+func siteSet(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	php, app, in := map[string]any{}, map[string]any{}, map[string]any{}
+	num := func(m map[string]any, flag, key string) error {
+		if !c.on(flag) {
+			return nil
+		}
+		n, err := strconv.Atoi(c.get(flag))
+		if err != nil {
+			return errors.New("--" + flag + ": " + tr("a number, please", "bir sayı yazın"))
+		}
+		m[key] = n
+		return nil
+	}
+	yes := func(m map[string]any, flag, key string) {
+		if c.on(flag) {
+			m[key] = c.get(flag) != "off"
+		}
+	}
+	if err := errors.Join(num(php, "memory", "memory"), num(php, "upload", "upload"), num(php, "time", "time"), num(php, "children", "children"), num(php, "vars", "vars"), num(in, "rate", "rate")); err != nil {
+		return err
+	}
+	yes(php, "ioncube", "ioncube")
+	yes(php, "exec", "exec")
+	yes(php, "errors", "errors")
+	yes(in, "cache", "cache")
+	yes(in, "waf", "waf")
+	yes(in, "https", "force_https")
+	yes(in, "hsts", "hsts")
+	for _, k := range []core.Kind{core.KindPHP, core.KindNode, core.KindPython} {
+		if c.on(string(k)) {
+			in["kind"] = k
+			if k == core.KindPHP {
+				php["version"] = c.get(string(k))
+			} else {
+				app["version"] = c.get(string(k))
+			}
+		}
+	}
+	for flag, key := range map[string]string{"web": "web", "public": "public", "proxy": "proxy", "domain": "domain"} {
+		if c.on(flag) {
+			in[key] = c.get(flag)
+		}
+	}
+	if c.on("alias") {
+		in["aliases"] = strings.FieldsFunc(c.get("alias"), func(r rune) bool { return r == ',' || r == ' ' })
+	}
+	if c.on("start") {
+		app["start"] = c.get("start")
+	}
+	if c.on("git") {
+		in["git"] = map[string]string{"url": c.get("git"), "branch": c.get("branch")}
+	}
+	if len(php) > 0 {
+		in["php"] = php
+	}
+	if len(app) > 0 {
+		in["app"] = app
+	}
+	if len(in) == 0 {
+		return say("Say what to change, for instance --php 8.3", "Neyin değişeceğini yazın, örneğin --php 8.3")
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID), in))
+}
+
+func siteDo(what string) func(*cmd) error {
+	return func(c *cmd) error {
+		s, err := c.site(c.args[0])
+		if err != nil {
+			return err
+		}
+		return c.done(c.Post(c, "/sites/"+id(s.ID)+"/do/"+what, nil))
+	}
+}
+
+func siteTask(what string) func(*cmd) error {
+	return func(c *cmd) error {
+		s, err := c.site(c.args[0])
+		if err != nil {
+			return err
+		}
+		return c.done(c.Post(c, "/sites/"+id(s.ID)+"/"+what, nil))
+	}
+}
+
+func siteRemove(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/remove", map[string]any{"confirm": s.Domain, "files": c.on("files"), "databases": c.on("databases")}))
+}
+
+func backups(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	var v struct {
+		Extra []engine.Backup
+	}
+	if err := c.Get(c, "/sites/"+id(s.ID)+"/backups", &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, b := range v.Extra {
+		rows = append(rows, []string{b.Name, when(b.At), size(b.Size), strconv.Itoa(len(b.Databases))})
+	}
+	return c.show(v.Extra, []string{tr("name", "ad"), tr("made", "tarih"), tr("size", "boyut"), tr("databases", "veritabanı")}, rows)
+}
+
+func restore(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	files, dbs := c.on("files"), c.on("databases")
+	if !files && !dbs {
+		files, dbs = true, true
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/backups/"+url.PathEscape(c.args[1])+"/restore", map[string]any{"files": files, "databases": dbs}))
+}
+
+func logs(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	var v struct {
+		Extra struct {
+			Lines []string `json:"lines"`
+		}
+	}
+	which := c.get("which")
+	if which == "" {
+		which = "access"
+	}
+	if err := c.Get(c, "/sites/"+id(s.ID)+"/logs?which="+url.QueryEscape(which), &v); err != nil {
+		return err
+	}
+	for _, l := range v.Extra.Lines {
+		fmt.Println(l)
+	}
+	return nil
+}
+
+func runIn(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/run", map[string]string{"command": strings.Join(c.args[1:], " ")}))
+}
+
+func (c *cmd) database(name string) (panel.Database, error) {
+	var v struct {
+		Databases []panel.Database `json:"databases"`
+	}
+	if err := c.Get(c, "/databases", &v); err != nil {
+		return panel.Database{}, err
+	}
+	for _, d := range v.Databases {
+		if d.Name == name {
+			return d, nil
+		}
+	}
+	return panel.Database{}, none("There is no database", "Böyle bir veritabanı yok:", name)
+}
+
+func databases(c *cmd) error {
+	var v struct {
+		Databases []panel.Database `json:"databases"`
+	}
+	if err := c.Get(c, "/databases", &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, d := range v.Databases {
+		rows = append(rows, []string{d.Name, d.Engine, d.Login, size(d.Size), d.Owner})
+	}
+	return c.show(v.Databases, []string{tr("name", "ad"), tr("kind", "tür"), tr("user", "kullanıcı"), tr("size", "boyut"), tr("owner", "sahip")}, rows)
+}
+
+func databaseAdd(c *cmd) error {
+	in := panel.NewDatabase{Name: c.args[0], Engine: c.get("engine"), Password: c.get("password")}
+	if in.Engine == "" {
+		in.Engine = "mariadb"
+	}
+	if d := c.get("site"); d != "" {
+		s, err := c.site(d)
+		if err != nil {
+			return err
+		}
+		in.Site, in.User = s.ID, s.User
+	}
+	return c.done(c.Post(c, "/databases", in))
+}
+
+func databasePassword(c *cmd) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/password", map[string]string{"password": c.get("password")}))
+}
+
+func databaseRemove(c *cmd) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/remove", map[string]string{"confirm": d.Name}))
+}
+
+func databaseQuery(c *cmd) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	a, err := c.Post(c, "/databases/"+id(d.ID)+"/query", map[string]string{"sql": strings.Join(c.args[1:], " ")})
+	if err != nil {
+		return err
+	}
+	var all []engine.Result
+	if err := json.Unmarshal(a.Data, &all); err != nil {
+		return err
+	}
+	if len(all) == 0 && !c.on("json") {
+		fmt.Println("● " + tr("Done.", "Tamam."))
+	}
+	for _, r := range all {
+		if len(r.Columns) == 0 {
+			fmt.Println("●", r.Affected, tr("rows changed", "satır değişti"))
+			continue
+		}
+		rows := [][]string{}
+		for _, x := range r.Rows {
+			row := []string{}
+			for _, v := range x {
+				if v == nil {
+					row = append(row, "NULL")
+				} else {
+					row = append(row, strings.NewReplacer("\n", "⏎", "\t", " ").Replace(*v))
+				}
+			}
+			rows = append(rows, row)
+		}
+		if err := c.show(r, r.Columns, rows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *cmd) mailDomains() ([]panel.MailDomain, error) {
+	var v struct {
+		Domains []panel.MailDomain `json:"domains"`
+	}
+	err := c.Get(c, "/mail", &v)
+	return v.Domains, err
+}
+
+func (c *cmd) mailDomain(name string) (panel.MailDomain, error) {
+	all, err := c.mailDomains()
+	if err != nil {
+		return panel.MailDomain{}, err
+	}
+	d, err := core.Domain("domain", name)
+	if err != nil {
+		return panel.MailDomain{}, err
+	}
+	for _, m := range all {
+		if m.Name == d {
+			return m, nil
+		}
+	}
+	return panel.MailDomain{}, none("This domain has no mail here:", "Bu alan adının burada e-postası yok:", name)
+}
+
+func mailList(c *cmd) error {
+	all, err := c.mailDomains()
+	if err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, d := range all {
+		for _, b := range d.Boxes {
+			limit := tr("no limit", "sınırsız")
+			if b.Quota > 0 {
+				limit = size(int64(b.Quota) << 20)
+			}
+			rows = append(rows, []string{b.Address, size(b.Used) + " / " + limit})
+		}
+		for _, a := range d.Alias {
+			rows = append(rows, []string{a.From, "→ " + strings.Join(a.To, ", ")})
+		}
+		if len(d.Boxes)+len(d.Alias) == 0 {
+			rows = append(rows, []string{core.ShowDomain(d.Name), "-"})
+		}
+	}
+	return c.show(all, nil, rows)
+}
+
+func mailAdd(c *cmd) error {
+	return c.done(c.Post(c, "/mail", map[string]string{"domain": c.args[0]}))
+}
+
+func mailBox(c *cmd) error {
+	name, domain, ok := strings.Cut(c.args[0], "@")
+	if !ok {
+		return say("Write the whole address.", "Adresin tamamını yazın.")
+	}
+	d, err := c.mailDomain(domain)
+	if err != nil {
+		return err
+	}
+	in := panel.SaveBox{Name: name, Password: c.get("password"), Quota: 1024}
+	for _, b := range d.Boxes {
+		if b.Address == strings.ToLower(c.args[0]) {
+			in = panel.SaveBox{ID: b.ID, Name: name, Password: c.get("password"), Quota: b.Quota, Off: b.Off, Subject: b.Subject, Reply: b.Reply}
+		}
+	}
+	if in.ID == 0 && in.Password == "" {
+		in.Password = core.Password()
+		defer func() { fmt.Printf("  %s: %s\n", tr("Password", "Parola"), in.Password) }()
+	}
+	if q := c.get("quota"); q != "" {
+		if in.Quota, err = strconv.Atoi(q); err != nil {
+			return say("--quota is a number of megabytes.", "--quota megabayt cinsinden bir sayıdır.")
+		}
+	}
+	return c.done(c.Post(c, "/mail/"+id(d.ID)+"/boxes", in))
+}
+
+func mailForward(c *cmd) error {
+	name, domain, _ := strings.Cut(c.args[0], "@")
+	d, err := c.mailDomain(domain)
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/mail/"+id(d.ID)+"/aliases", map[string]string{"name": name, "to": strings.Join(c.args[1:], "\n")}))
+}
+
+func records(c *cmd, all []core.Record) error {
+	rows := [][]string{}
+	for _, r := range all {
+		v := r.Value
+		if r.Prio > 0 {
+			v = strconv.Itoa(r.Prio) + " " + v
+		}
+		rows = append(rows, []string{r.Name, r.Type, v})
+	}
+	return c.show(all, []string{tr("name", "ad"), tr("kind", "tür"), tr("value", "değer")}, rows)
+}
+
+func mailRecords(c *cmd) error {
+	d, err := c.mailDomain(c.args[0])
+	if err != nil {
+		return err
+	}
+	var v struct {
+		Records []core.Record `json:"records"`
+	}
+	if err := c.Get(c, "/mail/"+id(d.ID), &v); err != nil {
+		return err
+	}
+	return records(c, v.Records)
+}
+
+func (c *cmd) zones() ([]panel.Zone, error) {
+	var v struct {
+		Zones []panel.Zone `json:"zones"`
+	}
+	err := c.Get(c, "/dns", &v)
+	return v.Zones, err
+}
+
+func (c *cmd) zone(name string) (panel.Zone, error) {
+	all, err := c.zones()
+	if err != nil {
+		return panel.Zone{}, err
+	}
+	d, err := core.Domain("domain", name)
+	if err != nil {
+		return panel.Zone{}, err
+	}
+	for _, z := range all {
+		if z.Name == d {
+			return z, nil
+		}
+	}
+	return panel.Zone{}, none("The DNS of this domain is not here:", "Bu alan adının DNS'i burada değil:", name)
+}
+
+func dns(c *cmd) error {
+	all, err := c.zones()
+	if err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, z := range all {
+		sec := "-"
+		if z.DNSSEC {
+			sec = "DNSSEC"
+		}
+		rows = append(rows, []string{core.ShowDomain(z.Name), strconv.Itoa(len(z.Records)), sec, z.Owner})
+	}
+	return c.show(all, []string{tr("domain", "alan adı"), tr("records", "kayıt"), "dnssec", tr("owner", "sahip")}, rows)
+}
+
+func dnsAdd(c *cmd) error {
+	return c.done(c.Post(c, "/dns", map[string]string{"domain": c.args[0]}))
+}
+
+func dnsShow(c *cmd) error {
+	z, err := c.zone(c.args[0])
+	if err != nil {
+		return err
+	}
+	return records(c, z.Records)
+}
+
+func dnsSet(c *cmd) error {
+	z, err := c.zone(c.args[0])
+	if err != nil {
+		return err
+	}
+	r := core.Record{Name: c.args[1], Type: strings.ToUpper(c.args[2]), Value: strings.Join(c.args[3:], " ")}
+	r.TTL, _ = strconv.Atoi(c.get("ttl"))
+	r.Prio, _ = strconv.Atoi(c.get("prio"))
+	return c.done(c.Post(c, "/dns/"+id(z.ID)+"/records", r))
+}
+
+func cron(c *cmd) error {
+	var v struct {
+		Jobs []panel.Job `json:"jobs"`
+	}
+	if err := c.Get(c, "/cron", &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, j := range v.Jobs {
+		last := "-"
+		if j.Last != nil {
+			last = when(j.Last.At)
+			if !j.Last.OK && !j.Last.Running {
+				last = "▲ " + last
+			}
+		}
+		rows = append(rows, []string{core.ShowDomain(j.Domain), j.When, j.Command, last})
+	}
+	return c.show(v.Jobs, []string{tr("site", "site"), tr("when", "zaman"), tr("command", "komut"), tr("last", "son")}, rows)
+}
+
+func cronAdd(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/cron", core.Job{Site: s.ID, When: c.args[1], Command: strings.Join(c.args[2:], " ")}))
+}
+
+func accounts(c *cmd) error {
+	all, plans, err := c.people()
+	if err != nil {
+		return err
+	}
+	name := map[int64]string{}
+	for _, p := range plans {
+		name[p.ID] = p.Name
+	}
+	rows := [][]string{}
+	for _, p := range all {
+		state := "●"
+		if p.Suspended {
+			state = tr("paused", "duraklatıldı")
+		}
+		rows = append(rows, []string{p.Email, p.Name, p.Account, p.Role, name[p.Plan], state})
+	}
+	return c.show(all, []string{tr("e-mail", "e-posta"), tr("name", "ad"), tr("short name", "kısa ad"), tr("kind", "tür"), tr("package", "paket"), tr("state", "durum")}, rows)
+}
+
+func accountAdd(c *cmd) error {
+	in := panel.NewPerson{Email: c.args[0], Role: c.get("role"), Name: c.get("name"), Account: c.get("account"), Password: c.get("password"), Locale: locale}
+	if in.Role == "" {
+		in.Role = panel.Customer
+	}
+	if in.Name == "" {
+		in.Name, _, _ = strings.Cut(in.Email, "@")
+	}
+	people, plans, err := c.people()
+	if err != nil {
+		return err
+	}
+	for _, p := range plans {
+		if p.Role == in.Role && (c.get("plan") == "" || strings.EqualFold(p.Name, c.get("plan"))) {
+			in.Plan = p.ID
+			break
+		}
+	}
+	if who := c.get("parent"); who != "" {
+		i := slices.IndexFunc(people, func(p panel.User) bool { return strings.EqualFold(p.Email, who) })
+		if i < 0 {
+			return none("There is no account", "Böyle bir hesap yok:", who)
+		}
+		in.Parent = people[i].ID
+	}
+	if in.Server, err = c.server(); err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/customers", in))
+}
+
+func accountPause(on bool) func(*cmd) error {
+	return func(c *cmd) error {
+		p, err := c.person(c.args[0])
+		if err != nil {
+			return err
+		}
+		return c.done(c.Post(c, "/customers/"+id(p.ID)+"/pause", map[string]bool{"on": on}))
+	}
+}
+
+func accountRemove(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/remove", map[string]string{"confirm": p.Account}))
+}
+
+func password(c *cmd) error {
+	p := c.get("password")
+	if p == "" {
+		p = core.Password()
+	}
+	if _, err := c.Post(c, "/local/password", map[string]any{"email": c.args[0], "password": p, "drop_code": c.on("drop-code")}); err != nil {
+		return err
+	}
+	fmt.Println("● " + tr("New password for the panel:", "Panelin yeni parolası:"))
+	fmt.Println("  " + p)
+	return nil
+}
+
+func plans(c *cmd) error {
+	_, all, err := c.people()
+	if err != nil {
+		return err
+	}
+	head := []string{tr("package", "paket"), tr("for", "tür")}
+	for _, f := range panel.Fields {
+		head = append(head, f.Title.In(locale))
+	}
+	rows := [][]string{}
+	for _, p := range all {
+		r := []string{p.Name, p.Role}
+		for _, f := range panel.Fields {
+			r = append(r, f.Show(f.Of(p.Limits), locale))
+		}
+		rows = append(rows, r)
+	}
+	return c.show(all, head, rows)
+}
+
+func servers(c *cmd) error {
+	var all []struct {
+		panel.Server
+		State struct {
+			Away string      `json:"away"`
+			Info engine.Info `json:"info"`
+			Web  engine.Web  `json:"web"`
+		}
+	}
+	if err := c.Get(c, "/servers", &all); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, s := range all {
+		state := "●"
+		if !s.Joined {
+			state = tr("waiting for its command", "komutunu bekliyor")
+		} else if s.State.Away != "" {
+			state = "▲ " + tr("no answer", "yanıt yok")
+		}
+		rows = append(rows, []string{s.Name, s.Address, s.State.Info.OS, s.State.Web.Front, strconv.Itoa(s.Sites), state})
+	}
+	return c.show(all, []string{tr("name", "ad"), tr("address", "adres"), "os", "web", tr("sites", "site"), tr("state", "durum")}, rows)
+}
+
+func serverAdd(c *cmd) error {
+	return c.done(c.Post(c, "/servers", map[string]string{"name": strings.Join(c.args, " ")}))
+}
+
+func webServer(c *cmd) error {
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	if len(c.args) > 0 {
+		return c.done(c.Post(c, "/servers/"+id(n)+"/web", map[string]string{"front": c.args[0], "key": c.get("key")}))
+	}
+	var v serverView
+	if err := c.Get(c, "/servers/"+id(n), &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, w := range v.State.Web.Choices {
+		mark := " "
+		if w.Name == v.State.Web.Front {
+			mark = "●"
+		}
+		rows = append(rows, []string{mark, w.Name, w.Title, w.Note.In(locale)})
+	}
+	return c.show(v.State.Web, nil, rows)
+}
+
+func software(c *cmd) error {
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	var v struct {
+		Groups map[string][]engine.Software `json:"groups"`
+	}
+	if err := c.Get(c, "/software?server="+id(n), &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, g := range []string{"php", "node", "python", "web", "database", "mail", "dns", "access"} {
+		for _, p := range v.Groups[g] {
+			mark, extra := " ", ""
+			if p.Installed {
+				mark = "●"
+			}
+			if p.IonCube {
+				extra = "ionCube"
+			}
+			rows = append(rows, []string{mark, p.Name, p.Title, extra})
+		}
+	}
+	return c.show(v.Groups, nil, rows)
+}
+
+func softwareInstall(c *cmd) error {
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/software/"+url.PathEscape(c.args[0])+"?server="+id(n), nil))
+}
+
+func firewall(c *cmd) error {
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	q := "?server=" + id(n)
+	if len(c.args) > 0 && c.args[0] == "confirm" {
+		return c.done(c.Post(c, "/security/confirm"+q, nil))
+	}
+	var v struct {
+		Wall struct {
+			Rules core.Firewall `json:"rules"`
+			Trial bool          `json:"trial"`
+			Bans  []engine.Ban  `json:"bans"`
+		} `json:"wall"`
+	}
+	if err := c.Get(c, "/security"+q, &v); err != nil {
+		return err
+	}
+	f := v.Wall.Rules
+	if len(c.args) > 0 && (c.args[0] == "on" || c.args[0] == "off") {
+		open := []string{}
+		for _, p := range f.Open {
+			s := strconv.Itoa(p.Number)
+			if p.To > 0 {
+				s += "-" + strconv.Itoa(p.To)
+			}
+			open = append(open, s+"/"+p.Proto+" "+p.Note)
+		}
+		return c.done(c.Post(c, "/security"+q, map[string]any{"on": c.args[0] == "on", "guard": f.Guard, "open": open, "block": f.Block, "trust": f.Trust}))
+	}
+	if len(c.args) > 0 {
+		return say("on, off or confirm", "on, off ya da confirm")
+	}
+	rows := [][]string{{tr("firewall", "güvenlik duvarı"), map[bool]string{true: "● " + tr("on", "açık"), false: "○ " + tr("off", "kapalı")}[f.On]}}
+	if v.Wall.Trial {
+		rows = append(rows, []string{"▲", tr("on trial, keep it with: ", "denemede, kalıcı yapmak için: ") + brand.Bin + " firewall confirm"})
+	}
+	for _, p := range f.Open {
+		rows = append(rows, []string{tr("open", "açık"), strconv.Itoa(p.Number) + "/" + p.Proto + " " + p.Note})
+	}
+	for _, b := range v.Wall.Bans {
+		rows = append(rows, []string{tr("locked out", "engelli"), b.IP})
+	}
+	return c.show(v.Wall, nil, rows)
+}
+
+func firewallIP(what string) func(*cmd) error {
+	return func(c *cmd) error {
+		n, err := c.server()
+		if err != nil {
+			return err
+		}
+		return c.done(c.Post(c, "/security/"+what+"?server="+id(n), map[string]string{"ip": c.args[0]}))
+	}
+}
+
+func tasks(c *cmd) error {
+	var all []panel.Task
+	if err := c.Get(c, "/tasks", &all); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, t := range all {
+		mark := map[string]string{"running": "◐", "done": "●", "failed": "▲"}[t.State]
+		note := ""
+		if t.Error != nil {
+			note = t.Error.In(locale)
+		}
+		rows = append(rows, []string{mark, when(t.Created), t.Title.In(locale), note})
+	}
+	return c.show(all, nil, rows)
+}
+
+func raw(c *cmd) error {
+	var in any
+	if len(c.args) > 2 {
+		if err := json.Unmarshal([]byte(c.args[2]), &in); err != nil {
+			return err
+		}
+	}
+	method := strings.ToUpper(c.args[0])
+	if in == nil && method != http.MethodGet {
+		in = struct{}{}
+	}
+	var out json.RawMessage
+	if err := c.Do(c, method, "/"+strings.TrimPrefix(c.args[1], "/"), in, &out); err != nil {
+		return err
+	}
+	fmt.Println(strings.TrimSpace(string(out)))
+	return nil
+}

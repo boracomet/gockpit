@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Gockpit</title><style>
+@font-face{font-family:G;src:url(gabarito.woff2);font-weight:400 900}
+*{box-sizing:border-box}
+body{margin:0;width:1920px;height:1080px;overflow:hidden;font-family:G,sans-serif;position:relative;color:var(--ink)}
+svg.w{position:absolute;inset:0;width:1920px;height:1080px}
+.st{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.a{position:absolute;transform-origin:50% 50%}
+h1{font-size:88px;line-height:1.04;letter-spacing:-.02em;margin:0;font-weight:800;white-space:nowrap}
+h2{font-size:42px;font-weight:600;line-height:1.25;margin:0;color:var(--dim);white-space:nowrap}
+.small{font-size:23px;color:var(--dim);line-height:1.4}
+.tile{width:310px;height:158px;border-radius:24px;background:#fff;box-shadow:0 14px 34px #272b311f;padding:24px 28px;font-size:34px;font-weight:700;color:#272b31}
+.tile svg{display:block;width:46px;height:46px;margin-bottom:12px;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.win{border-radius:18px;overflow:hidden;box-shadow:0 30px 70px #0f141b45;background:#22262b}
+.win img{display:block;width:100%}
+.dark{position:absolute;inset:0}
+.tag{height:62px;border-radius:31px;padding:0 28px;font-size:30px;font-weight:700;display:flex;align-items:center;background:#272b31;color:#edeff2;white-space:nowrap}
+.v{width:118px;height:88px;border-radius:20px;background:#fff;box-shadow:0 10px 24px #272b311a;font-size:40px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#59626d}
+.chip{height:96px;border-radius:22px;padding:0 38px;font-size:42px;font-weight:700;display:flex;align-items:center;color:#fff;white-space:nowrap}
+.row{height:92px;border-radius:20px;background:#fff;box-shadow:0 12px 28px #272b311a;font-size:34px;font-weight:700;color:#272b31;display:flex;align-items:center;padding:0 30px;white-space:nowrap}
+.block{border-radius:20px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#272b31}
+.card{border-radius:22px;background:#fff;box-shadow:0 14px 34px #0f141b2e;padding:22px 26px;color:#272b31;font-size:31px;font-weight:700;line-height:1.2}
+.card small{display:block;font-size:23px;font-weight:600;color:#59626d;margin-top:3px}
+.bar{height:12px;border-radius:6px;background:#dde2e8;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;border-radius:6px;background:#3a6ea5;transform-origin:left}
+pre{margin:0;font:500 19px/1.5 Menlo,monospace;color:#edeff2}
+</style><body><svg class="w" id="sky"></svg><div id="stations"></div><svg class="w" id="front"></svg>
+<script src="cues.js"></script><script src="tui.js"></script><script src="film.js"></script></body></html>

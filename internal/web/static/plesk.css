@@ -1,0 +1,44 @@
+/* The arrangement people know from Plesk, with our own drawings and colours. */
+:root { --r: 4px }
+.pl { display: grid; grid-template-columns: 246px minmax(0, 1fr); min-height: 100vh }
+.pl .side { color-scheme: dark; background: #2b3037; border: 0; color: #fff; padding: 16px 0 }
+.pl .side .name { color: #fff; padding: 0 20px 16px }
+.pl .side h2 { color: #a4adb8; padding: 10px 20px 6px; font-weight: 550 }
+.pl .side li a { color: #dde1e6; border-radius: 0; padding: 7px 20px }
+.pl .side li a:hover { background: #3a414b }
+.pl .side li a[aria-current] { background: #1d2125; color: #fff }
+.pl-top { display: flex; align-items: center; gap: 16px; padding: 9px 28px; background: var(--bg); border-bottom: 1px solid var(--line) }
+.pl-top .find { max-width: 320px; margin: 0; justify-content: flex-start }
+.pl-top .who { margin-left: auto }
+.pl-cols { display: flex; align-items: flex-start }
+.pl main { max-width: 1180px; padding: 26px 28px 70px; flex: 1; margin: 0 }
+.pl aside { width: 300px; flex: none; padding: 26px 28px 40px 0; display: grid; gap: 18px }
+.pl aside .use { grid-template-columns: 1fr }
+.pl aside .rows .what { flex-basis: 120px }
+.pl .card { border-radius: 4px }
+.pl-domain > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 14px 18px; margin: 0 !important; list-style: none }
+.pl-domain > summary::-webkit-details-marker { display: none }
+.pl-domain > summary::before { content: "›"; font-size: 20px; line-height: 1; color: var(--dim); transition: rotate .15s }
+.pl-domain[open] > summary::before { rotate: 90deg }
+.pl-domain > summary b { font-size: 17px }
+.pl-domain > summary small { margin-left: auto }
+.pl-groups { border-top: 1px solid var(--line); padding: 6px 18px 18px; display: grid; gap: 4px }
+.pl-groups section { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 2px 14px }
+.pl-groups h3 { grid-column: 1/-1; margin: 12px 0 4px; font-size: 14px; color: var(--dim) }
+.pl-groups a { display: flex; align-items: center; gap: 11px; padding: 8px; border-radius: 4px; text-decoration: none; min-width: 0 }
+.pl-groups a { color: var(--ink) }
+.pl-groups section:nth-of-type(even) i { background: var(--sand); color: var(--warm-ink) }
+.pl-groups a:hover { background: var(--soft) }
+.pl-groups i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--sky); color: var(--fill) }
+.pl-groups b { display: block; font-weight: 500; line-height: 1.3 }
+.pl-groups small { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+@media (max-width: 1240px) { .pl-cols { display: block } .pl aside { width: auto; padding: 0 28px 40px } }
+@media (max-width: 860px) {
+	.pl { display: block }
+	.pl .side { background: #2b3037 }
+	.pl .bar .name { color: var(--ink) }
+	.pl-top { padding: 8px 14px }
+	.pl-top .who a { display: none }
+	.pl main { padding: 18px 14px 40px }
+	.pl aside { padding: 0 14px 40px }
+}

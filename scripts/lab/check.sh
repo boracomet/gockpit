@@ -1,0 +1,77 @@
+#!/bin/bash
+# check.sh: sets the panel up on this empty server and uses it like people do, through its command line.
+# Everything is real: packages, web servers, sites, databases, mail, DNS. Ends with 1 when something was not as it should be.
+rm -f /tmp/fails; . "$(dirname "$0")/lib.sh"; H=/home/ali/sites; T=$(date +%s)
+part() { echo "== $1 ($(( $(date +%s) - T )) s)"; }
+
+part setup
+gockpit setup --en --email admin@lab.test --name Bora > /root/setup.txt 2>&1 || { cat /root/setup.txt; exit 1; }
+ok status nginx g status
+ok panel-answers "Sign in" curl -sk https://127.0.0.1:8443/login
+
+part accounts
+ok reseller Password g accounts add bayi@lab.test --role reseller --name Bayi
+ok customer Password g accounts add ali@lab.test --role customer --name Ali --parent bayi@lab.test --account ali
+bad stranger-site g sites add x.lab.test --static --user nobody@lab.test
+
+part sites
+(ok php Done. g sites add php.lab.test --php 8.3 --ioncube --user ali@lab.test; ok php-page php.lab.test page php.lab.test) &
+(ok wordpress Done. g sites add wp.lab.test --app wordpress --user ali@lab.test --title Kahve; ok wp-page Kahve page wp.lab.test; ok wp-login wp-submit page wp.lab.test /wp-login.php) &
+(ok node Done. g sites add node.lab.test --node 24 --user ali@lab.test; late node-page node page node.lab.test) &
+(ok python Done. g sites add py.lab.test --python 3.13 --user ali@lab.test; late py-page py page py.lab.test) &
+(ok static Done. g sites add st.lab.test --static --user ali@lab.test; ok st-page st.lab.test page st.lab.test) &
+wait
+g sites
+
+part "php versions"
+echo '<?php echo "v=", PHP_VERSION, " ", function_exists("ioncube_loader_version") ? "ioncube" : "-";' > $H/php.lab.test/public/v.php; chown ali: $H/php.lab.test/public/v.php
+ok ioncube-8.3 "ioncube" page php.lab.test /v.php
+for v in 5.6 8.5; do ok "php-$v" Done. g sites set php.lab.test --php $v; late "php-$v-page" "v=$v" page php.lab.test /v.php; done
+
+part "git and hidden files"
+ok git "" g sites set st.lab.test --git https://github.com/octocat/Spoon-Knife
+ok deploy Done. g deploy st.lab.test; ok git-page "Fork me" page st.lab.test
+mkdir -p $H/php.lab.test/public/.git; echo gizli > $H/php.lab.test/public/.git/config; echo SIR=1 > $H/php.lab.test/public/.env; chown -R ali: $H/php.lab.test/public/.git $H/php.lab.test/public/.env
+for w in apache openlitespeed nginx; do
+	g web $w > /tmp/web 2>&1 || no "web server $w: $(tail -3 /tmp/web)"
+	late $w-php php.lab.test page php.lab.test; ok $w-wp Kahve page wp.lab.test; late $w-node node page node.lab.test; ok $w-st "Fork me" page st.lab.test
+	for f in "php.lab.test /.git/config" "php.lab.test /.env" "st.lab.test /.git/config" "st.lab.test /.home/"; do c=$(code $f); case $c in 40[34]) echo "ok   $w hides $f";; *) no "$w shows $f ($c)";; esac; done
+done
+for w in apache openlitespeed nginx; do ok "one site on $w" "" g sites set wp.lab.test --web $w; late "wp on $w" Kahve page wp.lab.test; done
+
+part "cache, waf, commands, logs"
+ok cache "" g sites set wp.lab.test --cache on; page wp.lab.test >/dev/null; page wp.lab.test >/dev/null
+head_of() { curl -sk -D- -o /dev/null --resolve wp.lab.test:443:127.0.0.1 https://wp.lab.test/; }
+ok cache-hit HIT head_of; ok purge "" g sites purge wp.lab.test; ok cache-miss MISS head_of
+ok waf "" g sites set php.lab.test --waf on; late waf-blocks 403 code php.lab.test "/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--"
+ok run "(ali)" g run php.lab.test id
+bad read-shadow g run php.lab.test cat /etc/shadow
+bad read-panel g run php.lab.test cat /var/lib/gockpit/panel.db
+bad engine-socket g run php.lab.test curl -s --unix-socket /run/gockpit/engine.sock http://e/v1/sys.info
+ok logs "GET /" g logs php.lab.test
+
+part databases
+ok db Password g databases add dene --site php.lab.test
+ok sql "" g databases query ali_dene "create table t(a int, b text); insert into t values (1,'elma')"; ok select elma g databases query ali_dene "select * from t"
+ok pg Password g databases add pdene --engine postgresql --site php.lab.test; ok pg-select armut g databases query ali_pdene "select 'armut' as x"
+ok db-password Password g databases password ali_dene; ok db-remove "" g databases remove ali_pdene --yes
+
+part "backup and restore"
+ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
+rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
+
+part "mail and dns"
+ok dns "" g dns add lab.test; ok mail Done. g mail add lab.test
+ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
+ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | sendmail -f info@lab.test satis@lab.test
+late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
+ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
+late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
+
+part "pause and remove"
+ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; ok resume "" g accounts resume ali@lab.test; late resumed "Fork me" page st.lab.test
+ok remove-site "" g sites remove py.lab.test --yes --files; [ -e $H/py.lab.test ] && no "the files of a deleted site are still there"
+systemctl --failed --no-legend | grep -E 'gockpit|nginx|apache|lsws|mariadb|postfix|dovecot|named|rspamd' && no "a service is broken"
+
+part done
+if [ -s /tmp/fails ]; then echo; echo "$(wc -l < /tmp/fails) not as it should be:"; cat /tmp/fails; journalctl -u gockpit -u gockpit-engine -n 60 --no-pager; exit 1; fi

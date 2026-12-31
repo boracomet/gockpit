@@ -1,0 +1,6 @@
+{{define "title"}}{{t "Delete" "Sil"}} · {{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}
+<form method="post" action="/sites/{{$s.ID}}/remove" class="fields"><div><h2>{{t "Delete this site" "Bu siteyi sil"}}</h2><p class="dim">{{t "The site goes offline at once. Its backups go too." "Site hemen kapanır. Yedekleri de silinir."}}</p></div>
+{{template "check" (dict "name" "files" "label" (t "Delete its files too" "Dosyalarını da sil") "hint" (t "Otherwise they stay in the folder." "İşaretlemezseniz klasörde kalır."))}}{{template "check" (dict "name" "databases" "label" (t "Delete its databases too" "Veritabanlarını da sil"))}}
+{{template "field" (dict "name" "confirm" "need" true "place" (domain $s.Domain) "label" (t "Type the domain to go on" "Devam etmek için alan adını yazın"))}}
+<div class="acts"><button class="main">{{icon "trash"}}{{t "Delete for good" "Kalıcı olarak sil"}}</button><a class="btn bare" href="/sites/{{$s.ID}}">{{t "Cancel" "Vazgeç"}}</a></div></form>{{end}}

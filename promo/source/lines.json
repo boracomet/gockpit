@@ -1,0 +1,10 @@
+[
+{"id":"meet","text":"This is Gockpit. A hosting panel for your own server, written in Go."},
+{"id":"parts","text":"Websites, databases, e-mail, DNS, certificates, backups. One program looks after all of it."},
+{"id":"run","text":"Run PHP, from five point six to eight point six. Or Node, or Python. Behind nginx, Apache or OpenLiteSpeed, site by site."},
+{"id":"feel","text":"Used to cPanel or Plesk? Pick a layout that feels familiar. Light, or dark."},
+{"id":"memory","text":"Now, memory. cPanel asks for at least two gigabytes. Plesk asks for one, plus one of swap. Gockpit runs on five hundred and twelve megabytes, with WordPress and its database on board."},
+{"id":"people","text":"Give your customers their own accounts, each with its own limits. Add resellers. Add more servers."},
+{"id":"ways","text":"Click through it, open it in your terminal, or just type one line."},
+{"id":"end","text":"Gockpit. The pilot's seat is yours."}
+]

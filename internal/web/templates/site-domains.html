@@ -1,0 +1,13 @@
+{{define "title"}}{{t "Domains" "Alan adları"}} · {{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$b := printf "/sites/%d" $s.ID}}
+<form method="post" action="{{$b}}" class="fields">
+	{{template "field" (dict "name" "domain" "value" (domain $s.Domain) "need" true "label" (t "Main domain" "Ana alan adı"))}}
+	{{template "area" (dict "name" "aliases" "value" (lines $s.Aliases) "rows" 5 "label" (t "Also opens at" "Şu adreslerde de açılır") "hint" (t "One name on each line. *.example.com means every name below it." "Her satıra bir ad. *.ornek.com altındaki bütün adlar demektir."))}}
+	<div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button></div>
+</form>
+<section class="card"><header><div><h2>{{t "Redirects" "Yönlendirmeler"}}</h2><p>{{t "Send visitors of an old page to a new one." "Eski sayfanın ziyaretçilerini yenisine gönderin."}}</p></div><button data-open="redirect">{{icon "plus"}}{{t "Add" "Ekle"}}</button></header>
+{{if $s.Redirects}}<ul class="rows">{{range $s.Redirects}}<li><span class="what mono">{{.From}} → {{.To}}</span><span class="chip">{{if eq .Code 301}}{{t "for good" "kalıcı"}}{{else}}{{t "for now" "geçici"}}{{end}}</span>{{template "remove" (dict "action" (printf "%s/redirects" $b) "with" (dict "from" .From "remove" "1") "label" (t "Delete" "Sil") "ask" (t "Delete this redirect?" "Bu yönlendirme silinsin mi?"))}}</li>{{end}}</ul>{{else}}<div class="body dim">{{t "None yet." "Henüz yok."}}</div>{{end}}</section>
+<dialog id="redirect"><form method="post" action="{{$b}}/redirects"><h2>{{t "New redirect" "Yeni yönlendirme"}}</h2>
+{{template "field" (dict "name" "from" "code" true "place" "/old" "need" true "label" (t "Old address" "Eski adres"))}}{{template "field" (dict "name" "to" "code" true "place" "/new" "need" true "label" (t "New address" "Yeni adres"))}}
+<div class="field"><label for="f-code">{{t "Kind" "Tür"}}</label><select id="f-code" name="code"><option value="301">{{t "For good (301)" "Kalıcı (301)"}}</option><option value="302">{{t "For now (302)" "Geçici (302)"}}</option></select></div>
+<div class="acts"><button type="button" data-close>{{t "Cancel" "Vazgeç"}}</button><button class="main">{{t "Add" "Ekle"}}</button></div></form></dialog>{{end}}

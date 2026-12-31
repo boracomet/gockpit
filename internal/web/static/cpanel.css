@@ -1,0 +1,45 @@
+/* The arrangement people know from cPanel, with our own drawings and colours. */
+:root { --r: 5px }
+.cp { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh }
+.cp-side { color-scheme: dark; background: #2b3037; color: #fff; padding: 16px 0; position: sticky; top: 0; height: 100vh }
+.cp-side .name { color: #fff; padding: 0 18px 18px }
+.cp-side a:not(.name) { display: flex; align-items: center; gap: 10px; padding: 10px 18px; color: #d5dae1; text-decoration: none; font-size: 14.5px }
+.cp-side a:not(.name):hover { background: #3a414b; color: #fff }
+.cp-side a[aria-current] { background: var(--sky) !important; color: #fff !important }
+.cp-side a[aria-current] svg.icon { color: var(--warm) }
+.cp-top { display: flex; align-items: center; gap: 16px; padding: 10px 28px; background: var(--bg); border-bottom: 1px solid var(--line) }
+.cp-top .find { max-width: 380px; margin: 0 }
+.cp-top .who { margin-left: auto }
+.cp-top .who small { display: none }
+.cp main { max-width: 1240px; padding: 26px 28px 70px }
+.cp .card { border-radius: 6px }
+.cp-home { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 24px; align-items: start }
+.cp-tools h1 { margin-bottom: 16px }
+.cp-group { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 16px }
+.cp-group summary { padding: 11px 16px; text-indent: 4px; font-weight: 650; background: var(--soft); border-radius: 6px 6px 0 0; margin: 0 !important }
+.cp-group summary::marker { font-size: 11px }
+.cp-group ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 215px), 1fr)); padding: 8px }
+.cp-group li a { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 5px; text-decoration: none; font-size: 14.5px; line-height: 1.3 }
+.cp-group li a { color: var(--ink) }
+.cp-group li a:hover { background: var(--soft); text-decoration: underline }
+.cp-group i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 6px; background: var(--sky); color: var(--fill) }
+.cp-group:nth-of-type(even) i { background: var(--sand); color: var(--warm-ink) }
+.cp-home aside { display: grid; gap: 16px }
+.cp-home aside section { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden }
+.cp-home aside h2 { padding: 11px 16px; background: var(--soft); font-size: 15px }
+.cp-home dt, .cp-home aside section > div b { display: block; font-size: 13px; font-weight: 600; color: var(--dim); padding: 9px 16px 0 }
+.cp-home dd { padding: 0 16px 9px; border-bottom: 1px solid var(--line) }
+.cp-home aside section > div { padding-bottom: 10px; border-top: 1px solid var(--line) }
+.cp-home aside section > div span { padding: 0 16px }
+.cp-home aside progress { width: calc(100% - 32px); margin: 6px 16px 0 }
+@media (max-width: 860px) {
+	.cp { display: block }
+	.cp-side { position: static; height: auto; padding: 10px 0 0 }
+	.cp-side .name { padding-bottom: 8px }
+	.cp-side ul { display: flex; overflow-x: auto }
+	.cp-side a:not(.name) { white-space: nowrap; padding: 12px 14px }
+	.cp-top { padding: 8px 14px }
+	.cp-top .who a { display: none }
+	.cp main { padding: 18px 14px 60px }
+	.cp-home { grid-template-columns: 1fr }
+}

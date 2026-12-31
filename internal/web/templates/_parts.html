@@ -1,0 +1,31 @@
+{{define "field"}}<div class="field"><label for="f-{{.name}}{{.id}}">{{.label}}</label>
+{{if .before}}<div class="fix"><span>{{.before}}</span>{{else if .after}}<div class="fix after">{{end}}<input id="f-{{.name}}{{.id}}" name="{{.name}}" type="{{or .type "text"}}"{{with .value}} value="{{.}}"{{end}}{{with .place}} placeholder="{{.}}"{{end}}{{if .need}} required{{end}}{{if .code}} class="code"{{end}} autocomplete="{{or .auto "off"}}"{{if eq (or .type "text") "text"}} spellcheck="false" autocapitalize="off"{{end}}{{if .focus}} autofocus{{end}}{{if .numeric}} inputmode="decimal"{{end}}>{{with .after}}<span>{{.}}</span>{{end}}{{if or .before .after}}</div>{{end}}
+{{with .hint}}<small>{{.}}</small>{{end}}</div>{{end}}
+
+{{define "area"}}<div class="field"><label for="f-{{.name}}{{.id}}">{{.label}}</label><textarea id="f-{{.name}}{{.id}}" name="{{.name}}"{{with .place}} placeholder="{{.}}"{{end}}{{if .code}} class="code"{{end}} rows="{{or .rows 4}}" spellcheck="false"{{if .need}} required{{end}}>{{.value}}</textarea>{{with .hint}}<small>{{.}}</small>{{end}}</div>{{end}}
+
+{{define "check"}}<label class="check"><input type="hidden" name="_{{.name}}" value="1"><input type="checkbox" name="{{.name}}"{{if .on}} checked{{end}}><span><b>{{.label}}</b>{{with .hint}}<small>{{.}}</small>{{end}}</span></label>{{end}}
+
+{{define "none"}}<div class="none">{{icon .icon}}<h2>{{.title}}</h2><p>{{.text}}</p>{{if .open}}<button class="main" data-open="{{.open}}">{{.button}}</button>{{else if .href}}<a class="btn main" href="{{.href}}">{{.button}}</a>{{end}}</div>{{end}}
+
+{{define "copy"}}<div class="copy"><code>{{.}}</code><button data-copy>{{t "Copy" "Kopyala"}}</button></div>{{end}}
+
+{{define "use"}}<div class="use">{{range .}}{{if or (ge .Most 0) .Used}}<div><span><b>{{tx .Title}}</b><span class="dim">{{share .}}</span></span>{{if gt .Most 0}}<progress max="100" value="{{.Percent}}"{{if ge .Percent 80}} class="high"{{end}} aria-label="{{tx .Title}}"></progress>{{end}}</div>{{end}}{{end}}</div>{{end}}
+
+{{define "remove"}}<form method="post" action="{{.action}}" data-confirm="{{.ask}}" data-yes="{{or .yes (t "Delete" "Sil")}}">{{range $k, $v := .with}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}<button class="bare icon-only" aria-label="{{.label}}" title="{{.label}}">{{icon "trash"}}</button></form>{{end}}
+
+{{define "state"}}{{if eq . "active"}}<span class="state on">{{t "Running" "Çalışıyor"}}</span>{{else if eq . "failed"}}<span class="state bad">{{t "Stopped with an error" "Hatayla durdu"}}</span>{{else if eq . "inactive"}}<span class="state">{{t "Stopped" "Durdu"}}</span>{{else if eq . "unknown"}}<span class="state bad">{{t "No answer from the server" "Sunucudan yanıt yok"}}</span>{{else if eq . ""}}<span class="state on">{{t "Online" "Yayında"}}</span>{{else}}<span class="state busy">{{t "Starting" "Başlıyor"}}</span>{{end}}{{end}}
+
+{{define "taskstate"}}{{if eq .State "running"}}<span class="state busy">{{t "Working" "Sürüyor"}}</span>{{else if eq .State "done"}}<span class="state on">{{t "Done" "Tamam"}}</span>{{else}}<span class="state bad">{{t "Failed" "Olmadı"}}</span>{{end}}{{end}}
+
+{{define "tasks"}}<ul class="rows">{{range .}}<li><a class="what" href="/tasks/{{.ID}}"><b>{{tx .Title}}</b><small>{{ago .Created}}</small></a>{{template "taskstate" .}}</li>{{end}}</ul>{{end}}
+
+{{define "servers"}}{{if gt (len .D.servers) 1}}<form method="get" class="inline" data-plain><label class="dim" for="server">{{t "Server" "Sunucu"}}</label><select id="server" name="server" data-go>{{$at := .D.server}}{{range .D.servers}}{{if .Joined}}<option value="{{.ID}}"{{if eq .ID $at}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></form>{{end}}{{end}}
+
+{{define "sitehead"}}{{$s := .D.S}}{{$b := printf "/sites/%d" $s.ID}}<div class="head"><div><a class="up" href="/sites">{{icon "right"}}{{t "Websites" "Web siteleri"}}</a><h1>{{domain $s.Domain}}</h1>
+<p>{{runtime $s}}{{if eq $s.Kind "php"}} · {{web $s.Web}}{{end}} · {{if $s.Suspended}}<span class="state">{{t "Paused" "Duraklatıldı"}}</span>{{else}}{{template "state" .D.State.State}}{{end}}</p></div>
+<div class="acts"><a class="btn" href="{{if eq $s.Cert "self"}}http{{else}}https{{end}}://{{$s.Domain}}" target="_blank" rel="noopener">{{icon "out"}}{{t "Open the site" "Siteyi aç"}}</a><a class="btn" href="/files?user={{$s.User}}&amp;path=sites/{{$s.Dir}}">{{icon "folder"}}{{t "Files" "Dosyalar"}}</a></div></div>
+<nav class="tabs" aria-label="{{t "Parts of this site" "Sitenin bölümleri"}}">{{$at := .D.Tab}}
+{{range $i := list "" "settings" "domains" "ssl" "security" "speed" "deploy" "backups" "logs" "stats" "terminal"}}<a href="{{$b}}{{if $i}}/{{$i}}{{end}}"{{if eq $i $at}} aria-current="page"{{end}}>{{template "tabname" $i}}</a>{{end}}</nav>{{end}}
+
+{{define "tabname"}}{{if eq . ""}}{{t "Overview" "Genel bakış"}}{{else if eq . "settings"}}{{t "Settings" "Ayarlar"}}{{else if eq . "domains"}}{{t "Domains" "Alan adları"}}{{else if eq . "ssl"}}{{t "Certificate" "Sertifika"}}{{else if eq . "security"}}{{t "Security" "Güvenlik"}}{{else if eq . "speed"}}{{t "Speed" "Hız"}}{{else if eq . "deploy"}}{{t "Git" "Git"}}{{else if eq . "backups"}}{{t "Backups" "Yedekler"}}{{else if eq . "logs"}}{{t "Logs" "Günlükler"}}{{else if eq . "stats"}}{{t "Visitors" "Ziyaretçiler"}}{{else if eq . "terminal"}}{{t "Command line" "Komut satırı"}}{{end}}{{end}}

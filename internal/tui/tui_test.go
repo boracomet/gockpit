@@ -1,0 +1,188 @@
+package tui
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/stand/live"
+)
+
+var here *live.Live
+
+func TestMain(m *testing.M) {
+	var err error
+	if here, err = live.Start(context.Background(), 8443); err != nil {
+		panic(err)
+	}
+	code := m.Run()
+	here.Stop()
+	os.Exit(code)
+}
+
+// screen drives the model without a terminal. What a command brings comes through msgs, as in the real program.
+type screen struct {
+	*testing.T
+	m    *model
+	msgs chan tea.Msg
+}
+
+func open(t *testing.T, locale string) *screen {
+	s := &screen{t, newModel(t.Context(), api.New(locale)), make(chan tea.Msg, 100)}
+	s.m.Update(tea.WindowSizeMsg{Width: 110, Height: 32})
+	s.run(s.m.load())
+	s.run(s.m.wait())
+	s.until(func() bool { return !s.m.loading })
+	return s
+}
+
+func (s *screen) run(cmd tea.Cmd) {
+	if cmd != nil {
+		go func() { s.msgs <- cmd() }()
+	}
+}
+
+// until handles messages until ok, for at most five seconds.
+func (s *screen) until(ok func() bool) {
+	s.Helper()
+	late := time.After(5 * time.Second)
+	for !ok() {
+		select {
+		case msg := <-s.msgs:
+			if all, is := msg.(tea.BatchMsg); is {
+				for _, c := range all {
+					s.run(c)
+				}
+				continue
+			}
+			_, next := s.m.Update(msg)
+			s.run(next)
+		case <-late:
+			s.Fatalf("it takes too long:\n%s", s.text())
+		}
+	}
+}
+
+func (s *screen) press(keys ...string) {
+	for _, k := range keys {
+		msg := tea.KeyPressMsg{Text: k}
+		switch k {
+		case "enter":
+			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+		case "tab":
+			msg = tea.KeyPressMsg{Code: tea.KeyTab}
+		case "down":
+			msg = tea.KeyPressMsg{Code: tea.KeyDown}
+		case "right":
+			msg = tea.KeyPressMsg{Code: tea.KeyRight}
+		case "esc":
+			msg = tea.KeyPressMsg{Code: tea.KeyEscape}
+		default:
+			if len(k) == 1 {
+				msg.Code = rune(k[0])
+			}
+		}
+		_, cmd := s.m.Update(msg)
+		s.run(cmd)
+		s.until(func() bool { return !s.m.loading && !s.m.busy })
+	}
+}
+
+func (s *screen) text() string { return ansi.Strip(s.m.draw()) }
+
+func (s *screen) wants(all ...string) {
+	s.Helper()
+	got := s.text()
+	for _, w := range all {
+		if !strings.Contains(got, w) {
+			s.Fatalf("%q is not on the screen:\n%s", w, got)
+		}
+	}
+}
+
+func TestSections(t *testing.T) {
+	for locale, words := range map[string][]string{
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Zamanlama", "defne@kahve.example", "panel.lab", "●", "PHP 8.4", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "Schedule", "reseller", "Servers", "Services", "installed", "Work"},
+	} {
+		s := open(t, locale)
+		for i, w := range words {
+			if s.m.err != "" {
+				t.Fatalf("%s page %d: %s", locale, i, s.m.err)
+			}
+			if i > 0 && w == "MariaDB" {
+				w = "mariadb"
+			}
+			s.wants(w)
+			for n, l := range strings.Split(s.text(), "\n") {
+				if ansi.StringWidth(l) > 110 {
+					t.Errorf("%s page %d line %d is too wide: %d", locale, i, n, ansi.StringWidth(l))
+				}
+			}
+			if testing.Verbose() && locale == "tr" {
+				t.Logf("\n%s", s.text())
+			}
+			s.press("tab")
+		}
+	}
+}
+
+func TestMakeDatabase(t *testing.T) {
+	s := open(t, "tr")
+	s.press("2", "n")
+	s.wants("Yeni veritabanı", "MariaDB")
+	s.press("d", "e", "n", "e", "m", "e", "enter", "right")
+	s.wants("‹ PostgreSQL ›")
+	s.press("right", "enter")
+	s.wants("Bunları şimdi kopyalayın", "yonetici_deneme")
+	s.press("enter")
+	s.wants("yonetici_deneme")
+	if len(here.Engine.Calls("db.create")) == 0 {
+		t.Error("the engine was not asked")
+	}
+}
+
+func TestQuestionBeforeDeleting(t *testing.T) {
+	s := open(t, "tr")
+	s.press("/", "k", "a", "h", "v", "e", "enter", "enter")
+	for range len(s.m.menu) - 1 {
+		s.press("down")
+	}
+	s.press("enter")
+	s.wants("Geri gelmez", "h  hayır")
+	before := len(here.Engine.Calls("site.remove"))
+	s.press("h")
+	if n := len(here.Engine.Calls("site.remove")); n != before {
+		t.Error("it was deleted without a yes")
+	}
+	s.press("esc")
+	s.wants("kahve.example")
+}
+
+func TestErrorPointsAtItsField(t *testing.T) {
+	s := open(t, "tr")
+	s.press("n", "a", "b", "enter", "enter", "enter", "enter")
+	s.wants("▲")
+	if s.m.focus != 0 {
+		t.Errorf("the field is %d", s.m.focus)
+	}
+}
+
+func TestLogOfWork(t *testing.T) {
+	s := open(t, "tr")
+	s.press("n")
+	for _, r := range "terminal.example" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter", "enter", "enter")
+	s.until(func() bool { return s.m.logEnd })
+	s.wants("Bitti", "● Tamam.")
+	s.press("esc", "1")
+	s.wants("terminal.example")
+}

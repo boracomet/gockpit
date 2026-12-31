@@ -1,0 +1,282 @@
+// Package panel knows people, packages, servers and sites. It decides who may do what and asks an engine to do it.
+package panel
+
+import (
+	"context"
+	"crypto/tls"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/auth"
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/secret"
+	"github.com/boracomet/gockpit/internal/store"
+	"github.com/boracomet/gockpit/internal/wire"
+)
+
+type Panel struct {
+	DB  *sql.DB
+	Dir string
+	Box *secret.Box
+
+	hasher  *auth.Hasher
+	limit   *auth.Limiter
+	own     tls.Certificate // shown to engines on other servers
+	mu      sync.Mutex
+	clients map[int64]*wire.Client
+	locks   sync.Map // one change at a time for every server
+	running sync.WaitGroup
+	life    context.Context
+	Now     func() time.Time
+}
+
+func Open(ctx context.Context, dir string) (*Panel, error) {
+	box, err := secret.Open(dir, "")
+	if err != nil {
+		return nil, err
+	}
+	db, err := store.Open(ctx, filepath.Join(dir, "panel.db"))
+	if err != nil {
+		return nil, err
+	}
+	own, err := wire.Certificate(filepath.Join(dir, "engines.crt"), filepath.Join(dir, "engines.key"), []string{"panel"}, 20)
+	if err != nil {
+		return nil, err
+	}
+	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, Now: time.Now}
+	// Work that ran when the panel stopped is not running any more.
+	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())
+	return p, err
+}
+
+// Wait lets running tasks finish for a moment before the program ends.
+func (p *Panel) Wait(d time.Duration) {
+	done := make(chan struct{})
+	go func() { p.running.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(d):
+	}
+}
+
+func (p *Panel) now() int64 { return p.Now().Unix() }
+
+// Settings
+
+func (p *Panel) Setting(ctx context.Context, key string) string {
+	var v string
+	_ = p.DB.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	return v
+}
+
+func (p *Panel) SetSetting(ctx context.Context, key, value string) error {
+	_, err := p.DB.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2`, key, value)
+	return err
+}
+
+// Far is the outside storage for backups, nil when there is none.
+func (p *Panel) Far(ctx context.Context) *engine.Far {
+	raw := p.Setting(ctx, "far")
+	if raw == "" {
+		return nil
+	}
+	plain, err := p.Box.Open("settings:far", raw)
+	var f engine.Far
+	if err != nil || json.Unmarshal([]byte(plain), &f) != nil || f.Endpoint == "" {
+		return nil
+	}
+	return &f
+}
+
+func (p *Panel) SetFar(ctx context.Context, f engine.Far) error {
+	if f.Endpoint == "" {
+		return p.SetSetting(ctx, "far", "")
+	}
+	var err error
+	if f.Endpoint, err = core.Target("endpoint", f.Endpoint); err != nil {
+		return err
+	}
+	if old := p.Far(ctx); f.Secret == "" && old != nil {
+		f.Secret = old.Secret
+	}
+	if f.Bucket == "" || f.Key == "" || f.Secret == "" {
+		return core.Bad("bucket", core.T("The storage needs a bucket, a key and a secret.", "Depolama için kova, anahtar ve gizli anahtar gerekir."))
+	}
+	raw, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	return p.SetSetting(ctx, "far", p.Box.Seal("settings:far", string(raw)))
+}
+
+// Tasks: work that takes longer than a page may wait.
+
+type Task struct {
+	ID      int64      `json:"id"`
+	User    int64      `json:"user"`
+	Title   core.Text  `json:"title"`
+	State   string     `json:"state"` // running, done or failed
+	Log     string     `json:"log"`
+	Error   *core.Text `json:"error,omitempty"`
+	Link    string     `json:"link"`
+	Created int64      `json:"created"`
+	Ended   int64      `json:"ended"`
+}
+
+func scanTask(scan func(...any) error) (t Task, err error) {
+	var title, bad string
+	if err = scan(&t.ID, &t.User, &title, &t.State, &t.Log, &bad, &t.Link, &t.Created, &t.Ended); err != nil {
+		return t, err
+	}
+	_ = json.Unmarshal([]byte(title), &t.Title)
+	if bad != "" {
+		t.Error = &core.Text{}
+		_ = json.Unmarshal([]byte(bad), t.Error)
+	}
+	return t, nil
+}
+
+const taskCols = `id, user, title, state, log, error, link, created, ended`
+
+func (p *Panel) Task(ctx context.Context, u *User, id int64) (Task, error) {
+	t, err := scanTask(p.DB.QueryRowContext(ctx, `SELECT `+taskCols+` FROM tasks WHERE id = ?`, id).Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t, core.ErrNotFound
+	}
+	if err == nil && t.User != u.ID {
+		_, err = p.Person(ctx, u, t.User)
+	}
+	return t, err
+}
+
+func (p *Panel) Tasks(ctx context.Context, u *User, n int) ([]Task, error) {
+	return store.Query(ctx, p.DB, scanTask, `SELECT id, user, title, state, '', error, link, created, ended FROM tasks WHERE user = ? OR ? = 'admin' ORDER BY id DESC LIMIT ?`, u.ID, u.Role, n)
+}
+
+const maxLog = 200 << 10
+
+// Start runs work in the background. It goes on when the person closes the page.
+func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string, work func(ctx context.Context, log func(string)) error) (int64, error) {
+	raw, err := json.Marshal(title)
+	if err != nil {
+		return 0, err
+	}
+	res, err := p.DB.ExecContext(ctx, `INSERT INTO tasks (user, title, state, link, created) VALUES (?, ?, 'running', ?, ?)`, u.ID, string(raw), link, p.now())
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	p.running.Add(1)
+	go func() {
+		defer p.running.Done()
+		var mu sync.Mutex
+		var log strings.Builder
+		cut := false
+		flush := func() {
+			mu.Lock()
+			text := log.String()
+			mu.Unlock()
+			_, _ = p.DB.ExecContext(context.WithoutCancel(p.life), `UPDATE tasks SET log = ? WHERE id = ?`, text, id)
+		}
+		stop := make(chan struct{})
+		go func() {
+			t := time.NewTicker(time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-t.C:
+					flush()
+				}
+			}
+		}()
+		err := func() (err error) {
+			defer func() {
+				if v := recover(); v != nil {
+					err = fmt.Errorf("panic: %v", v)
+				}
+			}()
+			ctx, cancel := context.WithTimeout(p.life, 2*time.Hour)
+			defer cancel()
+			return work(ctx, func(s string) {
+				mu.Lock()
+				defer mu.Unlock()
+				if log.Len() < maxLog {
+					log.WriteString(s + "\n")
+				} else if !cut {
+					cut = true
+					log.WriteString("…\n")
+				}
+			})
+		}()
+		close(stop)
+		state, bad := "done", ""
+		if err != nil {
+			slog.Warn("task failed", "task", id, "title", title.EN, "err", err)
+			state = "failed"
+			b, _ := json.Marshal(core.AsError(err).Msg)
+			bad = string(b)
+		}
+		flush()
+		_, _ = p.DB.ExecContext(context.WithoutCancel(p.life), `UPDATE tasks SET state = ?, error = ?, ended = ? WHERE id = ?`, state, bad, p.now(), id)
+	}()
+	return id, nil
+}
+
+// Audit keeps who did what.
+func (p *Panel) Audit(ctx context.Context, u *User, action, detail string) {
+	by := ""
+	if u.By != nil {
+		by = u.By.Email
+	}
+	if _, err := p.DB.ExecContext(context.WithoutCancel(ctx), `INSERT INTO audit (at, user, email, by, ip, action, detail) VALUES (?,?,?,?,?,?,?)`, p.now(), u.ID, u.Email, by, u.IP, action, detail); err != nil {
+		slog.Error("activity not written down", "action", action, "err", err)
+	}
+}
+
+type Entry struct {
+	At     int64  `json:"at"`
+	Email  string `json:"email"`
+	By     string `json:"by,omitempty"`
+	IP     string `json:"ip"`
+	Action string `json:"action"`
+	Detail string `json:"detail"`
+}
+
+func (p *Panel) Activity(ctx context.Context, u *User, n int) ([]Entry, error) {
+	where, args := p.below(u, "user")
+	return store.Query(ctx, p.DB, func(scan func(...any) error) (e Entry, err error) {
+		return e, scan(&e.At, &e.Email, &e.By, &e.IP, &e.Action, &e.Detail)
+	}, `SELECT at, email, by, ip, action, detail FROM audit WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, n)...)
+}
+
+// below limits a question to what somebody may see: everything, their customers, or only their own.
+func (p *Panel) below(u *User, col string) (where string, args []any) {
+	switch u.Role {
+	case Admin:
+		return "1 = 1", nil
+	case Reseller:
+		return "(" + col + " = ? OR " + col + " IN (SELECT id FROM users WHERE parent = ?))", []any{u.ID, u.ID}
+	}
+	return col + " = ?", []any{u.ID}
+}
+
+// lock makes changes to one server wait for each other.
+func (p *Panel) lock(server int64) func() {
+	m, _ := p.locks.LoadOrStore(server, &sync.Mutex{})
+	m.(*sync.Mutex).Lock()
+	return m.(*sync.Mutex).Unlock
+}

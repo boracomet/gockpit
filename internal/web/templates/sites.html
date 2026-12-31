@@ -1,0 +1,5 @@
+{{define "title"}}{{t "Websites" "Web siteleri"}}{{end}}
+{{define "main"}}<div class="head"><div><h1>{{t "Websites" "Web siteleri"}}</h1><p>{{t "Every site has its own folder, its own certificate and its own language version." "Her sitenin kendi klasörü, kendi sertifikası ve kendi dil sürümü vardır."}}</p></div>
+<div class="acts"><a class="btn main" href="/sites/new">{{icon "plus"}}{{t "New website" "Yeni web sitesi"}}</a></div></div>
+<section class="card">{{if .D}}<ul class="rows">{{range .D}}{{template "siteline" (dict "s" . "staff" $.U.Staff "for" (part ($.Query.Get "for")))}}{{end}}</ul>
+{{else}}{{template "none" (dict "icon" "globe" "title" (t "No website yet" "Henüz web sitesi yok") "text" (t "Choose a name and what it runs on. The certificate for https comes by itself." "Bir ad ve üzerinde çalışacağı dili seçin. https sertifikası kendiliğinden gelir.") "href" "/sites/new" "button" (t "Make a website" "Web sitesi oluştur"))}}{{end}}</section>{{end}}

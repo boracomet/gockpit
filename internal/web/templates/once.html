@@ -1,0 +1,3 @@
+{{define "title"}}{{t "Copy this now" "Bunları şimdi kopyalayın"}}{{end}}
+{{define "main"}}<div class="head"><div><h1>{{t "Copy this now" "Bunları şimdi kopyalayın"}}</h1><p>{{.D.Message}}</p></div></div>
+<div class="fields">{{range .D.Show}}<div class="field"><span class="label">{{.Name}}</span><div class="copy"><code>{{.Value}}</code></div></div>{{end}}<div class="acts"><a class="btn main" href="{{or .D.Go "/"}}">{{t "Continue" "Devam"}}</a></div></div>{{end}}

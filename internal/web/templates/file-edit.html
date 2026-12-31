@@ -1,0 +1,4 @@
+{{define "title"}}{{.D.path}}{{end}}
+{{define "main"}}<div class="head"><div><a class="up" href="/files?user={{.D.user}}&amp;path={{.D.folder}}">{{icon "right"}}{{.D.folder}}</a><h1 class="mono">{{base .D.path}}</h1></div></div>
+<form method="post" action="/files/write?user={{.D.user}}" class="fields wide"><input type="hidden" name="path" value="{{.D.path}}"><textarea class="editor" name="text" spellcheck="false" autocapitalize="off" aria-label="{{.D.path}}">
+{{.D.text}}</textarea><div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button><small>⌘S</small></div></form>{{end}}

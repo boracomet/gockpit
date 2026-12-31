@@ -1,0 +1,126 @@
+package panel
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/core"
+)
+
+// Install puts a program on a server.
+func (p *Panel) Install(ctx context.Context, u *User, server int64, name string) (int64, error) {
+	if u.Role != Admin {
+		return 0, core.ErrDenied
+	}
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return 0, err
+	}
+	p.Audit(ctx, u, "software.install", name)
+	return p.Start(ctx, u, core.Tf("Install %s", "%s kuruluyor", name), "/software?server="+itoa(server), func(ctx context.Context, log func(string)) error {
+		return c.Call(ctx, "software.install", map[string]string{"name": name}, nil, log)
+	})
+}
+
+// SetWeb changes the web server that stands in front of all sites of a server.
+func (p *Panel) SetWeb(ctx context.Context, u *User, server int64, front, key string) (int64, error) {
+	if u.Role != Admin {
+		return 0, core.ErrDenied
+	}
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return 0, err
+	}
+	p.Audit(ctx, u, "web.front", front)
+	return p.Start(ctx, u, core.Tf("Change the web server to %s", "Web sunucusu %s olarak değiştiriliyor", front), "/servers/"+itoa(server), func(ctx context.Context, log func(string)) error {
+		defer p.lock(server)()
+		return c.Call(ctx, "web.front", map[string]string{"front": front, "key": key}, nil, log)
+	})
+}
+
+// SetHostname gives a server its public name. Mail programs see it, and its certificate carries it.
+func (p *Panel) SetHostname(ctx context.Context, u *User, server int64, name string) (int64, error) {
+	if u.Role != Admin {
+		return 0, core.ErrDenied
+	}
+	if _, err := p.Server(ctx, server); err != nil {
+		return 0, err
+	}
+	name, err := core.Domain("hostname", name)
+	if err != nil {
+		return 0, err
+	}
+	if strings.HasPrefix(name, "*.") {
+		return 0, core.Bad("hostname", core.T("A server needs one whole name, such as server.example.com.", "Sunucunun sunucu.ornek.com gibi tam bir adı olmalı."))
+	}
+	if err := p.SetSetting(ctx, "hostname:"+itoa(server), name); err != nil {
+		return 0, err
+	}
+	p.Audit(ctx, u, "settings", name)
+	return p.Start(ctx, u, core.Tf("Name the server %s", "Sunucunun adı %s oluyor", name), "/servers/"+itoa(server), func(ctx context.Context, log func(string)) error {
+		if err := p.pushMail(ctx, server); err != nil {
+			return err
+		}
+		if err := p.certifyServer(ctx, server, name); err != nil {
+			log(core.AsError(err).Msg.In(u.Locale))
+			log(core.T("The name is saved. The certificate follows by itself when the name leads here.", "Ad kaydedildi. Ad buraya yönlenince sertifika kendiliğinden gelir.").In(u.Locale))
+		}
+		return nil
+	})
+}
+
+// rules are the limits for people who are not administrators: they never reach programs of this server through a site.
+func (p *Panel) rules(ctx context.Context, u *User, old, s *core.Site) error {
+	if u.Role == Admin {
+		return nil
+	}
+	if s.Nginx != old.Nginx {
+		return core.ErrDenied
+	}
+	s.App.Port = old.App.Port
+	if s.Kind != core.KindProxy || s.Proxy == old.Proxy && old.Kind == core.KindProxy {
+		return nil
+	}
+	bad := core.Bad("proxy", core.T("Write the address of a server on the internet. For a program on this server choose Node.js, Python or another program instead.", "İnternetteki bir sunucunun adresini yazın. Bu sunucudaki bir program için Node.js, Python ya da başka program türünü seçin."))
+	t, err := url.Parse(s.Proxy)
+	if err != nil {
+		return bad
+	}
+	addrs := []netip.Addr{}
+	if a, err := netip.ParseAddr(t.Hostname()); err == nil {
+		addrs = append(addrs, a)
+	} else {
+		if !strings.Contains(t.Hostname(), ".") {
+			return bad
+		}
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if addrs, err = net.DefaultResolver.LookupNetIP(ctx, "ip", t.Hostname()); err != nil {
+			return core.Bad("proxy", core.Tf("%s cannot be found on the internet.", "%s internette bulunamadı.", t.Hostname())).With(err)
+		}
+	}
+	for _, a := range addrs {
+		if !public(a.Unmap()) {
+			return bad
+		}
+	}
+	return nil
+}
+
+var closed = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("2002::/16")}
+
+func public(a netip.Addr) bool {
+	if !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() {
+		return false
+	}
+	for _, n := range closed {
+		if n.Contains(a) {
+			return false
+		}
+	}
+	return true
+}

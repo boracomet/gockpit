@@ -1,0 +1,10 @@
+{{define "title"}}{{t "Sign in" "Giriş yap"}}{{end}}
+{{define "main"}}<div>{{logo}}<h1>{{t "Sign in" "Giriş yap"}}</h1></div>
+<form method="post" action="/login" class="fields" data-plain>
+	{{with .D.error}}<p class="err" role="alert">{{tx .Msg}}</p>{{end}}
+	<input type="hidden" name="next" value="{{.D.next}}">
+	{{template "field" (dict "name" "email" "label" (t "E-mail" "E-posta") "type" "email" "value" .D.email "auto" "username" "need" true "focus" (not .D.email))}}
+	{{template "field" (dict "name" "password" "label" (t "Password" "Parola") "type" "password" "auto" "current-password" "need" true "focus" (ne .D.email ""))}}
+	{{with .D.error}}{{if or (eq .Code "code_needed") (eq .Code "wrong_code")}}{{template "field" (dict "name" "code" "label" (t "Code from your phone" "Telefonunuzdaki kod") "auto" "one-time-code" "hint" (t "Or one of your recovery codes" "Ya da kurtarma kodlarınızdan biri"))}}{{end}}{{end}}
+	<button class="main">{{t "Sign in" "Giriş yap"}}</button>
+</form>{{end}}

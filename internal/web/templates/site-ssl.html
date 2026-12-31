@@ -1,0 +1,14 @@
+{{define "title"}}{{t "Certificate" "Sertifika"}} · {{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$b := printf "/sites/%d" $s.ID}}
+<section class="card"><header><div><h2>{{with .D.State.Cert}}{{if .Self}}<span class="state bad">{{t "Temporary certificate" "Geçici sertifika"}}</span>{{else}}<span class="state on">{{t "The connection is secure" "Bağlantı güvenli"}}</span>{{end}}{{else}}<span class="state">{{t "No certificate" "Sertifika yok"}}</span>{{end}}</h2>
+<p>{{t "Certificates from Let's Encrypt cost nothing and renew themselves." "Let's Encrypt sertifikaları ücretsizdir ve kendini yeniler."}}</p></div><form method="post" action="{{$b}}/certificate"><button class="main">{{t "Get a certificate" "Sertifika al"}}</button></form></header>
+<div class="body">{{if $s.CertError}}<div class="note">{{icon "alert"}}<p>{{tx $s.CertError}}</p></div>{{end}}
+{{with .D.State.Cert}}<dl class="facts"><dt>{{t "From" "Veren"}}</dt><dd>{{if .Self}}{{t "This server" "Bu sunucu"}}{{else}}{{.Issuer}}{{end}}</dd><dt>{{t "Valid until" "Geçerlilik"}}</dt><dd>{{when .Until}} ({{days .Until}} {{t "days" "gün"}})</dd><dt>{{t "Names" "Adlar"}}</dt><dd>{{range .Names}}{{domain .}}<br>{{end}}</dd></dl>{{end}}</div></section>
+<form method="post" action="{{$b}}" class="fields">
+	{{template "check" (dict "name" "force_https" "on" $s.ForceHTTPS "label" (t "Always use https" "Her zaman https kullan") "hint" (t "Visitors who come over http are sent to the secure address." "http ile gelen ziyaretçiler güvenli adrese gönderilir."))}}
+	{{template "check" (dict "name" "hsts" "on" $s.HSTS "label" (t "Tell browsers to remember this (HSTS)" "Tarayıcılar bunu hatırlasın (HSTS)") "hint" (t "For one year browsers refuse to open this site without https. Turn it on when everything works." "Tarayıcılar bir yıl boyunca siteyi https olmadan açmaz. Her şey çalışınca açın."))}}
+	<div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button></div>
+</form>
+<details class="more"><summary>{{t "Use my own certificate" "Kendi sertifikamı kullan"}}</summary><form method="post" action="{{$b}}/certificate/own" class="fields">
+	{{template "area" (dict "name" "cert" "code" true "rows" 6 "need" true "place" "-----BEGIN CERTIFICATE-----" "label" (t "Certificate and its chain" "Sertifika ve zinciri"))}}{{template "area" (dict "name" "key" "code" true "rows" 6 "need" true "place" "-----BEGIN PRIVATE KEY-----" "label" (t "Private key" "Özel anahtar"))}}
+	<div class="acts"><button>{{t "Use it" "Bunu kullan"}}</button></div></form></details>{{end}}

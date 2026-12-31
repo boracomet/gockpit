@@ -1,0 +1,17 @@
+{{define "title"}}{{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$b := printf "/sites/%d" $s.ID}}
+{{if $s.CertError}}<div class="note">{{icon "alert"}}<div><p><b>{{t "This site has no certificate yet." "Bu sitenin henüz sertifikası yok."}}</b></p><p>{{tx $s.CertError}}</p><p><a href="{{$b}}/ssl">{{t "Look at the certificate" "Sertifikaya bak"}}</a></p></div></div>{{end}}
+<div class="two">
+<section class="card"><header><div><h2>{{t "About this site" "Site hakkında"}}</h2></div>{{if and (or (eq $s.Kind "php") $s.Kind.App) (not $s.Suspended)}}<form method="post" action="{{$b}}/do/restart"><button>{{icon "refresh"}}{{t "Restart" "Yeniden başlat"}}</button></form>{{end}}</header><div class="body"><dl class="facts">
+	<dt>{{t "Folder" "Klasör"}}</dt><dd><code>sites/{{$s.Dir}}{{if or (eq $s.Kind "php") (eq $s.Kind "static")}}/{{$s.Public}}{{end}}</code></dd>
+	<dt>{{t "Addresses" "Adresler"}}</dt><dd>{{domain $s.Domain}}{{range $s.Aliases}}<br>{{domain .}}{{end}}</dd>
+	{{if or (eq $s.Kind "php") $s.Kind.App}}<dt>{{t "Memory in use" "Kullanılan bellek"}}</dt><dd>{{bytes .D.State.Memory}}</dd>{{end}}
+	{{if $s.Kind.App}}<dt>{{t "Port" "Port"}}</dt><dd>{{port $s}}</dd>{{end}}
+	{{with .D.State.Cert}}<dt>{{t "Certificate" "Sertifika"}}</dt><dd>{{if .Self}}{{t "Temporary, browsers warn" "Geçici, tarayıcılar uyarır"}}{{else}}{{.Issuer}}, {{t "until" "bitiş"}} {{when .Until}}{{end}}</dd>{{end}}
+	{{if $s.Commit}}<dt>{{t "Version" "Sürüm"}}</dt><dd>{{$s.Commit}}</dd>{{end}}
+	{{if $.U.Staff}}<dt>{{t "Belongs to" "Sahibi"}}</dt><dd><a href="/customers/{{$s.User}}">{{$s.Owner}}</a></dd>{{end}}
+	<dt>{{t "Since" "Oluşturulma"}}</dt><dd>{{when $s.Created}}</dd></dl></div></section>
+<section class="card"><header><div><h2>{{t "Databases" "Veritabanları"}}</h2></div><a href="/databases">{{t "All" "Tümü"}}</a></header>
+{{if .D.Extra}}<ul class="rows">{{range .D.Extra}}<li>{{icon "database"}}<a class="what" href="/databases/{{.ID}}"><b>{{.Name}}</b><small>{{.Engine}} · {{bytes .Size}}</small></a></li>{{end}}</ul>{{else}}<div class="body dim">{{t "This site has no database." "Bu sitenin veritabanı yok."}}</div>{{end}}</section>
+</div>
+<div class="acts"><a class="btn bare" href="{{$b}}/remove">{{icon "trash"}}{{t "Delete this site" "Bu siteyi sil"}}</a></div>{{end}}

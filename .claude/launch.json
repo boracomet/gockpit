@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "preview", "runtimeExecutable": "go", "runtimeArgs": ["run", "./cmd/preview"], "port": 8099 }
+  ]
+}

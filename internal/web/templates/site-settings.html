@@ -1,0 +1,31 @@
+{{define "title"}}{{t "Settings" "Ayarlar"}} · {{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$b := printf "/sites/%d" $s.ID}}
+<form method="post" action="{{$b}}" class="fields">
+	<div class="field"><label for="f-kind">{{t "Kind of site" "Site türü"}}</label><select id="f-kind" name="kind">{{range list "php" "node" "python" "static" "proxy" "other"}}<option value="{{.}}"{{if eq . (print $s.Kind)}} selected{{end}}>{{kindname .}}</option>{{end}}</select></div>
+	<div data-show="kind=php" class="fields">
+		<div class="field"><label for="f-pv">{{t "PHP version" "PHP sürümü"}}</label><select id="f-pv" name="php.version">{{range index .D.Extra.versions "php"}}{{$v := cut .Name "php-"}}<option value="{{$v}}"{{if eq $v (or $s.PHP.Version "8.4")}} selected{{end}}>{{.Title}}{{if .Old}} · {{t "old, no more security updates" "eski, güvenlik güncellemesi yok"}}{{end}}{{if not .Installed}} · {{t "is installed now" "şimdi kurulur"}}{{end}}</option>{{end}}</select></div>
+		{{$w := .D.Extra.webs}}{{if eq $w.Front "nginx"}}<div class="field"><label for="f-web">{{t "Web server" "Web sunucusu"}}</label><select id="f-web" name="web">{{range $w.Choices}}{{if or (not .Paid) .Installed}}<option value="{{.Name}}"{{if eq .Name (or $s.Web "nginx")}} selected{{end}}>{{.Title}} · {{tx .Note}}</option>{{end}}{{end}}</select></div>
+		{{else}}<div class="note">{{icon "info"}}<p>{{t "This server uses only" "Bu sunucu yalnızca"}} {{web $w.Front}}{{t "." " kullanıyor."}}</p></div>{{end}}
+		{{template "check" (dict "name" "php.ioncube" "on" $s.PHP.IonCube "label" (t "ionCube loader" "ionCube yükleyici") "hint" (t "For files that are protected with ionCube. PHP 5.6 to 7.4 and 8.1 to 8.5." "ionCube ile şifrelenmiş dosyalar için. PHP 5.6–7.4 ve 8.1–8.5."))}}
+		<div class="pair">
+		{{template "field" (dict "name" "php.memory" "type" "number" "value" (print $s.PHP.Memory) "after" "MB" "label" (t "Memory for one request" "İstek başına bellek"))}}
+		{{template "field" (dict "name" "php.upload" "type" "number" "value" (print $s.PHP.Upload) "after" "MB" "label" (t "Largest upload" "En büyük yükleme"))}}</div><div class="pair">
+		{{template "field" (dict "name" "php.time" "type" "number" "value" (print $s.PHP.Time) "after" (t "seconds" "saniye") "label" (t "Longest run" "En uzun çalışma"))}}
+		{{template "field" (dict "name" "php.children" "type" "number" "value" (print $s.PHP.Children) "label" (t "Requests at once" "Aynı anda istek"))}}</div>
+		{{template "field" (dict "name" "php.vars" "type" "number" "value" (print $s.PHP.Vars) "label" (t "Most form fields (max_input_vars)" "En çok form alanı (max_input_vars)"))}}
+		{{template "check" (dict "name" "php.errors" "on" $s.PHP.Errors "label" (t "Show errors on the page" "Hataları sayfada göster") "hint" (t "Only while you look for a mistake." "Yalnızca hata ararken açın."))}}
+		{{template "check" (dict "name" "php.exec" "on" $s.PHP.Exec "label" (t "PHP may start other programs" "PHP başka program başlatabilsin") "hint" (t "Needed by a few programs (exec, shell_exec). Safer when off." "Birkaç program ister (exec, shell_exec). Kapalıyken daha güvenli."))}}
+	</div>
+	<div data-show="kind=php,static">{{template "field" (dict "name" "public" "value" $s.Public "code" true "label" (t "Public folder" "Yayın klasörü") "hint" (t "What visitors see, below the folder of the site. Laravel and Symfony use public." "Ziyaretçinin gördüğü klasör. Laravel ve Symfony public kullanır."))}}</div>
+	<div data-show="kind=node" class="field"><label for="f-nv">{{t "Node.js version" "Node.js sürümü"}}</label><select id="f-nv" name="app.version">{{range index .D.Extra.versions "node"}}{{$v := cut .Name "node-"}}<option value="{{$v}}"{{if eq $v $s.App.Version}} selected{{end}}>{{.Title}}{{if not .Installed}} · {{t "is installed now" "şimdi kurulur"}}{{end}}</option>{{end}}</select></div>
+	<div data-show="kind=python" class="field"><label for="f-yv">{{t "Python version" "Python sürümü"}}</label><select id="f-yv" name="app.version">{{range index .D.Extra.versions "python"}}{{$v := cut .Name "python-"}}<option value="{{$v}}"{{if eq $v $s.App.Version}} selected{{end}}>{{.Title}}{{if not .Installed}} · {{t "is installed now" "şimdi kurulur"}}{{end}}</option>{{end}}</select></div>
+	<div data-show="kind=node,python,other" class="fields">
+		{{template "field" (dict "name" "app.start" "value" $s.App.Start "code" true "place" "npm start" "label" (t "Start command" "Başlatma komutu") "hint" (printf (t "Your program has to listen on port %d. It also finds it in $PORT." "Programınız %d portunu dinlemeli. Portu $PORT içinde de bulur.") (port $s)))}}
+		{{template "field" (dict "name" "app.install" "value" $s.App.Install "code" true "place" "npm install && npm run build" "label" (t "Command after new files" "Yeni dosyalardan sonraki komut") "hint" (t "Runs after every update from git." "Git'ten her güncellemede çalışır."))}}
+		{{template "area" (dict "name" "app.env" "value" (envs $s.App.Env) "code" true "rows" 5 "place" "API_KEY=…" "label" (t "Variables" "Değişkenler") "hint" (t "One NAME=value on each line. Passwords belong here and not into the files." "Her satıra bir AD=değer. Parolalar dosyalara değil buraya yazılır."))}}
+		{{template "check" (dict "name" "app.stopped" "on" $s.App.Stopped "label" (t "Keep the program off" "Program kapalı dursun"))}}
+	</div>
+	<div data-show="kind=proxy">{{template "field" (dict "name" "proxy" "value" $s.Proxy "code" true "place" "http://127.0.0.1:3000" "label" (t "Where to" "Nereye"))}}</div>
+	{{if eq .U.Role "admin"}}<details class="more"{{if $s.Nginx}} open{{end}}><summary>{{t "Extra lines for Nginx" "Nginx için ek satırlar"}}</summary>{{template "area" (dict "name" "nginx" "value" $s.Nginx "code" true "rows" 6 "label" (t "Inside the server block" "server bloğunun içi") "hint" (t "Only administrators see this. Wrong lines are refused and change nothing." "Bunu yalnızca yöneticiler görür. Hatalı satırlar reddedilir, hiçbir şey değişmez."))}}</details>{{end}}
+	<div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button></div>
+</form>{{end}}

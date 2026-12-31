@@ -1,0 +1,115 @@
+// Package store opens the database of the panel, one SQLite file.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+
+	_ "modernc.org/sqlite"
+)
+
+// steps are the versions of the schema. Old ones never change; a new version adds one at the end.
+var steps = []string{`
+CREATE TABLE users (
+	id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('admin','reseller','customer')), parent INTEGER REFERENCES users(id),
+	email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', password TEXT NOT NULL, changed INTEGER NOT NULL DEFAULT 0,
+	totp TEXT NOT NULL DEFAULT '', totp_on INTEGER NOT NULL DEFAULT 0, totp_step INTEGER NOT NULL DEFAULT 0,
+	locale TEXT NOT NULL DEFAULT 'en', skin TEXT NOT NULL DEFAULT '', plan INTEGER REFERENCES plans(id) ON DELETE SET NULL, limits TEXT NOT NULL,
+	server INTEGER NOT NULL REFERENCES servers(id), account TEXT NOT NULL UNIQUE, ready INTEGER NOT NULL DEFAULT 0,
+	suspended INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL);
+CREATE INDEX users_parent ON users(parent);
+CREATE TABLE recovery (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, hash TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user, hash));
+CREATE TABLE sessions (hash TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, by INTEGER REFERENCES users(id) ON DELETE CASCADE, parent_hash TEXT NOT NULL DEFAULT '',
+	created INTEGER NOT NULL, seen INTEGER NOT NULL, ip TEXT NOT NULL, agent TEXT NOT NULL);
+CREATE TABLE tokens (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, readonly INTEGER NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE plans (id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL, name TEXT NOT NULL, limits TEXT NOT NULL);
+CREATE TABLE servers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', pin TEXT NOT NULL DEFAULT '', token TEXT NOT NULL DEFAULT '', token_until INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE sites (id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL REFERENCES users(id), server INTEGER NOT NULL REFERENCES servers(id), domain TEXT NOT NULL UNIQUE, spec TEXT NOT NULL,
+	hook TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '', backup INTEGER NOT NULL DEFAULT 0, cert_error TEXT NOT NULL DEFAULT '', cert_until INTEGER NOT NULL DEFAULT 0, cert_try INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE INDEX sites_user ON sites(user);
+CREATE TABLE names (name TEXT PRIMARY KEY, site INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE);
+CREATE TABLE databases (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), server INTEGER NOT NULL, site INTEGER REFERENCES sites(id) ON DELETE SET NULL, engine TEXT NOT NULL, name TEXT NOT NULL, login TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE (server, engine, name));
+CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user INTEGER NOT NULL REFERENCES users(id), site INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE, whenever TEXT NOT NULL, command TEXT NOT NULL, off INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE zones (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), server INTEGER NOT NULL, name TEXT NOT NULL UNIQUE, dnssec INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 1, records TEXT NOT NULL);
+CREATE TABLE mail_domains (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), server INTEGER NOT NULL, name TEXT NOT NULL UNIQUE);
+CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), domain INTEGER NOT NULL REFERENCES mail_domains(id) ON DELETE CASCADE, address TEXT NOT NULL UNIQUE, hash TEXT NOT NULL, quota INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, reply TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '');
+CREATE TABLE mail_aliases (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), domain INTEGER NOT NULL REFERENCES mail_domains(id) ON DELETE CASCADE, address TEXT NOT NULL UNIQUE, goes TEXT NOT NULL);
+CREATE TABLE ftp (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL UNIQUE, hash TEXT NOT NULL, path TEXT NOT NULL);
+CREATE TABLE keys (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, key TEXT NOT NULL);
+CREATE TABLE tasks (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, state TEXT NOT NULL, log TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE audit (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, user INTEGER NOT NULL, email TEXT NOT NULL, by TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
+CREATE INDEX audit_user ON audit(user, at);
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE usage (user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, disk INTEGER NOT NULL, memory INTEGER NOT NULL, cpu REAL NOT NULL, procs INTEGER NOT NULL, at INTEGER NOT NULL);
+INSERT INTO servers (id, name, created) VALUES (1, '', 0);
+`}
+
+// Open opens the file and brings its schema up to date.
+func Open(ctx context.Context, path string) (*sql.DB, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(8)
+	var at int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&at); err != nil {
+		return nil, err
+	}
+	if at > len(steps) {
+		return nil, fmt.Errorf("%s was written by a newer version", path)
+	}
+	for ; at < len(steps); at++ {
+		if err := Tx(ctx, db, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, steps[at]); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", at+1))
+			return err
+		}); err != nil {
+			return nil, fmt.Errorf("schema %d: %w", at+1, err)
+		}
+	}
+	return db, nil
+}
+
+// Tx runs f in one transaction.
+func Tx(ctx context.Context, db *sql.DB, f func(tx *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := f(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Query collects the rows of a question.
+func Query[T any](ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, scan func(func(...any) error) (T, error), q string, args ...any) ([]T, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []T{}
+	for rows.Next() {
+		v, err := scan(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

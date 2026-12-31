@@ -1,0 +1,8 @@
+/dist/
+/gockpit
+*.db
+*.db-*
+.DS_Store
+/promo/*.mp4
+/promo/source/fr/
+node_modules/

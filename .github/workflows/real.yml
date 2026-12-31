@@ -1,0 +1,33 @@
+# The whole panel on real, empty systems: installs it and uses it like people do. Runs when something changed that
+# reaches the server, once a week because the packages of others change too, and by hand.
+name: Real servers
+on:
+  push:
+    branches: [main]
+    paths: [internal/engine/**, internal/panel/**, internal/core/**, internal/wire/**, cmd/gockpit/**, scripts/lab/**, .github/workflows/real.yml]
+  schedule:
+    - cron: "20 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: real-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  server:
+    name: ${{ matrix.system }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/lab/up.sh lab ${{ matrix.system }}
+      - run: docker exec lab bash /root/lab/check.sh

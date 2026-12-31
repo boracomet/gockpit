@@ -1,0 +1,2 @@
+{{define "title"}}{{t "Work" "İşler"}}{{end}}
+{{define "main"}}<div class="head"><div><h1>{{t "Work in the background" "Arka plandaki işler"}}</h1></div></div><section class="card">{{if .D}}{{template "tasks" .D}}{{else}}<div class="body dim">{{t "Nothing yet." "Henüz bir şey yok."}}</div>{{end}}</section>{{end}}

@@ -1,0 +1,12 @@
+{{define "title"}}{{t "Security" "Güvenlik"}} · {{domain .D.S.Domain}}{{end}}
+{{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$b := printf "/sites/%d" $s.ID}}
+<form method="post" action="{{$b}}" class="fields">
+	{{template "check" (dict "name" "waf" "on" $s.WAF "label" (t "Web firewall" "Web güvenlik duvarı") "hint" (t "Stops known attacks such as SQL injection before they reach the site. Works while Nginx stands in front." "SQL enjeksiyonu gibi bilinen saldırıları siteye ulaşmadan durdurur. Önde Nginx varken çalışır."))}}
+	{{template "field" (dict "name" "rate" "type" "number" "value" (print $s.Rate) "after" (t "a second" "/ saniye") "label" (t "Most requests from one visitor" "Bir ziyaretçiden en çok istek") "hint" (t "0 means no limit. 20 stops most robots." "0, sınır yok demektir. 20, robotların çoğunu durdurur."))}}
+	{{template "area" (dict "name" "block" "value" (lines $s.Block) "code" true "rows" 4 "place" "203.0.113.7" "label" (t "Blocked addresses" "Engellenen adresler") "hint" (t "One IP address or network on each line." "Her satıra bir IP adresi ya da ağ."))}}
+	<div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button></div>
+</form>
+<section class="card"><header><div><h2>{{t "Password in front of the site" "Sitenin önünde parola"}}</h2><p>{{t "Only people on this list get in. Good for a site that is not finished." "Yalnızca bu listedekiler girebilir. Bitmemiş siteler için uygundur."}}</p></div><button data-open="login">{{icon "plus"}}{{t "Add a person" "Kişi ekle"}}</button></header>
+{{if $s.Lock}}<ul class="rows">{{range $s.Lock}}<li>{{icon "person"}}<b class="what">{{.Name}}</b>{{template "remove" (dict "action" (printf "%s/logins" $b) "with" (dict "name" .Name "remove" "1") "label" (t "Delete" "Sil") "ask" (printf (t "Take %s off the list?" "%s listeden çıkarılsın mı?") .Name))}}</li>{{end}}</ul>{{else}}<div class="body dim">{{t "The site is open to everybody." "Site herkese açık."}}</div>{{end}}</section>
+<dialog id="login"><form method="post" action="{{$b}}/logins"><h2>{{t "Add a person" "Kişi ekle"}}</h2>{{template "field" (dict "name" "name" "need" true "label" (t "User name" "Kullanıcı adı"))}}{{template "field" (dict "name" "password" "type" "password" "auto" "new-password" "need" true "label" (t "Password" "Parola"))}}
+<div class="acts"><button type="button" data-close>{{t "Cancel" "Vazgeç"}}</button><button class="main">{{t "Add" "Ekle"}}</button></div></form></dialog>{{end}}

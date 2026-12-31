@@ -1,0 +1,1047 @@
+package engine
+
+import (
+	"context"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/core"
+)
+
+// One program holds the ports 80 and 443: the front. With Nginx in front every site chooses who runs its PHP: Nginx
+// itself, Apache, OpenLiteSpeed or LiteSpeed behind it. With one of the others in front that one does everything alone.
+
+const (
+	lsRoot  = "/usr/local/lsws"
+	lsLocal = 8088 // where LiteSpeed listens when Nginx stands in front of it
+)
+
+// Web is what a server offers.
+type Web struct {
+	Front   string      `json:"front"`
+	Choices []WebChoice `json:"choices"`
+}
+
+type WebChoice struct {
+	Name      string    `json:"name"`
+	Title     string    `json:"title"`
+	Note      core.Text `json:"note"`
+	Installed bool      `json:"installed"`
+	Paid      bool      `json:"paid,omitempty"`
+}
+
+type frontState struct {
+	Front string `json:"front"`
+}
+
+func front() string {
+	if f, err := load[frontState]("web", "front"); err == nil && slices.Contains(core.WebServers, f.Front) {
+		return f.Front
+	}
+	return "nginx"
+}
+
+func hasWeb(name string) bool {
+	switch name {
+	case "nginx":
+		return exists("/usr/sbin/nginx")
+	case "apache":
+		return exists("/usr/sbin/apache2")
+	case "openlitespeed":
+		return exists(lsRoot + "/bin/openlitespeed")
+	case "litespeed":
+		return exists(lsRoot+"/bin/lshttpd") && !exists(lsRoot+"/bin/openlitespeed")
+	}
+	return false
+}
+
+func (e *Engine) web() {
+	add(e, "web.get", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
+		w := Web{Front: front()}
+		for _, c := range []WebChoice{
+			{Name: "nginx", Title: "Nginx", Note: core.T("Fast and light. Right for almost everybody.", "Hızlı ve hafif. Neredeyse herkes için doğru seçim.")},
+			{Name: "apache", Title: "Apache", Note: core.T("Understands .htaccess files completely.", ".htaccess dosyalarını eksiksiz anlar.")},
+			{Name: "openlitespeed", Title: "OpenLiteSpeed", Note: core.T("Free. Fast with WordPress and the LiteSpeed cache; reads the rewrite rules in .htaccess files.", "Ücretsiz. WordPress ve LiteSpeed önbelleğiyle hızlıdır; .htaccess içindeki yönlendirme kurallarını okur.")},
+			{Name: "litespeed", Title: "LiteSpeed Enterprise", Note: core.T("Needs a paid licence key from LiteSpeed.", "LiteSpeed'den alınan ücretli bir lisans anahtarı ister."), Paid: true},
+		} {
+			c.Installed = hasWeb(c.Name)
+			w.Choices = append(w.Choices, c)
+		}
+		return w, nil
+	})
+	add(e, "web.front", func(ctx context.Context, in struct{ Front, Key string }, log func(string)) (any, error) {
+		if !slices.Contains(core.WebServers, in.Front) {
+			return nil, core.ErrNotFound
+		}
+		return nil, e.setFront(ctx, in.Front, in.Key, log)
+	})
+}
+
+// seen is a site with the web server that really runs it.
+func seen(s core.Site) *core.Site {
+	if f := front(); s.Kind == core.KindPHP && f != "nginx" {
+		s.Web = f
+	}
+	return &s
+}
+
+func webUnit(name string) string {
+	switch name {
+	case "apache":
+		return brand.Bin + "-apache.service"
+	case "openlitespeed", "litespeed":
+		return "lsws.service"
+	}
+	return "nginx.service"
+}
+
+// frontFiles writes what the program in front has to know about a site.
+func frontFiles(st *steps, s *core.Site) error {
+	switch front() {
+	case "apache":
+		return apacheVhost(st, s)
+	case "nginx":
+		if err := nginxFile(st, s); err != nil {
+			return err
+		}
+	}
+	return liteSpeedFiles(st, s)
+}
+
+// testWeb looks whether the running web servers would take the new files.
+func testWeb(ctx context.Context) error {
+	f := front()
+	switch f {
+	case "nginx":
+		if err := run(ctx, "nginx", "-t"); err != nil {
+			return err
+		}
+	case "apache":
+		return run(ctx, "/usr/sbin/apache2", "-t", "-f", brand.Etc+"/apache/apache.conf")
+	}
+	if hasWeb("openlitespeed") {
+		out, _ := output(ctx, lsRoot+"/bin/openlitespeed", "-t")
+		for l := range strings.Lines(out) {
+			// A folder a customer has deleted is no reason to refuse the changes of all others.
+			if strings.Contains(l, "[ERROR]") && !strings.Contains(l, "not accessible") {
+				return errors.New(l)
+			}
+		}
+	}
+	return nil
+}
+
+// reloadWeb lets the web servers read their settings again.
+func (e *Engine) reloadWeb(ctx context.Context) error {
+	f := front()
+	if err := systemctl(ctx, "reload-or-restart", webUnit(f)); err != nil {
+		return err
+	}
+	if f == "nginx" && (hasWeb("openlitespeed") || hasWeb("litespeed")) {
+		if used, err := liteSpeedUsed(nil); err != nil || !used {
+			return err
+		}
+		return errors.Join(systemctl(ctx, "enable", "lsws.service"), systemctl(ctx, "reload-or-restart", "lsws.service"))
+	}
+	return nil
+}
+
+func liteSpeedUsed(also *core.Site) (bool, error) {
+	all, err := loadAll[core.Site]("sites")
+	if also != nil {
+		all = append(all, *also)
+	}
+	return slices.ContainsFunc(all, func(s core.Site) bool { return s.LiteSpeed() }), err
+}
+
+func (e *Engine) setFront(ctx context.Context, name, key string, log func(string)) error {
+	was := front()
+	if name == "litespeed" && !hasWeb(name) {
+		if err := installLiteSpeed(ctx, key, log); err != nil {
+			return err
+		}
+	}
+	if !hasWeb(name) {
+		if name == "nginx" {
+			return core.ErrNotFound
+		}
+		if err := e.install(ctx, name, log); err != nil {
+			return err
+		}
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	sites, err := loadAll[core.Site]("sites")
+	if err != nil {
+		return err
+	}
+	if err := save("web", "front", frontState{name}); err != nil {
+		return err
+	}
+	st := &steps{changed: map[string]bool{}}
+	var again []*core.Site
+	move := func() error {
+		if name == "apache" {
+			if err := apacheBase(st); err != nil {
+				return err
+			}
+		}
+		for _, s := range sites {
+			v := seen(s)
+			before := st.programs()
+			if err := siteFiles(st, v); err != nil {
+				return err
+			}
+			if st.programs() > before && v.Kind == core.KindPHP && !v.Suspended {
+				again = append(again, v)
+			}
+		}
+		if len(sites) == 0 {
+			if err := liteSpeedFiles(st, nil); err != nil {
+				return err
+			}
+		}
+		if err := systemctl(ctx, "daemon-reload"); err != nil {
+			return err
+		}
+		if err := testWeb(ctx); err != nil {
+			return err
+		}
+		for _, s := range again {
+			if err := e.startUnit(ctx, s, true, log); err != nil {
+				return err
+			}
+		}
+		log("› " + webUnit(was) + " → " + webUnit(name))
+		if was != name {
+			if err := systemctl(ctx, "disable", "--now", webUnit(was)); err != nil {
+				return err
+			}
+		}
+		if name != "nginx" && name != "apache" || name == "nginx" && was == "openlitespeed" {
+			_ = systemctl(ctx, "stop", "lsws.service") // it has to let go of its old ports
+		}
+		if err := systemctl(ctx, "enable", webUnit(name)); err != nil {
+			return err
+		}
+		if err := systemctl(ctx, "restart", webUnit(name)); err != nil {
+			return err
+		}
+		if name == "nginx" {
+			if err := e.reloadWeb(ctx); err != nil {
+				return err
+			}
+		}
+		return answers(ctx, sites)
+	}
+	if err := move(); err != nil {
+		log(err.Error())
+		log("› " + webUnit(name) + " → " + webUnit(was))
+		ctx := context.WithoutCancel(ctx)
+		st.back()
+		_ = save("web", "front", frontState{was})
+		_ = systemctl(ctx, "daemon-reload")
+		if was != name {
+			_ = systemctl(ctx, "disable", "--now", webUnit(name))
+		}
+		_ = systemctl(ctx, "enable", webUnit(was))
+		_ = systemctl(ctx, "restart", webUnit(was))
+		for _, s := range again {
+			_ = e.startUnit(ctx, s, true, quiet)
+		}
+		return core.Conflict(core.T("The new web server did not take over, so the old one is back. The log shows why.", "Yeni web sunucusu görevi devralamadı, bu yüzden eskisi geri geldi. Nedeni günlükte yazıyor.")).With(err)
+	}
+	return nil
+}
+
+// answers looks whether somebody serves the web on this machine.
+func answers(ctx context.Context, sites []core.Site) error {
+	host := "localhost"
+	if len(sites) > 0 {
+		host = sites[0].Domain
+	}
+	c := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	var last error
+	for range 20 {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1/", nil)
+		if err != nil {
+			return err
+		}
+		req.Host = host
+		res, err := c.Do(req)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+			_ = res.Body.Close()
+			return nil
+		}
+		last = err
+		time.Sleep(500 * time.Millisecond)
+	}
+	return last
+}
+
+// Apache in front. It keeps the certificates and passes PHP on to the Apache of each site, which runs as the customer:
+// a .htaccess file of one site can never reach the programs of another one.
+
+var apacheMain = tmpl("apache-main", `# Written by the panel. Changes in this file are lost.
+ServerRoot /etc/apache2
+ServerName localhost
+ServerTokens Prod
+ServerSignature Off
+TraceEnable Off
+User www-data
+Group www-data
+Listen 80
+Listen 443
+PidFile {{.Run}}/apache.pid
+DefaultRuntimeDir {{.Run}}
+Mutex file:{{.Run}} default
+ErrorLog {{.Log}}/apache.log
+LogLevel warn
+{{- range .Modules}}
+LoadModule {{.}}_module /usr/lib/apache2/modules/mod_{{.}}.so
+{{- end}}
+LogFormat "%a - %u [%{%Y-%m-%dT%H:%M:%S%z}t] \"%r\" %>s %B \"%{Referer}i\" \"%{User-Agent}i\" %{ms}T" panel
+Protocols h2 http/1.1
+Timeout 300
+KeepAlive On
+KeepAliveTimeout 5
+TypesConfig /etc/mime.types
+AddDefaultCharset off
+SSLProtocol -all +TLSv1.2 +TLSv1.3
+SSLSessionTickets off
+SSLSessionCache "shmcb:{{.Run}}/ssl(512000)"
+SSLCipherSuite ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305
+AddOutputFilterByType DEFLATE text/plain text/css text/html text/xml application/json application/javascript text/javascript application/xml image/svg+xml
+ProxyRequests Off
+ProxyPreserveHost On
+<Directory />
+	AllowOverride None
+	Options None
+	Require all denied
+</Directory>
+<Directory {{.Acme}}>
+	Require all granted
+</Directory>
+<Directory {{.Etc}}/pages>
+	Require all granted
+</Directory>
+Alias /.well-known/acme-challenge/ {{.Acme}}/.well-known/acme-challenge/
+Alias /.panel/ {{.Etc}}/pages/
+<VirtualHost *:80>
+	ServerName nothing.invalid
+	ErrorDocument 404 /.panel/nothing.html
+	RedirectMatch 404 "^/(?!\.panel/|\.well-known/acme-challenge/)"
+</VirtualHost>
+<VirtualHost *:443>
+	ServerName nothing.invalid
+	SSLEngine on
+	SSLCertificateFile {{.Certs}}/full.pem
+	SSLCertificateKeyFile {{.Certs}}/key.pem
+	ErrorDocument 404 /.panel/nothing.html
+	RedirectMatch 404 "^/(?!\.panel/|\.well-known/acme-challenge/)"
+</VirtualHost>
+IncludeOptional {{.Etc}}/apache/sites/*.conf
+`)
+
+var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. Changes in this file are lost.
+{{- define "head"}}
+	ServerName {{.S.Domain}}
+	{{- range .S.Aliases}}
+	ServerAlias {{.}}
+	{{- end}}
+	CustomLog {{.Log}}/access.log panel
+	ErrorLog {{.Log}}/error.log
+{{- end}}
+{{- define "body"}}
+	RewriteEngine On
+	Header always set X-Content-Type-Options nosniff
+	Header always set X-Frame-Options SAMEORIGIN
+	Header always set Referrer-Policy strict-origin-when-cross-origin
+	<LocationMatch "/\.(?!well-known/|panel/)">
+		Require all denied
+	</LocationMatch>
+	{{- if .S.Suspended}}
+	ErrorDocument 503 /.panel/suspended.html
+	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [R=503,L]
+	{{- else}}
+	{{- range .Redirects}}
+	RewriteRule "{{.From}}" "{{.To}}" [R={{.Code}},L,NE]
+	{{- end}}
+	{{- if or .S.Block .S.Lock}}
+	<Location "/">
+		{{- if .S.Lock}}
+		AuthType Basic
+		AuthName "{{.S.Domain}}"
+		AuthUserFile {{.Etc}}/logins
+		{{- end}}
+		<RequireAll>
+			{{if .S.Lock}}Require valid-user{{else}}Require all granted{{end}}
+			{{- range .S.Block}}
+			Require not ip {{.}}
+			{{- end}}
+		</RequireAll>
+	</Location>
+	<Location "/.well-known/acme-challenge/">
+		Require all granted
+	</Location>
+	{{- end}}
+	{{- if .To}}
+	RequestHeader unset X-Forwarded-For early
+	RequestHeader set X-Real-IP "%{REMOTE_ADDR}s"
+	RequestHeader set X-Forwarded-Proto "%{REQUEST_SCHEME}s"
+	ProxyPass "/.well-known/acme-challenge/" "!"
+	ProxyPass "/.panel/" "!"
+	ProxyPass "/" "{{.To}}/" upgrade=websocket timeout={{.Time}} connectiontimeout=5 retry=0
+	{{- if not .S.PHP.Version}}
+	ErrorDocument 502 /.panel/down.html
+	ErrorDocument 503 /.panel/down.html
+	{{- end}}
+	{{- else}}
+	DocumentRoot {{.Root}}
+	DirectoryIndex index.html index.htm
+	<Directory {{.Root}}>
+		Options SymLinksIfOwnerMatch
+		AllowOverride None
+		Require all granted
+	</Directory>
+	{{- end}}
+	{{- end}}
+{{- end}}
+<VirtualHost *:80>
+	{{- template "head" .}}
+	{{- if .S.ForceHTTPS}}
+	RewriteEngine On
+	RewriteRule ^/(?!\.well-known/acme-challenge/) https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+	{{- else}}
+	{{- template "body" .}}
+	{{- end}}
+</VirtualHost>
+<VirtualHost *:443>
+	{{- template "head" .}}
+	SSLEngine on
+	SSLCertificateFile {{.Certs}}/full.pem
+	SSLCertificateKeyFile {{.Certs}}/key.pem
+	{{- if .S.HSTS}}
+	Header always set Strict-Transport-Security "max-age=31536000"
+	{{- end}}
+	{{- template "body" .}}
+</VirtualHost>
+`)
+
+func apacheBase(st *steps) error {
+	text, err := render(apacheMain, map[string]any{"Run": brand.Run, "Log": brand.Log, "Acme": acmeDir, "Etc": brand.Etc, "Certs": certDir(0),
+		"Modules": []string{"mpm_event", "authz_core", "authz_host", "authn_core", "authn_file", "authz_user", "auth_basic", "dir", "mime", "alias", "rewrite", "headers", "setenvif", "filter", "deflate", "socache_shmcb", "ssl", "http2", "proxy", "proxy_http"}})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(brand.Etc+"/apache/sites", 0o755); err != nil {
+		return err
+	}
+	if err := st.put(brand.Etc+"/apache/apache.conf", text, 0o644); err != nil {
+		return err
+	}
+	return st.put("/etc/systemd/system/"+webUnit("apache"), `# Written by the panel. Changes in this file are lost.
+[Unit]
+Description=`+brand.Name+` Apache
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=/usr/sbin/apache2 -f `+brand.Etc+`/apache/apache.conf -DFOREGROUND
+ExecReload=/usr/sbin/apache2 -f `+brand.Etc+`/apache/apache.conf -k graceful
+Restart=on-failure
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
+`, 0o644)
+}
+
+func apacheVhost(st *steps, s *core.Site) error {
+	type redirect struct {
+		Code     int
+		From, To string
+	}
+	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
+	var reds []redirect
+	for _, r := range s.Redirects {
+		reds = append(reds, redirect{r.Code, "^" + regexp.QuoteMeta(r.From) + "$", noRefs.Replace(r.To)})
+	}
+	d["Redirects"] = reds
+	text, err := render(apacheSite, d)
+	if err != nil {
+		return err
+	}
+	return st.put(fmt.Sprintf("%s/apache/sites/%d.conf", brand.Etc, s.ID), text, 0o644)
+}
+
+// noRefs keeps a rewrite rule from filling something in where an address has a $ or %.
+var noRefs = strings.NewReplacer("$", `\$`, "%", `\%`)
+
+// backTo is the address behind the front, "" when the front reads the files itself.
+func backTo(s *core.Site) string {
+	switch {
+	case s.Kind == core.KindProxy:
+		return strings.TrimSuffix(s.Proxy, "/")
+	case s.Kind.App() || s.Apache():
+		return fmt.Sprintf("http://127.0.0.1:%d", s.App.Port)
+	case s.LiteSpeed() && front() == "nginx":
+		return fmt.Sprintf("http://127.0.0.1:%d", lsLocal)
+	}
+	return ""
+}
+
+// LiteSpeed. The free and the paid one know the same settings; the free one reads them as text, the paid one as XML.
+
+var lsMain = tmpl("ls-main", `# Written by the panel. Changes in this file are lost.
+serverName {{.Host}}
+user www-data
+group www-data
+priority 0
+autoRestart 1
+inMemBufSize 60M
+swappingDir /tmp/lshttpd/swap
+autoFix503 1
+gracefulRestartTimeout 300
+mime conf/mime.properties
+showVersionNumber 0
+useIpInProxyHeader {{if .Alone}}0{{else}}2{{end}}
+disableWebAdmin 1
+indexFiles index.php, index.html, index.htm
+
+errorlog {{.Log}}/litespeed.log {
+  logLevel WARN
+  debugLevel 0
+  rollingSize 10M
+  enableStderrLog 1
+}
+accesslog /dev/null {
+  rollingSize 0
+}
+expires {
+  enableExpires 1
+  expiresByType image/*=A604800,text/css=A604800,application/javascript=A604800,text/javascript=A604800,font/*=A604800
+}
+tuning {
+  maxConnections 10000
+  maxSSLConnections 10000
+  connTimeout 300
+  maxKeepAliveReq 10000
+  keepAliveTimeout 5
+  maxReqURLLen 32768
+  maxReqHeaderSize 65536
+  maxReqBodySize 2047M
+  maxDynRespHeaderSize 32768
+  maxDynRespSize 2047M
+  totalInMemCacheSize 20M
+  useSendfile 1
+  enableGzipCompress 1
+  enableDynGzipCompress 1
+  gzipCompressLevel 6
+  sslSessionCache 1
+  quicEnable 0
+}
+fileAccessControl {
+  followSymbolLink 2
+  checkSymbolLink 1
+  requiredPermissionMask 000
+  restrictedPermissionMask 000
+}
+accessDenyDir {
+  dir /
+  dir /dev/*
+  dir {{.Etc}}/state/*
+  dir {{.Etc}}/certs/*
+}
+accessControl {
+  allow {{if .Alone}}ALL{{else}}127.0.0.1T{{end}}
+}
+module cache {
+  ls_enabled 1
+  checkPrivateCache 1
+  checkPublicCache 1
+  maxCacheObjSize 10000000
+  maxStaleAge 200
+  qsCache 1
+  reqCookieCache 1
+  respCookieCache 1
+  ignoreReqCacheCtrl 1
+  ignoreRespCacheCtrl 0
+  enableCache 0
+  expireInSeconds 3600
+  enablePrivateCache 0
+  privateExpireInSeconds 3600
+}
+virtualhost nothing {
+  vhRoot {{.Etc}}/pages
+  configFile {{.Etc}}/litespeed/nothing.conf
+  allowSymbolLink 0
+  enableScript 0
+  restrained 1
+}
+{{- range .Sites}}
+virtualhost site{{.S.ID}} {
+  vhRoot {{.Dir}}
+  configFile {{.Etc}}/litespeed.conf
+  allowSymbolLink 1
+  enableScript 1
+  restrained 1
+  setUIDMode 0
+}
+{{- end}}
+{{- define "maps"}}
+{{- range .Sites}}
+  map site{{.S.ID}} {{.Names}}
+{{- end}}
+  map nothing *
+{{- end}}
+{{- if .Alone}}
+listener http {
+  address *:80
+  secure 0
+  {{- template "maps" .}}
+}
+listener https {
+  address *:443
+  secure 1
+  keyFile {{.Certs}}/key.pem
+  certFile {{.Certs}}/full.pem
+  certChain 1
+  sslProtocol 24
+  {{- template "maps" .}}
+}
+{{- else}}
+listener local {
+  address 127.0.0.1:{{.Port}}
+  secure 0
+  {{- template "maps" .}}
+}
+{{- end}}
+`)
+
+var lsSite = tmpl("ls-site", `# {{.S.Domain}} — written by the panel. Changes in this file are lost.
+docRoot {{.Root}}
+enableGzip 1
+index {
+  useServer 0
+  indexFiles {{if .S.PHP.Version}}index.php, {{end}}index.html, index.htm
+  autoIndex 0
+}
+errorlog {{.Log}}/error.log {
+  useServer 0
+  logLevel WARN
+  rollingSize 0
+}
+{{- if .Alone}}
+accesslog {{.Log}}/access.log {
+  useServer 0
+  logFormat %a - %u [%{%Y-%m-%dT%H:%M:%S%z}t] "%r" %>s %B "%{Referer}i" "%{User-Agent}i" %T
+  rollingSize 0
+}
+{{- end}}
+{{- if .S.PHP.Version}}
+extprocessor php{{.S.ID}} {
+  type fcgi
+  address uds:/{{.Run}}/php.sock
+  maxConns {{.S.PHP.Children}}
+  initTimeout {{.Time}}
+  retryTimeout 0
+  persistConn 0
+  respBuffer 0
+  autoStart 0
+}
+scripthandler {
+  add fcgi:php{{.S.ID}} php
+}
+{{- else if .Back}}
+extprocessor app{{.S.ID}} {
+  type proxy
+  address {{.Back}}
+  maxConns 200
+  initTimeout 300
+  retryTimeout 0
+  respBuffer 0
+}
+{{- end}}
+{{- if .S.Lock}}
+realm door {
+  userDB {
+    location {{.Etc}}/logins
+  }
+}
+{{- end}}
+{{- if .S.Block}}
+accessControl {
+  allow ALL
+  deny {{range $i, $n := .S.Block}}{{if $i}}, {{end}}{{$n}}{{end}}
+}
+{{- end}}
+{{- if .Alone}}
+vhssl {
+  keyFile {{.Certs}}/key.pem
+  certFile {{.Certs}}/full.pem
+  certChain 1
+  sslProtocol 24
+}
+{{- end}}
+context /.well-known/acme-challenge/ {
+  location {{.Acme}}/.well-known/acme-challenge/
+  allowBrowse 1
+}
+context /.panel/ {
+  location {{.Pages}}/
+  allowBrowse 1
+}
+context / {
+  {{- if and .Back (not .S.PHP.Version)}}
+  type proxy
+  handler app{{.S.ID}}
+  addDefaultCharset off
+  {{- else}}
+  location $DOC_ROOT/
+  allowBrowse 1
+  {{- end}}
+  {{- if .S.Lock}}
+  realm door
+  {{- end}}
+  extraHeaders <<<END_headers
+X-Content-Type-Options nosniff
+X-Frame-Options SAMEORIGIN
+Referrer-Policy strict-origin-when-cross-origin
+{{- if .S.HSTS}}
+Strict-Transport-Security max-age=31536000
+{{- end}}
+  END_headers
+}
+{{- if and .Back (not .S.PHP.Version)}}
+websocket / {
+  address {{.Back}}
+}
+errorpage 503 {
+  url /.panel/down.html
+}
+{{- end}}
+{{- if .S.Suspended}}
+errorpage 503 {
+  url /.panel/suspended.html
+}
+{{- end}}
+rewrite {
+  enable 1
+  autoLoadHtaccess {{if .S.PHP.Version}}1{{else}}0{{end}}
+  rules <<<END_rules
+{{- if not .Alone}}
+RewriteCond %{HTTP:X-Forwarded-Proto} =https
+RewriteRule .* - [E=HTTPS:on]
+{{- end}}
+RewriteRule ^/?\.(?!well-known/|panel/) - [F,L]
+RewriteRule /\.(?!well-known/|panel/) - [F,L]
+{{- if .Alone}}
+{{- if .S.ForceHTTPS}}
+RewriteCond %{HTTPS} !=on
+RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+RewriteRule .* https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+{{- end}}
+{{- if .S.Suspended}}
+RewriteCond %{REQUEST_URI} !^/\.(panel|well-known)/
+RewriteRule .* - [R=503,L]
+{{- end}}
+{{- range .Redirects}}
+RewriteRule "{{.From}}" {{.To}} [R={{.Code}},L]
+{{- end}}
+{{- end}}
+  END_rules
+}
+`)
+
+type lsData struct {
+	S                                                   *core.Site
+	Names, Dir, Root, Log, Run, Etc, Certs, Acme, Pages string
+	Back                                                string
+	Time                                                int
+	Alone                                               bool
+	Redirects                                           []core.Redirect
+}
+
+// liteSpeedFiles writes the settings of LiteSpeed for all its sites. s is the one that changes just now.
+func liteSpeedFiles(st *steps, s *core.Site) error {
+	paid := hasWeb("litespeed")
+	if !paid && !hasWeb("openlitespeed") {
+		return nil
+	}
+	alone := front() == "openlitespeed" || front() == "litespeed"
+	all, err := loadAll[core.Site]("sites")
+	if err != nil {
+		return err
+	}
+	if s != nil {
+		all = append(slices.DeleteFunc(all, func(o core.Site) bool { return o.ID == s.ID }), *s)
+	}
+	slices.SortFunc(all, func(a, b core.Site) int { return int(a.ID - b.ID) })
+	var sites []lsData
+	for _, o := range all {
+		v := seen(o)
+		if !alone && !v.LiteSpeed() || !exists(siteEtc(v.ID)) {
+			continue
+		}
+		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone}
+		if !v.LiteSpeed() {
+			d.Back = strings.TrimPrefix(backTo(v), "http://")
+		}
+		for _, r := range v.Redirects {
+			d.Redirects = append(d.Redirects, core.Redirect{Code: r.Code, From: "^/?" + regexp.QuoteMeta(strings.TrimPrefix(r.From, "/")) + "$", To: noRefs.Replace(r.To)})
+		}
+		sites = append(sites, d)
+	}
+	host, _ := os.Hostname()
+	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites}
+	put := func(name string, plain, paidText string) error {
+		if paid {
+			return st.put(name, paidText, 0o644)
+		}
+		return st.put(name, plain, 0o644)
+	}
+	nothing := lsData{S: &core.Site{Domain: "nothing"}, Alone: alone, Root: brand.Etc + "/pages", Acme: acmeDir, Pages: brand.Etc + "/pages"}
+	text := `docRoot ` + brand.Etc + `/pages
+enableGzip 1
+context /.well-known/acme-challenge/ {
+  location ` + acmeDir + `/.well-known/acme-challenge/
+  allowBrowse 1
+}
+errorpage 404 {
+  url /nothing.html
+}
+rewrite {
+  enable 1
+  rules <<<END_rules
+RewriteCond %{REQUEST_URI} !^/(nothing\.html|\.well-known/)
+RewriteRule .* - [R=404,L]
+  END_rules
+}
+`
+	for _, d := range []string{brand.Etc + "/litespeed", acmeDir + "/.well-known/acme-challenge"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+	}
+	if err := put(brand.Etc+"/litespeed/nothing.conf", text, lsXMLSite(nothing)); err != nil {
+		return err
+	}
+	for _, d := range sites {
+		text, err := render(lsSite, d)
+		if err != nil {
+			return err
+		}
+		if err := put(d.Etc+"/litespeed.conf", text, lsXMLSite(d)); err != nil {
+			return err
+		}
+	}
+	if text, err = render(lsMain, main); err != nil {
+		return err
+	}
+	if paid {
+		return st.put(lsRoot+"/conf/httpd_config.xml", lsXMLMain(host, alone, sites), 0o644)
+	}
+	return st.put(lsRoot+"/conf/httpd_config.conf", text, 0o640)
+}
+
+// node is one element of the settings of the paid LiteSpeed.
+type node struct {
+	XMLName xml.Name
+	Text    string `xml:",chardata"`
+	Kids    []node
+}
+
+func n(name, text string) node          { return node{XMLName: xml.Name{Local: name}, Text: text} }
+func in(name string, kids ...node) node { return node{XMLName: xml.Name{Local: name}, Kids: kids} }
+
+func asXML(v node) string {
+	b, err := xml.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return ""
+	}
+	return xml.Header + string(b) + "\n"
+}
+
+func lsXMLMain(host string, alone bool, sites []lsData) string {
+	hosts, maps := in("virtualHostList"), in("vhostMapList")
+	add := func(name, root, conf, domains, script string) {
+		hosts.Kids = append(hosts.Kids, in("virtualHost", n("name", name), n("vhRoot", root), n("configFile", conf), n("allowSymbolLink", "2"), n("enableScript", script), n("restrained", "1"), n("setUIDMode", "0")))
+		maps.Kids = append(maps.Kids, in("vhostMap", n("vhost", name), n("domain", domains)))
+	}
+	for _, s := range sites {
+		add("site"+siteName(s.S.ID), s.Dir, s.Etc+"/litespeed.conf", s.Names, "1")
+	}
+	add("nothing", brand.Etc+"/pages", brand.Etc+"/litespeed/nothing.conf", "*", "0")
+	listeners := in("listenerList", in("listener", n("name", "local"), n("address", fmt.Sprintf("127.0.0.1:%d", lsLocal)), n("secure", "0"), maps))
+	who, trust := "127.0.0.1T", "2"
+	if alone {
+		who, trust = "ALL", "0"
+		listeners = in("listenerList", in("listener", n("name", "http"), n("address", "*:80"), n("secure", "0"), maps),
+			in("listener", n("name", "https"), n("address", "*:443"), n("secure", "1"), maps, n("keyFile", certDir(0)+"/key.pem"), n("certFile", certDir(0)+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+	}
+	return asXML(in("httpServerConfig", n("serverName", host), n("user", "www-data"), n("group", "www-data"), n("mime", "$SERVER_ROOT/conf/mime.properties"), n("showVersionNumber", "0"), n("useIpInProxyHeader", trust), n("indexFiles", "index.php, index.html, index.htm"),
+		in("logging", in("log", n("fileName", brand.Log+"/litespeed.log"), n("logLevel", "WARN"), n("debugLevel", "0"), n("rollingSize", "10M"))),
+		in("tuning", n("maxConnections", "10000"), n("connTimeout", "300"), n("keepAliveTimeout", "5"), n("maxReqBodySize", "2047M"), n("maxDynRespSize", "2047M"), n("enableGzipCompress", "1"), n("enableDynGzipCompress", "1")),
+		in("security", in("fileAccessControl", n("followSymbolLink", "2"), n("checkSymbolLink", "1")), in("accessControl", n("allow", who))),
+		in("cache", in("storage", n("cacheStorePath", lsRoot+"/cachedata"))),
+		in("htAccess", n("allowOverride", "0"), n("accessFileName", ".htaccess")), hosts, listeners))
+}
+
+func lsXMLSite(d lsData) string {
+	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", "index.php, index.html, index.htm")))
+	rules := "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
+	contexts := in("contextList", in("context", n("type", "NULL"), n("uri", "/.well-known/acme-challenge/"), n("location", d.Acme+"/.well-known/acme-challenge/"), n("allowBrowse", "1")), in("context", n("type", "NULL"), n("uri", "/.panel/"), n("location", d.Pages+"/"), n("allowBrowse", "1")))
+	if d.S.ID == 0 {
+		v.Kids = append(v.Kids, in("customErrorPages", in("errorPage", n("errCode", "404"), n("url", "/nothing.html"))), contexts,
+			in("rewrite", n("enable", "1"), n("rules", "RewriteCond %{REQUEST_URI} !^/(nothing\\.html|\\.well-known/)\nRewriteRule .* - [R=404,L]")))
+		return asXML(v)
+	}
+	logs := []node{in("log", n("useServer", "0"), n("fileName", d.Log+"/error.log"), n("logLevel", "WARN"), n("rollingSize", "0"))}
+	if d.Alone {
+		logs = append(logs, in("accessLog", n("useServer", "0"), n("fileName", d.Log+"/access.log"), n("rollingSize", "0")))
+		v.Kids = append(v.Kids, in("vhssl", n("keyFile", d.Certs+"/key.pem"), n("certFile", d.Certs+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+	} else {
+		rules += "RewriteCond %{HTTP:X-Forwarded-Proto} =https\nRewriteRule .* - [E=HTTPS:on]\n"
+	}
+	v.Kids = append(v.Kids, in("logging", logs...), in("htAccess", n("allowOverride", "31"), n("accessFileName", ".htaccess")))
+	if d.S.PHP.Version != "" {
+		v.Kids = append(v.Kids, in("extProcessorList", in("extProcessor", n("type", "fcgi"), n("name", "php"+siteName(d.S.ID)), n("address", "uds:/"+d.Run+"/php.sock"), n("maxConns", fmt.Sprint(d.S.PHP.Children)), n("initTimeout", fmt.Sprint(d.Time)), n("retryTimeout", "0"), n("respBuffer", "0"), n("autoStart", "0"))),
+			in("scriptHandlerList", in("scriptHandler", n("suffix", "php"), n("type", "fcgi"), n("handler", "php"+siteName(d.S.ID)))))
+	} else if d.Back != "" {
+		v.Kids = append(v.Kids, in("extProcessorList", in("extProcessor", n("type", "proxy"), n("name", "app"+siteName(d.S.ID)), n("address", d.Back), n("maxConns", "200"), n("initTimeout", "300"), n("retryTimeout", "0"), n("respBuffer", "0"))),
+			in("websocketList", in("websocket", n("uri", "/"), n("address", d.Back))))
+		contexts.Kids = append(contexts.Kids, in("context", n("type", "proxy"), n("uri", "/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off")))
+	}
+	if d.Alone {
+		if d.S.ForceHTTPS {
+			rules += "RewriteCond %{HTTPS} !=on\nRewriteCond %{REQUEST_URI} !^/\\.well-known/acme-challenge/\nRewriteRule .* https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n"
+		}
+		if d.S.Suspended {
+			rules += "RewriteCond %{REQUEST_URI} !^/\\.(panel|well-known)/\nRewriteRule .* - [R=503,L]\n"
+		}
+		for _, r := range d.Redirects {
+			rules += fmt.Sprintf("RewriteRule %s %s [R=%d,L]\n", r.From, r.To, r.Code)
+		}
+	}
+	v.Kids = append(v.Kids, contexts, in("rewrite", n("enable", "1"), n("rules", rules)))
+	return asXML(v)
+}
+
+// Installing
+
+func (e *Engine) afterOpenLiteSpeed(ctx context.Context, log func(string)) error {
+	return liteSpeedUnit(ctx, "/run/openlitespeed.pid")
+}
+
+// liteSpeedUnit replaces the old kind of start script LiteSpeed brings along. The package starts a server with a page for
+// administrators of its own, which would be a second way into this machine; the settings written here turn it off.
+func liteSpeedUnit(ctx context.Context, pid string) error {
+	_ = run(ctx, lsRoot+"/bin/lswsctrl", "stop")
+	if _, err := write("/etc/systemd/system/lsws.service", `# Written by the panel. Changes in this file are lost.
+[Unit]
+Description=LiteSpeed web server
+After=network.target
+
+[Service]
+Type=forking
+PIDFile=`+pid+`
+ExecStart=`+lsRoot+`/bin/lswsctrl start
+ExecReload=`+lsRoot+`/bin/lswsctrl restart
+ExecStop=`+lsRoot+`/bin/lswsctrl stop
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+`, 0o644); err != nil {
+		return err
+	}
+	if err := systemctl(ctx, "daemon-reload"); err != nil {
+		return err
+	}
+	_ = systemctl(ctx, "disable", "--now", "lsws.service")
+	return liteSpeedFiles(&steps{changed: map[string]bool{}}, nil)
+}
+
+func liteSpeedSource(ctx context.Context) error {
+	ring := "/usr/share/keyrings/" + brand.Bin + "-litespeed.gpg"
+	var keys []byte
+	for _, f := range []string{"lst_debian_repo.gpg", "lst_repo.gpg"} {
+		k, err := fetch(ctx, "https://rpms.litespeedtech.com/debian/"+f, 1<<20)
+		if err != nil {
+			return err
+		}
+		keys = append(keys, k...)
+	}
+	if _, err := write(ring, string(keys), 0o644); err != nil {
+		return err
+	}
+	_, err := write("/etc/apt/sources.list.d/"+brand.Bin+"-litespeed.list", "deb [signed-by="+ring+"] https://rpms.litespeedtech.com/debian/ "+osRelease()["VERSION_CODENAME"]+" main\n", 0o644)
+	return err
+}
+
+var reLicence = regexp.MustCompile(`^[A-Za-z0-9+/=-]{10,64}$`)
+
+// installLiteSpeed fetches the paid LiteSpeed. The key belongs to the owner of the server.
+func installLiteSpeed(ctx context.Context, key string, log func(string)) error {
+	key = strings.TrimSpace(key)
+	if !reLicence.MatchString(key) {
+		return core.Bad("key", core.T("Enter the licence key (serial number) you got from LiteSpeed.", "LiteSpeed'den aldığınız lisans anahtarını (seri numarasını) yazın."))
+	}
+	if hasWeb("openlitespeed") {
+		return core.Conflict(core.T("OpenLiteSpeed and LiteSpeed cannot be on the same server. Remove OpenLiteSpeed first.", "OpenLiteSpeed ile LiteSpeed aynı sunucuda bulunamaz. Önce OpenLiteSpeed'i kaldırın."))
+	}
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+	page, err := fetch(ctx, "https://update.litespeedtech.com/ws/latest.php", 1<<16)
+	if err != nil {
+		return err
+	}
+	v := regexp.MustCompile(`LSWS_STABLE=([0-9]+)\.([0-9.]+)`).FindSubmatch(page)
+	if v == nil {
+		return errors.New("LiteSpeed did not name its newest version")
+	}
+	major, version := string(v[1]), string(v[1])+"."+string(v[2])
+	dir, err := os.MkdirTemp("", "litespeed-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	log("› LiteSpeed " + version)
+	pack, err := fetch(ctx, "https://www.litespeedtech.com/packages/"+major+".0/lsws-"+version+"-ent-"+arch+"-linux.tar.gz", 200<<20)
+	if err != nil {
+		return err
+	}
+	if _, err := write(dir+"/lsws.tar.gz", string(pack), 0o600); err != nil {
+		return err
+	}
+	if err := run(ctx, "tar", "xzf", dir+"/lsws.tar.gz", "-C", dir, "--strip-components=1"); err != nil {
+		return err
+	}
+	if _, err := write(dir+"/serial.no", key+"\n", 0o600); err != nil {
+		return err
+	}
+	// Answers for its installer: yes, folder, name, password, e-mail, user, group, ports …
+	answers := strings.Join([]string{"yes", lsRoot, "admin", core.Password(), "", "root@localhost", "www-data", "www-data", "8088", "7080", "N", "", "N", "N", "N", "N"}, "\n") + "\n"
+	if err := (cmd{name: "/bin/sh", args: []string{"./install.sh"}, dir: dir, in: strings.NewReader(answers), log: log, env: []string{"TERM=dumb"}}).run(ctx); err != nil {
+		return core.Conflict(core.T("LiteSpeed was not installed. The log shows why; often the licence key is wrong or in use elsewhere.", "LiteSpeed kurulamadı. Nedeni günlükte; çoğu zaman lisans anahtarı yanlıştır ya da başka yerde kullanılıyordur.")).With(err)
+	}
+	if !hasWeb("litespeed") {
+		return core.Conflict(core.T("LiteSpeed was not installed. The log shows why.", "LiteSpeed kurulamadı. Nedeni günlükte yazıyor."))
+	}
+	return liteSpeedUnit(ctx, "/tmp/lshttpd/lshttpd.pid")
+}

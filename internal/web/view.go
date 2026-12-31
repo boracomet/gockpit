@@ -1,0 +1,617 @@
+package web
+
+import (
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"math"
+	"net/url"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/panel"
+)
+
+// view is what every page gets.
+type view struct {
+	U      *panel.User
+	D      any
+	Path   string
+	Query  url.Values
+	Locale string
+	Page   string
+	Skin   string
+	Stamp  string
+	Host   string
+	Menu   []group
+	Used   []panel.Share
+	Sites  []panel.Site
+}
+
+type group struct {
+	Title core.Text
+	Items []item
+}
+
+type item struct {
+	Title core.Text
+	Note  core.Text
+	Icon  string
+	Path  string
+	Here  bool
+}
+
+// menu is the way through our own layout. The other two layouts arrange the same pages in their own order.
+func menu(u *panel.User, at string) []group {
+	out := []group{{Items: []item{
+		{core.T("Home", "Ana sayfa"), core.Text{}, "home", "/", false},
+		{core.T("Websites", "Web siteleri"), core.Text{}, "globe", "/sites", false},
+		{core.T("Files", "Dosyalar"), core.Text{}, "folder", "/files", false},
+		{core.T("Databases", "Veritabanları"), core.Text{}, "database", "/databases", false},
+		{core.T("E-mail", "E-posta"), core.Text{}, "mail", "/mail", false},
+		{core.T("Domains", "Alan adları"), core.Text{}, "signpost", "/dns", false},
+		{core.T("Schedule", "Zamanlama"), core.Text{}, "clock", "/cron", false},
+		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
+	}}}
+	if u.Staff() {
+		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
+			{core.T("Accounts", "Hesaplar"), core.Text{}, "people", "/customers", false},
+			{core.T("Packages", "Paketler"), core.Text{}, "box", "/plans", false},
+		}})
+	}
+	if u.Role == panel.Admin {
+		out = append(out, group{core.T("Server", "Sunucu"), []item{
+			{core.T("Servers", "Sunucular"), core.Text{}, "server", "/servers", false},
+			{core.T("Programs", "Programlar"), core.Text{}, "grid", "/software", false},
+			{core.T("Security", "Güvenlik"), core.Text{}, "shield", "/security", false},
+			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
+		}})
+	}
+	for g := range out {
+		for i := range out[g].Items {
+			p := out[g].Items[i].Path
+			out[g].Items[i].Here = at == p || p != "/" && strings.HasPrefix(at+"/", p+"/")
+		}
+	}
+	return out
+}
+
+// pages keeps the pages that were shown lately. A page is a copy of all shared parts, so keeping every page in both
+// languages would cost more memory than everything else in the panel together. Making one takes a few milliseconds.
+type pages struct {
+	mu    sync.Mutex
+	base  map[string]*template.Template
+	ready map[string]*template.Template
+}
+
+const pagesKept = 16
+
+func (s *Server) parse() error {
+	s.pages.base = map[string]*template.Template{}
+	s.pages.ready = map[string]*template.Template{}
+	for _, locale := range []string{"en", "tr"} {
+		t, err := template.New("").Funcs(helpers(locale)).ParseFS(files, "templates/_*.html")
+		if err != nil {
+			return err
+		}
+		s.pages.base[locale] = t
+	}
+	return nil
+}
+
+func (p *pages) get(locale, name string) (*template.Template, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	key := locale + "/" + name
+	if t := p.ready[key]; t != nil {
+		return t, nil
+	}
+	base := p.base[locale]
+	if base == nil {
+		return nil, fmt.Errorf("no language %q", locale)
+	}
+	t, err := base.Clone()
+	if err != nil {
+		return nil, err
+	}
+	if t, err = t.ParseFS(files, "templates/"+name+".html"); err != nil {
+		return nil, err
+	}
+	if len(p.ready) >= pagesKept {
+		clear(p.ready)
+	}
+	p.ready[key] = t
+	return t, nil
+}
+
+func helpers(locale string) template.FuncMap {
+	tr := locale == "tr"
+	return template.FuncMap{
+		"t": func(en, trText string) string {
+			if tr {
+				return trText
+			}
+			return en
+		},
+		"tx": func(v any) string {
+			switch t := v.(type) {
+			case core.Text:
+				return t.In(locale)
+			case *core.Text:
+				if t != nil {
+					return t.In(locale)
+				}
+			}
+			return ""
+		},
+		"brand":   func() string { return brand.Name },
+		"version": func() string { return brand.Version },
+		"icon":    icon,
+		"logo":    func() template.HTML { return template.HTML(logoSVG) },
+		"domain":  core.ShowDomain,
+		"bytes":   func(n any) string { return size(toFloat(n)) },
+		"mb":      func(n int) string { return size(float64(n) * (1 << 20)) },
+		"ago":     func(at int64) string { return ago(time.Unix(at, 0), time.Now(), tr) },
+		"when": func(at any) string {
+			var t time.Time
+			switch v := at.(type) {
+			case int64:
+				t = time.Unix(v, 0)
+			case time.Time:
+				t = v
+			}
+			if tr {
+				return t.Format("02.01.2006 15:04")
+			}
+			return t.Format("2006-01-02 15:04")
+		},
+		"days": func(at any) int {
+			switch v := at.(type) {
+			case int64:
+				return int(time.Until(time.Unix(v, 0)).Hours() / 24)
+			case time.Time:
+				return int(time.Until(v).Hours() / 24)
+			}
+			return 0
+		},
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+			return m
+		},
+		"list":  func(v ...string) []string { return v },
+		"lines": func(v []string) string { return strings.Join(v, "\n") },
+		"envs": func(m map[string]string) string {
+			keys := []string{}
+			for k := range m {
+				keys = append(keys, k+"="+m[k])
+			}
+			slices.Sort(keys)
+			return strings.Join(keys, "\n")
+		},
+		"join":     strings.Join,
+		"cut":      func(s, p string) string { return strings.TrimPrefix(s, p) },
+		"has":      func(l []string, s string) bool { return slices.Contains(l, s) },
+		"prefix":   strings.HasPrefix,
+		"add":      func(a, b int) int { return a + b },
+		"chart":    chart,
+		"bars":     bars,
+		"share":    func(f panel.Share) string { return shareText(f, locale) },
+		"kind":     func(k core.Kind) string { return kindName(k).In(locale) },
+		"action":   func(a string) string { return actionName(a).In(locale) },
+		"limit":    func(f panel.Field, l core.Limits) string { return f.Show(f.Of(l), locale) },
+		"limitval": func(f panel.Field, l core.Limits) string { return limitValue(f, l) },
+		"cron":     func(w string) string { return cronWords(w, tr) },
+		"web":      webName,
+		"role": func(r string) string {
+			return map[string]core.Text{panel.Admin: core.T("Administrator", "Yönetici"), panel.Reseller: core.T("Reseller", "Bayi"), panel.Customer: core.T("Customer", "Müşteri")}[r].In(locale)
+		},
+		"runtime": func(s panel.Site) string { return runtimeName(s, locale) },
+		"port": func(s panel.Site) int {
+			if s.App.Port != 0 {
+				return s.App.Port
+			}
+			return int(20000 + s.ID%40000)
+		},
+		"last": func(l []engine.Sample) engine.Sample {
+			if len(l) == 0 {
+				return engine.Sample{}
+			}
+			return l[len(l)-1]
+		},
+		"percent": func(a, b int64) int {
+			if b <= 0 {
+				return 0
+			}
+			return int(a * 100 / b)
+		},
+		"crumbs": crumbs,
+		"part": func(p string) string { // where a tile of another layout wants to go
+			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "speed", "deploy", "backups", "logs", "stats", "terminal"}, p) {
+				return ""
+			}
+			return p
+		},
+		"bin":      func() string { return brand.Bin },
+		"kindname": func(k string) string { return kindName(core.Kind(k)).In(locale) },
+		"primary": func(l []panel.Site) *panel.Site { // the first one somebody made
+			if len(l) == 0 {
+				return nil
+			}
+			s := slices.MinFunc(l, func(a, b panel.Site) int { return int(a.ID - b.ID) })
+			return &s
+		},
+		"cpanel":   cpanelGroups,
+		"plesk":    pleskMenu,
+		"under":    path.Join,
+		"base":     path.Base,
+		"editable": editable,
+		"packed": func(n string) bool {
+			n = strings.ToLower(n)
+			return strings.HasSuffix(n, ".zip") || strings.HasSuffix(n, ".tar.gz") || strings.HasSuffix(n, ".tgz")
+		},
+		"json": func(v any) (string, error) {
+			b, err := json.Marshal(v)
+			return string(b), err
+		},
+		"deref": func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			return *s
+		},
+		"num": func(s *string) string {
+			if s == nil {
+				return ""
+			}
+			n, err := strconv.ParseFloat(*s, 64)
+			if err != nil {
+				return *s
+			}
+			return size(n)
+		},
+		"short": func(s *string) string {
+			if r := []rune(*s); len(r) > 200 {
+				return string(r[:200]) + "…"
+			}
+			return *s
+		},
+		"upto": func(s, sep string) string { a, _, _ := strings.Cut(s, sep); return a },
+		"middle": func(s string) string {
+			if len(s) > 60 {
+				return s[:30] + "…" + s[len(s)-22:]
+			}
+			return s
+		},
+		"unit": func(u string) string {
+			if u == "MB" {
+				return "GB" // people think in gigabytes
+			}
+			return u
+		},
+		"planval": func(f panel.Field, p any) string {
+			if x, ok := p.(panel.Plan); ok {
+				return limitValue(f, x.Limits)
+			}
+			return limitText(f, f.Standard)
+		},
+		"span":    func(n any) string { return span(int64(toFloat(n)), tr) },
+		"ports":   portText,
+		"browser": browser,
+	}
+}
+
+func editable(name string, size int64) bool {
+	if size > 1<<20 {
+		return false
+	}
+	switch strings.ToLower(path.Ext(name)) {
+	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".ico", ".pdf", ".zip", ".gz", ".tgz", ".tar", ".rar", ".7z", ".mp3", ".mp4", ".webm", ".mov", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".exe", ".so", ".phar", ".sqlite", ".db", ".jar", ".bin":
+		return false
+	}
+	return true
+}
+
+// span is a length of time in its two largest parts.
+func span(n int64, tr bool) string {
+	d, h, m := n/86400, n%86400/3600, n%3600/60
+	if tr {
+		switch {
+		case d > 0:
+			return fmt.Sprintf("%d gün %d saat", d, h)
+		case h > 0:
+			return fmt.Sprintf("%d saat %d dk", h, m)
+		}
+		return fmt.Sprintf("%d dk", max(m, 1))
+	}
+	switch {
+	case d > 0:
+		return fmt.Sprintf("%d d %d h", d, h)
+	case h > 0:
+		return fmt.Sprintf("%d h %d min", h, m)
+	}
+	return fmt.Sprintf("%d min", max(m, 1))
+}
+
+func portText(l []core.Port) string {
+	out := []string{}
+	for _, p := range l {
+		s := strconv.Itoa(p.Number)
+		if p.To != 0 {
+			s += "-" + strconv.Itoa(p.To)
+		}
+		s += "/" + p.Proto
+		if p.Note != "" {
+			s += " " + p.Note
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "\n")
+}
+
+// browser says in two words what somebody signed in with.
+func browser(agent string) string {
+	name, on := "", ""
+	for _, b := range [][2]string{{"Edg/", "Edge"}, {"OPR/", "Opera"}, {"Firefox/", "Firefox"}, {"Chrome/", "Chrome"}, {"Safari/", "Safari"}, {"curl/", "curl"}} {
+		if strings.Contains(agent, b[0]) {
+			name = b[1]
+			break
+		}
+	}
+	for _, o := range [][2]string{{"iPhone", "iPhone"}, {"iPad", "iPad"}, {"Android", "Android"}, {"Mac OS", "Mac"}, {"Windows", "Windows"}, {"Linux", "Linux"}} {
+		if strings.Contains(agent, o[0]) {
+			on = " · " + o[1]
+			break
+		}
+	}
+	if name == "" {
+		return "?" + on
+	}
+	return name + on
+}
+
+func toFloat(n any) float64 {
+	switch v := n.(type) {
+	case int:
+		return float64(v)
+	case int64:
+		return float64(v)
+	case float64:
+		return v
+	}
+	return 0
+}
+
+func size(n float64) string {
+	for _, u := range []string{"B", "KB", "MB", "GB"} {
+		if n < 1024 {
+			if u == "B" || n >= 100 {
+				return fmt.Sprintf("%.0f %s", n, u)
+			}
+			return strings.TrimSuffix(fmt.Sprintf("%.1f", n), ".0") + " " + u
+		}
+		n /= 1024
+	}
+	return fmt.Sprintf("%.1f TB", n)
+}
+
+func ago(t, now time.Time, tr bool) string {
+	d := now.Sub(t)
+	future := d < 0
+	if future {
+		d = -d
+	}
+	var n int
+	var en, trWord string
+	switch {
+	case d < time.Minute:
+		if tr {
+			return "az önce"
+		}
+		return "just now"
+	case d < time.Hour:
+		n, en, trWord = int(d.Minutes()), "minute", "dakika"
+	case d < 24*time.Hour:
+		n, en, trWord = int(d.Hours()), "hour", "saat"
+	default:
+		n, en, trWord = int(d.Hours()/24), "day", "gün"
+	}
+	if tr {
+		if future {
+			return fmt.Sprintf("%d %s sonra", n, trWord)
+		}
+		return fmt.Sprintf("%d %s önce", n, trWord)
+	}
+	if n != 1 {
+		en += "s"
+	}
+	if future {
+		return fmt.Sprintf("in %d %s", n, en)
+	}
+	return fmt.Sprintf("%d %s ago", n, en)
+}
+
+func kindName(k core.Kind) core.Text {
+	return map[core.Kind]core.Text{core.KindPHP: core.T("PHP", "PHP"), core.KindNode: core.T("Node.js", "Node.js"), core.KindPython: core.T("Python", "Python"),
+		core.KindStatic: core.T("Plain files", "Düz dosyalar"), core.KindProxy: core.T("Forward", "Yönlendirme"), core.KindOther: core.T("Other program", "Başka program")}[k]
+}
+
+func runtimeName(s panel.Site, locale string) string {
+	switch s.Kind {
+	case core.KindPHP:
+		return "PHP " + s.PHP.Version
+	case core.KindNode:
+		return "Node.js " + s.App.Version
+	case core.KindPython:
+		return "Python " + s.App.Version
+	}
+	return kindName(s.Kind).In(locale)
+}
+
+func webName(w string) string {
+	return map[string]string{"": "Nginx", "nginx": "Nginx", "apache": "Apache", "openlitespeed": "OpenLiteSpeed", "litespeed": "LiteSpeed"}[w]
+}
+
+func limitValue(f panel.Field, l core.Limits) string {
+	return limitText(f, f.Of(l))
+}
+
+func limitText(f panel.Field, n int) string {
+	if n < 0 {
+		return ""
+	}
+	if f.Unit == "MB" {
+		return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", float64(n)/1024), "0"), ".")
+	}
+	return fmt.Sprint(n)
+}
+
+func shareText(f panel.Share, locale string) string {
+	return f.Show(f.Used, locale) + " / " + f.Show(f.Most, locale)
+}
+
+// cronWords reads the common times aloud.
+func cronWords(w string, tr bool) string {
+	say := func(en, trText string) string {
+		if tr {
+			return trText
+		}
+		return en
+	}
+	f := strings.Fields(w)
+	if len(f) != 5 {
+		return w
+	}
+	rest := strings.Join(f[2:], " ")
+	switch {
+	case w == "* * * * *":
+		return say("Every minute", "Her dakika")
+	case strings.HasPrefix(f[0], "*/") && f[1] == "*" && rest == "* * *":
+		return say("Every "+f[0][2:]+" minutes", "Her "+f[0][2:]+" dakikada bir")
+	case f[1] == "*" && rest == "* * *":
+		return say("Every hour at minute "+f[0], "Her saatin "+f[0]+". dakikasında")
+	case rest == "* * *" && !strings.ContainsAny(f[0]+f[1], "*/,-"):
+		return say(fmt.Sprintf("Every day at %02s:%02s", f[1], f[0]), fmt.Sprintf("Her gün %02s:%02s", f[1], f[0]))
+	case f[2] == "*" && f[3] == "*" && !strings.ContainsAny(f[0]+f[1]+f[4], "*/,-"):
+		day := int(f[4][0]-'0') % 7
+		return say(fmt.Sprintf("Every %s at %02s:%02s", time.Weekday(day), f[1], f[0]), fmt.Sprintf("Her %s %02s:%02s", []string{"pazar", "pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi"}[day], f[1], f[0]))
+	case f[3] == "*" && f[4] == "*" && !strings.ContainsAny(f[0]+f[1]+f[2], "*/,-"):
+		return say(fmt.Sprintf("On day %s of every month at %02s:%02s", f[2], f[1], f[0]), fmt.Sprintf("Her ayın %s. günü %02s:%02s", f[2], f[1], f[0]))
+	}
+	return w
+}
+
+func actionName(a string) core.Text {
+	if t, ok := actions[a]; ok {
+		return t
+	}
+	return core.Text{EN: a, TR: a}
+}
+
+var actions = map[string]core.Text{
+	"login": core.T("Signed in", "Giriş yaptı"), "login.wrong": core.T("Wrong password", "Yanlış parola"), "login.as": core.T("Signed in as a customer", "Müşteri olarak giriş yaptı"), "logout": core.T("Signed out", "Çıkış yaptı"),
+	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"),
+	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
+	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"),
+	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
+	"cron.save": core.T("Saved a scheduled job", "Zamanlanmış iş kaydetti"), "cron.remove": core.T("Deleted a scheduled job", "Zamanlanmış işi sildi"), "backup.make": core.T("Made a backup", "Yedek aldı"), "backup.restore": core.T("Restored a backup", "Yedeği geri yükledi"), "backup.download": core.T("Downloaded a backup", "Yedeği indirdi"),
+	"mail.domain_add": core.T("Turned mail on for a domain", "Alan adı için e-postayı açtı"), "mail.domain_remove": core.T("Turned mail off for a domain", "Alan adı için e-postayı kapattı"), "mail.box": core.T("Saved a mailbox", "Posta kutusu kaydetti"), "mail.box_remove": core.T("Deleted a mailbox", "Posta kutusunu sildi"), "mail.alias": core.T("Added a mail forward", "E-posta yönlendirmesi ekledi"), "mail.alias_remove": core.T("Deleted a mail forward", "E-posta yönlendirmesini sildi"),
+	"dns.add": core.T("Added a domain", "Alan adı ekledi"), "dns.remove": core.T("Deleted a domain", "Alan adını sildi"), "dns.record": core.T("Saved a DNS record", "DNS kaydı kaydetti"), "dns.record_remove": core.T("Deleted a DNS record", "DNS kaydını sildi"), "dns.dnssec": core.T("Changed DNSSEC", "DNSSEC'i değiştirdi"), "dns.mail": core.T("Added the mail records", "E-posta kayıtlarını ekledi"), "dns.acme": core.T("Proved a domain for a certificate", "Sertifika için alan adını kanıtladı"),
+	"ftp.add": core.T("Added an FTP account", "FTP hesabı ekledi"), "ftp.remove": core.T("Deleted an FTP account", "FTP hesabını sildi"), "key.add": core.T("Added an SSH key", "SSH anahtarı ekledi"), "key.remove": core.T("Deleted an SSH key", "SSH anahtarını sildi"), "access.password": core.T("Changed the SFTP password", "SFTP parolasını değiştirdi"),
+	"account.password": core.T("Changed the password", "Parolasını değiştirdi"), "account.2fa_on": core.T("Turned two-step sign-in on", "İki adımlı girişi açtı"), "account.2fa_off": core.T("Turned two-step sign-in off", "İki adımlı girişi kapattı"), "token.add": core.T("Made an access token", "Erişim anahtarı oluşturdu"), "token.remove": core.T("Deleted an access token", "Erişim anahtarını sildi"),
+	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"),
+}
+
+type crumb struct{ Name, Path string }
+
+// crumbs are the folders above a path.
+func crumbs(p string) []crumb {
+	out := []crumb{}
+	at := ""
+	for part := range strings.SplitSeq(p, "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		at = path.Join(at, part)
+		out = append(out, crumb{part, at})
+	}
+	return out
+}
+
+// chart draws one line over time. top is the largest value, 0 = the largest one in the data.
+func chart(points []engine.Sample, of string, most any) template.HTML {
+	top := toFloat(most)
+	const w, h = 600.0, 120.0
+	pick := func(s engine.Sample) float64 {
+		switch of {
+		case "cpu":
+			return s.CPU
+		case "memory":
+			return float64(s.Memory)
+		case "in":
+			return float64(s.In)
+		case "out":
+			return float64(s.Out)
+		case "disk":
+			return float64(s.Disk)
+		}
+		return s.Load
+	}
+	if len(points) < 2 {
+		return ""
+	}
+	if top == 0 {
+		for _, p := range points {
+			top = math.Max(top, pick(p))
+		}
+		top = math.Max(top*1.15, 1)
+	}
+	step := max(len(points)/200, 1)
+	var line strings.Builder
+	last := 0.0
+	n := 0
+	for i := 0; i < len(points); i += step {
+		n++
+	}
+	k := 0
+	for i := 0; i < len(points); i += step {
+		x := float64(k) / float64(max(n-1, 1)) * w
+		y := h - math.Min(pick(points[i])/top, 1)*(h-6) - 2
+		cmd := "L"
+		if k == 0 {
+			cmd = "M"
+		}
+		fmt.Fprintf(&line, "%s%.1f %.1f", cmd, x, y)
+		last = x
+		k++
+	}
+	return template.HTML(fmt.Sprintf(`<svg class="chart" viewBox="0 0 %g %g" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="%sL%.1f %gL0 %gZ"/><path class="line" d="%s" vector-effect="non-scaling-stroke"/></svg>`, w, h, line.String(), last, h, h, line.String()))
+}
+
+// bars draws one bar for each day.
+func bars(days []engine.Day) template.HTML {
+	const h = 120.0
+	top := 1
+	for _, d := range days {
+		top = max(top, d.Hits)
+	}
+	var b strings.Builder
+	w := 600.0 / math.Max(float64(len(days)), 1)
+	fmt.Fprintf(&b, `<svg class="chart bars" viewBox="0 0 600 %g" preserveAspectRatio="none" role="img">`, h)
+	for i, d := range days {
+		y := float64(d.Hits) / float64(top) * (h - 4)
+		fmt.Fprintf(&b, `<g><title>%s: %d</title><rect class="hit" x="%.1f" y="0" width="%.1f" height="%g"/><rect class="col" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/></g>`,
+			template.HTMLEscapeString(d.Date), d.Hits, float64(i)*w, w, h, float64(i)*w+w*.15, h-y, w*.7, y)
+	}
+	b.WriteString("</svg>")
+	return template.HTML(b.String())
+}

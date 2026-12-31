@@ -1,0 +1,4 @@
+{{define "title"}}{{tx .D.Title}}{{end}}
+{{define "main"}}<div class="head"><div><a class="up" href="/tasks">{{icon "right"}}{{t "Work" "İşler"}}</a><h1>{{tx .D.Title}}</h1><p>{{when .D.Created}}</p></div><div class="acts">{{with .D.Link}}<a class="btn main" href="{{.}}">{{t "Go there" "Oraya git"}}</a>{{end}}</div></div>
+<div{{if eq .D.State "running"}} data-task="{{.D.ID}}"{{end}}>{{template "taskstate" .D}}</div>
+{{with .D.Error}}<div class="note">{{icon "alert"}}<p>{{tx .}}</p></div>{{end}}{{with .D.Log}}<pre>{{.}}</pre>{{end}}{{end}}

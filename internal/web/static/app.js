@@ -1,0 +1,370 @@
+// Everything here makes pages quicker to use. They work without it too, apart from windows, uploads and the search.
+const $ = (s, at = document) => at.querySelector(s), $$ = (s, at = document) => [...at.querySelectorAll(s)]
+const words = $("#words")?.dataset ?? {}
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e }
+
+function toast(text) {
+	if (!text) return
+	$(".toast")?.remove()
+	const t = el("div", text, "toast")
+	t.role = "status"
+	document.body.append(t)
+	setTimeout(() => t.remove(), 4500)
+}
+
+async function call(url, options = {}) {
+	let r
+	try {
+		r = await fetch(url, { ...options, headers: { Accept: "application/json", ...options.headers } })
+	} catch {
+		throw { text: words.offline }
+	}
+	const d = await r.json().catch(() => ({}))
+	if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search); throw {} }
+	if (!r.ok) throw d.error ?? { text: words.failed }
+	return d
+}
+
+// Windows
+const open = d => { if (d && !d.open) { d.showModal(); $("[autofocus]", d)?.focus() } }
+document.addEventListener("click", e => {
+	const at = s => e.target.closest?.(s)
+	let b
+	if (b = at("[data-open]")) {
+		const d = document.getElementById(b.dataset.open)
+		if (b.dataset.fill) fillForm($("form", d), JSON.parse(b.dataset.fill))
+		open(d)
+	} else if (b = at("[data-close]")) b.closest("dialog").close()
+	else if (e.target.tagName === "DIALOG" && !["secrets"].includes(e.target.id)) {
+		const r = e.target.getBoundingClientRect()
+		if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close()
+	} else if (b = at("[data-copy]")) {
+		const text = b.parentElement.querySelector("code").textContent
+		navigator.clipboard.writeText(text).then(() => { const old = b.textContent; b.textContent = words.copied; setTimeout(() => b.textContent = old, 1500) })
+	} else if (at("[data-menu]")) document.body.classList.toggle("menu")
+	else if (at("[data-search]")) search()
+	else if (at("[data-theme-next]")) {
+		const order = ["", "light", "dark"], now = document.documentElement.dataset.theme ?? ""
+		const next = order[(order.indexOf(now) + 1) % 3]
+		if (next) document.documentElement.dataset.theme = next; else delete document.documentElement.dataset.theme
+		try { next ? localStorage.setItem("theme", next) : localStorage.removeItem("theme") } catch {}
+		toast(words[next || "auto"])
+	}
+})
+
+function fillForm(f, values) {
+	f.reset()
+	for (const [k, v] of Object.entries(values)) for (const i of f.querySelectorAll(`[name="${CSS.escape(k)}"]`)) {
+		if (i.type === "checkbox") i.checked = !!v
+		else if (i.type === "radio") i.checked = i.value === String(v)
+		else i.value = v ?? ""
+	}
+	depend(f)
+}
+
+function ask(title, yes) {
+	const d = $("#ask")
+	$("h2", d).textContent = title
+	$("p", d).hidden = true
+	$("[data-yes]", d).textContent = yes || words.done
+	return new Promise(done => {
+		let answer = false
+		$("[data-yes]", d).onclick = () => { answer = true; d.close() }
+		$("[data-no]", d).onclick = () => d.close()
+		d.onclose = () => done(answer)
+		d.showModal()
+	})
+}
+
+// Something that is shown once
+function secrets(answer) {
+	const d = $("#secrets"), box = $(".fields", d)
+	$("p", d).textContent = answer.message ?? ""
+	box.replaceChildren(...answer.show.map(s => {
+		const f = el("div", null, "field")
+		if (s.name) f.append(el("span", s.name, "label"))
+		const c = el("div", null, "copy"), b = el("button", words.copy)
+		b.type = "button"
+		b.dataset.copy = ""
+		c.append(el("code", s.value), b)
+		f.append(c)
+		return f
+	}))
+	return new Promise(done => { d.onclose = done; d.oncancel = e => e.preventDefault(); d.showModal() })
+}
+
+// Work in the background, with its log
+async function watch(id) {
+	const d = $("#work"), pre = $("pre", d), state = $(".state", d)
+	let shut = false
+	d.onclose = () => shut = true
+	d.showModal()
+	for (;;) {
+		let t
+		try { t = await call("/tasks/" + id) } catch { await new Promise(r => setTimeout(r, 2000)); if (shut) return "shut"; continue }
+		$("h2", d).textContent = t.title[document.documentElement.lang] ?? t.title.en
+		if (t.log) {
+			const end = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30
+			pre.hidden = false
+			pre.textContent = t.log
+			if (end) pre.scrollTop = pre.scrollHeight
+		}
+		if (t.state !== "running") {
+			state.className = "state " + (t.state === "done" ? "on" : "bad")
+			state.textContent = t.state === "done" ? words.done : (t.error?.[document.documentElement.lang] ?? words.failed)
+			$("p", d).hidden = true
+			if (t.state === "done" && !shut) { await new Promise(r => setTimeout(r, 700)); d.onclose = null; d.close() }
+			else if (!shut) await new Promise(r => d.onclose = r)
+			return t.state
+		}
+		if (shut) return "shut"
+		await new Promise(r => setTimeout(r, 1000))
+	}
+}
+
+// Forms
+function wrong(form, err) {
+	$$(".err", form).forEach(x => x.remove())
+	$$("[aria-invalid]", form).forEach(x => x.removeAttribute("aria-invalid"))
+	if (!err?.text) return
+	const p = el("p", err.text, "err")
+	p.role = "alert"
+	const f = err.field && form.querySelector(`[name="${CSS.escape(err.field)}"]:not([type=hidden])`)
+	if (f) {
+		f.closest("details:not([open])")?.setAttribute("open", "")
+		f.setAttribute("aria-invalid", "true")
+		const box = f.closest(".field") ?? f.closest("label") ?? f.parentElement
+		box.append(p)
+		f.focus()
+	} else if (form.querySelector("input:not([type=hidden]), textarea, select")) (form.querySelector(".acts") ?? form.lastElementChild).before(p)
+	else toast(err.text)
+}
+
+document.addEventListener("submit", async e => {
+	const f = e.target
+	if (f.method !== "post" || "plain" in f.dataset) return
+	e.preventDefault()
+	if (f.dataset.confirm && !await ask(f.dataset.confirm, f.dataset.yes)) return
+	const b = e.submitter ?? $("button", f)
+	const body = new URLSearchParams(new FormData(f, e.submitter?.name ? e.submitter : undefined))
+	for (const i of $$("[data-under]", f)) body.set(i.name, i.dataset.under + "/" + i.value)
+	b?.setAttribute("aria-busy", "true")
+	if (b) b.disabled = true
+	try {
+		const d = await call(f.getAttribute("action") || location.pathname, { method: "POST", body })
+		wrong(f)
+		if (f.dataset.then) return handlers[f.dataset.then](d, f)
+		f.closest("dialog")?.close()
+		if (d.show) await secrets(d)
+		else if (!d.task) toast(d.message)
+		if (d.task) { const end = await watch(d.task); if (end === "failed" && d.go) d.go = "/tasks/" + d.task }
+		if (d.go && d.go !== location.pathname) location.href = d.go
+		else await fresh()
+	} catch (err) {
+		if (err instanceof Error) throw err
+		wrong(f, err)
+	} finally {
+		b?.removeAttribute("aria-busy")
+		if (b) b.disabled = false
+	}
+})
+
+// fresh loads the page again without losing the place
+async function fresh() {
+	const r = await fetch(location.href, { headers: { Accept: "text/html" } }).catch(() => null)
+	if (!r?.ok) return location.reload()
+	const next = new DOMParser().parseFromString(await r.text(), "text/html")
+	$("main").replaceWith(next.querySelector("main"))
+	setup()
+}
+
+// Parts of a page that show themselves only for some choices: data-show="kind=node,python"
+function depend(form) {
+	const now = new FormData(form)
+	$$("[data-show]", form).forEach(x => {
+		x.hidden = !x.dataset.show.split(";").every(rule => {
+			const [name, values] = rule.split("=")
+			const v = String(now.get(name) ?? "")
+			return values === "*" ? v !== "" : values.split(",").includes(v)
+		})
+		$$("input, select, textarea", x).forEach(i => i.disabled = x.hidden)
+	})
+}
+document.addEventListener("input", e => { if (e.target.form) depend(e.target.form) })
+document.addEventListener("change", e => {
+	if ("go" in e.target.dataset) e.target.form.submit()
+	if ("set" in e.target.dataset) for (const [k, v] of Object.entries(JSON.parse(e.target.selectedOptions[0].dataset.with ?? "{}"))) e.target.form.elements[k].value = v
+})
+
+// Search
+let found
+async function search() {
+	const d = $("#search"), i = $("input", d), ul = $("ul", d)
+	open(d)
+	i.value = ""
+	i.focus()
+	found = await call("/search")
+	const show = () => {
+		const q = i.value.toLocaleLowerCase(document.documentElement.lang).trim()
+		const hits = found.filter(h => (h.title + " " + h.note).toLocaleLowerCase(document.documentElement.lang).includes(q)).slice(0, 12)
+		ul.replaceChildren(...(hits.length ? hits.map((h, n) => {
+			const li = el("li"), a = el("a")
+			a.href = h.path
+			a.role = "option"
+			a.ariaSelected = String(n === 0)
+			a.append(el("span", h.title), el("small", h.note))
+			li.append(a)
+			return li
+		}) : [el("li", words.nothing, "none")]))
+	}
+	i.oninput = show
+	i.onkeydown = e => {
+		const all = $$("a", ul), n = all.findIndex(a => a.ariaSelected === "true")
+		if (e.key === "Enter") { e.preventDefault(); all[n]?.click() }
+		else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+			e.preventDefault()
+			const next = all[(n + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]
+			all.forEach(a => a.ariaSelected = String(a === next))
+			next?.scrollIntoView({ block: "nearest" })
+		}
+	}
+	show()
+}
+document.addEventListener("keydown", e => {
+	if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && $("#search")) { e.preventDefault(); search() }
+	if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s" && $(".editor")) { e.preventDefault(); $(".editor").form.requestSubmit() }
+	if (e.key === "Escape") document.body.classList.remove("menu")
+	if (e.key === "Tab" && e.target.classList?.contains("editor") && !e.shiftKey) { e.preventDefault(); e.target.setRangeText("\t", e.target.selectionStart, e.target.selectionEnd, "end") }
+})
+
+// Uploads go one after the other as plain bytes
+async function upload(url, file, on) {
+	return new Promise((done, no) => {
+		const x = new XMLHttpRequest()
+		x.open("PUT", url)
+		x.setRequestHeader("Accept", "application/json")
+		x.upload.onprogress = e => on(e.loaded / Math.max(e.total, 1))
+		x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText) } catch {} x.status < 300 ? done(d) : no(d.error ?? { text: words.failed }) }
+		x.onerror = () => no({ text: words.offline })
+		x.send(file)
+	})
+}
+async function uploadAll(files) {
+	const at = $("[data-files]")
+	const bar = $("#upload"), p = $("progress", bar), text = $("span", bar)
+	bar.hidden = false
+	try {
+		for (const [n, f] of files.entries()) {
+			text.textContent = `${words.uploading} ${n + 1}/${files.length}: ${f.path}`
+			const q = new URLSearchParams({ path: at.dataset.files + "/" + f.path, user: at.dataset.user })
+			await upload("/files/put?" + q, f.file, x => p.value = (n + x) / files.length * 100)
+		}
+		toast(words.done)
+	} catch (e) { toast(e.text) }
+	bar.hidden = true
+	await fresh()
+}
+async function dropped(items) {
+	const out = []
+	const walk = async (entry, dir) => {
+		if (entry.isFile) out.push({ path: dir + entry.name, file: await new Promise((y, n) => entry.file(y, n)) })
+		else {
+			const r = entry.createReader()
+			for (;;) {
+				const some = await new Promise((y, n) => r.readEntries(y, n))
+				if (!some.length) break
+				for (const x of some) await walk(x, dir + entry.name + "/")
+			}
+		}
+	}
+	for (const e of [...items].map(i => i.webkitGetAsEntry?.()).filter(Boolean)) await walk(e, "")
+	return out
+}
+for (const t of ["dragover", "dragleave", "drop"]) document.addEventListener(t, async e => {
+	const at = $("[data-files]")
+	if (!at || !e.dataTransfer?.types.includes("Files")) return
+	e.preventDefault()
+	at.classList.toggle("drop", t === "dragover")
+	if (t === "drop") uploadAll(await dropped(e.dataTransfer.items))
+})
+document.addEventListener("change", async e => {
+	const i = e.target
+	if (i.id === "pick" || i.id === "pick-folder") uploadAll([...i.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f })))
+	else if (i.dataset.put && i.files[0]) {
+		const bar = $("#upload"), p = $("progress", bar)
+		bar.hidden = false
+		try { toast((await upload(i.dataset.put, i.files[0], x => p.value = x * 100)).message) } catch (err) { toast(err.text) }
+		bar.hidden = true
+		await fresh()
+	} else if (i.closest(".files")) picked(i)
+})
+function picked(i) {
+	const all = $$(".files tbody input")
+	if (i?.closest("thead")) all.forEach(x => x.checked = i.checked)
+	const on = all.filter(x => x.checked)
+	$$("[data-picked]").forEach(x => { x.hidden = on.length === 0; $("b", x) && ($("b", x).textContent = on.length) })
+	$$("[data-picked] input[name=paths], dialog input[name=paths]").forEach(x => x.remove())
+	for (const f of $$("form[data-paths]")) for (const x of on) { const h = el("input"); h.type = "hidden"; h.name = "paths"; h.value = x.value; f.append(h) }
+}
+
+const handlers = {
+	// The answer of a database
+	result(d, f) {
+		const box = $("#result")
+		box.replaceChildren(...(d.data ?? []).map(r => {
+			const c = el("section", null, "card")
+			if (!r.columns?.length) { const b = el("div", `${r.affected} ${words.changed}`, "body"); c.append(b); return c }
+			const s = el("div", null, "scroll"), t = el("table"), h = el("tr"), b = el("tbody")
+			h.append(...r.columns.map(x => el("th", x)))
+			b.append(...(r.rows ?? []).map(row => { const tr = el("tr"); tr.append(...row.map(v => v === null ? el("td", "NULL", "dim") : el("td", v, "mono"))); return tr }))
+			const th = el("thead")
+			th.append(h)
+			t.append(th, b)
+			s.append(t)
+			c.append(s)
+			const foot = el("footer")
+			foot.append(el("small", `${(r.rows ?? []).length} ${words.rows}${r.more ? " · " + words.more : ""}`))
+			c.append(foot)
+			return c
+		}))
+	},
+	// The picture for the phone
+	totp(d) {
+		const w = $("#totp")
+		$("img", w).src = d.data.qr
+		$("code", w).textContent = d.data.secret
+		open(w)
+	},
+	// A command and what it says
+	async command(d, f) {
+		const pre = $("#out")
+		pre.hidden = false
+		for (;;) {
+			const t = await call("/tasks/" + d.task)
+			pre.textContent = "$ " + f.elements.command.value + "\n" + (t.log || "")
+			if (t.state !== "running") { if (t.error) pre.textContent += "\n▲ " + (t.error[document.documentElement.lang] ?? ""); break }
+			await new Promise(r => setTimeout(r, 700))
+		}
+		pre.scrollTop = pre.scrollHeight
+		f.elements.command.select()
+	},
+}
+
+// Parts that keep themselves up to date
+const timers = new Set()
+function setup() {
+	timers.forEach(clearInterval)
+	timers.clear()
+	$$("form").forEach(depend)
+	if ($(".files")) picked()
+	$$("[data-refresh]").forEach(x => timers.add(setInterval(async () => {
+		if (document.hidden || $("dialog[open]")) return
+		const u = new URL(location.href)
+		u.searchParams.set("part", x.dataset.part)
+		const r = await fetch(u, { headers: { Accept: "text/html" } }).catch(() => null)
+		if (r?.ok && x.isConnected) x.innerHTML = await r.text()
+	}, x.dataset.refresh * 1000)))
+	const task = $("main [data-task]")
+	if (task) watch(task.dataset.task).then(end => { if (end !== "shut") fresh() })
+}
+setup()

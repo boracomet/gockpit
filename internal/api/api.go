@@ -1,0 +1,163 @@
+// Package api talks to the panel from the command line and the terminal, over a socket only root can reach.
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/core"
+)
+
+var Socket = brand.Own + "/panel.sock"
+
+type Client struct {
+	http   *http.Client
+	Locale string
+	As     int64 // act as this person, 0 = the first administrator
+}
+
+func New(locale string) *Client {
+	return &Client{Locale: locale, http: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", Socket)
+	}}}}
+}
+
+// Done is the answer to an action.
+type Done struct {
+	Message string `json:"message"`
+	Go      string `json:"go"`
+	Task    int64  `json:"task"`
+	Show    []struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"show"`
+	Data json.RawMessage `json:"data"`
+}
+
+var ErrAway = &core.Error{Status: 503, Code: "away", Msg: core.Tf("The panel does not answer. Is it running? systemctl status %s", "Panel yanıt vermiyor. Çalışıyor mu? systemctl status %s", brand.Bin)}
+
+func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://panel"+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept-Language", c.Locale)
+	if c.As != 0 {
+		req.Header.Set("X-As", strconv.FormatInt(c.As, 10))
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return err
+		}
+		return ErrAway.With(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		var e struct {
+			Error struct {
+				Status  int       `json:"status"`
+				Code    string    `json:"code"`
+				Field   string    `json:"field"`
+				Message core.Text `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&e); err != nil || e.Error.Code == "" {
+			return core.ErrServer
+		}
+		return &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
+	}
+	if raw, ok := out.(*json.RawMessage); ok {
+		*raw, err = io.ReadAll(res.Body)
+		return err
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(res.Body).Decode(out)
+}
+
+func (c *Client) Get(ctx context.Context, path string, out any) error {
+	return c.Do(ctx, http.MethodGet, path, nil, out)
+}
+
+func (c *Client) Post(ctx context.Context, path string, in any) (d Done, err error) {
+	if in == nil {
+		in = struct{}{}
+	}
+	return d, c.Do(ctx, http.MethodPost, path, in, &d)
+}
+
+type Task struct {
+	ID    int64      `json:"id"`
+	Title core.Text  `json:"title"`
+	State string     `json:"state"`
+	Log   string     `json:"log"`
+	Error *core.Text `json:"error"`
+}
+
+// Watch follows work in the background and hands on what is new in its log.
+func (c *Client) Watch(ctx context.Context, id int64, log func(string)) error {
+	seen := 0
+	for {
+		var t Task
+		if err := c.Get(ctx, "/tasks/"+strconv.FormatInt(id, 10), &t); err != nil {
+			return err
+		}
+		if len(t.Log) > seen {
+			log(t.Log[seen:])
+			seen = len(t.Log)
+		}
+		switch t.State {
+		case "done":
+			return nil
+		case "failed":
+			msg := core.ErrServer.Msg
+			if t.Error != nil {
+				msg = *t.Error
+			}
+			return core.Conflict(msg)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(700 * time.Millisecond):
+		}
+	}
+}
+
+// Wait returns when the panel answers.
+func (c *Client) Wait(ctx context.Context, most time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, most)
+	defer cancel()
+	for {
+		conn, err := net.Dial("unix", Socket)
+		if err == nil {
+			return conn.Close()
+		}
+		select {
+		case <-ctx.Done():
+			return ErrAway.With(err)
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
