@@ -15,6 +15,8 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk; every site in its own sandbox
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
+- Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
+- Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet
@@ -26,8 +28,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Shared webmail, mail program set-up, certificate per mail domain, spam lists, queue, tracking, limits, relay | C P Y | mail branch |
 | Mailing lists, calendars and contacts | C P | mail branch |
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
-| Messages by e-mail, forgotten password | C P | main |
-| Updates of the system and of the panel | C P Y | main |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
 | Traffic limit and history, disk speed limit | C P Y | next |
@@ -37,6 +37,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
 | DNS: template, more kinds, import, second server, Cloudflare | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
+| Signed releases that the panel fetches itself | C P Y L | next |
 | Containers | P Y | later |
 | Virus scan | C P Y | later |
 | Passkeys, sign-in with Google and others | C P | later |
