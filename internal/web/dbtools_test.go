@@ -2,7 +2,12 @@ package web_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -49,5 +54,61 @@ func TestOpenDatabaseForPrograms(t *testing.T) {
 	}
 	if _, r := h.ask("tools/call", map[string]any{"name": "choose_database_tools", "arguments": map[string]any{"mariadb": "adminer"}}, nil); r.Error == nil {
 		t.Error("a customer chooses the tools")
+	}
+}
+
+// Where the panel keeps its own data is chosen by root on the server, never by somebody who is signed in, and never by a
+// program with an app password. Whoever adds a way for people has to keep programs out with byHand, as for administrators.
+func TestOwnDataStaysWithRoot(t *testing.T) {
+	seen := 0
+	for _, dir := range []string{".", "../tui", "../api"} {
+		files, err := filepath.Glob(dir + "/*.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen++
+			for _, step := range []string{"Move(", "ChoosePlace(", "FinishMove(", "UndoMove(", "KeepAside(", "BringBack("} {
+				if strings.Contains(string(raw), "panel."+step) {
+					t.Errorf("%s leads to panel.%s", f, step)
+				}
+			}
+		}
+	}
+	if seen < 20 {
+		t.Fatalf("only %d files were read", seen)
+	}
+}
+
+// A program with an app password may ask for a ticket, but only a browser in which its owner is signed in can use it.
+func TestProgramsOpenNoTool(t *testing.T) {
+	defne := session(t, "defne@kahve.example")
+	program := caller{T: t, from: outside, head: map[string]string{"Authorization": "Bearer " + appPassword(defne), "Accept": "application/json"}}
+	var mine struct{ Databases []struct{ ID int64 } }
+	if err := json.Unmarshal([]byte(program.want(200, "GET", "/databases", "")), &mine); err != nil || len(mine.Databases) == 0 {
+		t.Fatal("no database in the sample")
+	}
+	var d struct{ Data struct{ URL string } }
+	if err := json.Unmarshal([]byte(program.want(200, "POST", "/databases/"+strconv.FormatInt(mine.Databases[0].ID, 10)+"/open", "{}")), &d); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(d.Data.URL)
+	if err != nil || !strings.HasPrefix(u.Path, "/enter/") {
+		t.Fatalf("not a ticket: %q", d.Data.URL)
+	}
+	r := httptest.NewRequest("GET", "https://panel.example:8445"+u.Path, nil)
+	r.RemoteAddr = outside
+	r.Header.Set("Authorization", program.head["Authorization"])
+	w := httptest.NewRecorder()
+	here.Tools.ServeHTTP(w, r)
+	if w.Code != http.StatusGone || len(w.Result().Cookies()) != 0 {
+		t.Errorf("a program went in with an app password: %d", w.Code)
 	}
 }

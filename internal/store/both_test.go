@@ -203,6 +203,17 @@ func fill(t *testing.T, db *sql.DB) {
 	if _, err := db.ExecContext(t.Context(), `DELETE FROM sites WHERE domain = 'y.example.com'`); err != nil {
 		t.Fatal(err)
 	}
+	for _, q := range []string{
+		`INSERT INTO addresses (user, name, created) VALUES (2, 'panel.example.net', 1)`,
+		`INSERT INTO resellers (user, name) VALUES (2, 'Ajans')`,
+		`INSERT INTO google (address, client, secret) VALUES (0, 'c', 's')`,
+		`INSERT INTO google_people (user, sub, email, created) VALUES (2, 's', 'b@example.com', 1)`,
+		`INSERT INTO passkeys (user, host, credential, key, handle, count, name, created) VALUES (2, 'h', 'c', 'k', 'h', 0, 'n', 1)`,
+	} {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestCopy(t *testing.T) {
@@ -226,6 +237,9 @@ func TestCopy(t *testing.T) {
 		}
 		if id := add(t, to, addUser, "c@example.com", "cc", false); id != 3 {
 			t.Errorf("the next person has number %d", id)
+		}
+		if id := add(t, to, `INSERT INTO passkeys (user, host, credential, key, handle, count, name, created) VALUES (2, 'h', 'd', 'k', 'h', 0, 'n', 1)`); id != 2 {
+			t.Errorf("the next passkey has number %d", id)
 		}
 		file := filepath.Join(t.TempDir(), "back.db")
 		if err := store.Snapshot(ctx, to, file); err != nil {

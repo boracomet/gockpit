@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/boracomet/gockpit/internal/brand"
 )
 
 // Taking over the sites of a server that runs nginx or Apache without a panel. Reading changes nothing: the result says how
@@ -386,7 +388,7 @@ func OldFolderFits(dir string) bool {
 	if !strings.HasPrefix(dir, "/") || path.Clean(dir) != dir || slices.Contains(oldSystem, dir) || len(dir) > 1000 || strings.ContainsAny(dir, "\x00\n") {
 		return false
 	}
-	for _, no := range []string{"/etc/", "/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/boot/", "/dev/", "/proc/", "/sys/", "/run/", "/root/", "/var/log/", "/var/lib/mysql", "/var/lib/postgresql"} {
+	for _, no := range []string{"/etc/", "/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/boot/", "/dev/", "/proc/", "/sys/", "/run/", "/root/", "/var/log/", "/var/lib/mysql", "/var/lib/postgresql", brand.Lib} { // with brand.Lib also the servers for databases from the makers, which stand beside it
 		if strings.HasPrefix(dir+"/", no) && !strings.HasPrefix(dir, "/usr/local/") && !strings.HasPrefix(dir, "/usr/share/nginx/") {
 			return false
 		}
