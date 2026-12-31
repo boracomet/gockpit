@@ -111,9 +111,10 @@ if [ -n "$outside" ]; then
 	[ -n "$a" ] && echo "ok   test address" || no "no test address: $(tail -c 300 <<<"$t")"
 	late "test address answers" "HTTP/2 200" curl -sI -m 10 "$a/a.txt"; ok "search engines stay away" noindex curl -sI -m 10 "$a/a.txt"
 	tail -1 /var/log/gockpit/$(site st.lab.test)/access.log | grep -qE '^(127\.|::1)' && no "the log does not know the visitor of the test address" || echo "ok   log knows the visitor of the test address"
-	n=gockpit-tunnel; for p in 6379 8443 3306 22; do runuser -u $n -- timeout 3 bash -c "echo > /dev/tcp/127.0.0.1/$p" 2>/dev/null && no "the tunnel reaches port $p"; done; echo "ok   the tunnel reaches nothing else"
+	n=gockpit-tunnel; r=; for p in 6379 8443 3306 22; do runuser -u $n -- timeout 3 bash -c "echo > /dev/tcp/127.0.0.1/$p" 2>/dev/null && r="$r $p"; done; [ -z "$r" ] && echo "ok   the tunnel reaches nothing else" || no "the tunnel reaches port$r"
 	one end g sites test st.lab.test --end $A; sleep 2; case "$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$a/a.txt")" in 200) no "the test address is still there";; *) echo "ok   the test address is gone";; esac
 fi
 one unlink g cloudflare unlink --yes $A
 rm /etc/systemd/system/gockpit.service.d/lab.conf; systemctl daemon-reload; systemctl restart gockpit; systemctl stop lab-cloudflare lab-back1 lab-back2 lab-back3; ip netns del out
+late "panel is there again" lab.test g sites # so that the next script does not find it starting
 [ -s $fails ] && { echo "$(wc -l < $fails) not as it should be"; exit 1; }; echo "all good"
