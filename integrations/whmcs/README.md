@@ -11,4 +11,6 @@ The panel needs a certificate programs accept: give the server a name under "Set
 
     openssl s_client -connect 127.0.0.1:8443 </dev/null 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64 | sed 's/^/sha256\/\//'
 
+Clients who are signed in to WHMCS open their panel with one click there. The link behind it works once and for two minutes. Whoever has a second step in the panel is still asked for it.
+
 A client with several orders gets several accounts. The first one signs in with the address of the client, the others with that address and the user name of the service behind a plus sign.
