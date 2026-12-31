@@ -231,12 +231,13 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 		}
 		log("› " + webUnit(was) + " → " + webUnit(name))
 		if was != name {
-			if err := systemctl(ctx, "disable", "--now", webUnit(was)); err != nil {
+			if err := putAway(ctx, webUnit(was)); err != nil {
 				return err
 			}
 		}
 		if name != "nginx" && name != "apache" || name == "nginx" && was == "openlitespeed" {
 			_ = systemctl(ctx, "stop", "lsws.service") // it has to let go of its old ports
+			_ = systemctl(ctx, "reset-failed", "lsws.service")
 		}
 		if err := systemctl(ctx, "enable", webUnit(name)); err != nil {
 			return err
@@ -259,7 +260,7 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 		_ = save("web", "front", frontState{was})
 		_ = systemctl(ctx, "daemon-reload")
 		if was != name {
-			_ = systemctl(ctx, "disable", "--now", webUnit(name))
+			_ = putAway(ctx, webUnit(name))
 		}
 		_ = systemctl(ctx, "enable", webUnit(was))
 		_ = systemctl(ctx, "restart", webUnit(was))
@@ -1096,6 +1097,14 @@ func lsXMLSite(d lsData) string {
 
 // Installing
 
+// putAway stops a web server that is not needed any more. LiteSpeed ends with an error when it is stopped soon after its
+// start, and would stand in the list of broken services from then on.
+func putAway(ctx context.Context, unit string) error {
+	err := systemctl(ctx, "disable", "--now", unit)
+	_ = systemctl(ctx, "reset-failed", unit)
+	return err
+}
+
 func (e *Engine) afterOpenLiteSpeed(ctx context.Context, log func(string)) error {
 	return liteSpeedUnit(ctx, "/run/openlitespeed.pid")
 }
@@ -1126,7 +1135,7 @@ WantedBy=multi-user.target
 	if err := systemctl(ctx, "daemon-reload"); err != nil {
 		return err
 	}
-	_ = systemctl(ctx, "disable", "--now", "lsws.service")
+	_ = putAway(ctx, "lsws.service")
 	return liteSpeedFiles(&steps{changed: map[string]bool{}}, nil)
 }
 
