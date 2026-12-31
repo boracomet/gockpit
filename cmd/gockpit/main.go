@@ -74,6 +74,17 @@ func parse(args []string) (f flags) {
 	return f
 }
 
+// staySmall is for the programs that run all the time beside the customers' sites, where memory counts more than speed. What
+// a sign-in or a look at all sites needed for a moment goes back to the server soon.
+func staySmall() {
+	debug.SetGCPercent(50)
+	go func() {
+		for range time.Tick(3 * time.Minute) {
+			debug.FreeOSMemory()
+		}
+	}()
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -97,13 +108,13 @@ func main() {
 	var err error
 	switch what {
 	case "serve":
-		debug.SetGCPercent(50) // both run all the time beside the customers' sites, so memory counts more than speed
+		staySmall()
 		err = serve(ctx, f)
 	case "engine":
-		debug.SetGCPercent(50)
+		staySmall()
 		err = engine.Serve(ctx)
 	case "relay":
-		debug.SetGCPercent(50)
+		staySmall()
 		err = engine.Relay(ctx, os.Args[2:])
 	case "sendmail":
 		err = sendmail(os.Args[2:])
