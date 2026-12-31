@@ -49,6 +49,7 @@ func New() *Engine {
 	e.services()
 	e.visitors()
 	e.tunnels()
+	e.imports()
 	return e
 }
 
@@ -77,6 +78,7 @@ func (e *Engine) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/move.file", e.movePut)
 	mux.HandleFunc("GET /v1/move.mail", e.mailGet)
 	mux.HandleFunc("PUT /v1/move.mail", e.mailPut)
+	mux.HandleFunc("PUT /v1/import.put", e.importPut)
 	mux.HandleFunc("PUT /v1/db.import", e.dbImport)
 	mux.HandleFunc("GET /v1/db.export", e.dbExport)
 	return mux

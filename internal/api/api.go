@@ -55,6 +55,15 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		}
 		body = bytes.NewReader(raw)
 	}
+	return c.send(ctx, method, path, body, out)
+}
+
+// Upload sends a file as it is.
+func (c *Client) Upload(ctx context.Context, path string, r io.Reader) (d Done, err error) {
+	return d, c.send(ctx, http.MethodPut, path, io.NopCloser(r), &d)
+}
+
+func (c *Client) send(ctx context.Context, method, path string, body io.Reader, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, "http://panel"+path, body)
 	if err != nil {
 		return err
@@ -127,7 +136,7 @@ type Task struct {
 
 // Watch follows work in the background and hands on what is new in its log.
 func (c *Client) Watch(ctx context.Context, id int64, log func(string)) error {
-	seen := 0
+	seen, pause := 0, 50*time.Millisecond
 	for {
 		var t Task
 		if err := c.Get(ctx, "/tasks/"+strconv.FormatInt(id, 10), &t); err != nil {
@@ -150,7 +159,8 @@ func (c *Client) Watch(ctx context.Context, id int64, log func(string)) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(700 * time.Millisecond):
+		case <-time.After(pause):
+			pause = min(2*pause, 700*time.Millisecond) // short work is not kept waiting
 		}
 	}
 }

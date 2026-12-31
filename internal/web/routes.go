@@ -39,6 +39,7 @@ func (s *Server) routes() {
 	s.ai()
 	s.mcp()
 	s.backups()
+	s.imports()
 	s.api()
 }
 

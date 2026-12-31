@@ -56,6 +56,7 @@ func sweepWork(ctx context.Context) {
 	_ = systemctl(ctx, "stop", brand.Bin+"-vault-*.service")
 	_ = os.RemoveAll(workDir)
 	_ = os.RemoveAll(brand.Run + "/vault")
+	sweepImports()
 }
 
 type saveArgs struct {

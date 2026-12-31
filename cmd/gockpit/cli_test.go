@@ -156,6 +156,14 @@ func TestCommands(t *testing.T) {
 		{"ai add --for codex --change --as defne@kahve.example", "http_headers"},
 		{"ai", "only looks"},
 		{"ai --as defne@kahve.example", "Codex"},
+		{"imports", ""},
+		{"imports add cli_test.go", "bilgi@gezi.example"},
+		{"imports", "gezi.example"},
+		{"imports take 1 --email deniz@gezi.example", "Password"},
+		{"imports show 1", "gezi_wp"},
+		{"imports remove 1 --yes", "●"},
+		{"imports fetch butik.example sftp://u:p@203.0.113.5/htdocs --sql cli_test.go", "2"},
+		{"imports take 2 --to defne", "Done."},
 		{"tasks", "php-8.1"},
 		{"api GET /sites", `"kahve.example"`},
 		{"sites remove yeni.example --yes --files", "●"},
@@ -183,7 +191,7 @@ func words(line string) []string {
 func TestMistakes(t *testing.T) {
 	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "accounts move defne@kahve.example", "accounts move defne@kahve.example yok", "accounts move defne@kahve.example panel.lab", "accounts old remove defne@kahve.example --yes", "accounts old remove defne --yes --as defne", "accounts old remove ege@ajans.example --yes --as defne", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long",
-		"restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "backups places add local --path /mnt/x --as defne", "backups places add s3 --endpoint https://127.0.0.1:9000 --bucket kova --user a --password b --as defne", "backups places change yok --off", "restore yok.backup"} {
+		"restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "backups places add local --path /mnt/x --as defne", "backups places add s3 --endpoint https://127.0.0.1:9000 --bucket kova --user a --password b --as defne", "backups places change yok --off", "restore yok.backup", "imports take 99 --to defne", "imports take x", "imports add yok.tar.gz", "imports fetch a.example gopher://x"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

@@ -78,6 +78,7 @@ ok db-password Password g databases password ali_dene; ok db-remove "" g databas
 
 . "$(dirname "$0")/backup.sh"
 . "$(dirname "$0")/own.sh"
+. "$(dirname "$0")/import.sh"
 
 part "updates"
 ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok updates-safety Done. g updates install --safety

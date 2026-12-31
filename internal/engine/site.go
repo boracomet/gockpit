@@ -253,7 +253,7 @@ func (e *Engine) sites() {
 
 func siteByID(id int64) (core.Site, error) { return load[core.Site]("sites", siteName(id)) }
 
-// needed is the program a site cannot run without.
+// needed is the first program that a site cannot run without and that is not there.
 func needed(s *core.Site) (name string, there bool) {
 	switch s.Kind {
 	case core.KindPHP:
@@ -308,10 +308,12 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 	}
 	want := s.Web
 	s.Web = seen(s).Web
-	if name, there := needed(&s); !there {
-		log("› " + name)
-		if err := e.install(ctx, name, log); err != nil {
-			return err
+	for range 2 { // a web server, and what runs behind it
+		if name, there := needed(&s); !there {
+			log("› " + name)
+			if err := e.install(ctx, name, log); err != nil {
+				return err
+			}
 		}
 	}
 	if err := e.needLands(ctx, &s, log); err != nil {

@@ -179,6 +179,7 @@ func (p *Panel) Tend(ctx context.Context) {
 		p.renew(ctx)
 		p.followMoves(ctx)
 		p.nightly(ctx)
+		p.oldImports(ctx)
 		now := p.now()
 		for q, args := range map[string][]any{
 			`DELETE FROM sessions WHERE seen < ?`:                        {now - int64(sessionLife.Seconds())},

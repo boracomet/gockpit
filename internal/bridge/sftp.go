@@ -25,7 +25,7 @@ import (
 func Run(args []string) error {
 	switch strings.Join(args[:min(1, len(args))], "") {
 	case "sftp":
-		return sftp(os.Stdin, os.Stdout)
+		return runSFTP(os.Stdin, os.Stdout)
 	case "webdav":
 		return runDAV(os.Stdin, os.Stdout)
 	case "room":
@@ -79,12 +79,34 @@ func dial(address, user, password, key, hostKey string) (*ssh.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("no host key: %w", err)
 	}
-	c := &ssh.ClientConfig{User: user, Timeout: 20 * time.Second, HostKeyAlgorithms: algorithms(want.Type()), HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
+	c, err := login(user, password, key, func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		if string(k.Marshal()) != string(want.Marshal()) {
 			return errHostKey
 		}
 		return nil
-	}}
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.HostKeyAlgorithms = algorithms(want.Type())
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	line, err := connect(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	_ = line.SetDeadline(time.Now().Add(30 * time.Second)) // a server that says nothing
+	conn, chans, reqs, err := ssh.NewClientConn(line, address, c)
+	if err != nil {
+		_ = line.Close()
+		return nil, err
+	}
+	return ssh.NewClient(conn, chans, reqs), line.SetDeadline(time.Time{})
+}
+
+// login gets in with a key, with a password, or with both.
+func login(user, password, key string, check ssh.HostKeyCallback) (*ssh.ClientConfig, error) {
+	c := &ssh.ClientConfig{User: user, Timeout: 20 * time.Second, HostKeyCallback: check}
 	if key != "" {
 		s, err := ssh.ParsePrivateKey([]byte(key))
 		var locked *ssh.PassphraseMissingError
@@ -105,19 +127,7 @@ func dial(address, user, password, key, hostKey string) (*ssh.Client, error) {
 			return answers, nil
 		}))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	line, err := connect(ctx, address)
-	if err != nil {
-		return nil, err
-	}
-	_ = line.SetDeadline(time.Now().Add(30 * time.Second)) // a server that says nothing
-	conn, chans, reqs, err := ssh.NewClientConn(line, address, c)
-	if err != nil {
-		_ = line.Close()
-		return nil, err
-	}
-	return ssh.NewClient(conn, chans, reqs), line.SetDeadline(time.Time{})
+	return c, nil
 }
 
 // algorithms asks for the kind of key we know, because a server usually has several.
@@ -128,7 +138,7 @@ func algorithms(kind string) []string {
 	return []string{kind}
 }
 
-func sftp(in io.Reader, out io.Writer) error {
+func runSFTP(in io.Reader, out io.Writer) error {
 	key, err := base64.StdEncoding.DecodeString(os.Getenv("BRIDGE_KEY"))
 	if err != nil {
 		return err

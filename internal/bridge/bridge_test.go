@@ -103,6 +103,11 @@ func TestWebDAV(t *testing.T) {
 
 // echo is an SSH server whose "sftp" sends back what it gets.
 func echo(t *testing.T) (address, key string) {
+	return sshd(t, func(c io.ReadWriteCloser) { _, _ = io.Copy(c, c); _ = c.Close() })
+}
+
+// sshd is an SSH server that gives whoever asks for SFTP to serve.
+func sshd(t *testing.T, serve func(io.ReadWriteCloser)) (address, key string) {
 	_, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +147,7 @@ func echo(t *testing.T) (address, key string) {
 							ok := r.Type == "subsystem" && strings.HasSuffix(string(r.Payload), "sftp")
 							_ = r.Reply(ok, nil)
 							if ok {
-								go func() { _, _ = io.Copy(ch, ch); _ = ch.Close() }()
+								go serve(ch)
 							}
 						}
 					}()
@@ -166,7 +171,7 @@ func TestSFTP(t *testing.T) {
 		t.Setenv("BRIDGE_PASSWORD", password)
 		t.Setenv("BRIDGE_HOST_KEY", key)
 		var out strings.Builder
-		err := sftp(strings.NewReader("hello"), &out)
+		err := runSFTP(strings.NewReader("hello"), &out)
 		return out.String(), err
 	}
 	if got, err := run("parola", key); err != nil || got != "hello" {

@@ -309,7 +309,11 @@ document.addEventListener("change", async e => {
 	else if (i.dataset.put && i.files[0]) {
 		const bar = $("#upload"), p = $("progress", bar)
 		bar.hidden = false
-		try { toast((await upload(i.dataset.put, i.files[0], x => p.value = x * 100)).message) } catch (err) { toast(err.text) }
+		try {
+			const d = await upload(i.dataset.put, i.files[0], x => p.value = x * 100)
+			if (d.task) await watch(d.task)
+			else toast(d.message)
+		} catch (err) { toast(err.text) }
 		bar.hidden = true
 		await fresh()
 	} else if (i.closest(".files")) picked(i)

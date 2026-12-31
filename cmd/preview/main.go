@@ -1,6 +1,6 @@
 // preview shows the pages with sample data and a stand-in for the engine, only on this computer. It changes nothing.
 //
-//	go run ./cmd/preview        http://localhost:8099, bora@panel.example or defne@kahve.example, see stand.Password
+//	go run ./cmd/preview        http://localhost:8099 (or $PORT), bora@panel.example or defne@kahve.example, see stand.Password
 //	go run ./cmd/preview tui    the terminal view with the same data
 package main
 
@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/stand/live"
@@ -17,7 +18,8 @@ import (
 )
 
 func main() {
-	l, err := live.Start(context.Background(), 8099)
+	port, _ := strconv.Atoi(cmp.Or(os.Getenv("PORT"), "8099"))
+	l, err := live.Start(context.Background(), port)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -29,7 +31,7 @@ func main() {
 		}
 		return
 	}
-	at := "localhost:" + cmp.Or(os.Getenv("PORT"), "8099")
+	at := "localhost:" + strconv.Itoa(port)
 	log.Print("http://" + at)
 	log.Fatal(http.ListenAndServe(at, l.Web.Handler()))
 }

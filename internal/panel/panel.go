@@ -68,6 +68,9 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	// Work that ran when the panel stopped is not running any more.
 	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())
+	if err == nil {
+		_, err = db.ExecContext(ctx, `UPDATE imports SET error = ?, state = CASE found WHEN '' THEN 'new' ELSE 'ready' END WHERE state IN ('looking', 'importing')`, string(b))
+	}
 	return p, err
 }
 
