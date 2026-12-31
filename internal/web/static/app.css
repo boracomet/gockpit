@@ -116,6 +116,7 @@ button svg.icon, .btn svg.icon { width: 16px; height: 16px }
 .rows > li, .rows > form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 18px; min-height: 56px }
 .rows > li + li { border-top: 1px solid var(--line) }
 .rows .what { flex: 1 1 240px; min-width: 0 }
+.rows > li > svg.icon + .what { flex-basis: 180px } /* leaves room for a button on a phone */
 .rows .what b { font-weight: 600 }
 .rows .what small { display: block }
 .rows a.what { text-decoration: none; color: var(--ink) }
@@ -174,6 +175,16 @@ pre { margin: 0; padding: 14px 16px; background: var(--soft); border-radius: var
 .copy.long { align-items: flex-start }
 .copy.long code { max-height: 26em; padding: 4px 0; tab-size: 3 }
 .copy button { min-height: 30px; padding: 3px 10px }
+
+.card > * + .fold { border-top: 1px solid var(--line) }
+.fold > .body { padding: 18px }
+.steps { margin: 0; padding-left: 22px; list-style: decimal }
+.steps > li + li { margin-top: 16px }
+.steps > li::marker { color: var(--warm-ink); font-weight: 600 }
+.steps p { color: var(--dim); max-width: 68ch; overflow-wrap: anywhere }
+.steps .copy { margin-top: 8px }
+.qr { display: block; width: 260px; max-width: 100%; height: auto; border-radius: var(--r) }
+.field > .copy + .btn, .field > .qr + a { margin-top: 8px }
 
 /* Use of a limit */
 .use { display: grid; gap: 16px 28px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)) }

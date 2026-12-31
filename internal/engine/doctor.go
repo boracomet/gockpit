@@ -211,6 +211,8 @@ func serviceWhy(name string) core.Text {
 		return core.T("Domains that use this server for DNS cannot be found.", "DNS için bu sunucuyu kullanan alan adları bulunamaz.")
 	case "pure-ftpd":
 		return core.T("Nobody can upload files over FTP.", "FTP ile kimse dosya yükleyemez.")
+	case VPNName:
+		return core.T("Devices do not reach the panel through its VPN.", "Cihazlar panele VPN'i üzerinden ulaşamaz.")
 	}
 	return core.T("Sites that use it become slow or show errors.", "Onu kullanan siteler yavaşlar ya da hata verir.")
 }

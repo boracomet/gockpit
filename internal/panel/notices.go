@@ -173,6 +173,7 @@ func (p *Panel) newPlace(ctx context.Context, u *User, agent string) {
 
 // watch looks for what somebody should know before it hurts.
 func (p *Panel) watch(ctx context.Context) {
+	p.watchVPN(ctx)
 	p.watchDisk(ctx)
 	p.watchCerts(ctx)
 	for _, s := range must(p.Servers(ctx)) {
@@ -255,7 +256,7 @@ func (p *Panel) watchServer(ctx context.Context, s Server) {
 	}
 	p.missed(s.ID, 0)
 	for _, v := range list {
-		if v.State == "failed" {
+		if v.State == "failed" && v.Name != engine.VPNName { // that one has a letter of its own
 			p.warnAdmins(ctx, "service", s.Name, Letter{Must: true, Mark: "service:" + key + ":" + v.Name + ":" + p.day(), Subject: core.Tf("%s stopped on %s", "%s, %s sunucusunda durdu", v.Title, s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
 				core.T("It ended with an error and did not come back by itself. You can start it again on the page of the server.", "Bir hatayla kapandı ve kendiliğinden açılmadı. Sunucunun sayfasından yeniden başlatabilirsiniz."),
 			}})

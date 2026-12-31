@@ -76,7 +76,7 @@ type ServiceState struct {
 
 var serviceNames = [][2]string{
 	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
-	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"},
+	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"}, {VPNName, "VPN"},
 }
 
 type meters struct {
@@ -119,6 +119,11 @@ func (e *Engine) system() {
 		}
 		if in.Name == "ssh" && in.Do == "stop" {
 			return nil, core.Conflict(core.T("SSH stays on, or nobody could repair this server any more.", "SSH açık kalır, yoksa bu sunucuyu onarmanın yolu kalmaz."))
+		}
+		if in.Name == VPNName && in.Do == "stop" {
+			if v, err := savedVPN(); err != nil || v.At(time.Now().Unix()) != core.DoorOpen && len(v.Nets) == 0 {
+				return nil, errShut
+			}
 		}
 		unit := in.Name + ".service"
 		if err := setStopped(in.Name, in.Do == "stop"); err != nil {
@@ -177,8 +182,9 @@ func info(ctx context.Context) Info {
 		i.Uptime, _ = strconv.ParseInt(f, 10, 64)
 	}
 	if s, err := output(ctx, "hostname", "-I"); err == nil {
+		v, _ := savedVPN()
 		for _, ip := range strings.Fields(s) {
-			if !strings.HasPrefix(ip, "fe80") {
+			if !strings.HasPrefix(ip, "fe80") && ip != v.Here {
 				i.IPs = append(i.IPs, ip)
 			}
 		}
@@ -234,7 +240,7 @@ func readCounters() (c counters) {
 	for l := range strings.Lines(string(b)) {
 		name, rest, ok := strings.Cut(strings.TrimSpace(l), ":")
 		f := strings.Fields(rest)
-		if !ok || name == "lo" || len(f) < 9 || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") {
+		if !ok || name == "lo" || len(f) < 9 || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") || name == VPNName {
 			continue
 		}
 		in, _ := strconv.ParseInt(f[0], 10, 64)
