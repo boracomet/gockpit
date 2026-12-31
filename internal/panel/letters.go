@@ -238,7 +238,7 @@ func (p *Panel) send(ctx context.Context, user int64, to, locale, subject, seale
 	o := p.Post(ctx)
 	host, _, _ := net.SplitHostPort(p.Home(ctx)) // the mail server knows this name, whatever the reader sees
 	if o.From == "" {
-		o.From = "panel@" + host
+		o.From = "panel@" + mailHost(host)
 	}
 	home, name := p.leadTo(ctx, user)
 	if b.Path != "" {
@@ -268,6 +268,19 @@ var paper = template.Must(template.New("").Parse(`<!doctype html><html lang="{{.
 <p style="margin:0 0 18px;font-weight:700;color:#3a6ea5">{{.Brand}}</p><h1 style="margin:0 0 14px;font-size:21px;line-height:1.3">{{.Subject}}</h1>
 {{range .Lines}}<p style="margin:0 0 14px">{{.}}</p>{{end}}{{if .Path}}<p style="margin:22px 0 8px"><a href="{{.Path}}" style="display:inline-block;padding:11px 20px;border-radius:8px;background:#3a6ea5;color:#ffffff;text-decoration:none;font-weight:600">{{.Button}}</a></p><p style="margin:14px 0 0;font-size:13px;color:#59626d;word-break:break-all">{{.Path}}</p>{{end}}
 </td></tr></table><p style="margin:16px 0 0;font:13px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#59626d">{{.Foot}}</p></td></tr></table></body></html>`))
+
+// mailHost writes a host the way it stands behind the @ of an address. A server without a name has only its number, and mail
+// servers take that in brackets and refuse it without.
+func mailHost(host string) string {
+	switch ip := net.ParseIP(host); {
+	case ip == nil:
+		return host
+	case ip.To4() != nil:
+		return "[" + host + "]"
+	default:
+		return "[IPv6:" + host + "]"
+	}
+}
 
 func compose(name, from, to, locale, subject string, b letterBody, home string, now time.Time) ([]byte, error) {
 	foot := core.Tf("Sent by the panel at %s", "%s adresindeki panel gönderdi", home).In(locale)
