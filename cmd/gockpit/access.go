@@ -24,6 +24,10 @@ type accessPage struct {
 	FTP     []panel.FTP `json:"ftp"`
 	Host    string      `json:"host"`
 	Account string      `json:"account"`
+	Open    struct {
+		SSH bool `json:"ssh"`
+		FTP bool `json:"ftp"`
+	} `json:"open"`
 }
 
 func (c *cmd) access() (p accessPage, err error) { return p, c.Get(c, "/access", &p) }
@@ -33,7 +37,10 @@ func access(c *cmd) error {
 	if err != nil {
 		return err
 	}
-	rows := [][]string{{"SFTP", "", p.Account + "@" + p.Host, ""}}
+	rows := [][]string{}
+	if p.Open.SSH {
+		rows = append(rows, []string{"SFTP", "", p.Account + "@" + p.Host, ""})
+	}
 	for _, k := range p.Keys {
 		kind, _, _ := strings.Cut(k.Key, " ")
 		rows = append(rows, []string{tr("key", "anahtar"), id(k.ID), k.Name, kind})
