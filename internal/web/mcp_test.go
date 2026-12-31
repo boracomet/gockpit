@@ -262,6 +262,8 @@ func TestMCPLooking(t *testing.T) {
 					args[n] = "sites"
 				case n == "path" && x.Name == "look_into_archive":
 					args[n] = "sites/kahve.example/public/yedek.zip"
+				case n == "id" && (strings.HasSuffix(x.Name, "_app") || strings.Contains(x.Name, "wordpress")):
+					args[n] = first("list_apps", "", "id")
 				case n == "id":
 					args[n] = first("list_work", "", "id")
 				}

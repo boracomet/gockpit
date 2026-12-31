@@ -125,7 +125,7 @@ button svg.icon, .btn svg.icon { width: 16px; height: 16px }
 .rows > li, .rows > form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 18px; min-height: 56px }
 .rows > li + li { border-top: 1px solid var(--line) }
 .rows .what { flex: 1 1 240px; min-width: 0 }
-.rows > li > svg.icon + .what { flex-basis: 180px } /* leaves room for a button on a phone */
+.rows > li > svg.icon + .what, .rows > li > .mark + .what { flex-basis: 180px } /* leaves room for a button on a phone */
 .rows .what b { font-weight: 600 }
 .rows .what small { display: block }
 .rows a.what { text-decoration: none; color: var(--ink) }
@@ -140,6 +140,14 @@ a.tile:hover, label.tile:hover { border-color: var(--fill) }
 .tile b { display: block; font-weight: 600 }
 .tile small { display: block; line-height: 1.45; margin-top: 2px }
 .tile svg.icon { margin-top: 2px; color: var(--fill) }
+.mark { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--sky); color: var(--link); font-weight: 650; font-size: 15px; letter-spacing: -.02em }
+.mark.shop, .mark.talk, .mark.files, .mark.work, .mark.auto { background: var(--sand); color: var(--warm-ink) }
+.mark.wiki, .mark.files, .mark.code { border-radius: 10px 10px 10px 2px }
+.mark.numbers, .mark.auto, .mark.learn { border-radius: 19px }
+.shelf { display: grid; gap: 12px }
+.shelf + .shelf { margin-top: 28px }
+.shelf h2 { display: flex; align-items: center; gap: 9px }
+.shelf h2 svg { color: var(--dim) }
 label.tile { cursor: pointer; position: relative }
 label.tile input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer }
 label.tile:has(:checked) { border-color: var(--fill); background: var(--sky); box-shadow: inset 0 0 0 1px var(--fill) }

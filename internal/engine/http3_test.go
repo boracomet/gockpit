@@ -225,3 +225,11 @@ func TestTurnsOfPictures(t *testing.T) {
 		t.Error("percent")
 	}
 }
+
+// Without these two lines the OWASP rules answer every visit over HTTP/3 with 403.
+func TestFilterKnowsHTTP3(t *testing.T) {
+	version, host, rules := strings.Index(wafRules, "HTTP/3.0'"), strings.Index(wafRules, "ruleRemoveById=920280"), strings.Index(wafRules, "modsecurity-crs/rules/")
+	if setup := strings.Index(wafRules, "crs-setup.conf"); version < setup || host < setup || version > rules || host > rules {
+		t.Errorf("the lines for HTTP/3 are missing or stand in the wrong place: %d, %d between %d and %d", version, host, setup, rules)
+	}
+}

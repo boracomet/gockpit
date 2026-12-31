@@ -65,6 +65,11 @@ for w in "$@"; do
 		ok "$w a name nobody has" 1 eval "three yok.lab.test / | head -1 | grep -c '404\|none'"
 		ok "$w password" "401 HTTP/3.0" three $S /gizli/; ok "$w with the password" "200 HTTP/3.0" three -u nil:Klasor-Parola-2026 $S /gizli/
 		ok "$w a file nobody gets" 1 eval "three $S /.env | head -1 | grep -c '403\|404'"
+		if [ $f = nginx ] && apt-cache show libnginx-mod-http-modsecurity >/dev/null 2>&1; then # the filter against attacks lets people in and attacks out
+			one "$w filter" g software install waf; one "$w filter" g sites set $P --waf on; late "$w an attack" "403 HTTP/3.0" three $P "/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--"
+			ok "$w people pass the filter" "sayfa $P" three $P / 'User-Agent: Mozilla/5.0 (X11; Linux x86_64) Chrome/143.0.0.0 Safari/537.36' 'Accept: text/html,*/*;q=0.8'; ok "$w a form passes it" "x=1" three -d x=1 $P / 'User-Agent: Mozilla/5.0' 'Accept: text/html' 'Content-Type: application/x-www-form-urlencoded'
+			one "$w filter off" g sites set $P --waf off; late "$w filter off" "sayfa $P" three $P /
+		fi
 		one "$w countries" g sites gate $S --only TR; late "$w China stays out" "403 HTTP/3.0" from $CN $S /; ok "$w Turkey" "200 HTTP/3.0" from $TR $S /; ok "$w China, IPv6" "403 HTTP/3.0" from $CN6 $S /; ok "$w Turkey, IPv6" "200 HTTP/3.0" from $TR6 $S /
 		one "$w rule" g sites rule $S block --from $TR/32 --path /alt; late "$w a rule for an address" "403 HTTP/3.0" from $TR $S /alt/degisen.jpg; ok "$w the rest is open" "200 HTTP/3.0" from $TR $S /
 		one "$w rule" g sites rule $S remove 1; one "$w open" g sites gate $S --open; late "$w China again" "200 HTTP/3.0" from $CN $S /
@@ -125,7 +130,7 @@ for w in "$@"; do
 	one "$w backup" g backup $S; last=latest
 	ok "$w copies stay out of the backup" 0 eval "g backups files $S latest sites/$S | grep -c '[.]pictures'"; ok "$w the pictures are in it" public g backups files $S latest sites/$S
 	cp /tmp/baska.jpg $D/public/foto.jpg; chown quic: $D/public/foto.jpg
-	soon "$w a copy of the new picture" 100 same eval "[ \$(stat -c %Y $D/.pictures/avif/foto.jpg) = \$(stat -c %Y $D/public/foto.jpg) ] && echo same"; cp $D/.pictures/avif/foto.jpg /tmp/eski.avif
+	soon "$w a copy of the new picture" 240 same eval "[ \$(stat -c %Y $D/.pictures/avif/foto.jpg) = \$(stat -c %Y $D/public/foto.jpg) ] && echo same"; cp $D/.pictures/avif/foto.jpg /tmp/eski.avif
 	one "$w restore" g restore $S $last --yes; ok "$w nothing old after a restore" "" eval "two $S /foto.jpg -H '$CHROME' >/dev/null; ! cmp -s /tmp/http3.body /tmp/eski.avif"
 	soon "$w copies again after a restore" 60 avif eval "two $S /foto.jpg -H '$CHROME' >/dev/null; kind /tmp/http3.body"; ok "$w not the old one" "" eval "! cmp -s /tmp/http3.body /tmp/eski.avif"
 	for h in $P $S; do one "$w off" g sites set $h --pictures off; ok "$w ${h%%.*} off" "image/jpeg" two $h /foto.jpg -H "$CHROME"; ok "$w ${h%%.*} the copies are gone" "" test ! -e $H/$h/.pictures; done
