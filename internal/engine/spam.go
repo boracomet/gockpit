@@ -106,7 +106,7 @@ func (e *Engine) applySpam(ctx context.Context, m core.MailState) error {
 			continue
 		}
 		changed = true
-		if err := s.put(path, text, 0o644); err != nil {
+		if err := s.putFor(path, text, 0o640, groupOf("_rspamd")); err != nil {
 			s.back()
 			return err
 		}

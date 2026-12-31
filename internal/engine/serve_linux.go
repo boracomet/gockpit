@@ -63,6 +63,7 @@ func Serve(ctx context.Context) error {
 	go e.Count(ctx)
 	go e.Watch(ctx)
 	go e.Follow(ctx)
+	go e.Pictures(ctx)
 	go e.Schedule(ctx)
 	go e.Guard(ctx)
 	go e.freshLists(ctx)

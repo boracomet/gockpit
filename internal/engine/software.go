@@ -23,6 +23,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/pictures"
 )
 
 // Software is one program the panel can install.
@@ -97,6 +98,7 @@ var packets = []packet{
 	}},
 	{"openlitespeed", "web", "OpenLiteSpeed", core.T("A fast web server with a cache for WordPress. Works behind Nginx or alone.", "WordPress için önbelleği olan hızlı bir web sunucusu. Nginx'in arkasında ya da tek başına çalışır."), []string{"openlitespeed"}, lsRoot + "/bin/openlitespeed", (*Engine).afterOpenLiteSpeed},
 	{"waf", "web", "ModSecurity", core.T("Stops known attacks on sites before they reach the program (OWASP rules).", "Sitelere yönelik bilinen saldırıları programa ulaşmadan durdurur (OWASP kuralları)."), []string{"libnginx-mod-http-modsecurity", "modsecurity-crs"}, "/usr/share/modsecurity-crs", (*Engine).afterWAF},
+	{"pictures", "web", "WebP, AVIF", core.T("Makes WebP and AVIF copies of the pictures of a site, for the switch on its Speed page. Needs about 250 MB of disk.", "Bir sitenin resimlerinden WebP ve AVIF kopyalar hazırlar; Hız sayfasındaki seçenek için. Yaklaşık 250 MB disk kaplar."), []string{"webp", "libavif-bin"}, pictures.Encoders["webp"], nil},
 	{"mail", "mail", "E-mail", core.T("Mailboxes for your domains, with a spam filter (Postfix, Dovecot, Rspamd).", "Alan adlarınız için posta kutuları ve spam filtresi (Postfix, Dovecot, Rspamd)."), []string{"postfix", "dovecot-imapd", "dovecot-pop3d", "dovecot-lmtpd", "dovecot-sieve", "dovecot-managesieved", "rspamd", "redis-server"}, "/usr/bin/rspamd", (*Engine).afterMail},
 	{"webmail", "mail", "Webmail", core.T("Mail in the browser for every mailbox, and settings that phones and mail programs find by themselves.", "Her posta kutusu için tarayıcıda posta; telefon ve posta programlarının kendiliğinden bulduğu ayarlar."), nil, "/etc/systemd/system/" + doorWeb, (*Engine).openDoor},
 	{"dns", "dns", "DNS", core.T("Lets this server answer for your domains itself (BIND).", "Bu sunucunun alan adlarınız için kendisinin yanıt vermesini sağlar (BIND)."), []string{"bind9", "bind9-dnsutils"}, "/usr/sbin/named", (*Engine).afterDNS},
@@ -273,11 +275,7 @@ func baseFiles(ctx context.Context) error {
 	if err := writePages(); err != nil {
 		return err
 	}
-	conf, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
-	if err != nil {
-		return err
-	}
-	if _, err := write("/etc/nginx/conf.d/"+brand.Bin+".conf", conf, 0o644); err != nil {
+	if err := nginxMain(&steps{changed: map[string]bool{}}); err != nil {
 		return err
 	}
 	if _, err := write("/etc/logrotate.d/"+brand.Bin, brand.Log+"/*/*.log {\n\tdaily\n\trotate 30\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcopytruncate\n\tsu root root\n}\n", 0o644); err != nil {
@@ -412,6 +410,11 @@ func (e *Engine) installBarePHP(ctx context.Context, v string, log func(string))
 }
 
 func ionCubeFile(v string) string { return brand.Opt + "/ioncube/ioncube_loader_lin_" + v + ".so" }
+
+// lacksIonCube tells whether a site wants the loader and the server does not have it.
+func lacksIonCube(s *core.Site) bool {
+	return s.Kind == core.KindPHP && s.PHP.IonCube && !exists(ionCubeFile(s.PHP.Version))
+}
 
 // installIonCube takes the loader of one PHP version out of the archive ionCube publishes.
 func installIonCube(ctx context.Context, v string) error {

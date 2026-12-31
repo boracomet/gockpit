@@ -14,8 +14,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +38,7 @@ type Engine struct {
 	stale   map[string]bool // mail programs whose settings changed since they read them; for mu
 	door    *time.Timer     // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
+	albums  albums
 	kennel  kennel
 	known   knownSelf
 
@@ -47,6 +50,7 @@ type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, e
 
 func New() *Engine {
 	e := &Engine{ops: map[string]op{}, stale: map[string]bool{}, count: newCounting(), since: time.Now()}
+	e.albums.wake = make(chan struct{}, 1)
 	e.system()
 	e.watchdog()
 	e.doctor()
@@ -262,6 +266,16 @@ func systemctl(ctx context.Context, args ...string) error { return run(ctx, "sys
 // write puts a whole file in place at once, so no program ever reads half of one. It reports whether anything changed.
 func write(path, content string, mode os.FileMode) (changed bool, err error) {
 	return writeFor(path, content, mode, 0)
+}
+
+// groupOf is the number of a group, or 0 when there is none of this name.
+func groupOf(name string) int {
+	g, err := user.LookupGroup(name)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(g.Gid)
+	return n
 }
 
 // writeFor does so for files that a group may read and others may not.

@@ -341,7 +341,7 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 		}
 	}
 	for name, text := range map[string]string{"domains": domains.String(), "boxes": boxes.String(), "aliases": aliases.String(), "senders": senders.String()} {
-		changed, err := write(postfixDir+"/"+name, text, 0o644)
+		changed, err := writeFor(postfixDir+"/"+name, text, 0o640, groupOf("postfix"))
 		if err != nil {
 			return err
 		}
@@ -350,16 +350,10 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 		}
 	}
 	before, _ := os.ReadFile(mailUsers)
-	if changed, err := write(mailUsers, users.String(), 0o640); err != nil {
+	if changed, err := writeFor(mailUsers, users.String(), 0o640, groupOf("dovecot")); err != nil {
 		return err
 	} else if changed {
 		e.staleMail("dovecot") // it would miss a second change within the same second
-	}
-	if g, err := user.LookupGroup("dovecot"); err == nil {
-		gid, _ := strconv.Atoi(g.Gid)
-		if err := os.Chown(mailUsers, 0, gid); err != nil {
-			return err
-		}
 	}
 	if err := errors.Join(sieves(ctx, m), e.applySpam(ctx, m)); err != nil {
 		return err
