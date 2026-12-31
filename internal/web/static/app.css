@@ -155,6 +155,7 @@ td.act form, .inline { display: inline-flex; gap: 8px; align-items: center }
 .state { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; white-space: nowrap }
 .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; flex: none }
 .state.on::before { background: var(--good); border-color: var(--good) }
+.state.here::before { background: var(--warm); border-color: var(--warm) }
 .state.bad { color: var(--bad) }
 .state.bad::before { border: 0; border-radius: 0; width: 11px; height: 10px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%) }
 .state.busy::before { border-color: var(--warm) transparent var(--warm) var(--warm); animation: turn 1s linear infinite }
