@@ -315,3 +315,47 @@ func FuzzRead(f *testing.F) {
 		}
 	})
 }
+
+func TestTouches(t *testing.T) {
+	wp := "# BEGIN LSCACHE\n<IfModule LiteSpeed>\nRewriteEngine on\nCacheLookup on\nRewriteRule .* - [E=Cache-Control:no-autoflush]\nRewriteRule litespeed/debug/.*\\.log$ - [F,L]\n</IfModule>\n# END LSCACHE\n" +
+		"# BEGIN WordPress\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\nRewriteBase /\nRewriteRule ^index\\.php$ - [L]\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n</IfModule>\n# END WordPress\n"
+	for _, x := range []struct {
+		name, text, folder, path string
+		want                     bool
+	}{
+		{"nothing", "", "", "/a.jpg", false},
+		{"WordPress", wp, "", "/wp-content/uploads/a.jpg", false},
+		{"headers and times", "ExpiresActive On\nExpiresByType image/jpeg \"access plus 1 year\"\nHeader set X-A b\nOptions -Indexes\n", "", "/a.jpg", false},
+		{"no PHP in uploads", "<Files *.php>\nDeny from all\n</Files>\n", "/uploads", "/uploads/a.jpg", false},
+		{"hotlink lock", "RewriteEngine On\nRewriteCond %{HTTP_REFERER} !^$\nRewriteCond %{HTTP_REFERER} !example\\.com [NC]\nRewriteRule \\.(jpe?g|png)$ - [F]\n", "", "/x/a.JPG", false},
+		{"hotlink lock", "RewriteEngine On\nRewriteCond %{HTTP_REFERER} !^$\nRewriteCond %{HTTP_REFERER} !example\\.com [NC]\nRewriteRule \\.(jpe?g|png)$ - [F,NC]\n", "", "/x/a.JPG", true},
+		{"closed folder", "Require all denied\n", "/x", "/x/a.jpg", true},
+		{"closed folder, old words", "Order deny,allow\nDeny from all\n", "/x", "/x/a.jpg", true},
+		{"both ways to say it", "<IfModule !mod_authz_core.c>\nOrder deny,allow\nDeny from all\n</IfModule>\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n", "/x", "/x/a.jpg", true},
+		{"password", "AuthType Basic\nAuthName x\nAuthUserFile /x\nRequire valid-user\n", "/x", "/x/a.jpg", true},
+		{"script", "RewriteEngine On\nRewriteRule ^(.*)\\.jpg$ /show.php?f=$1 [L]\n", "/x", "/x/a.jpg", true},
+		{"script for others", "RewriteEngine On\nRewriteRule ^(.*)\\.jpg$ /show.php?f=$1 [L]\n", "/x", "/x/a.png", false},
+		{"moved", "Redirect 301 /x/a.jpg /b.jpg\n", "", "/x/a.jpg", true},
+		{"a pattern Go does not know", "RewriteEngine On\nRewriteRule ^(?!free/).*\\.jpg$ - [F]\n", "", "/x/a.jpg", true},
+		{"a question nobody knows", "RewriteEngine On\nRewriteCond %{TIME_HOUR} >20\nRewriteRule \\.jpg$ - [F]\n", "", "/x/a.jpg", true},
+		{"one of two", "RewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f [OR]\nRewriteCond %{HTTP_REFERER} evil\nRewriteRule \\.jpg$ - [F]\n", "", "/x/a.jpg", true},
+	} {
+		if got := ReadHtaccess(x.text, x.folder).Touches(x.path); got != x.want {
+			t.Errorf("%s: %v", x.name, got)
+		}
+	}
+}
+
+func TestKeepOfCopies(t *testing.T) {
+	r := &Rules{Keep: []Keep{{Type: "image/jpeg", Time: 31536000}, {Type: "image/png", Time: 60}}}
+	if got := r.Nginx(3, nil).Beside; !strings.Contains(got, "default off;\n\t\"~*\\\\.png$\" 60s;\n\t\"~*\\\\.jpe?g$\" 31536000s;\n\t\"~*\\\\.(?:css") {
+		t.Error(got)
+	}
+	r.Keep = append(r.Keep, Keep{Time: 5})
+	if got := r.Nginx(3, nil).Beside; !strings.Contains(got, "default 5s;\n\t\"~*\\\\.png$\" 60s;") || !strings.Contains(got, "default $panel_keep3_rest;") {
+		t.Error(got)
+	}
+	if got := (&Rules{Keep: []Keep{{Time: 5}}}).Nginx(3, nil).Beside; strings.Contains(got, "_rest") {
+		t.Error(got)
+	}
+}

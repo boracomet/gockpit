@@ -28,6 +28,16 @@ server {
 	listen [::]:80 default_server;
 	listen [::]:443 ssl default_server;
 {{- end}}
+{{- if .Quic}}
+	# The only listeners with reuseport. Nginx refuses a second one for the same address.
+	listen 443 quic reuseport default_server;
+	{{- if .V6}}
+	listen [::]:443 quic reuseport default_server;
+	{{- end}}
+	ssl_protocols TLSv1.2 TLSv1.3;
+	ssl_early_data off;
+	ssl_session_tickets off;
+{{- end}}
 	server_name _;
 	server_tokens off;
 	ssl_certificate {{.Certs}}/full.pem;
@@ -127,6 +137,14 @@ server {
 	{{- if .V6}}
 	listen [::]:443 ssl http2;
 	{{- end}}
+	{{- end}}
+	{{- if .Quic}}
+	listen 443 quic;
+	{{- if .V6}}
+	listen [::]:443 quic;
+	{{- end}}
+	# What comes along with the first packet could be sent a second time by somebody else.
+	ssl_early_data off;
 	{{- end}}
 	server_name {{.Names}};
 	server_tokens off;
@@ -259,6 +277,9 @@ server {
 		include fastcgi_params;
 		fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
 		fastcgi_param HTTP_PROXY "";
+		{{- if .Quic}}
+		fastcgi_param HTTP_HOST $host; # HTTP/3 has no line of this name
+		{{- end}}
 		fastcgi_pass unix:{{.Run}}/php.sock;
 		fastcgi_index index.php;
 		fastcgi_read_timeout {{.Time}}s;

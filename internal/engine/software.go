@@ -238,11 +238,7 @@ func baseFiles(ctx context.Context) error {
 	if err := writePages(); err != nil {
 		return err
 	}
-	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
-	if err != nil {
-		return err
-	}
-	if _, err := write("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644); err != nil {
+	if err := nginxMain(&steps{changed: map[string]bool{}}); err != nil {
 		return err
 	}
 	if _, err := write("/etc/logrotate.d/"+brand.Bin, brand.Log+"/*/*.log {\n\tdaily\n\trotate 30\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcopytruncate\n\tsu root root\n}\n", 0o644); err != nil {

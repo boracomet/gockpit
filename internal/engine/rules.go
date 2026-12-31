@@ -31,6 +31,9 @@ func rulesOf(s *core.Site) rules {
 	if s.NoRobots {
 		standard = append(standard, core.Standard{Name: "X-Robots-Tag", Value: "noindex, nofollow"})
 	}
+	if front() == "nginx" && http3For(s) { // LiteSpeed says it by itself
+		standard = append(standard, core.Standard{Name: "Alt-Svc", Value: `h3=":443"; ma=86400`})
+	}
 	// PHP has to see the address the visitor asked for. Behind another web server it does only when the one that runs PHP
 	// follows the rules.
 	front := s.Rules

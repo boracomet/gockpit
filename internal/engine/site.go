@@ -93,7 +93,7 @@ func (s *steps) put(path, content string, mode os.FileMode) error {
 // programs counts the changed files that concern the program of a site and not only the web server.
 func (s *steps) programs() (n int) {
 	for f := range s.changed {
-		if !strings.HasPrefix(f, brand.Etc+"/nginx/") && !strings.HasPrefix(f, brand.Etc+"/apache/") && !strings.HasPrefix(f, brand.Etc+"/litespeed/") && !strings.HasPrefix(f, lsRoot) && !strings.HasSuffix(f, "/litespeed.conf") {
+		if !strings.HasPrefix(f, brand.Etc+"/nginx/") && !strings.HasPrefix(f, "/etc/nginx/") && !strings.HasPrefix(f, brand.Etc+"/apache/") && !strings.HasPrefix(f, brand.Etc+"/litespeed/") && !strings.HasPrefix(f, lsRoot) && !strings.HasSuffix(f, "/litespeed.conf") {
 			n++
 		}
 	}
@@ -806,7 +806,7 @@ func nginxFile(st *steps, s *core.Site) error {
 
 func nginxText(s *core.Site) (string, error) {
 	d := map[string]any{
-		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
+		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Quic": http3For(s), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
 		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s),

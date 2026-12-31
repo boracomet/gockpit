@@ -33,6 +33,7 @@ const (
 type Web struct {
 	Front   string      `json:"front"`
 	Choices []WebChoice `json:"choices"`
+	HTTP3   HTTP3       `json:"http3"`
 }
 
 type WebChoice struct {
@@ -70,7 +71,7 @@ func hasWeb(name string) bool {
 
 func (e *Engine) web() {
 	add(e, "web.get", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
-		w := Web{Front: front()}
+		w := Web{Front: front(), HTTP3: http3Now()}
 		for _, c := range []WebChoice{
 			{Name: "nginx", Title: "Nginx", Note: core.T("Fast and light. Right for almost everybody.", "Hızlı ve hafif. Neredeyse herkes için doğru seçim.")},
 			{Name: "apache", Title: "Apache", Note: core.T("Understands .htaccess files completely.", ".htaccess dosyalarını eksiksiz anlar.")},
@@ -87,6 +88,9 @@ func (e *Engine) web() {
 			return nil, core.ErrNotFound
 		}
 		return nil, e.setFront(ctx, in.Front, in.Key, log)
+	})
+	add(e, "web.http3", func(ctx context.Context, in struct{ On bool }, _ func(string)) (any, error) {
+		return nil, e.setHTTP3(ctx, in.On)
 	})
 }
 
@@ -118,7 +122,7 @@ func frontFiles(st *steps, s *core.Site) error {
 	case "apache":
 		return apacheVhost(st, s)
 	case "nginx":
-		if err := nginxFile(st, s); err != nil {
+		if err := errors.Join(nginxMain(st), nginxFile(st, s)); err != nil {
 			return err
 		}
 	default:
@@ -204,6 +208,11 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 	move := func() error {
 		if err := visitorFiles(st); err != nil {
 			return err
+		}
+		if name == "nginx" {
+			if err := nginxMain(st); err != nil {
+				return err
+			}
 		}
 		for _, s := range sites {
 			v := seen(s)
@@ -656,7 +665,7 @@ tuning {
   enableDynGzipCompress 1
   gzipCompressLevel 6
   sslSessionCache 1
-  quicEnable 0
+  quicEnable {{if .Quic}}1{{else}}0{{end}}
 }
 fileAccessControl {
   followSymbolLink 2
@@ -841,6 +850,7 @@ vhssl {
   certFile {{.Certs}}/full.pem
   certChain 1
   sslProtocol 24
+  enableQuic {{if .Quic}}1{{else}}0{{end}}
 }
 {{- end}}
 context /.well-known/acme-challenge/ {
@@ -962,7 +972,7 @@ type lsData struct {
 	Back                                                string
 	Backs                                               []back
 	Time                                                int
-	Alone                                               bool
+	Alone, Quic                                         bool
 	X                                                   extras
 	G                                                   gate
 	W                                                   rules
@@ -1009,7 +1019,7 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 			continue
 		}
 		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
-			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v), G: gateOf(v), W: rulesOf(v)}
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, Quic: alone && http3For(v), X: extrasOf(v), G: gateOf(v), W: rulesOf(v)}
 		if !v.LiteSpeed() {
 			d.Back = strings.TrimPrefix(backTo(v), "http://")
 			if d.Backs = backsOf(v); len(d.Backs) > 0 {
@@ -1020,7 +1030,7 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 		sites = append(sites, d)
 	}
 	host, _ := os.Hostname()
-	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Trust": believed()}
+	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Quic": alone && http3On(), "Trust": believed()}
 	if tls := []lsListener{{"https", "*"}, {"https6", "[ANY]"}}; v6() {
 		main["TLS"] = tls
 	} else {
@@ -1122,9 +1132,13 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 			}
 		}
 	}
+	quic := "0"
+	if alone && http3On() {
+		quic = "1"
+	}
 	return asXML(in("httpServerConfig", n("serverName", host), n("user", "www-data"), n("group", "www-data"), n("mime", "$SERVER_ROOT/conf/mime.properties"), n("showVersionNumber", "0"), n("useIpInProxyHeader", "2"), n("indexFiles", "index.php, index.html, index.htm"),
 		in("logging", in("log", n("fileName", brand.Log+"/litespeed.log"), n("logLevel", "WARN"), n("debugLevel", "0"), n("rollingSize", "10M"))),
-		in("tuning", n("maxConnections", "10000"), n("connTimeout", "300"), n("keepAliveTimeout", "5"), n("maxReqBodySize", "2047M"), n("maxDynRespSize", "2047M"), n("enableGzipCompress", "1"), n("enableDynGzipCompress", "1")),
+		in("tuning", n("maxConnections", "10000"), n("connTimeout", "300"), n("keepAliveTimeout", "5"), n("maxReqBodySize", "2047M"), n("maxDynRespSize", "2047M"), n("enableGzipCompress", "1"), n("enableDynGzipCompress", "1"), n("quicEnable", quic)),
 		in("security", in("fileAccessControl", n("followSymbolLink", "2"), n("checkSymbolLink", "1")), in("accessControl", n("allow", who))),
 		in("cache", in("storage", n("cacheStorePath", lsRoot+"/cachedata"))),
 		in("htAccess", n("allowOverride", "0"), n("accessFileName", ".htaccess")), hosts, listeners))
@@ -1142,7 +1156,11 @@ func lsXMLSite(d lsData) string {
 	logs := []node{in("log", n("useServer", "0"), n("fileName", d.Log+"/error.log"), n("logLevel", "WARN"), n("rollingSize", "0"))}
 	if d.Alone {
 		logs = append(logs, in("accessLog", n("useServer", "0"), n("fileName", d.Log+"/access.log"), n("rollingSize", "0")))
-		v.Kids = append(v.Kids, in("vhssl", n("keyFile", d.Certs+"/key.pem"), n("certFile", d.Certs+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+		quic := "0"
+		if d.Quic {
+			quic = "1"
+		}
+		v.Kids = append(v.Kids, in("vhssl", n("keyFile", d.Certs+"/key.pem"), n("certFile", d.Certs+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24"), n("enableQuic", quic)))
 	} else {
 		rules += "RewriteCond %{HTTP:X-Forwarded-Proto} =https\nRewriteRule .* - [E=HTTPS:on]\n"
 	}

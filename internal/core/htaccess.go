@@ -51,6 +51,59 @@ func (t *Taken) More() bool {
 	return x.Something()
 }
 
+// Touches tells whether something in the file may decide about a file that is there: refuse it, ask for a password, send
+// the visitor on or show something else. When in doubt it says yes.
+func (t *Taken) Touches(path string) bool {
+	for _, g := range t.Gate {
+		if g.Path == "" || path == g.Path || strings.HasPrefix(path, strings.TrimSuffix(g.Path, "/")+"/") {
+			return true
+		}
+	}
+	for _, l := range t.Lines {
+		if (l.State == left || l.Note == noteSkip) && decides(l.Text) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(t.Rules.Active(), func(m Move) bool { return m.touches(path) })
+}
+
+// decides tells whether a line nobody could translate is about who gets a file or where an address leads.
+func decides(line string) bool {
+	w := words(strings.TrimPrefix(line, "<"))
+	if len(w) == 0 {
+		return false
+	}
+	name := strings.ToLower(w[0])
+	if name == "rewriterule" && len(w) > 2 && w[2] == "-" {
+		// Without a new address only these do more than to set a value.
+		return slices.ContainsFunc(flags(w[3:]), func(f string) bool {
+			k, _, _ := strings.Cut(strings.ToUpper(f), "=")
+			return slices.Contains([]string{"F", "FORBIDDEN", "G", "GONE", "R", "REDIRECT", "H", "HANDLER", "P", "PROXY"}, k)
+		})
+	}
+	return slices.ContainsFunc([]string{"rewriterule", "redirect", "auth", "require", "deny", "allow", "order", "satisfy", "sethandler", "limit"}, func(p string) bool { return strings.HasPrefix(name, p) })
+}
+
+func (m *Move) touches(path string) bool {
+	if m.Code == Stay {
+		return false
+	}
+	p := m.Match
+	if m.Any {
+		p = "(?i)" + p
+	}
+	if re, err := regexp.Compile(p); err == nil && re.MatchString(path) == m.Not {
+		return false
+	}
+	for i, c := range m.If {
+		alone := !c.Or && (i == 0 || !m.If[i-1].Or)
+		if alone && c.What == "path" && (c.Is == "file" && c.Not || c.Is == "folder" && !c.Not) {
+			return false // only for what is no file
+		}
+	}
+	return true
+}
+
 // Something tells whether there is anything to take over.
 func (t *Taken) Something() bool {
 	return !t.Rules.Empty() || len(t.Gate) > 0 || len(t.Pages) > 0 || len(t.Ini) > 0 || !reflect.DeepEqual(t.Size, PHP{}) || t.HTTPS
