@@ -164,6 +164,17 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			action{title: core.T("Rule for visitors", "Ziyaretçi kuralı"), fields: []field{{key: "do", label: core.T("What happens", "Ne olsun"), options: []option{{"block", core.T("stop them", "durdur").In(l)}, {"allow", core.T("let them in", "içeri al").In(l)}}}, {key: "path", label: core.T("Page or folder", "Sayfa ya da klasör"), hint: core.T("for instance /wp-login.php; empty means all", "örneğin /wp-login.php; boş, hepsi demektir")}, {key: "from", label: core.T("From where", "Nereden"), hint: core.T("addresses, networks or countries; empty means everybody", "adresler, ağlar ya da ülkeler; boş, herkes demektir")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/gate/rules", map[string]any{"do": v["do"], "path": v["path"], "from": words(v["from"])})
 			}},
+			action{title: core.T("Rule for an address", "Adres kuralı"), fields: []field{{key: "how", label: core.T("For which address", "Hangi adres için"), options: []option{{"same", core.T("exactly this one", "tam olarak bu").In(l)}, {"begins", core.T("all that begin with", "şöyle başlayanlar").In(l)}, {"ends", core.T("all that end with", "şöyle bitenler").In(l)}, {"like", core.T("all that fit a pattern", "şu kalıba uyanlar").In(l)}}}, {key: "path", label: core.T("Address", "Adres"), hint: core.T("/old-page, without the domain", "/eski-sayfa, alan adı olmadan")}, {key: "code", label: core.T("What happens", "Ne olsun"), options: []option{{"301", core.T("send on, for good", "kalıcı olarak yönlendir").In(l)}, {"302", core.T("send on, for now", "şimdilik yönlendir").In(l)}, {"0", core.T("open another page", "başka sayfa aç").In(l)}, {"403", core.T("refuse", "reddet").In(l)}, {"410", core.T("say that it is gone", "kaldırıldı de").In(l)}}}, {key: "to", label: core.T("Where to", "Nereye"), hint: core.T("empty when it is refused", "reddediliyorsa boş")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				n, _ := strconv.Atoi(v["code"])
+				return c.Post(ctx, b+"/rules/move", map[string]any{"how": v["how"], "path": v["path"], "code": n, "to": v["to"]})
+			}},
+			action{title: core.T("Ready rule for addresses", "Hazır adres kuralı"), fields: []field{{key: "name", label: core.T("Rule", "Kural"), options: readyRules(s.Kind, l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/rules/ready", map[string]any{"name": v["name"]})
+			}},
+			action{title: core.T("Follow the .htaccess file", ".htaccess dosyasını takip et"), fields: []field{{key: "do", label: core.T("Rules in the file work here, too", "Dosyadaki kurallar burada da çalışsın"), options: []option{{"follow", core.T("yes", "evet").In(l)}, {"unfollow", core.T("no", "hayır").In(l)}}}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/rules/do/"+v["do"], nil)
+			}},
+			action{title: core.T("Take over the .htaccess file", ".htaccess dosyasını aktar"), ask: core.T("The rules of the .htaccess file in this site become rules of the panel. What cannot be translated stays away.", "Bu sitedeki .htaccess dosyasının kuralları panelin kuralları olur. Çevrilemeyen satırlar aktarılmaz."), do: post(c, b+"/rules/read", map[string]any{"found": true, "take": true})},
 			action{title: core.T("Make a backup", "Yedek al"), do: post(c, b+"/backups", nil)},
 			action{title: core.T("Run a command", "Komut çalıştır"), fields: []field{{key: "command", label: core.T("Command", "Komut")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/run", map[string]string{"command": v["command"]})
@@ -191,6 +202,16 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			return c.Post(ctx, "/sites", in)
 		}}}
 	return []string{core.T("site", "site").In(l), core.T("runs on", "tür").In(l), "web", core.T("owner", "sahip").In(l)}, rows, news, nil
+}
+
+// readyRules are the rules somebody can add with one choice.
+func readyRules(k core.Kind, l string) (out []option) {
+	for _, r := range core.RulesReady {
+		if len(r.Kinds) == 0 || slices.Contains(r.Kinds, k) {
+			out = append(out, option{r.Name, r.Title.In(l)})
+		}
+	}
+	return out
 }
 
 // guests are the settings of a site that say who comes in and by which address.

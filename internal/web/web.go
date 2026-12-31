@@ -260,6 +260,9 @@ func (s *Server) do(role, path string, f func(r *req) (*Done, error)) {
 		if err != nil {
 			return err
 		}
+		if d == nil { // it wrote a page itself
+			return nil
+		}
 		d.OK, d.Message = true, d.msg.In(r.U.Locale)
 		if wantsJSON(r.Context) {
 			r.JSON(http.StatusOK, d)
