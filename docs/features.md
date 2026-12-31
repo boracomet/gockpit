@@ -20,7 +20,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
-- Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, package, backup, service, sign-in from a new place; forgotten password, invitations
+- Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
 - A doctor that finds what is wrong and repairs it after saying how: services, settings of the web server, ports, disk, firewall, clock, security updates, spare memory, files and rights of sites, certificates, its own database, leftovers; a small one for customers and their sites
 - A watchdog: services that crash come back, those that hang are restarted at most three times an hour, what you stop stays stopped
 - Updates of the system by hand or, for security, every night
@@ -30,6 +30,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - The real address of visitors behind Cloudflare in nginx, Apache and OpenLiteSpeed, and sites that open only through Cloudflare
 - A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
+- A virus scan with ClamAV: by hand or every night, runs as the customer and leaves nothing in memory, locks files up and brings them back
 - An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS (tried with a stand-in for WHMCS)
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
@@ -54,6 +55,5 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Take over settings of an existing nginx or Apache server | - | next |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |
-| Virus scan | C P Y | later |
 | Billing with other programs (Blesta, HostBill), one-click sign-in from WHMCS | C P Y | later |
 | Site builder, extensions, more languages | C P | later |

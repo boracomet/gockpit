@@ -264,7 +264,7 @@ func TestMCPLooking(t *testing.T) {
 				continue // this person has none of these
 			}
 			text, ok := h.use(x.Name, args)
-			if !ok && x.Name != "read_file" && (x.Name != "list_files" || len(sites) > 0) { // not every site has this file, and without a site there are none
+			if !ok && x.Name != "read_file" && (x.Name != "list_files" && x.Name != "show_scan" || len(sites) > 0) { // not every site has this file, and without a site there are none
 				t.Errorf("%s: %s %v: %s", who, x.Name, args, text)
 			}
 			if text == "" || text == "null" {

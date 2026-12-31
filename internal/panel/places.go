@@ -48,6 +48,7 @@ var Topics = []Topic{
 	{"certificate", core.T("A certificate ends soon", "Bir sertifikanın süresi dolmak üzereyken"), "", false},
 	{"package", core.T("The disk space or the traffic of a package is nearly used up", "Bir paketin disk alanı ya da trafiği dolmak üzereyken"), "", false},
 	{"backup", core.T("A backup did not work", "Bir yedek alınamayınca"), "", true},
+	{"virus", core.T("The virus scan found something", "Virüs taraması bir şey bulunca"), "", false},
 	{"login", core.T("Somebody signs in to my account from a new place", "Hesabıma yeni bir yerden giriş yapılınca"), "", false},
 	{"disk", core.T("The disk of a server is nearly full", "Bir sunucunun diski dolmak üzereyken"), Admin, false},
 	{"service", core.T("A service was started again, or stopped", "Bir servis yeniden başlatılınca ya da durunca"), Admin, true},
