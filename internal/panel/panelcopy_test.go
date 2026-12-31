@@ -66,6 +66,7 @@ func TestCopyLetsNobodyIn(t *testing.T) {
 	if err := p.SetSetting(ctx, "backup:panel", p.Box.Seal("backup:panel", "a word")); err != nil {
 		t.Fatal(err)
 	}
+	p.recallVPN(ctx)
 	var file bytes.Buffer
 	if err := p.writePanel(ctx, &file); err != nil {
 		t.Fatal(err)
@@ -74,8 +75,8 @@ func TestCopyLetsNobodyIn(t *testing.T) {
 		t.Error("it opens with a wrong password")
 	}
 	dir := t.TempDir()
-	if _, err := ReadPanel(ctx, &file, "a word", dir); err != nil {
-		t.Fatal(err)
+	if info, err := ReadPanel(ctx, &file, "a word", dir); err != nil || info.Door != "all" {
+		t.Fatalf("nobody would say that the VPN is missing: %+v %v", info, err)
 	}
 	if left, _ := filepath.Glob(dir + "/*-wal"); len(left) > 0 {
 		t.Errorf("not closed: %v", left)

@@ -33,6 +33,14 @@ func DataPlace(dir string) (string, error) {
 	return strings.TrimSpace(string(raw)), err
 }
 
+// Lives tells whether there is a panel in a folder, and whether its data is in PostgreSQL. It only looks for the names:
+// root asks, and the folder belongs to the panel.
+func Lives(dir string) (there, postgres bool) {
+	_, file := os.Lstat(filepath.Join(dir, fileDB))
+	_, place := os.Lstat(filepath.Join(dir, filePlace))
+	return file == nil || place == nil, place == nil
+}
+
 func setPlace(dir, name, place string) error {
 	path := filepath.Join(dir, name)
 	if place == "" && name == filePlace {
