@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -54,14 +55,28 @@ CREATE TABLE resets (hash TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES use
 ALTER TABLE usage ADD COLUMN iops INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE usage ADD COLUMN io INTEGER NOT NULL DEFAULT 0;
 `, `
-ALTER TABLE users ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE users ADD COLUMN open TEXT NOT NULL DEFAULT '';
-CREATE TABLE traffic (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site INTEGER NOT NULL, day TEXT NOT NULL, hits INTEGER NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (user, site, day));
-`, `
 CREATE TABLE cloudflare (user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, token TEXT NOT NULL, account TEXT NOT NULL DEFAULT '', rights TEXT NOT NULL DEFAULT '{}',
 	auto INTEGER NOT NULL DEFAULT 1, orange INTEGER NOT NULL DEFAULT 1, error TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL);
 CREATE TABLE tunnels (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, server INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE, account TEXT NOT NULL, tunnel TEXT NOT NULL, PRIMARY KEY (user, server));
 ALTER TABLE sites ADD COLUMN cloud TEXT NOT NULL DEFAULT '{}';
+`, `
+ALTER TABLE users ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN open TEXT NOT NULL DEFAULT '';
+CREATE TABLE traffic (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site INTEGER NOT NULL, day TEXT NOT NULL, hits INTEGER NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (user, site, day));
+`, `
+CREATE TABLE watches (site INTEGER PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE, every INTEGER NOT NULL DEFAULT 15, path TEXT NOT NULL DEFAULT '/', word TEXT NOT NULL DEFAULT '', slow INTEGER NOT NULL DEFAULT 5000,
+	state TEXT NOT NULL DEFAULT '', why TEXT NOT NULL DEFAULT '', code INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0, outside TEXT NOT NULL DEFAULT '', until INTEGER NOT NULL DEFAULT 0, trusted INTEGER NOT NULL DEFAULT 0,
+	misses INTEGER NOT NULL DEFAULT 0, hits INTEGER NOT NULL DEFAULT 0, turn INTEGER NOT NULL DEFAULT 0, since INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX watches_due ON watches(due);
+CREATE TABLE looks (site INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE, hour INTEGER NOT NULL, secs INTEGER NOT NULL, good INTEGER NOT NULL, ms INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (site, hour));
+CREATE TABLE outages (id INTEGER PRIMARY KEY, site INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE, began INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, why TEXT NOT NULL, code INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX outages_site ON outages(site, began);
+CREATE TABLE places (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', wants TEXT NOT NULL DEFAULT '', others INTEGER NOT NULL DEFAULT 0,
+	sent INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL);
+CREATE INDEX places_user ON places(user);
+CREATE TABLE messages (id INTEGER PRIMARY KEY, place INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, mark TEXT NOT NULL DEFAULT '', body TEXT NOT NULL,
+	tries INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE UNIQUE INDEX messages_mark ON messages(place, mark) WHERE mark <> '';
 `}
 
 // Open opens the file and brings its schema up to date.
@@ -130,4 +145,28 @@ func Query[T any](ctx context.Context, db interface {
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// Check looks whether the file is whole. It returns what is wrong, at most a few lines.
+func Check(ctx context.Context, db *sql.DB) ([]string, error) {
+	lines, err := Query(ctx, db, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `PRAGMA integrity_check(8)`)
+	if len(lines) == 1 && lines[0] == "ok" {
+		lines = nil
+	}
+	return lines, err
+}
+
+// OnlyIndexes tells whether all the damage is in indexes, which can be built anew from the entries.
+func OnlyIndexes(lines []string) bool {
+	for _, l := range lines {
+		if !strings.Contains(l, "missing from index") && !strings.Contains(l, "wrong # of entries in index") && !strings.Contains(l, "non-unique entry in index") {
+			return false
+		}
+	}
+	return len(lines) > 0
+}
+
+func Reindex(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `REINDEX`)
+	return err
 }

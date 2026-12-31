@@ -33,6 +33,7 @@ type Site struct {
 	CertUntil int64      `json:"cert_until,omitempty"`
 	Cloud     Edge       `json:"cloud"` // what Cloudflare does for it
 	Created   int64      `json:"created"`
+	Watch     *Watch     `json:"watch,omitempty"` // only in lists
 	hook      string
 }
 
@@ -102,6 +103,21 @@ type Made struct {
 	Password string `json:"password,omitempty"`
 }
 
+// usual is the version a site gets when nobody chose one: the newest that is installed and still looked after.
+func (p *Panel) usual(ctx context.Context, server int64, kind core.Kind) string {
+	best := map[core.Kind]string{core.KindPHP: "8.4", core.KindNode: "24", core.KindPython: "3.13"}[kind]
+	var list []engine.Software
+	if c, err := p.Engine(ctx, server); best == "" || err != nil || c.Call(ctx, "software.list", struct{}{}, &list, nil) != nil {
+		return best
+	}
+	for _, x := range list { // the newest comes first
+		if v, ok := strings.CutPrefix(x.Name, string(kind)+"-"); ok && x.Installed && !x.Old {
+			return v
+		}
+	}
+	return best
+}
+
 func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err error) {
 	t, err := p.Person(ctx, u, in.User)
 	if err != nil {
@@ -128,6 +144,9 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 				return m, err
 			}
 		}
+	}
+	if in.Version == "" {
+		in.Version = p.usual(ctx, t.Server, s.Kind)
 	}
 	switch {
 	case s.Kind == core.KindPHP:
@@ -398,17 +417,22 @@ func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) erro
 	var bad error
 	for _, s := range sites {
 		log("› " + s.Domain)
-		s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
-		c, err := p.Engine(ctx, s.Server)
-		if err == nil {
-			err = c.Call(ctx, "site.apply", s.Site, nil, log)
-		}
-		if err == nil {
-			err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keepSpec(ctx, tx, &s.Site) })
-		}
-		bad = errors.Join(bad, err)
+		bad = errors.Join(bad, p.setUp(ctx, &t, &s, log))
 	}
 	return bad
+}
+
+// setUp sends the settings of a site to its server.
+func (p *Panel) setUp(ctx context.Context, t *User, s *Site, log func(string)) error {
+	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
+	c, err := p.Engine(ctx, s.Server)
+	if err != nil {
+		return err
+	}
+	if err := c.Call(ctx, "site.apply", s.Site, nil, log); err != nil {
+		return err
+	}
+	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keepSpec(ctx, tx, &s.Site) })
 }
 
 func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm string, files, dbs bool) error {
@@ -924,13 +948,35 @@ func (p *Panel) nightly(ctx context.Context) {
 	}
 	_, _ = p.Start(ctx, root, core.T("Backups of the night", "Gece yedekleri"), "/", func(ctx context.Context, log func(string)) error {
 		var bad error
+		failed := map[int64][]Site{}
 		for _, s := range sites {
 			log("› " + s.Domain)
 			if err := p.makeBackup(ctx, &s, log); err != nil {
 				log(core.AsError(err).Msg.EN)
 				bad = err
+				failed[s.User] = append(failed[s.User], s)
 			}
+		}
+		for user, list := range failed {
+			p.about(ctx, user, backupReport(list, day))
 		}
 		return bad
 	})
+}
+
+func backupReport(list []Site, day string) report {
+	names, sites := []string{}, []string{}
+	for _, s := range list {
+		names, sites = append(names, s.Title()), append(sites, s.Domain)
+	}
+	r := report{topic: "backup", state: "warn", letter: true, sites: sites}
+	r.Letter = Letter{Mark: "backup:" + day + ":" + itoa(list[0].User), Path: siteLink(list[0].ID) + "/backups", Button: core.T("Look at the backups", "Yedeklere bak"),
+		Subject: core.Tf("The backup of %s did not work", "%s yedeklenemedi", names[0]),
+		Lines:   []core.Text{core.T("The older backups are still there. The panel tries again next night; you can also make one now.", "Eski yedekler duruyor. Panel gelecek gece yeniden dener; isterseniz şimdi de yedek alabilirsiniz.")}}
+	if len(list) > 1 {
+		all := strings.Join(names[:min(len(names), 10)], ", ")
+		r.Subject = core.Tf("%d sites could not be backed up", "%d site yedeklenemedi", len(list))
+		r.Lines = append([]core.Text{{EN: all, TR: all}}, r.Lines...)
+	}
+	return r
 }

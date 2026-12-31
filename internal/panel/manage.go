@@ -58,6 +58,26 @@ func (p *Panel) AutoUpdates(ctx context.Context, u *User, server int64, on bool)
 	return c.Call(ctx, "updates.auto", map[string]bool{"on": on}, nil, nil)
 }
 
+// UpdateSelf puts the newest published version of the panel on a server.
+func (p *Panel) UpdateSelf(ctx context.Context, u *User, server int64) error {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	p.Audit(ctx, u, "updates.self", "")
+	return c.Call(ctx, "updates.self", struct{}{}, nil, nil)
+}
+
+// AutoSelf lets new versions of the panel install themselves at night.
+func (p *Panel) AutoSelf(ctx context.Context, u *User, server int64, on bool) error {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	p.Audit(ctx, u, "updates.selfauto", map[bool]string{true: "on", false: "off"}[on])
+	return c.Call(ctx, "updates.selfauto", map[string]bool{"on": on}, nil, nil)
+}
+
 // SetWeb changes the web server that stands in front of all sites of a server.
 func (p *Panel) SetWeb(ctx context.Context, u *User, server int64, front, key string) (int64, error) {
 	if u.Role != Admin {
@@ -183,7 +203,7 @@ func outsider(ctx context.Context, target string) error {
 	return nil
 }
 
-var closed = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("2002::/16")}
+var closed = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("fec0::/10")}
 
 func public(a netip.Addr) bool {
 	if !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() {

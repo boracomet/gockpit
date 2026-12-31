@@ -50,3 +50,24 @@ func TestGate(t *testing.T) {
 		t.Errorf("%d countries", n)
 	}
 }
+
+func TestStopsSelf(t *testing.T) {
+	for name, c := range map[string]struct {
+		g    Gate
+		path string
+		want bool
+	}{
+		"no rules":            {Gate{}, "/", false},
+		"only one country":    {Gate{Mode: GateOnly, Lands: []string{"TR"}}, "/", false},
+		"only one address":    {Gate{Rules: []GateRule{{Do: "allow", From: []string{"192.0.2.1"}}, {Do: "block"}}}, "/", true},
+		"another part":        {Gate{Rules: []GateRule{{Do: "block", Path: "/wp-admin"}}}, "/", false},
+		"this part":           {Gate{Rules: []GateRule{{Do: "block", Path: "/wp-admin"}}}, "/wp-admin/x?a=1", true},
+		"a rule that is off":  {Gate{Rules: []GateRule{{Do: "block", Off: true}}}, "/", false},
+		"another robot":       {Gate{Rules: []GateRule{{Do: "block", Agents: []string{"GPTBot"}}}}, "/", false},
+		"whoever looks at it": {Gate{Rules: []GateRule{{Do: "block", Agents: []string{"watch"}}}}, "/", true},
+	} {
+		if got := c.g.StopsSelf(c.path, "Gockpit-Watch/1.0"); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

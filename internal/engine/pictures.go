@@ -180,7 +180,7 @@ func (e *Engine) pictureStep(ctx context.Context, now time.Time) time.Duration {
 			continue
 		}
 		began := time.Now()
-		look, err := lookAt(ctx, &s)
+		look, err := albumPrint(ctx, &s)
 		took := time.Since(began)
 		a.mu.Lock()
 		if x := a.list[id]; x != nil {
@@ -199,8 +199,8 @@ func (e *Engine) pictureStep(ctx context.Context, now time.Time) time.Duration {
 	return a.wait(time.Now())
 }
 
-// lookAt is another number when something about the pictures changed or their copies are gone.
-func lookAt(ctx context.Context, s *core.Site) (uint64, error) {
+// albumPrint is another number when something about the pictures changed or their copies are gone.
+func albumPrint(ctx context.Context, s *core.Site) (uint64, error) {
 	r := ruled(s)
 	n, err := pictures.Look(ctx, siteDir(s), s.Public, r)
 	if r {

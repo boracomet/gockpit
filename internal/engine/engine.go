@@ -18,6 +18,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
@@ -33,7 +34,11 @@ type Engine struct {
 	wall    wall
 	follows follows
 	albums  albums
-	since   time.Time
+	kennel  kennel
+	known   knownSelf
+
+	scanning atomic.Bool
+	since    time.Time
 }
 
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
@@ -42,11 +47,14 @@ func New() *Engine {
 	e := &Engine{ops: map[string]op{}, since: time.Now()}
 	e.albums.wake = make(chan struct{}, 1)
 	e.system()
+	e.watchdog()
+	e.doctor()
 	e.sites()
 	e.gates()
 	e.web()
 	e.databases()
 	e.files()
+	e.scans()
 	e.services()
 	e.visitors()
 	e.tunnels()
