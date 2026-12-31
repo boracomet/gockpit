@@ -160,6 +160,10 @@ func (e *Engine) setup(ctx context.Context, log func(string)) error {
 	if err := baseFiles(ctx); err != nil {
 		return err
 	}
+	// The guard looked for the firewall when the engine started, and on an empty server it was not there yet.
+	if err := e.raiseWall(ctx); err != nil {
+		return err
+	}
 	log("› ready")
 	return nil
 }
@@ -218,7 +222,11 @@ func baseFiles(ctx context.Context) error {
 		return err
 	}
 	if changed {
-		if err := run(ctx, "sshd", "-t"); err != nil {
+		err := sshdReady()
+		if err == nil {
+			err = run(ctx, "sshd", "-t")
+		}
+		if err != nil {
 			_ = drop("/etc/ssh/sshd_config.d/" + brand.Bin + ".conf")
 			return err
 		}
@@ -235,6 +243,10 @@ func baseFiles(ctx context.Context) error {
 	}
 	return systemctl(ctx, "restart", "nginx.service")
 }
+
+// sshdReady makes the empty folder sshd wants even for looking at its own settings. Where systemd starts it only when
+// somebody knocks, as on Ubuntu 24.04, the folder is missing until the first visit.
+func sshdReady() error { return os.MkdirAll("/run/sshd", 0o755) }
 
 const sshdConf = `# Customers without a command line see only their own files.
 Match Group gockpit-sftp

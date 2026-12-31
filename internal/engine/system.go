@@ -319,6 +319,9 @@ func applyAccount(ctx context.Context, a core.Account) error {
 	if err != nil {
 		return err
 	}
+	if err := watchCustomer(ctx, uid); err != nil {
+		return err
+	}
 	web, err := webGroup()
 	if err != nil {
 		return err

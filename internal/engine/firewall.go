@@ -158,6 +158,7 @@ func cleanWall(f *core.Firewall) (err error) {
 
 func sshPorts(ctx context.Context) []int {
 	out := []int{}
+	_ = sshdReady()
 	s, _ := output(ctx, "sshd", "-T")
 	for l := range strings.Lines(s) {
 		if v, ok := strings.CutPrefix(l, "port "); ok {
@@ -195,7 +196,10 @@ func set(name string, a netip.Addr) string {
 }
 
 // Rules writes the whole table. It only ever touches its own, so rules of others stay.
-func Rules(f core.Firewall, always []int, customers []int) string {
+//
+// closed are ports of the server's own services on localhost, such as the spam filter: they ask for no password,
+// so the programs of customers may not talk to them.
+func Rules(f core.Firewall, always, customers, closed []int) string {
 	var b strings.Builder
 	b.WriteString("table " + table + " {}\ndelete table " + table + "\ntable " + table + " {\n")
 	for _, s := range []struct {
@@ -234,17 +238,39 @@ func Rules(f core.Firewall, always []int, customers []int) string {
 		}
 		b.WriteString("\t\tdrop\n")
 	}
-	b.WriteString("\t}\n\tchain output {\n\t\ttype filter hook output priority 0; policy accept;\n\t\toif lo accept\n")
+	b.WriteString("\t}\n\tset customers { type uid;")
 	if len(customers) > 0 {
-		ids := make([]string, len(customers))
-		for i, u := range customers {
-			ids[i] = strconv.Itoa(u)
-		}
-		// A site that was broken into cannot send spam around the mail server.
-		b.WriteString("\t\tmeta skuid { " + strings.Join(ids, ", ") + " } tcp dport 25 reject\n")
+		b.WriteString(" elements = { " + numbers(customers) + " }")
 	}
-	b.WriteString("\t}\n}\n")
+	b.WriteString(" }\n\tchain output {\n\t\ttype filter hook output priority 0; policy accept;\n")
+	if len(closed) > 0 {
+		b.WriteString("\t\toif lo meta skuid @customers tcp dport { " + numbers(closed) + " } reject with tcp reset\n")
+	}
+	// A site that was broken into cannot send spam around the mail server.
+	b.WriteString("\t\toif lo accept\n\t\tmeta skuid @customers tcp dport 25 reject\n\t}\n}\n")
 	return b.String()
+}
+
+func numbers(n []int) string {
+	out := make([]string, len(n))
+	for i := range n {
+		out[i] = strconv.Itoa(n[i])
+	}
+	return strings.Join(out, ", ")
+}
+
+// closedPorts: Redis, Memcached (it may listen on UDP too, but not by default) and the spam filter with its web page.
+var closedPorts = []int{6379, 11211, 11332, 11333, 11334}
+
+// watchCustomer brings a new customer under the rules above without writing them anew.
+func watchCustomer(ctx context.Context, uid int) error {
+	if !has("nft") {
+		return nil
+	}
+	if _, err := output(ctx, "nft", "list", "set", "inet", "panel", "customers"); err != nil {
+		return nil // no rules yet: the guard writes them all when it starts
+	}
+	return run(ctx, "nft", "add", "element", "inet", "panel", "customers", "{", strconv.Itoa(uid), "}")
 }
 
 func putWall(ctx context.Context, f core.Firewall) error {
@@ -259,7 +285,7 @@ func putWall(ctx context.Context, f core.Firewall) error {
 			ids = append(ids, uid)
 		}
 	}
-	text := Rules(f, append(sshPorts(ctx), panelPort()), ids)
+	text := Rules(f, append(sshPorts(ctx), panelPort()), ids, closedPorts)
 	for _, b := range keep {
 		if a, err := netip.ParseAddr(b.IP); err == nil && b.Left > 0 {
 			text += fmt.Sprintf("add element %s %s { %s timeout %ds }\n", table, set("ban", a), a, b.Left)
@@ -331,12 +357,20 @@ func Guesser(line string) string {
 	return ""
 }
 
+func (e *Engine) raiseWall(ctx context.Context) error {
+	e.wall.mu.Lock()
+	defer e.wall.mu.Unlock()
+	f, err := savedWall()
+	if err != nil {
+		return err
+	}
+	return putWall(ctx, f)
+}
+
 // Guard puts the saved rules in place and locks out whoever guesses passwords.
 func (e *Engine) Guard(ctx context.Context) {
-	if f, err := savedWall(); err != nil {
-		slog.Error("firewall rules not read", "err", err)
-	} else if has("nft") {
-		if err := putWall(ctx, f); err != nil {
+	if has("nft") {
+		if err := e.raiseWall(ctx); err != nil {
 			slog.Error("firewall not started", "err", err)
 		}
 	}

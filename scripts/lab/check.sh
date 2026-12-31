@@ -39,6 +39,14 @@ for w in apache openlitespeed nginx; do
 done
 for w in apache openlitespeed nginx; do ok "one site on $w" "" g sites set wp.lab.test --web $w; late "wp on $w" Kahve page wp.lab.test; done
 
+part "mail and dns"
+ok dns "" g dns add lab.test; ok mail Done. g mail add lab.test
+ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
+ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | sendmail -f info@lab.test satis@lab.test
+late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
+ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
+late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
+
 part "cache, waf, commands, logs"
 ok cache "" g sites set wp.lab.test --cache on; page wp.lab.test >/dev/null; page wp.lab.test >/dev/null
 head_of() { curl -sk -D- -o /dev/null --resolve wp.lab.test:443:127.0.0.1 https://wp.lab.test/; }
@@ -47,6 +55,8 @@ ok waf "" g sites set php.lab.test --waf on; late waf-blocks 403 code php.lab.te
 ok run "(ali)" g run php.lab.test id
 bad read-shadow g run php.lab.test cat /etc/shadow
 bad read-panel g run php.lab.test cat /var/lib/gockpit/panel.db
+ok spam-filter-runs 200 curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:11334/ping
+for p in 6379 11334; do bad "local port $p" g run php.lab.test "bash -c 'exec 3<>/dev/tcp/127.0.0.1/$p'"; done
 bad engine-socket g run php.lab.test curl -s --unix-socket /run/gockpit/engine.sock http://e/v1/sys.info
 ok logs "GET /" g logs php.lab.test
 
@@ -59,14 +69,6 @@ ok db-password Password g databases password ali_dene; ok db-remove "" g databas
 part "backup and restore"
 ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
 rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
-
-part "mail and dns"
-ok dns "" g dns add lab.test; ok mail Done. g mail add lab.test
-ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
-ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | sendmail -f info@lab.test satis@lab.test
-late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
-ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
-late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
 
 part "pause and remove"
 ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; ok resume "" g accounts resume ali@lab.test; late resumed "Fork me" page st.lab.test
