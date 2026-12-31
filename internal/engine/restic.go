@@ -570,7 +570,7 @@ func (p *Place) explain(err error) error {
 		{"x509: ", core.T("The certificate of this place is not valid for this address. Use the name its owner gives you.", "Bu yerin sertifikası bu adres için geçerli değil. Sahibinin verdiği adı kullanın.")},
 		{"Access Denied|AccessDenied|403 Forbidden|permission denied|Permission denied", core.T("The place does not allow writing there.", "Bu yer oraya yazmaya izin vermiyor.")},
 		{"no space left|507 Insufficient|quota", core.T("There is no room left at this place.", "Bu yerde boş alan kalmadı.")},
-		{"no such host|connection refused|i/o timeout|no route to host|network is unreachable|context deadline|connection reset|EOF", core.T("This place does not answer. Check the address.", "Bu yer yanıt vermiyor. Adresi kontrol edin.")},
+		{"no such host|connection refused|i/o timeout|no route to host|network is unreachable|context deadline|connection reset|unexpected HTTP response (502)|EOF", core.T("This place does not answer. Check the address.", "Bu yer yanıt vermiyor. Adresi kontrol edin.")},
 	} {
 		for word := range strings.SplitSeq(w.words, "|") {
 			if strings.Contains(said, word) {

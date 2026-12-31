@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/cloudflare"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/store"
@@ -1034,7 +1035,13 @@ func (p *Panel) StillOld(ctx context.Context, m *Moving) []string {
 	const most = 40
 	for n, name := range text(`SELECT n.name FROM names n JOIN sites s ON s.id = n.site WHERE s.user = ? AND n.name NOT LIKE '*%' ORDER BY n.name`) {
 		if n < most {
-			ask(core.ShowDomain(name), func() bool { return leads(name) })
+			ask(core.ShowDomain(name), func() bool {
+				if c, z, ok := p.cloudFor(ctx, m.User, name); ok { // from outside one sees only Cloudflare
+					have, _ := c.Named(ctx, z.ID, name)
+					return slices.ContainsFunc(have, func(r cloudflare.Record) bool { return r.Address() && slices.Contains(i.IPs, r.Content) })
+				}
+				return leads(name)
+			})
 		}
 	}
 	for n, name := range text(`SELECT name FROM mail_domains WHERE user = ? ORDER BY name`) {

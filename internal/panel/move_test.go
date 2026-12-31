@@ -284,4 +284,10 @@ func TestMoveTakesCloudflare(t *testing.T) {
 			t.Errorf("the %s server lets everybody in", name)
 		}
 	}
+
+	// A name behind Cloudflare that leads to the old server is seen there, not from outside.
+	x.Engine.Say("sys.info", engine.Info{Hostname: "panel.lab", IPs: []string{"192.0.2.77"}, Ready: true})
+	if _, err := p.ClearMove(t.Context(), x.boss, x.defne, false); err == nil || !strings.Contains(core.AsError(err).Msg.EN, "elle.kahve.example") || strings.Contains(core.AsError(err).Msg.EN, "acik") {
+		t.Errorf("the old copy could go: %v", err)
+	}
 }

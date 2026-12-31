@@ -2,12 +2,12 @@
 # documentation by foreign.py, none is from a real panel) and from another server over SFTP and FTP.
 part "imports from other panels"
 F=/root/foreign; mkdir -p $F; python3 -I "$(dirname "$0")/foreign.py" $F "$(openssl passwd -6 Eski-Parola-2026x)" || no "the archives cannot be made"
-ok guest Password g accounts add goc@lab.test --role customer --name Goc --account goc
+ok guest-plan "" g plans add Genis --domains 20; ok guest Password g accounts add goc@lab.test --plan Genis --role customer --name Goc --account goc
 c() { g "$@" --as goc@lab.test; }
 ok cpanel-read "info@eski.test" c import file $F/cpmove-eski.tar.gz; ok cpanel-weak "zayif@eski.test: needs a new password" c import show; ok cpanel-links "left out" c import show
 bad import-neighbour g import show --user goc@lab.test --as ali@lab.test; bad import-server-file g api POST /import/fetch '{"kind":"file","path":"/etc/shadow"}' --as goc@lab.test
 ok cpanel Done. c import start
-late cpanel-page "db=elma in goc_wp" page eski.test; ok cpanel-addon dukkan-sayfasi page dukkan.test; [ -e /home/goc/sites/eski.test/ozel/not.txt ] || no "what lay beside the pages is missing"
+late cpanel-page "db=elma in goc_wp" page eski.test; ok cpanel-view elma g databases query goc_wp "select b from v"; ok cpanel-addon dukkan-sayfasi page dukkan.test; [ -e /home/goc/sites/eski.test/ozel/not.txt ] || no "what lay beside the pages is missing"
 [ -e /home/goc/sites/eski.test/public/golge ] && no "a link to /etc/shadow came along"; [ "$(stat -c %U /home/goc/sites/eski.test/public/index.php)" = goc ] || no "the files do not belong to the account"
 ok cpanel-login "auth succeeded" doveadm auth test info@eski.test Eski-Parola-2026x; ok cpanel-mail "tasindi" doveadm fetch -u info@eski.test hdr mailbox INBOX; ok cpanel-mail-gz "selam" doveadm fetch -u info@eski.test text mailbox Sent
 late cpanel-dns 192.0.2.99 dig +short @127.0.0.1 uzak.eski.test; ok cpanel-dns-here "$(hostname -I | awk '{ print $1 }')" dig +short @127.0.0.1 eski.test; ok cpanel-dkim "v=DKIM1" dig +short @127.0.0.1 TXT panel._domainkey.eski.test
@@ -36,4 +36,4 @@ printf "CREATE TABLE t (b text);\nINSERT INTO t VALUES ('visne');\n" > /root/bul
 ok sftp Done. c import start; late sftp-page "db=visne in goc_bulutdb" page bulut.test
 journalctl -u gockpit -u gockpit-engine --no-pager | grep -q "Uzak-Parola" && no "a password is in the log"; g api GET "/import" | grep -q "Uzak-Parola" && no "a password came back"
 ok ftp-read "ftp.test" g import from ftp 127.0.0.1 / --domain ftp.test --login goc-dosya --password Eski-Parola-2026x --user goc@lab.test; ok ftp-found index.php sh -c 'find /var/backups/gockpit/import -name index.php'
-ok ftp-drop "" c import drop; userdel -r uzak 2>/dev/null; ok guest-out "" g accounts remove goc@lab.test --yes
+ok ftp-drop "" c import drop; userdel -r uzak 2>/dev/null; ok guest-out "" g accounts remove goc@lab.test --yes; ok guest-plan-out "" g plans remove Genis --yes
