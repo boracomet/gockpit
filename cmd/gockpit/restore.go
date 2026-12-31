@@ -130,6 +130,10 @@ func restorePanel(ctx context.Context, f flags) error {
 		return err
 	}
 	fmt.Printf("\n%s\n\n  https://%s:%d\n\n", tr("The panel is back, with its old passwords:", "Panel eski parolalarıyla geri geldi:"), address(), port)
+	if _, err := os.Stat(filepath.Join(brand.Etc, "state", "vpn", "panel.json")); info.Door != "" && err != nil {
+		fmt.Println(tr("The panel was behind a VPN. This server has none yet, so everybody can open the sign-in page. Make a new one:", "Panel bir VPN arkasındaydı. Bu sunucuda henüz VPN yok, giriş sayfasını herkes açabilir. Yenisini kurun:"))
+		fmt.Printf("\n  %s vpn make\n\n", brand.Bin)
+	}
 	fmt.Println(tr("Now bring the accounts back from their backups:", "Şimdi hesapları yedeklerinden geri getirin:"))
 	fmt.Printf("\n  %s restore all --yes\n\n", brand.Bin)
 	return nil

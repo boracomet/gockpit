@@ -29,6 +29,7 @@ type CopyInfo struct {
 	Version  string `json:"version"`
 	Made     int64  `json:"made"`
 	Accounts int    `json:"accounts"`
+	Door     string `json:"door,omitempty"` // who needed the VPN; the network itself belongs to its server and is not in here
 }
 
 // PanelBackup says how the backups of the panel go.
@@ -116,7 +117,7 @@ func (p *Panel) WritePanel(ctx context.Context, w io.Writer) error {
 	if _, err := p.DB.ExecContext(ctx, `VACUUM INTO ?`, filepath.Join(dir, "panel.db")); err != nil {
 		return err
 	}
-	info := CopyInfo{Format: 1, Version: brand.Version, Made: p.now()}
+	info := CopyInfo{Format: 1, Version: brand.Version, Made: p.now(), Door: p.VPN().Door}
 	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users`).Scan(&info.Accounts); err != nil {
 		return err
 	}
