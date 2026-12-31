@@ -113,7 +113,13 @@ func (s *Server) watching() {
 			return out, nil
 		}
 		n, together := 0, 0
+		var list, aside []core.Finding
 		for _, f := range all {
+			if f.Aside {
+				aside = append(aside, f)
+				continue
+			}
+			list = append(list, f)
 			if f.State != core.Fine {
 				n++
 				if f.Fix != nil && !f.Alone {
@@ -121,7 +127,7 @@ func (s *Server) watching() {
 				}
 			}
 		}
-		out["findings"], out["wrong"], out["together"] = all, n, together
+		out["findings"], out["aside"], out["wrong"], out["together"] = list, aside, n, together
 		out["rescues"], _ = r.P.Rescues(ctx, r.U, r.server())
 		return out, nil
 	})
@@ -132,6 +138,47 @@ func (s *Server) watching() {
 		}
 		id, err := r.P.Repair(r.Request.Context(), r.U, r.server(), in.IDs)
 		return said("The repair has begun.", "Onarım başladı.").task(id).to(fmt.Sprintf("/doctor?server=%d", r.server())), err
+	})
+
+	s.do(admin, "/doctor/aside", func(r *req) (*Done, error) {
+		var in struct {
+			ID   string `json:"id"`
+			Back bool   `json:"back"` // it is wanted again
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		d := said("Put aside. It stands at the end of the page.", "Kenara kondu. Sayfanın sonunda duruyor.")
+		if in.Back {
+			d = said("It is back in the list.", "Yeniden listede.")
+		}
+		return d.to(fmt.Sprintf("/doctor?server=%d", r.server())), r.P.SetAside(r.Request.Context(), r.U, r.server(), in.ID, !in.Back)
+	})
+
+	s.get(admin, "/servers/:id/load", "server-load", func(r *req) (any, error) {
+		ctx := r.Request.Context()
+		x, err := r.P.Server(ctx, r.id())
+		if err != nil {
+			return nil, err
+		}
+		days, _ := strconv.Atoi(r.Query("days"))
+		if days < 1 || days > 400 {
+			days = 30
+		}
+		out := gin.H{"server": x, "days": days, "spans": []int{1, 7, 30, 90, 365}, "levels": r.P.Levels(ctx, x.ID)}
+		h, err := r.P.ServerHistory(ctx, r.U, x.ID, days)
+		if err != nil {
+			out["away"] = core.AsError(err).Msg
+		}
+		out["history"] = h
+		return out, nil
+	})
+	s.do(admin, "/servers/:id/levels", func(r *req) (*Done, error) {
+		in := r.P.Levels(r.Request.Context(), r.id()) // what is left out stays
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("Saved.", "Kaydedildi."), r.P.SetLevels(r.Request.Context(), r.U, r.id(), in)
 	})
 
 	s.get(anyone, "/notices", "notices", func(r *req) (any, error) {

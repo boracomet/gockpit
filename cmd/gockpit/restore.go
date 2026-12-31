@@ -100,7 +100,7 @@ func restorePanel(ctx context.Context, f flags) error {
 	} else if from, err = os.Open(f.args[0]); err != nil {
 		return err
 	}
-	info, err := panel.ReadPanel(from, word, fresh)
+	info, err := panel.ReadPanel(ctx, from, word, fresh)
 	if err = errors.Join(err, from.Close()); err != nil {
 		return err
 	}
@@ -130,6 +130,7 @@ func restorePanel(ctx context.Context, f flags) error {
 		return err
 	}
 	fmt.Printf("\n%s\n\n  https://%s:%d\n\n", tr("The panel is back, with its old passwords:", "Panel eski parolalarıyla geri geldi:"), address(), port)
+	fmt.Println(tr("Everybody signs in again, and programs need new app passwords.", "Herkes yeniden giriş yapar, programlar yeni uygulama parolası ister."))
 	fmt.Println(tr("Now bring the accounts back from their backups:", "Şimdi hesapları yedeklerinden geri getirin:"))
 	fmt.Printf("\n  %s restore all --yes\n\n", brand.Bin)
 	return nil

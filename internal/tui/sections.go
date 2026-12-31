@@ -28,6 +28,7 @@ func sections() []section {
 		{title: core.T("Notifications", "Bildirimler"), load: notices},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
+		{title: core.T("Sign-in", "Giriş ayarları"), load: signin},
 		{title: core.T("Servers", "Sunucular"), load: servers},
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
 		{title: core.T("Doctor", "Doktor"), load: doctor},
@@ -465,11 +466,17 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			}
 			out = append(out, x)
 		}
+		if p.Role == panel.Reseller {
+			out = append(out, field{key: "addresses", label: core.T("Own addresses of the panel", "Panel için kendi adresleri"), value: on[p.Limits.Addresses], options: yesNo(l)})
+		}
 		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)}, field{key: "soft", label: core.T("Sites stay open when the traffic is used up", "Trafik bitince siteler açık kalsın"), value: on[p.Limits.Soft], options: yesNo(l)})
 	}
 	save := func(p panel.Plan, at string) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, v map[string]string) (api.Done, error) {
 			p.Name, p.Limits.Apps, p.Limits.Shell, p.Limits.Soft = v["name"], v["apps"] == "on", v["shell"] == "on", v["soft"] == "on"
+			if _, ok := v["addresses"]; ok {
+				p.Limits.Addresses = v["addresses"] == "on"
+			}
 			if r, ok := v["role"]; ok {
 				p.Role = r
 			}
@@ -556,6 +563,20 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 		}
 		if s.State.Away == "" {
 			r.acts = append(r.acts,
+				action{title: core.T("The last 30 days", "Son 30 gün"), told: true, do: lately(c, b)},
+				action{title: core.T("When it warns…", "Ne zaman uyarır…"), fields: []field{{key: "disk", label: core.T("Disk, percent (empty: as it is, 0: never)", "Disk, yüzde (boş: olduğu gibi, 0: hiçbir zaman)")}, {key: "memory", label: core.T("Memory, for a quarter of an hour", "Bellek, on beş dakika boyunca")}, {key: "cpu", label: core.T("Processor, for a quarter of an hour", "İşlemci, on beş dakika boyunca")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+					in := map[string]int{}
+					for k, s := range v {
+						if s = strings.Trim(s, "% "); s != "" {
+							n, err := strconv.Atoi(s)
+							if err != nil {
+								return api.Done{}, core.Bad(k, core.T("Write a number.", "Bir sayı yazın."))
+							}
+							in[k] = n
+						}
+					}
+					return c.Post(ctx, b+"/levels", in)
+				}},
 				action{title: core.T("Install the security updates", "Güvenlik güncellemelerini kur"), do: post(c, b+"/updates/install", map[string]bool{"safety": true})},
 				action{title: core.T("Install all updates…", "Bütün güncellemeleri kur…"), ask: core.T("Services restart for a moment.", "Servisler kısa süre yeniden başlar."), do: post(c, b+"/updates/install", map[string]bool{"safety": false})},
 				action{title: core.T("Newest version of the panel…", "Panelin en yeni sürümü…"), ask: core.T("The panel is away for a few seconds, the websites keep running.", "Panel birkaç saniye kapalı kalır, web siteleri çalışmaya devam eder."), do: post(c, b+"/updates/self", nil)})
@@ -566,6 +587,47 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 	return []string{core.T("name", "ad").In(l), "os", "web", core.T("processor", "işlemci").In(l), core.T("memory", "bellek").In(l)}, rows, []action{{title: core.T("Add a server", "Sunucu ekle"), fields: []field{{key: "name", label: core.T("Name", "Ad")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 		return c.Post(ctx, "/servers", map[string]string{"name": v["name"]})
 	}}}, nil
+}
+
+// lately tells in a few lines how a server did.
+func lately(c *api.Client, at string) func(context.Context, map[string]string) (api.Done, error) {
+	return func(ctx context.Context, _ map[string]string) (d api.Done, err error) {
+		var v struct {
+			History engine.History `json:"history"`
+			Levels  panel.Levels   `json:"levels"`
+			Away    *core.Text     `json:"away"`
+		}
+		if err := c.Get(ctx, at+"/load?days=30", &v); err != nil {
+			return d, err
+		}
+		if v.Away != nil {
+			return d, core.Conflict(*v.Away)
+		}
+		l, h := c.Locale, v.History
+		say := func(name core.Text, value string) { d.Show = append(d.Show, api.Shown{Name: name.In(l), Value: value}) }
+		if len(h.List) == 0 {
+			say(core.T("The last 30 days", "Son 30 gün"), core.T("Nothing is written down yet.", "Henüz bir şey kaydedilmedi.").In(l))
+			return d, nil
+		}
+		end := h.List[len(h.List)-1]
+		moment := func(n int64) string { return time.Unix(n, 0).Format("2006-01-02 15:04") }
+		say(core.T("Processor", "İşlemci"), core.Tf("%.0f %% on average, busiest %s: %.0f %%", "ortalama %%%.0f, en yoğun %s: %%%.0f", h.CPU, moment(h.Most.At), h.Most.Peak).In(l))
+		say(core.T("Memory", "Bellek"), core.Tf("%s of %s on average, fullest %s: %s", "ortalama %s / %s, en dolu %s: %s", size(h.Memory), size(end.MemTotal), moment(h.Tight.At), size(h.Tight.Memory)).In(l))
+		disk := size(end.Disk) + " / " + size(end.DiskAll)
+		if h.Full > 0 {
+			disk += ", " + core.Tf("full in about %d days if it goes on like this", "böyle giderse yaklaşık %d günde dolar", h.Full).In(l)
+		}
+		say(core.T("Disk", "Disk"), disk)
+		say(core.T("Traffic", "Trafik"), core.Tf("%s in, %s out", "%s geldi, %s gitti", size(h.In), size(h.Out)).In(l))
+		level := func(n int) string {
+			if n == 0 {
+				return core.T("never", "hiçbir zaman").In(l)
+			}
+			return strconv.Itoa(n) + " %"
+		}
+		say(core.T("It warns at", "Uyarır"), core.Tf("disk %s, memory %s, processor %s", "disk %s, bellek %s, işlemci %s", level(v.Levels.Disk), level(v.Levels.Memory), level(v.Levels.CPU)).In(l))
+		return d, nil
+	}
 }
 
 func services(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
@@ -744,6 +806,7 @@ func doctor(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		at := "/doctor?server=" + itoa(s.ID)
 		var v struct {
 			Findings []core.Finding `json:"findings"`
+			Aside    []core.Finding `json:"aside"`
 			Away     *core.Text     `json:"away"`
 			Together int            `json:"together"`
 		}
@@ -761,7 +824,13 @@ func doctor(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 			if f.Fix != nil {
 				r.acts = []action{{title: core.T("Repair", "Onar"), ask: *f.Fix, do: post(c, at, map[string]any{"ids": []string{f.ID}})}}
 			}
+			if strings.HasPrefix(f.ID, core.Advice) && f.State != core.Fine {
+				r.acts = append(r.acts, action{title: core.T("I want it this way, put it aside", "Böyle kalsın, kenara koy"), do: post(c, "/doctor/aside?server="+itoa(s.ID), map[string]any{"id": f.ID})})
+			}
 			rows = append(rows, r)
+		}
+		for _, f := range v.Aside {
+			rows = append(rows, row{cells: []string{"– " + f.Title.In(l)}, note: core.T("Put aside", "Kenara kondu").In(l), acts: []action{{title: core.T("Back to the list", "Listeye geri al"), do: post(c, "/doctor/aside?server="+itoa(s.ID), map[string]any{"id": f.ID, "back": true})}}})
 		}
 		if v.Together > 0 {
 			news = append(news, action{title: core.Tf("Repair what is safe on %s (%d)", "%s: güvenli olanları onar (%d)", s.Name, v.Together), do: post(c, at, map[string]any{"ids": []string{}})})

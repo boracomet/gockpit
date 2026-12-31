@@ -22,6 +22,7 @@ type private struct {
 	Role     string `json:"role"`
 	Password string `json:"password"`
 	TOTP     string `json:"totp,omitempty"`
+	Passkey  bool   `json:"passkey,omitempty"` // the second step was a passkey and nothing else; passkeys do not come back
 	Note     string `json:"note,omitempty"`
 }
 
@@ -40,8 +41,8 @@ func (p *Panel) parcel(ctx context.Context, t *User, site int64, planned bool) (
 		Owner: core.ParcelOwner{Email: t.Email, Name: t.Name, Locale: t.Locale, Limits: t.Limits},
 		Sites: []core.ParcelSite{}, Databases: []core.ParcelDB{}, Jobs: []core.Job{}, Zones: []core.Zone{}, Mail: []core.ParcelMail{}, FTP: []core.FTPUser{}, Keys: []core.ParcelKey{}}
 	_ = p.DB.QueryRowContext(ctx, `SELECT name FROM plans WHERE id = ?`, t.Plan).Scan(&out.Owner.Plan)
-	mine := private{Role: t.Role, Password: t.password, Note: t.Note}
-	if t.TwoFactor {
+	mine := private{Role: t.Role, Password: t.password, Note: t.Note, Passkey: t.Passkeys > 0 && !t.Phone}
+	if t.Phone {
 		if mine.TOTP, err = p.Box.Open(scopeTOTP(t.ID), t.totp); err != nil {
 			return nil, err
 		}
@@ -202,6 +203,17 @@ func (p *Panel) reviveUser(ctx context.Context, u *User, v *Vault, a *core.Parce
 	}
 	if mine.Role != Customer && u.Role != Admin {
 		return n, core.ErrDenied
+	}
+	if mine.Role == Admin {
+		if err := byHand(u); err != nil {
+			return n, err
+		}
+	}
+	if mine.Passkey { // the password alone must not open what needed more before
+		if mine.Password, err = p.hasher.Hash(ctx, core.Password()); err != nil {
+			return n, err
+		}
+		log("! " + core.Tf("%s signed in with a passkey, which does not come back. Send them a link for a new password.", "%s geçiş anahtarıyla giriyordu, o geri gelmez. Yeni parola için bir bağlantı gönderin.", a.Owner.Email).In(u.Locale))
 	}
 	parent := v.Parent
 	if parent == 0 {
@@ -869,7 +881,7 @@ func (p *Panel) RestoreAll(ctx context.Context, u *User, server int64) (int64, e
 		bad := 0
 		for _, v := range all {
 			log("• " + v.Account)
-			places, err := p.reach(ctx, u, &v)
+			places, err := p.seenFor(ctx, u, &v)
 			if err != nil {
 				return err
 			}

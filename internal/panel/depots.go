@@ -169,6 +169,12 @@ func (p *Panel) openDepots(ctx context.Context) ([]Depot, error) {
 	return slices.DeleteFunc(all, func(pl Depot) bool { return pl.Off }), err
 }
 
+// far tells whether something of the administrators leaves this server.
+func (p *Panel) far(ctx context.Context) bool {
+	all, err := p.openDepots(ctx)
+	return err != nil || slices.ContainsFunc(all, func(pl Depot) bool { return pl.Kind != "local" })
+}
+
 // ownDepot finds a place that u may change.
 func (p *Panel) ownDepot(ctx context.Context, u *User, id int64) (Depot, error) {
 	pl, err := p.scanDepot(p.DB.QueryRowContext(ctx, depotCols+`l.id = ?`, id).Scan)
@@ -184,9 +190,9 @@ func (p *Panel) depotsOf(ctx context.Context, t *User) ([]Depot, error) {
 	return slices.DeleteFunc(all, func(pl Depot) bool { return !pl.serves(t) }), err
 }
 
-// reach are the places where u may see and use the backups of a vault: those the account has, and those of u where
+// seenFor are the places where u may see and use the backups of a vault: those the account has, and those of u where
 // something of the account may still lie. When the account is gone, what was above it counts.
-func (p *Panel) reach(ctx context.Context, u *User, v *Vault) ([]Depot, error) {
+func (p *Panel) seenFor(ctx context.Context, u *User, v *Vault) ([]Depot, error) {
 	t := User{Parent: v.Parent}
 	if v.User != 0 {
 		var err error
@@ -200,7 +206,7 @@ func (p *Panel) reach(ctx context.Context, u *User, v *Vault) ([]Depot, error) {
 
 // Places lists where backups of a vault can lie, as u may see them.
 func (p *Panel) Depots(ctx context.Context, u *User, v *Vault) ([]Depot, error) {
-	all, err := p.reach(ctx, u, v)
+	all, err := p.seenFor(ctx, u, v)
 	for i := range all {
 		all[i] = all[i].seenBy(u)
 	}
@@ -242,6 +248,11 @@ var ruleDepot = auth.Rule{Name: "place", Free: 10, First: 20 * time.Second, Max:
 
 // SaveDepot keeps a place once a tiny backup has gone there and back.
 func (p *Panel) SaveDepot(ctx context.Context, u *User, in Depot) (id int64, print string, err error) {
+	if u.Role == Admin { // the panel itself goes to these places, with everything it knows
+		if err := byHand(u); err != nil {
+			return 0, "", err
+		}
+	}
 	if in.Name, err = core.Line("name", in.Name, 100); err != nil {
 		return 0, "", err
 	}

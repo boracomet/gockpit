@@ -2,7 +2,7 @@ package panel
 
 import (
 	"bytes"
-	"cmp"
+
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -52,6 +52,7 @@ var Topics = []Topic{
 	{"virus", core.T("The virus scan found something", "Virüs taraması bir şey bulunca"), "", false},
 	{"login", core.T("Somebody signs in to my account from a new place", "Hesabıma yeni bir yerden giriş yapılınca"), "", false},
 	{"disk", core.T("The disk of a server is nearly full", "Bir sunucunun diski dolmak üzereyken"), Admin, false},
+	{"load", core.T("A server runs out of memory, or has too much to do", "Bir sunucunun belleği dolunca ya da işi çok yoğunlaşınca"), Admin, false},
 	{"service", core.T("A service was started again, or stopped", "Bir servis yeniden başlatılınca ya da durunca"), Admin, true},
 }
 
@@ -629,12 +630,9 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	}
 	mark := map[string]string{"down": "🔴 ", "back": "🟢 ", "warn": "🟠 "}[n.State]
 	text := strings.TrimSpace(n.Title + "\n" + n.Text)
+	home, from := p.leadTo(ctx, l.user)
 	if n.Link != "" {
-		home := p.Home(ctx)
-		if u, err := p.user(ctx, p.DB, l.user); err == nil {
-			home = cmp.Or(p.innerHome(u.Role == Admin), home)
-		}
-		n.Link = "https://" + home + n.Link
+		n.Link = p.Scheme + "://" + home + n.Link
 		text += "\n" + n.Link
 	}
 	if r := []rune(text); len(r) > 1800 { // Discord takes 2000 letters
@@ -648,7 +646,7 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	case "slack":
 		body = map[string]any{"text": slackSafe.Replace(mark + text), "unfurl_links": false}
 	case "discord":
-		body = map[string]any{"content": mark + text, "username": brand.Name, "allowed_mentions": map[string]any{"parse": []string{}}}
+		body = map[string]any{"content": mark + text, "username": from, "allowed_mentions": map[string]any{"parse": []string{}}}
 	case "address":
 		body = n
 	default:

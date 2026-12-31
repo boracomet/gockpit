@@ -150,8 +150,7 @@ func waiting(ctx context.Context) (u Updates, err error) {
 		}
 	}
 	u.Restart = exists("/run/reboot-required") || exists("/var/run/reboot-required")
-	b, _ := os.ReadFile(autoFile)
-	u.Auto = strings.Contains(string(b), `Unattended-Upgrade "1"`)
+	u.Auto = nightly(ctx)
 	return u, nil
 }
 

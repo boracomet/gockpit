@@ -13,7 +13,9 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -53,7 +55,7 @@ func (e *Engine) moves() {
 		}
 		if in.Account != "" {
 			_, err := user.Lookup(in.Account)
-			out.There = err == nil || exists(home(in.Account))
+			out.There = (err == nil || exists(home(in.Account))) && !bare(in.Account)
 		}
 		if in.Name == "" {
 			return out, nil
@@ -113,6 +115,63 @@ func (e *Engine) moves() {
 	})
 }
 
+// signposts are the folders of the signposts in an account, see core.Signposts, and the number of its other sites. A
+// signpost belongs to this server and not to the account: no backup has it, and it stays when the account goes to another
+// server.
+func signposts(account string) (dirs []string, others int, err error) {
+	all, err := loadAll[core.Site]("sites")
+	for _, s := range all {
+		switch {
+		case s.Account != account:
+		case s.ID >= core.Signposts:
+			dirs = append(dirs, s.Dir)
+		default:
+			others++
+		}
+	}
+	return dirs, others, err
+}
+
+// bare tells whether an account holds nothing here but signposts, as strip leaves it.
+func bare(account string) bool {
+	if _, err := owned(account); err != nil {
+		return false
+	}
+	posts, others, err := signposts(account)
+	if err != nil || others > 0 || len(posts) == 0 {
+		return false
+	}
+	all, err := os.ReadDir(home(account) + "/sites")
+	return err == nil && !slices.ContainsFunc(all, func(d fs.DirEntry) bool { return !slices.Contains(posts, d.Name()) })
+}
+
+// strip takes everything out of an account but its signposts. Nobody can sign in to it any more.
+func strip(ctx context.Context, a core.Account, posts []string) error {
+	root, err := os.OpenRoot(home(a.Name))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, dir := range []string{".", "sites"} {
+		all, err := fs.ReadDir(root.FS(), dir)
+		if err != nil {
+			return err
+		}
+		for _, d := range all {
+			if dir == "." && d.Name() == "sites" || dir == "sites" && slices.Contains(posts, d.Name()) {
+				continue
+			}
+			if err := root.RemoveAll(filepath.Join(dir, d.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	if err := drop(statePath("scans", a.Name)); err != nil {
+		return err
+	}
+	return applyAccount(ctx, core.Account{Name: a.Name, Suspended: true})
+}
+
 // syncFiles makes the files of an account the same as in a backup. It writes only what is different and takes away what
 // is too much, so a second round is quick. It runs with the rights of the customer.
 func syncFiles(ctx context.Context, s Source, account string) error {
@@ -135,7 +194,15 @@ func syncFiles(ctx context.Context, s Source, account string) error {
 	if !a.Shell {
 		from, to = from+"/sites", to+"/sites"
 	}
-	if err := s.do(ctx, false, job{uid: strconv.Itoa(uid), change: []string{to + ":/to"}, out: io.Discard}, "restore", "--no-lock", s.Snap+":"+from, "--target", "/to", "--overwrite", "if-changed", "--delete"); err != nil || a.Shell {
+	args := []string{"restore", "--no-lock", s.Snap + ":" + from, "--target", "/to", "--overwrite", "if-changed", "--delete"}
+	posts, _, err := signposts(a.Name)
+	if err != nil {
+		return err
+	}
+	for _, d := range posts { // not in the backup, and not too much either
+		args = append(args, "--exclude", strings.TrimPrefix("/home/sites/", from)+d)
+	}
+	if err := s.do(ctx, false, job{uid: strconv.Itoa(uid), change: []string{to + ":/to"}, out: io.Discard}, args...); err != nil || a.Shell {
 		return err
 	}
 	return s.beside(ctx, a.Name, true)

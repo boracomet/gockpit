@@ -151,7 +151,7 @@ func (p *Panel) Snaps(ctx context.Context, u *User, v *Vault, site int64) ([]Sna
 	if site != 0 {
 		where, args = where+" AND (tag NOT LIKE '%-%' OR tag LIKE '%-' || ?)", append(args, site)
 	}
-	places, err := p.reach(ctx, u, v)
+	places, err := p.seenFor(ctx, u, v)
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +433,7 @@ func (p *Panel) LookAgain(ctx context.Context, u *User, vault int64) error {
 	if err != nil {
 		return err
 	}
-	places, err := p.reach(ctx, u, &v)
+	places, err := p.seenFor(ctx, u, &v)
 	if err != nil {
 		return err
 	}
@@ -493,7 +493,7 @@ func (p *Panel) source(ctx context.Context, u *User, vault, place int64, id stri
 	if v, err = p.Vault(ctx, u, vault); err != nil {
 		return
 	}
-	places, err := p.reach(ctx, u, &v)
+	places, err := p.seenFor(ctx, u, &v)
 	if err != nil {
 		return
 	}
@@ -632,7 +632,7 @@ func (p *Panel) EraseVault(ctx context.Context, u *User, vault int64, confirm st
 
 func (p *Panel) eraseVault(ctx context.Context, u *User, v *Vault, log func(string)) error {
 	defer p.lockVault(v.ID)()
-	places, err := p.reach(ctx, u, v)
+	places, err := p.seenFor(ctx, u, v)
 	if err != nil {
 		return err
 	}

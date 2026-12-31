@@ -872,7 +872,7 @@ func (p *Panel) dropCopy(ctx context.Context, server int64, t *User, r *rest, lo
 		}
 	}
 	log("× " + t.Account)
-	if err := c.Call(ctx, "account.remove", map[string]string{"name": t.Account}, nil, log); err != nil && core.AsError(err).Code != "not_found" {
+	if err := c.Call(ctx, "account.remove", map[string]any{"name": t.Account, "post": true}, nil, log); err != nil && core.AsError(err).Code != "not_found" {
 		return err
 	}
 	if len(r.Domains) > 0 {

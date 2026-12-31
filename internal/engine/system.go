@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -39,7 +41,8 @@ type Info struct {
 // Sample is one look at the load of a machine.
 type Sample struct {
 	At       int64   `json:"at"`
-	CPU      float64 `json:"cpu"` // percent of all cores
+	CPU      float64 `json:"cpu"`            // percent of all cores
+	Peak     float64 `json:"peak,omitempty"` // the most of it, where a sample stands for a longer time
 	Memory   int64   `json:"memory"`
 	MemTotal int64   `json:"mem_total"`
 	Swap     int64   `json:"swap"`
@@ -83,6 +86,8 @@ type meters struct {
 	mu      sync.Mutex
 	minute  []Sample // every 10 seconds, one hour
 	day     []Sample // every 5 minutes, one day
+	five    blend
+	hour    blend
 	usage   []Usage
 	usageAt time.Time
 	work    map[string]effort
@@ -157,10 +162,13 @@ func (e *Engine) system() {
 		defer e.mu.Unlock()
 		return nil, applyAccount(ctx, in)
 	})
-	add(e, "account.remove", func(ctx context.Context, in Named, log func(string)) (any, error) {
+	add(e, "account.remove", func(ctx context.Context, in struct {
+		Name string
+		Post bool // its signposts stay, see core.Signposts
+	}, log func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		return nil, e.removeAccount(ctx, in.Name)
+		return nil, e.removeAccount(ctx, in.Name, in.Post)
 	})
 	add(e, "account.usage", func(ctx context.Context, in struct{ Fresh bool }, _ func(string)) (any, error) {
 		meter.mu.Lock()
@@ -274,21 +282,39 @@ func (m *meters) sample(before counters) counters {
 		f, _, _ := strings.Cut(string(b), " ")
 		s.Load, _ = strconv.ParseFloat(f, 64)
 	}
+	five, hour, ends, whole := m.take(s)
+	var err error
+	if ends {
+		err = fives.keep(five)
+	}
+	if whole {
+		err = errors.Join(err, hours.keep(hour))
+	}
+	if err != nil {
+		slog.Warn("the load is not written down", "err", err)
+	}
+	return now
+}
+
+// take puts a sample into the lists, and tells when five minutes or an hour are complete.
+func (m *meters) take(s Sample) (five, hour Sample, ends, whole bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.minute = append(m.minute, s); len(m.minute) > 360 {
 		m.minute = m.minute[1:]
 	}
-	if n := len(m.day); n == 0 || s.At-m.day[n-1].At >= 300 {
-		if m.day = append(m.day, s); len(m.day) > 288 {
+	if five, ends = m.five.add(s, fives.step); ends {
+		if m.day = append(m.day, five); len(m.day) > 288 {
 			m.day = m.day[1:]
 		}
+		hour, whole = m.hour.add(five, hours.step)
 	}
-	return now
+	return five, hour, ends, whole
 }
 
 // Watch measures the machine and looks after its services until ctx ends.
 func (e *Engine) Watch(ctx context.Context) {
+	meter.recall(time.Now().Unix())
 	before := readCounters()
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
@@ -550,8 +576,9 @@ func endAll(ctx context.Context, name string, uid int) {
 	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
 }
 
-func (e *Engine) removeAccount(ctx context.Context, name string) error {
-	if _, err := owned(name); err != nil {
+func (e *Engine) removeAccount(ctx context.Context, name string, post bool) error {
+	a, err := owned(name)
+	if err != nil {
 		return err
 	}
 	uid, _, err := idsOf(name)
@@ -563,7 +590,7 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 		return err
 	}
 	for _, s := range sites {
-		if s.Account == name {
+		if s.Account == name && !(post && s.ID >= core.Signposts) {
 			if err := e.removeSite(ctx, s.ID, true); err != nil {
 				return err
 			}
@@ -573,6 +600,9 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 		return err
 	}
 	endAll(ctx, name, uid)
+	if posts, _, err := signposts(name); err != nil || len(posts) > 0 {
+		return errors.Join(err, strip(ctx, a, posts))
+	}
 	// Root never follows a link here: RemoveAll removes the links themselves.
 	if err := os.RemoveAll(home(name)); err != nil {
 		return err

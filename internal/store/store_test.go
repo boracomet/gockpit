@@ -10,7 +10,7 @@ import (
 // Servers that run an older version have done the first steps already. One that changed or moved would break their update.
 func TestSteps(t *testing.T) {
 	done := []string{
-		"494042f6", "9f9859bf", "49260dfa", "e7bd6cc8", "0b07e48d", "d5eac169", "48197c8f", "de188bcd", "76ec5acb",
+		"494042f6", "9f9859bf", "49260dfa", "e7bd6cc8", "0b07e48d", "d5eac169", "40add488", "48197c8f", "de188bcd", "76ec5acb",
 	}
 	if len(steps) < len(done) {
 		t.Fatalf("%d steps, there were %d", len(steps), len(done))

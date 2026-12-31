@@ -24,11 +24,15 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Import from cPanel, Plesk and CyberPanel archives: sites, databases, mailboxes with mail and most passwords, DNS, scheduled tasks, FTP; from CloudPanel and anything else the files over SFTP or FTP and an SQL dump. It shows first what was found and what cannot come along; then it goes into an account that is there, or a new customer is made from it. Archives are read by a program of its own with little memory and no rights, so a prepared one cannot harm the server. Built after the public documentation; no archive of a real panel was tried yet
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
-- Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
+- Resellers have addresses of their own for the panel, with own certificate, name and logo; only they and their customers sign in there; the administrator adds them or lets the reseller do it
+- Sign-in with passkeys and with Google (each reseller with an own Google client; not tried with the real Google yet), two-step sign-in with an app or a passkey, recovery codes; passkeys and Google need the name of the panel, so not at its address in the VPN; the second step can be a duty for staff, for everybody or for the customers of a reseller
+- Sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - The panel behind a VPN, for those who want it: WireGuard on this server with one click, a key for each device as a QR code or a file with steps for iPhone, Android, Mac, Windows and Linux, or a VPN that is there already (Tailscale, a company, a fixed address). Only administrators need it, or everybody. It closes only for somebody who came through, for a minute at first, and `gockpit vpn off` opens it again
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
-- Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
+- Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, load of a server, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
 - A doctor that finds what is wrong and repairs it after saying how: services, settings of the web server, ports, disk, firewall, clock, security updates, spare memory, files and rights of sites, certificates, its own database, leftovers; a small one for customers and their sites
+- Advice of the doctor about safety, each piece with a reason and, where it is safe, a button: root by password, firewall off, databases open to everybody, updates by hand, a restart that waits, a system or a PHP whose end has come, administrators without a second step, no name, no backup elsewhere. What somebody wants to keep goes aside
+- History of a server for a day, a week, a month, three months or a year: processor, memory, disk and traffic, the busiest moment, and in how many days the disk is full. Own levels for warnings about disk, memory and processor
 - A watchdog: services that crash come back, those that hang are restarted at most three times an hour, what you stop stays stopped
 - Updates of the system by hand or, for security, every night
 - New versions of the panel itself: signed, fetched from the page, the command line or at night, or from a file you bring; the old one comes back with its data when the new one does not answer. There is no published version yet
@@ -51,11 +55,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
 | Terminal in the browser | C P | next |
-| History of a server over weeks, own levels for warnings, security advice | C P Y L | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | DNS: template, more kinds, import, second server | C P Y | next |
-| Own name and logo for resellers, feature lists, own limits per customer | C P | next |
-| Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
+| Feature lists, own limits per customer | C P | next |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |
 | Billing with other programs (Blesta, HostBill), one-click sign-in from WHMCS | C P Y | later |

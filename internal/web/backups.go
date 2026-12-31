@@ -1,7 +1,6 @@
 package web
 
 import (
-	"io"
 	"slices"
 	"time"
 
@@ -259,18 +258,11 @@ func (s *Server) backups() {
 		return said("Write this password down on paper and keep it away from this server. Without it the backups cannot be opened.", "Bu parolayı kâğıda yazın ve bu sunucudan ayrı bir yerde saklayın. O olmadan yedekler açılamaz.").secret(core.T("Password for the panel's backups", "Panel yedeklerinin parolası").In(r.U.Locale), word), err
 	})
 	s.router.GET("/backups/panel/file", s.in(admin, func(r *req) error {
-		// Without a password there is nothing to send, and that has to be said before the download begins.
-		b, err := r.P.PanelBackup(r.Request.Context(), r.U)
+		f, err := r.P.PanelFile(r.Request.Context(), r.U)
 		if err != nil {
 			return err
 		}
-		if !b.On {
-			return core.Conflict(core.T("Make a password for these backups first.", "Önce bu yedekler için bir parola oluşturun."))
-		}
-		pr, pw := io.Pipe()
-		go func() { pw.CloseWithError(r.P.WritePanel(r.Request.Context(), pw)) }()
-		r.P.Audit(r.Request.Context(), r.U, "backup.download", "panel")
-		return send(r.Context, pr, brand.Bin+"-panel-"+time.Now().Format("2006-01-02")+".backup", "")
+		return send(r.Context, f, brand.Bin+"-panel-"+time.Now().Format("2006-01-02")+".backup", "")
 	}))
 	s.do(admin, "/backups/all", func(r *req) (*Done, error) {
 		in := struct {

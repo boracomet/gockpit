@@ -1,11 +1,11 @@
 {{define "title"}}{{t "Sign in" "Giriş yap"}}{{end}}
-{{define "main"}}<div>{{logo}}<h1>{{t "Sign in" "Giriş yap"}}</h1></div>
+{{define "main"}}<div>{{template "mark" .}}<h1>{{t "Sign in" "Giriş yap"}}</h1>{{if .Entrance.Owner}}<p class="dim">{{.Entrance.Name}}</p>{{end}}</div>
 <form method="post" action="/login" class="fields" data-plain>
 	{{with .D.error}}<p class="err" role="alert">{{tx .Msg}}</p>{{end}}
 	<input type="hidden" name="next" value="{{.D.next}}">
 	{{template "field" (dict "name" "email" "label" (t "E-mail" "E-posta") "type" "email" "value" .D.email "auto" "username" "need" true "focus" (not .D.email))}}
 	{{template "field" (dict "name" "password" "label" (t "Password" "Parola") "type" "password" "auto" "current-password" "need" true "focus" (ne .D.email ""))}}
-	{{with .D.error}}{{if or (eq .Code "code_needed") (eq .Code "wrong_code")}}{{template "field" (dict "name" "code" "label" (t "Code from your phone" "Telefonunuzdaki kod") "auto" "one-time-code" "hint" (t "Or one of your recovery codes" "Ya da kurtarma kodlarınızdan biri"))}}{{end}}{{end}}
 	<button class="main">{{t "Sign in" "Giriş yap"}}</button>
 	<p class="dim"><a href="/forgot">{{t "I forgot my password" "Parolamı unuttum"}}</a></p>
-</form>{{end}}
+</form>
+{{if or .D.google .D.passkey}}<div class="ways">{{if .D.passkey}}<button type="button" data-passkey="/login/passkey" data-next="{{.D.next}}" hidden>{{icon "key"}}{{t "Sign in with a passkey" "Geçiş anahtarıyla giriş yap"}}</button>{{end}}{{if .D.google}}<a class="btn" href="/login/google?next={{.D.next}}">{{icon "person"}}{{t "Sign in with Google" "Google ile giriş yap"}}</a>{{end}}</div>{{end}}{{end}}

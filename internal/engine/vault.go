@@ -180,6 +180,13 @@ func saveAccount(ctx context.Context, in saveArgs, log func(string)) (any, error
 	for _, t := range in.Tags {
 		args = append(args, "--tag", t)
 	}
+	posts, _, err := signposts(a)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range posts {
+		args = append(args, "--exclude", "/home/sites/"+d)
+	}
 	for _, p := range in.Leave {
 		if p, err = core.PlainPath("path", p); err != nil {
 			return nil, err
@@ -588,7 +595,7 @@ type filesArgs struct {
 }
 
 // inside runs a line of our own as somebody else, who sees only one folder of all homes and mailboxes.
-func inside(ctx context.Context, name, dir, line string, args []string, in io.Reader) error {
+func within(ctx context.Context, name, dir, line string, args []string, in io.Reader) error {
 	run := []string{"--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--uid=" + name, "--gid=" + name, "--working-directory=" + dir}
 	if name != "vmail" {
 		run = append(run, "--slice="+slice(name))
@@ -660,7 +667,7 @@ func restoreFiles(ctx context.Context, in filesArgs, log func(string)) error {
 	defer pr.Close()
 	if !dir {
 		go func() { pw.CloseWithError(in.file(ctx, "/home/"+from, pw)) }()
-		return inside(ctx, in.Account, home(in.Account), `mkdir -p -- "$1" && cd -- "$1" && rm -rf -- "$2" && cat > "$2"`, []string{path.Dir(to), path.Base(to)}, pr)
+		return within(ctx, in.Account, home(in.Account), `mkdir -p -- "$1" && cd -- "$1" && rm -rf -- "$2" && cat > "$2"`, []string{path.Dir(to), path.Base(to)}, pr)
 	}
 	go func() { pw.CloseWithError(in.tar(ctx, "/home/"+from, pw)) }()
 	args := []string{to}
@@ -673,7 +680,7 @@ func restoreFiles(ctx context.Context, in filesArgs, log func(string)) error {
 		}
 	}
 	const line = `to=$1; shift; for d; do [ ! -d "$d" ] || (cd -- "$d" && find . -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf -- {} +) || exit; done; mkdir -p -- "$to" && cd -- "$to" && `
-	return inside(ctx, in.Account, home(in.Account), line+unpack+"--no-overwrite-dir", args, pr)
+	return within(ctx, in.Account, home(in.Account), line+unpack+"--no-overwrite-dir", args, pr)
 }
 
 // beside brings back what lies next to "sites" in the home folder of a customer without a command line. That folder
@@ -720,7 +727,7 @@ func (s *Source) beside(ctx context.Context, account string, clean bool) error {
 		}
 		pr, pw := io.Pipe()
 		go func() { pw.CloseWithError(read(ctx, "/home/"+x.Name, pw)) }()
-		err = inside(ctx, account, home(account), line, []string{x.Name}, pr)
+		err = within(ctx, account, home(account), line, []string{x.Name}, pr)
 		_ = pr.Close()
 		if err != nil {
 			return err
@@ -873,7 +880,7 @@ func putMail(ctx context.Context, to string, r io.Reader) error {
 	fr, fw := io.Pipe()
 	defer fr.Close()
 	go func() { fw.CloseWithError(onlyNew(fw, r, have)) }()
-	return inside(ctx, "vmail", vmail, `cd -- "$1" && `+unpack+`--skip-old-files`, []string{to}, fr)
+	return within(ctx, "vmail", vmail, `cd -- "$1" && `+unpack+`--skip-old-files`, []string{to}, fr)
 }
 
 // message is the name of a message without the marks for read, answered and so on.

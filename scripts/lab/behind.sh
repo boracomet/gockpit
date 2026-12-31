@@ -31,6 +31,7 @@ for w in "$@"; do
 		n="$w${only:+ only Cloudflare}"
 		site 901 schild.test proxy "$P,\"sign\":true$only"; site 902 neu.test static "$B$only"; site 903 neu-app.test proxy "$P$B$only"
 		echo merhaba > /home/ali/sites/neu.test/public/a.txt; chown ali: /home/ali/sites/neu.test/public/a.txt
+		sleep 1 # Nginx answers with the old settings for a moment
 		late "$n ready" "$V." from $OLD neu-app.test -H "X-Forwarded-For: $V"
 		# The old server
 		ok "$n old: through Cloudflare" "cf=None for=$V." from $CF schild.test -H "CF-Connecting-IP: $V" -H "X-Forwarded-For: 9.9.9.9, $V"

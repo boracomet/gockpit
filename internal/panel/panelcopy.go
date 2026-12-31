@@ -3,6 +3,7 @@ package panel
 import (
 	"archive/tar"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/lockbox"
+	"github.com/boracomet/gockpit/internal/store"
 )
 
 // The backup of the panel itself: its database and its keys in one file, locked with a password the administrator
@@ -59,8 +61,8 @@ func (p *Panel) PanelBackup(ctx context.Context, u *User) (b PanelBackup, err er
 
 // NewPanelPassword makes a password and shows it once. Backups with an old one are deleted once there are new ones.
 func (p *Panel) NewPanelPassword(ctx context.Context, u *User) (string, error) {
-	if u.Role != Admin {
-		return "", core.ErrDenied
+	if err := wholePanel(u); err != nil {
+		return "", err
 	}
 	old := p.panelPassword(ctx)
 	word := lockbox.Password()
@@ -90,8 +92,31 @@ func (p *Panel) NewPanelPassword(ctx context.Context, u *User) (string, error) {
 
 var errNoPassword = core.Conflict(core.T("Make a password for these backups first.", "Önce bu yedekler için bir parola oluşturun."))
 
-// WritePanel writes the locked file.
-func (p *Panel) WritePanel(ctx context.Context, w io.Writer) error {
+// wholePanel says who may have to do with a copy of the panel. The passwords and keys of everybody are in it, so a program
+// with an app password may not.
+func wholePanel(u *User) error {
+	if u.Role != Admin {
+		return core.ErrDenied
+	}
+	return byHand(u)
+}
+
+// PanelFile is the locked file for somebody who wants to keep it themselves.
+func (p *Panel) PanelFile(ctx context.Context, u *User) (io.ReadCloser, error) {
+	if err := wholePanel(u); err != nil {
+		return nil, err
+	}
+	if p.panelPassword(ctx) == "" { // that has to be said before the download begins
+		return nil, errNoPassword
+	}
+	p.Audit(ctx, u, "backup.download", "panel")
+	r, w := io.Pipe()
+	go func() { w.CloseWithError(p.writePanel(ctx, w)) }()
+	return r, nil
+}
+
+// writePanel writes the locked file.
+func (p *Panel) writePanel(ctx context.Context, w io.Writer) error {
 	word := p.panelPassword(ctx)
 	if word == "" {
 		return errNoPassword
@@ -152,7 +177,7 @@ func (p *Panel) WritePanel(ctx context.Context, w io.Writer) error {
 }
 
 // ReadPanel opens such a file and puts its content into dir.
-func ReadPanel(r io.Reader, word, dir string) (info CopyInfo, err error) {
+func ReadPanel(ctx context.Context, r io.Reader, word, dir string) (info CopyInfo, err error) {
 	box, err := lockbox.NewReader(r, word)
 	if errors.Is(err, lockbox.ErrFormat) {
 		return info, core.Conflict(core.T("This file is not a backup of the panel.", "Bu dosya bir panel yedeği değil."))
@@ -199,7 +224,28 @@ func ReadPanel(r io.Reader, word, dir string) (info CopyInfo, err error) {
 	if info.Format != 1 || wanted["panel.db"] || wanted["secret.key"] {
 		return info, core.Conflict(core.T("This backup is not complete, or a newer version made it.", "Bu yedek eksik ya da daha yeni bir sürüm yapmış."))
 	}
-	return info, nil
+	return info, lockOut(ctx, filepath.Join(dir, "panel.db"))
+}
+
+// lockOut takes out of a copy what would let somebody in without their password: whoever was signed out, or lost an app
+// password or a link after the copy was made, would get in again. Second steps, passkeys and the accounts at Google stay,
+// because without them a password alone would open more than before. The VPN and the ways to the addresses of resellers
+// were on the old server and are made anew.
+func lockOut(ctx context.Context, file string) error {
+	db, err := store.Open(ctx, file)
+	if err != nil {
+		return err
+	}
+	err = store.Tx(ctx, db, func(tx *sql.Tx) error {
+		for _, q := range []string{`DELETE FROM sessions`, `DELETE FROM tokens`, `DELETE FROM resets`, `DELETE FROM settings WHERE key = 'vpn'`,
+			`UPDATE addresses SET cert_until = 0, cert_try = 0, cert_error = ''`} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return errors.Join(err, db.Close())
 }
 
 // copyPanel sends the file to every place.
@@ -230,7 +276,7 @@ func (p *Panel) copyPanel(ctx context.Context, log func(string)) error {
 			}
 			r, w := io.Pipe()
 			defer r.Close()
-			go func() { w.CloseWithError(p.WritePanel(ctx, w)) }()
+			go func() { w.CloseWithError(p.writePanel(ctx, w)) }()
 			return c.Put(ctx, "vault.put", url.Values{"ticket": {ticket}}, r)
 		}()
 		if err == nil {
@@ -254,8 +300,8 @@ func (p *Panel) copyPanel(ctx context.Context, log func(string)) error {
 
 // CopyPanel does it now.
 func (p *Panel) CopyPanel(ctx context.Context, u *User) (int64, error) {
-	if u.Role != Admin {
-		return 0, core.ErrDenied
+	if err := wholePanel(u); err != nil {
+		return 0, err
 	}
 	if p.panelPassword(ctx) == "" {
 		return 0, errNoPassword

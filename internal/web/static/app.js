@@ -20,7 +20,7 @@ async function call(url, options = {}) {
 		throw { text: words.offline }
 	}
 	const d = await r.json().catch(() => ({}))
-	if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search); throw {} }
+	if (r.status === 401 && !options.stay) { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search); throw {} }
 	if (!r.ok) throw d.error ?? { text: words.failed }
 	return d
 }
@@ -33,7 +33,7 @@ document.addEventListener("click", e => {
 	if (b = at("[data-open]")) {
 		const d = document.getElementById(b.dataset.open)
 		if (b.dataset.fill) fillForm($("form", d), JSON.parse(b.dataset.fill))
-		if (b.dataset.act) $("form", d).setAttribute("action", b.dataset.act)
+		if (b.dataset.action) $("form", d).setAttribute("action", b.dataset.action)
 		open(d)
 	} else if (b = at("[data-close]")) b.closest("dialog").close()
 	else if (e.target.tagName === "DIALOG" && !["secrets"].includes(e.target.id)) {
@@ -44,6 +44,7 @@ document.addEventListener("click", e => {
 		navigator.clipboard.writeText(text).then(() => { const old = b.textContent; b.textContent = words.copied; setTimeout(() => b.textContent = old, 1500) })
 	} else if (at("[data-menu]")) document.body.classList.toggle("menu")
 	else if (at("[data-search]")) search()
+	else if (b = at("[data-passkey]")) showKey(b)
 	else if (at("[data-theme-next]")) {
 		const order = ["", "light", "dark"], now = document.documentElement.dataset.theme ?? ""
 		const next = order[(order.indexOf(now) + 1) % 3]
@@ -351,7 +352,50 @@ function picked(i) {
 	for (const f of $$("form[data-paths]")) for (const x of on) { const h = el("input"); h.type = "hidden"; h.name = "paths"; h.value = x.value; f.append(h) }
 }
 
+// Passkeys. Bytes travel as base64url.
+const toBytes = s => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0))
+const toText = b => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
+const keyList = ids => (ids ?? []).map(id => ({ type: "public-key", id: toBytes(id) }))
+const send = (url, data) => call(url, { method: "POST", stay: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) })
+const keyError = err => err instanceof DOMException ? { text: err.name === "InvalidStateError" ? words.havekey : words.nokey } : err
+
+// Signing in with one, or using it as the second step
+async function showKey(b) {
+	$$(".gate .err").forEach(x => x.remove())
+	b.disabled = true
+	try {
+		const q = (await send("/login/passkey/start", { second: "second" in b.dataset })).data
+		const k = await navigator.credentials.get({ publicKey: { challenge: toBytes(q.challenge), rpId: q.host, timeout: q.timeout, userVerification: "required", allowCredentials: keyList(q.have) } })
+		const r = k.response
+		const d = await send(b.dataset.passkey, { id: toText(k.rawId), client: toText(r.clientDataJSON), data: toText(r.authenticatorData), sign: toText(r.signature), handle: r.userHandle ? toText(r.userHandle) : "", next: b.dataset.next ?? "" })
+		location.href = d.go
+	} catch (err) {
+		b.disabled = false
+		const p = el("p", keyError(err).text, "err")
+		p.role = "alert"
+		b.after(p)
+	}
+}
+
 const handlers = {
+	// The browser makes a passkey, the panel keeps the public half of it
+	async passkey(d, f) {
+		const q = d.data
+		try {
+			const k = await navigator.credentials.create({ publicKey: {
+				challenge: toBytes(q.challenge), rp: { id: q.host, name: q.name }, user: { id: toBytes(q.user.id), name: q.user.email, displayName: q.user.name || q.user.email },
+				pubKeyCredParams: q.algorithms.map(alg => ({ type: "public-key", alg })), timeout: q.timeout, attestation: "none", excludeCredentials: keyList(q.have),
+				authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+			} })
+			const done = await send("/account/passkeys", { name: f.elements.name.value, id: toText(k.rawId), client: toText(k.response.clientDataJSON), object: toText(k.response.attestationObject) })
+			f.closest("dialog").close()
+			f.reset()
+			if (done.show) await secrets(done)
+			else toast(done.message)
+			if (done.go !== location.pathname) location.href = done.go
+			else await fresh()
+		} catch (err) { wrong(f, keyError(err)) }
+	},
 	// The answer of a database
 	result(d, f) {
 		const box = $("#result")
@@ -401,6 +445,7 @@ function setup() {
 	timers.clear()
 	$$("form").forEach(depend)
 	if ($(".files")) picked()
+	if (window.PublicKeyCredential) $$("[data-passkey], [data-keys]").forEach(x => x.hidden = false)
 	$$("[data-refresh]").forEach(x => timers.add(setInterval(async () => {
 		if (document.hidden || $("dialog[open]")) return
 		const u = new URL(location.href)
