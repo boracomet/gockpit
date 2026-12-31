@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	gockpit "github.com/boracomet/gockpit/integrations/golang"
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/web"
 )
@@ -230,6 +231,28 @@ func deleteTwice(t *testing.T, p person) int64 {
 		t.Errorf("one account is deleted by two tasks: %v", tasks)
 	}
 	return id
+}
+
+// Many shops pause all late accounts in one minute, and an old password on the same server must not stop them.
+func TestShopInAHurry(t *testing.T) {
+	shop, ctx := connect(t, "ege@ajans.example"), context.Background()
+	held := false
+	for range 15 {
+		_, err := here.Panel.ByToken(ctx, "gp_old", "198.51.100.7")
+		held = held || core.AsError(err).Status == 429
+	}
+	if !held {
+		t.Error("wrong app passwords are never slowed down")
+	}
+	var g sync.WaitGroup
+	for range 40 {
+		g.Go(func() {
+			if _, err := here.Panel.ByToken(ctx, shop.password, "198.51.100.7"); err != nil {
+				t.Errorf("the right one is held up: %v", err)
+			}
+		})
+	}
+	g.Wait()
 }
 
 func TestKits(t *testing.T) {

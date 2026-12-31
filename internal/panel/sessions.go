@@ -635,20 +635,21 @@ func (p *Panel) RemoveToken(ctx context.Context, u *User, id int64) error {
 }
 
 func (p *Panel) ByToken(ctx context.Context, token, ip string) (*User, error) {
-	if wait := p.limit.Take(ruleNet, "token "+auth.Network(ip)); wait > 0 {
-		return nil, tooMany(wait)
-	}
+	// Nobody guesses 30 random letters, so only wrong ones are counted. A shop that pauses many accounts at once, or that
+	// shares its address with a program whose password is an old one, is never held up.
 	var id, user, used int64
 	var readonly bool
 	var name, scope string
 	err := p.DB.QueryRowContext(ctx, `SELECT id, user, name, readonly, scope, used FROM tokens WHERE hash = ?`, auth.HashToken(token)).Scan(&id, &user, &name, &readonly, &scope, &used)
 	if errors.Is(err, sql.ErrNoRows) {
+		if wait := p.limit.Take(ruleNet, "token "+auth.Network(ip)); wait > 0 {
+			return nil, tooMany(wait)
+		}
 		return nil, core.ErrLogin
 	}
 	if err != nil {
 		return nil, err
 	}
-	p.limit.Refund(ruleNet, "token "+auth.Network(ip))
 	u, err := p.user(ctx, p.DB, user)
 	if err != nil {
 		return nil, err
