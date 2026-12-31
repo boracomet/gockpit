@@ -391,6 +391,9 @@ func (p *Panel) putSignpost(ctx context.Context, a Address, cert, key string) er
 			return err
 		}
 	}
+	if err := p.Away(ctx, root.ID); err != nil { // it is paused, and the next try finds the certificate
+		return err
+	}
 	if root.Server != 1 { // the account has moved, and here it holds nothing but signposts
 		err = c.Call(ctx, "account.apply", core.Account{Name: root.Account, Suspended: true}, nil, nil)
 	} else {
