@@ -190,7 +190,7 @@ func postfixSettings() []string {
 		"smtpd_relay_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination",
 		"smtpd_sender_login_maps = texthash:" + postfixDir + "/senders", "smtpd_milters = inet:127.0.0.1:11332", "non_smtpd_milters = $smtpd_milters", "milter_default_action = accept",
 		"mynetworks = 127.0.0.0/8 [::1]/128", "smtpd_client_connection_rate_limit = 60",
-		"smtpd_end_of_data_restrictions = check_policy_service unix:" + limitSocket + ", check_policy_service { unix:" + limitSocket + ", policy_context=" + copyContext + " }", "smtpd_policy_service_default_action = DUNNO", "authorized_submit_users = root, vmail", "anvil_rate_time_unit = 60s",
+		"smtpd_end_of_data_restrictions = check_policy_service unix:" + limitSocket + ", check_policy_service { unix:" + limitSocket + ", policy_context=" + copyContext + " }", "smtpd_policy_service_default_action = DUNNO", "authorized_submit_users = root, vmail", "authorized_mailq_users = root", "authorized_flush_users = root", "anvil_rate_time_unit = 60s",
 	}, append(waysSettings(), listsSettings()...)...)
 }
 
@@ -222,7 +222,11 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 	}
 	for _, f := range needed {
 		if !exists(f) {
-			if _, err := write(f, "", 0o644); err != nil {
+			group := "dovecot"
+			if strings.HasPrefix(f, postfixDir) {
+				group = "postfix"
+			}
+			if _, err := writeFor(f, "", 0o640, groupOf(group)); err != nil {
 				return false, err
 			}
 		}
@@ -558,6 +562,10 @@ namespace inbox {
   }
 }
 service lmtp {
+  # Open to everybody by default: any website could put letters into any mailbox, past the filter and the limits.
+  unix_listener lmtp {
+    mode = 0600
+  }
   unix_listener /var/spool/postfix/private/dovecot-lmtp {
     mode = 0600
     user = postfix
