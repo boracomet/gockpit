@@ -191,3 +191,16 @@ func TestWatch(t *testing.T) {
 		t.Error(x)
 	}
 }
+
+// A dump of PostgreSQL 17 goes into an older one, and nothing that is data is touched.
+func TestDumpForOlder(t *testing.T) {
+	const line = "SET transaction_timeout = 0;\n"
+	head := "--\n-- PostgreSQL database dump\n--\n\nSET lock_timeout = 0;\n"
+	rest := "SET client_encoding = 'UTF8';\n\nCREATE TABLE t (b text);\nCOPY t (b) FROM stdin;\n" + line + strings.Repeat("armut\n", 5000) + "\\.\n"
+	for in, want := range map[string]string{head + line + rest: head + rest, head + rest: head + rest, "": "", "COPY t (b) FROM stdin;\n" + line: "COPY t (b) FROM stdin;\n" + line} {
+		got, err := io.ReadAll(forOlder(strings.NewReader(in)))
+		if err != nil || string(got) != want {
+			t.Errorf("%v: %d bytes instead of %d: %.300q", err, len(got), len(want), got)
+		}
+	}
+}

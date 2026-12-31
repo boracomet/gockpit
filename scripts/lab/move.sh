@@ -16,7 +16,7 @@ mails() { docker exec "$1" doveadm fetch -u info@evim.test hdr mailbox INBOX 2>/
 cert() { A sh -c "echo | openssl s_client -connect $1:443 -servername evim.test 2>/dev/null | openssl x509 -noout -fingerprint"; }
 
 part "two servers"
-A bash -c '. /root/lab/lib.sh; ready'; for p in mail dns postgresql ftp; do ok "install $p" Done. g software install $p; done
+A bash -c '. /root/lab/lib.sh; ready'; for p in mariadb mail dns postgresql ftp; do ok "install $p" Done. g software install $p; done
 J=$(g servers add iki | grep -o 'gockpit join .*' | head -1); [ -n "$J" ] || no "there is no command that joins a server"
 B sh -c "echo $IP1 panel.lab >> /etc/hosts"; ok join "Done." B sh -c "$J --en"; late joined iki g servers
 
@@ -54,7 +54,7 @@ ok direct on=iki at $IP2 evim.test /tick.php; ok through on=iki at $IP1 evim.tes
 ok pg-there armut g databases query ali_peski "select * from t"; [ "$(cert $IP2)" = "$C" ] && echo "ok   same-certificate" || no "another certificate"
 ok login "auth succeeded" B doveadm auth test info@evim.test Kutu-Parola-2026x; [ "$(mails "$two" once)" = 1 ] && echo "ok   mail-there" || no "$(mails "$two" once) mails instead of 1"
 for s in $IP1 $IP2; do ok "dns at $s" $IP2 A dig +short @$s evim.test A; [ "$(A dig +short @$s TXT panel._domainkey.evim.test)" = "$K" ] || no "another key signs mail at $s"; done
-ok cron-there "php -v" B crontab -l -u ali; bad cron-gone A sh -c 'crontab -l -u ali | grep "php -v"'; late ftp-there evim.test A curl -sk --ssl-reqd -u ali-dosya:Dosya-Parola-2026x "ftp://$IP2/"
+ok cron-there "php -v" B sh -c "cat /etc/gockpit/state/cron/*"; bad cron-gone A sh -c 'grep "php -v" /etc/gockpit/state/cron/*'; late ftp-there evim.test A curl -sk --ssl-reqd -u ali-dosya:Dosya-Parola-2026x "ftp://$IP2/"
 A sh -c "printf 'Subject: late\n\nmerhaba\n' | gockpit sendmail -f info@lab.test info@evim.test"
 for _ in $(seq 40); do [ "$(mails "$two" late)" = 1 ] && break; sleep 10; done; [ "$(mails "$two" late)" = 1 ] && echo "ok   late-mail" || no "mail that reached the old server did not follow"
 ok backups-there "" g backups ali; ok backup-there Done. g backup ali; bad twice g accounts move ali@lab.test panel.lab; ok old-listed ali@lab.test g accounts old

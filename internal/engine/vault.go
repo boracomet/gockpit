@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -715,7 +716,30 @@ func restoreDB(ctx context.Context, in dbArgs) error {
 	if err != nil {
 		return err
 	}
+	if in.To.Engine == "postgresql" {
+		r = forOlder(r)
+	}
 	return loadDB(ctx, in.To, r, true)
+}
+
+// forOlder takes a setting out of the beginning of a dump that PostgreSQL 17 writes and older ones do not know. Debian 13
+// has the newer one and Debian 12 the older one.
+func forOlder(r io.Reader) io.Reader {
+	b := bufio.NewReaderSize(r, 4<<10)
+	head, _ := b.Peek(4 << 10)
+	at := 0
+	for line := range bytes.Lines(head) {
+		if bytes.HasPrefix(line, []byte("CREATE ")) || bytes.HasPrefix(line, []byte("COPY ")) || bytes.HasPrefix(line, []byte("INSERT ")) {
+			break // from here on it may be data
+		}
+		if string(line) == "SET transaction_timeout = 0;\n" {
+			start := bytes.Clone(head[:at])
+			_, _ = b.Discard(at + len(line))
+			return io.MultiReader(bytes.NewReader(start), b)
+		}
+		at += len(line)
+	}
+	return b
 }
 
 // existingDB makes a database and its user when they are missing. A hash gives the user the password it had.

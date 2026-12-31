@@ -12,7 +12,7 @@ late cpanel-page "db=elma in goc_wp" page eski.test; ok cpanel-addon dukkan-sayf
 ok cpanel-login "auth succeeded" doveadm auth test info@eski.test Eski-Parola-2026x; ok cpanel-mail "tasindi" doveadm fetch -u info@eski.test hdr mailbox INBOX; ok cpanel-mail-gz "selam" doveadm fetch -u info@eski.test text mailbox Sent
 late cpanel-dns 192.0.2.99 dig +short @127.0.0.1 uzak.eski.test; ok cpanel-dns-here "$(hostname -I | awk '{ print $1 }')" dig +short @127.0.0.1 eski.test; ok cpanel-dkim "v=DKIM1" dig +short @127.0.0.1 TXT panel._domainkey.eski.test
 dig +short @127.0.0.1 cpanel.eski.test | grep -q . && no "a name of the old panel is still there"
-ok cpanel-forward satis@eski.test c mail; ok cpanel-cron "15 4" crontab -l -u goc; ok cpanel-cron-path "/home/goc/sites/eski.test/public" crontab -l -u goc
+ok cpanel-forward satis@eski.test c mail; ok cpanel-cron "15 4" sh -c "cat /etc/gockpit/state/cron/*"; ok cpanel-cron-path "/home/goc/sites/eski.test/public" sh -c "cat /etc/gockpit/state/cron/*"
 late cpanel-ftp wp-config.php curl -sk --ssl-reqd -u goc-dosya:Eski-Parola-2026x "ftp://127.0.0.1/"
 ls -A /var/backups/gockpit/import | grep -q . && no "what was unpacked stays on the disk"
 ok cyberpanel-read "siber.test" c import file $F/backup-siber.test.tar.gz; ok cyberpanel Done. c import start; late cyberpanel-page "db=armut in goc_" page siber.test
