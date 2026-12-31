@@ -98,9 +98,12 @@ func (p *Panel) OldLook(ctx context.Context, u *User, in OldAsk) (*core.Old, err
 	var o *core.Old
 	switch {
 	case in.Here || in.Path != "":
-		// Only whoever owns the server may read files of it.
+		// Only whoever owns the server may read files of it, nobody of their team.
 		if u.Role != Admin {
 			return nil, core.ErrDenied
+		}
+		if u.Mate != nil {
+			return nil, errTeam
 		}
 		c, err := p.Engine(ctx, cmp.Or(in.Server, u.Server))
 		if err != nil {
@@ -131,7 +134,7 @@ func (p *Panel) OldLook(ctx context.Context, u *User, in OldAsk) (*core.Old, err
 			return nil, err
 		}
 	}
-	if u.Role != Admin {
+	if u.Role != Admin || u.Mate != nil { // as in Panel.rules
 		o.Bare()
 	}
 	for i := range o.Sites {
@@ -234,7 +237,7 @@ func versionNear(have []engine.Software, want string) string {
 	}
 	best := ""
 	for _, s := range have {
-		if v, ok := strings.CutPrefix(s.Name, "php-"); ok && s.Group == "php" && !s.Missing && key(v) >= key(want) && (best == "" || key(v) < key(best)) {
+		if v, ok := strings.CutPrefix(s.Name, "php-"); ok && s.Group == "php" && s.Why == (core.Text{}) && key(v) >= key(want) && (best == "" || key(v) < key(best)) {
 			best = v
 		}
 	}

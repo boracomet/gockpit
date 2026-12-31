@@ -143,18 +143,24 @@ func (p *Panel) advice(ctx context.Context, server int64, sites []Site) (out []r
 	if server != 1 {
 		return out
 	}
-	bare, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT email FROM users WHERE role = 'admin' AND totp_on = 0 AND suspended = 0 AND NOT EXISTS (SELECT 1 FROM passkeys k WHERE k.user = users.id) ORDER BY email`)
+	people, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE role = 'admin' OR boss IN (SELECT b.id FROM users b WHERE b.role = 'admin') ORDER BY email`)
+	bare := []string{}
+	for _, u := range people { // the team of an administrator can do nearly as much
+		if u.runs() && !u.TwoFactor && !u.Suspended {
+			bare = append(bare, u.Email)
+		}
+	}
 	if err == nil && len(bare) > 0 {
-		out = append(out, advise("second", core.Tf("%d administrators sign in with nothing but a password", "%d yönetici yalnızca parolayla giriş yapıyor", len(bare)),
+		out = append(out, advise("second", core.Tf("People who look after everything here and sign in with nothing but a password: %d", "Buradaki her şeye bakan ve yalnızca parolayla giriş yapan kişi sayısı: %d", len(bare)),
 			core.T("Whoever learns the password owns all servers. A passkey or a code from the phone stops them. Everybody turns it on in their own account, and here you can ask for it.", "Parolayı öğrenen bütün sunucuların sahibi olur. Bir geçiş anahtarı ya da telefondan alınan kod onu durdurur. Herkes bunu kendi hesabında açar; buradan zorunlu da yapabilirsiniz."), "/signin", strings.Join(bare, "\n")))
 	}
 	if p.Setting(ctx, "hostname:1") == "" {
 		out = append(out, advise("name", core.T("The panel has no name of its own", "Panelin kendine ait bir adı yok"),
 			core.T("So browsers warn about its certificate, and people get used to clicking warnings away. Many mail servers also refuse its letters. Give the server a name such as panel.example.com.", "Bu yüzden tarayıcılar sertifikası için uyarır ve insanlar uyarıları geçmeye alışır. Birçok posta sunucusu da mektuplarını reddeder. Sunucuya panel.ornek.com gibi bir ad verin."), "/servers/1", ""))
 	}
-	if p.Far(ctx) == nil {
+	if !p.far(ctx) {
 		out = append(out, advise("far", core.T("Backups only lie on the same server", "Yedekler yalnızca aynı sunucuda duruyor"),
-			core.T("When its disk breaks or somebody gets in, the backups are gone too. Send a copy to another place.", "Disk bozulursa ya da biri içeri girerse yedekler de gider. Bir kopyayı başka bir yere gönderin."), "/settings", ""))
+			core.T("When its disk breaks or somebody gets in, the backups are gone too. Add a second place for them.", "Disk bozulursa ya da biri içeri girerse yedekler de gider. Onlar için ikinci bir yer ekleyin."), "/backups/places", ""))
 	}
 	return out
 }

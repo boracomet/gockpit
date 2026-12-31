@@ -143,7 +143,7 @@ func readFile(name string) (string, error) {
 		}
 		defer f.Close()
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, 256<<10))
+	raw, err := io.ReadAll(io.LimitReader(f, 4<<20))
 	return string(raw), err
 }
 

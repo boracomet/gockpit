@@ -21,8 +21,9 @@ import (
 // The door of the panel: who comes in when it stands behind a VPN. Everything about it is decided in this file. The rules of
 // the firewall stand in front of it and only make it narrower.
 
-// strangers are the addresses that programs of others call. Each of them asks for a secret of its own.
-var strangers = []string{"/static/*path", "/hook/:secret", "/join", "/join/" + brand.Bin}
+// strangers are the addresses that programs of others call, each with a secret of its own, and what the page needs that sends
+// people away.
+var strangers = []string{"/static/*path", "/brand/logo", "/brand/colour/:hex", "/hook/:secret", "/join", "/join/" + brand.Bin}
 
 // door is the first thing a request meets. It marks those from outside, and sends them away when everybody needs the VPN.
 func (s *Server) door(c *gin.Context) {
@@ -38,10 +39,25 @@ func (s *Server) door(c *gin.Context) {
 	}
 }
 
+// toolDoor is the same for the second port, where phpMyAdmin and Adminer answer. No program of others has business there.
+// Administrators from outside are found out with the first look at who is signed in, see visitor.
+func (s *Server) toolDoor(c *gin.Context) {
+	d := s.P.Door()
+	if d == core.DoorOpen || s.through(c) {
+		return
+	}
+	c.Request = c.Request.WithContext(panel.FromOutside(c.Request.Context()))
+	if d == core.DoorAll {
+		c.Abort() // first: headers goes on with whatever is left to do
+		s.headers(c)
+		s.toolError(c, panel.ErrOutside)
+	}
+}
+
 // pass keeps administrators out who come from outside, whoever acts for one, and everybody from the pages that are only for
 // administrators. u is nil as long as nobody knows who it is.
 func (s *Server) pass(c *gin.Context, role string, u *panel.User) error {
-	boss := u != nil && (u.Role == panel.Admin || u.By != nil && u.By.Role == panel.Admin)
+	boss := isBoss(u)
 	if panel.Outside(c.Request.Context()) {
 		if boss || role == panel.Admin {
 			return panel.ErrOutside
@@ -52,6 +68,16 @@ func (s *Server) pass(c *gin.Context, role string, u *panel.User) error {
 		s.P.Came()
 	}
 	return nil
+}
+
+func isBoss(u *panel.User) bool {
+	return u != nil && (u.OfAdmin() || u.By != nil && u.By.OfAdmin())
+}
+
+// left says whether the door closed behind somebody whose request is still open, such as a terminal.
+func (s *Server) left(c *gin.Context, u *panel.User) bool {
+	d := s.P.Door()
+	return d != core.DoorOpen && (d == core.DoorAll || isBoss(u)) && !s.through(c)
 }
 
 // vpnFrom is where a request comes from, nothing for the command line. Only the connection itself counts: what a request says

@@ -340,7 +340,7 @@ func (p *Panel) TryPlace(ctx context.Context, u *User, id int64) error {
 	if err != nil {
 		return err
 	}
-	n := News{ID: core.Secret(10), Kind: "try", State: "info", Title: core.T("It works", "Çalışıyor").In(u.Locale), Text: core.Tf("The messages of %s arrive here.", "%s iletileri buraya geliyor.", brand.Name).In(u.Locale), At: p.now()}
+	n := News{ID: core.Secret(10), Kind: "try", State: "info", Title: core.T("It works", "Çalışıyor").In(u.Locale), Text: core.Tf("The messages of %s arrive here.", "%s iletileri buraya geliyor.", p.BrandOf(ctx, u).Name).In(u.Locale), At: p.now()}
 	if err := p.carry(ctx, &l, &n); err != nil {
 		p.placeState(ctx, l.ID, err)
 		why := said(err)
@@ -548,7 +548,7 @@ func siteReport(list []event, what string) report {
 // Sending
 
 // reach says which addresses a message may go to. Only tests change it.
-var reach = public
+var reach = core.Public
 
 var errInner = &core.Error{Status: 422, Code: "inner", Field: "url", Msg: core.T("This address lies inside a private network. Messages only go out to the internet.", "Bu adres özel bir ağın içinde. İletiler yalnızca internete gider.")}
 
@@ -630,7 +630,7 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	}
 	mark := map[string]string{"down": "🔴 ", "back": "🟢 ", "warn": "🟠 "}[n.State]
 	text := strings.TrimSpace(n.Title + "\n" + n.Text)
-	home, from := p.leadTo(ctx, l.user)
+	home, look := p.leadTo(ctx, l.user)
 	if n.Link != "" {
 		n.Link = p.Scheme + "://" + home + n.Link
 		text += "\n" + n.Link
@@ -646,7 +646,7 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	case "slack":
 		body = map[string]any{"text": slackSafe.Replace(mark + text), "unfurl_links": false}
 	case "discord":
-		body = map[string]any{"content": mark + text, "username": from, "allowed_mentions": map[string]any{"parse": []string{}}}
+		body = map[string]any{"content": mark + text, "username": look.Name, "allowed_mentions": map[string]any{"parse": []string{}}}
 	case "address":
 		body = n
 	default:

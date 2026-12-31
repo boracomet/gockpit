@@ -35,7 +35,7 @@
 		<div class="pair">{{template "field" (dict "name" "admin" "label" (t "User name" "Kullanıcı adı") "place" .U.Account)}}{{template "field" (dict "name" "email" "label" (t "E-mail" "E-posta") "type" "email" "place" .U.Email)}}</div>
 		{{template "field" (dict "name" "password" "label" (t "Password" "Parola") "type" "password" "auto" "new-password" "hint" (t "Leave it empty and we make a strong one." "Boş bırakın, güçlü bir tane oluşturalım."))}}
 	</div>
-	<details class="more" data-show="app="><summary>{{t "Bring the files from git" "Dosyaları git'ten getir"}}</summary><div class="pair">{{template "field" (dict "name" "git_url" "label" (t "Repository" "Depo") "place" "https://github.com/me/site.git" "code" true)}}{{template "field" (dict "name" "git_branch" "label" (t "Branch" "Dal") "place" "main" "code" true)}}</div></details>
+	{{if .May "git"}}<details class="more" data-show="app="><summary>{{t "Bring the files from git" "Dosyaları git'ten getir"}}</summary><div class="pair">{{template "field" (dict "name" "git_url" "label" (t "Repository" "Depo") "place" "https://github.com/me/site.git" "code" true)}}{{template "field" (dict "name" "git_branch" "label" (t "Branch" "Dal") "place" "main" "code" true)}}</div></details>{{end}}
 	<div class="acts"><button class="main">{{t "Make the website" "Siteyi oluştur"}}</button><a class="btn bare" href="/sites">{{t "Cancel" "Vazgeç"}}</a></div>
 	</div>
 </form>{{end}}

@@ -30,7 +30,7 @@ import (
 )
 
 //go:embed all:static all:templates
-var files embed.FS
+var assets embed.FS
 
 const cookie = "__Host-" + brand.Bin
 
@@ -43,20 +43,23 @@ type Server struct {
 	stamp   string
 	guard   *http.CrossOriginProtection
 	certs   *certs
-	more    addressCerts
+
+	visits   dataVisits
+	toolPort int // 0 when it could not be opened
+	more     addressCerts
 }
 
 func New(p *panel.Panel, program string, port int) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 	p.Port = port
-	s := &Server{P: p, Program: program, Port: port, router: gin.New(), stamp: strconv.FormatInt(time.Now().Unix(), 36), guard: http.NewCrossOriginProtection(), certs: panelCerts(p.Dir), more: addressCerts{dir: filepath.Join(p.Dir, "addresses"), known: map[string]*certs{}}}
+	s := &Server{P: p, Program: program, Port: port, router: gin.New(), stamp: strconv.FormatInt(time.Now().Unix(), 36), guard: http.NewCrossOriginProtection(), certs: panelCerts(p.Dir), visits: dataVisits{open: map[string]*dataVisit{}, tickets: map[string]*dataVisit{}}, more: addressCerts{dir: filepath.Join(p.Dir, "addresses"), known: map[string]*certs{}}}
 	if err := s.parse(); err != nil {
 		return nil, err
 	}
 	s.router.HandleMethodNotAllowed = true
 	_ = s.router.SetTrustedProxies(nil)
 	s.router.Use(s.recover, s.headers, s.door)
-	static, err := fs.Sub(files, "static")
+	static, err := fs.Sub(assets, "static")
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +105,7 @@ func (s *Server) recover(c *gin.Context) {
 
 func (s *Server) headers(c *gin.Context) {
 	h := c.Writer.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
@@ -161,7 +164,7 @@ func (s *Server) addressFor(c *gin.Context, u *panel.User) string {
 	if host, _ := s.P.PanelOf(c.Request.Context(), u.ID); host != s.P.Home(c.Request.Context()) {
 		return host
 	}
-	if u.Role != panel.Admin && s.P.Door() != core.DoorAll {
+	if !u.OfAdmin() && s.P.Door() != core.DoorAll {
 		return s.outer(c)
 	}
 	return s.address(c)
@@ -187,9 +190,9 @@ func (s *Server) known(c *gin.Context) (*panel.User, error) {
 			return nil, err
 		}
 		u := *root
+		u.Here = true
 		if as := c.GetHeader("X-As"); as != "" {
-			id, _ := strconv.ParseInt(as, 10, 64)
-			if u, err = s.P.Person(ctx, root, id); err != nil {
+			if u, err = s.P.As(ctx, as); err != nil {
 				return nil, err
 			}
 			u.IP = "terminal"
@@ -199,7 +202,7 @@ func (s *Server) known(c *gin.Context) (*panel.User, error) {
 		}
 		u.Root = true
 		u.ReadOnly = c.GetHeader("X-Look") != ""
-		return &u, nil
+		return s.P.Acting(ctx, &u)
 	}
 	if t, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer "); ok {
 		return s.P.ByToken(ctx, t, ip(c))
@@ -222,11 +225,10 @@ func (s *Server) in(role string, f func(r *req) error) gin.HandlerFunc {
 			return
 		}
 		u, err := s.who(c)
-		if err == nil && (role == panel.Admin && u.Role != panel.Admin || role == panel.Reseller && !u.Staff()) {
-			err = core.ErrDenied
-		}
-		if err == nil && u.ReadOnly && c.Request.Method != http.MethodGet {
-			err = core.ErrDenied
+		me := u
+		if err == nil {
+			c.Set("user", u)
+			me, err = allowed(u, role, c.Request.Method, c.FullPath())
 		}
 		if err != nil {
 			s.fail(c, err)
@@ -235,8 +237,7 @@ func (s *Server) in(role string, f func(r *req) error) gin.HandlerFunc {
 		if s.owes(c, u) {
 			return
 		}
-		c.Set("user", u)
-		if err := f(&req{Context: c, s: s, U: u, P: s.P}); err != nil {
+		if err := f(&req{Context: c, s: s, U: me, P: s.P}); err != nil {
 			s.fail(c, err)
 		}
 	}
@@ -295,6 +296,11 @@ func (d *Done) secret(kv ...string) *Done {
 func (s *Server) do(role, path string, f func(r *req) (*Done, error)) {
 	s.router.POST(path, s.in(role, func(r *req) error {
 		r.Request.Body = http.MaxBytesReader(r.Writer, r.Request.Body, 16<<20)
+		if r.U != nil && r.U.Role == panel.Customer {
+			if err := r.P.Away(r.Request.Context(), r.U.ID); err != nil {
+				return err
+			}
+		}
 		d, err := f(r)
 		if err != nil {
 			return err
@@ -382,14 +388,23 @@ func (s *Server) show(c *gin.Context, status int, page string, u *panel.User, d 
 	if err != nil {
 		return err
 	}
-	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host, Entrance: s.entrance(c), Bare: page == "duty"}
+	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host, Brand: s.entrance(c).Brand, Bare: page == "duty"}
 	if u != nil {
+		v.In = u
+		if in, ok := c.Value("user").(*panel.User); ok {
+			v.In = in
+		}
+		if s.entrance(c).Owner == 0 {
+			v.Brand = s.P.BrandOf(c.Request.Context(), v.In)
+		}
 		v.Skin = u.Skin
-		v.Menu = menu(u, v.Path)
+		v.Menu = menu(v.In, v.Path)
 		ctx := c.Request.Context()
 		if u.Skin != "" {
-			v.Used, _ = s.P.Used(ctx, u)
-			v.Sites, _ = s.P.Sites(ctx, u, 0)
+			if v.May("whole") {
+				v.Used, _ = s.P.Used(ctx, v.In)
+			}
+			v.Sites, _ = s.P.Sites(ctx, v.In, 0)
 		}
 	}
 	name := "page"
@@ -400,7 +415,13 @@ func (s *Server) show(c *gin.Context, status int, page string, u *panel.User, d 
 	if err := t.ExecuteTemplate(&b, name, v); err != nil {
 		return err
 	}
-	c.Data(status, "text/html; charset=utf-8", b.Bytes())
+	out := b.Bytes()
+	if v.In != nil && limited(v.In) {
+		if out, err = trim(out, v.In, v.Path); err != nil {
+			return err
+		}
+	}
+	c.Data(status, "text/html; charset=utf-8", out)
 	return nil
 }
 
@@ -467,6 +488,9 @@ func fill(v reflect.Value, prefix string, form url.Values) error {
 			continue
 		}
 		if !form.Has(name) {
+			if at.Kind() == reflect.Slice && form.Has("_"+name) { // a list of choices with none of them ticked
+				at.SetZero()
+			}
 			continue
 		}
 		s := strings.ReplaceAll(form.Get(name), "\r\n", "\n")
@@ -494,6 +518,24 @@ func fill(v reflect.Value, prefix string, form url.Values) error {
 			}
 			if at.Type().Elem().Kind() == reflect.String {
 				at.Set(reflect.ValueOf(core.Lines(strings.Join(form[name], "\n"))))
+			} else if at.Type().Elem().Kind() == reflect.Int64 {
+				all := []int64{}
+				for _, x := range form[name] {
+					n, err := strconv.ParseInt(x, 10, 64)
+					if err != nil {
+						return number
+					}
+					all = append(all, n)
+				}
+				at.Set(reflect.ValueOf(all))
+			} else if list, ok := at.Addr().Interface().(*[]int64); ok {
+				for _, x := range form[name] {
+					n, err := strconv.ParseInt(x, 10, 64)
+					if err != nil {
+						return number
+					}
+					*list = append(*list, n)
+				}
 			}
 		case reflect.Map: // NAME=value lines
 			m := map[string]string{}

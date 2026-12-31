@@ -49,7 +49,7 @@ done
 
 part "git and hidden files"
 ok git "" g sites set st.lab.test --git https://github.com/octocat/Spoon-Knife
-ok deploy Done. g deploy st.lab.test; ok git-page "Fork me" page st.lab.test
+ok deploy Done. g deploy st.lab.test; late git-page "Fork me" page st.lab.test
 mkdir -p $H/php.lab.test/public/.git; echo gizli > $H/php.lab.test/public/.git/config; echo SIR=1 > $H/php.lab.test/public/.env; chown -R ali: $H/php.lab.test/public/.git $H/php.lab.test/public/.env
 for w in apache openlitespeed nginx; do
 	g web $w > /tmp/web 2>&1 || no "web server $w: $(tail -3 /tmp/web)"
@@ -100,9 +100,10 @@ ok sql "" g databases query ali_dene "create table t(a int, b text); insert into
 ok pg Password g databases add pdene --engine postgresql --site php.lab.test; ok pg-select armut g databases query ali_pdene "select 'armut' as x"
 ok db-password Password g databases password ali_dene; ok db-remove "" g databases remove ali_pdene --yes
 
-part "backup and restore"
-ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
-rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
+. "$(dirname "$0")/databases.sh"
+. "$(dirname "$0")/backup.sh"
+. "$(dirname "$0")/own.sh"
+. "$(dirname "$0")/import.sh"
 
 part "addresses of a reseller"
 systemd-run -q --unit labca /usr/local/bin/labca /root/ca.pem; mkdir -p /etc/systemd/system/gockpit.service.d
@@ -127,6 +128,11 @@ ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok u
 cp /usr/local/bin/gockpit /root/new; ok update "kept running" gockpit update /root/new --en; ok update-panel "Sign in" curl -sk https://127.0.0.1:8443/login; ok update-data ali@lab.test g accounts
 printf '#!/bin/sh\n[ "$1" = version ] && echo "Gockpit 9.9" && exit 0\nexit 1\n' > /root/broken; chmod +x /root/broken; bad broken-update gockpit update /root/broken --en; ok came-back ali@lab.test g accounts
 echo nonsense > /root/nonsense; bad nonsense-update gockpit update /root/nonsense --en; ok still-there ali@lab.test g accounts
+
+part "files"
+echo eins > /tmp/eins.txt; ok files-put "" g files put /tmp/eins.txt php.lab.test/public; ok files-list eins.txt g files php.lab.test/public; ok files-show eins g files show php.lab.test/public/eins.txt; ok files-owner "ali 644" stat -c '%U %a' $H/php.lab.test/public/eins.txt
+ok files-pack "" g files pack php.lab.test/public/eins.zip php.lab.test/public/eins.txt; ok files-look eins.txt g files look php.lab.test/public/eins.zip; ok files-remove "" g files remove php.lab.test/public/eins.txt php.lab.test/public/eins.zip; ok files-bin eins.txt g files bin --user ali@lab.test
+ok files-empty "" g files bin empty --yes --user ali@lab.test; bad files-gone test -e $H/php.lab.test/public/eins.txt; bad files-other-home g files copy ../info php.lab.test/public --user ali@lab.test
 
 part "watch and doctor"
 g watch now php.lab.test >/dev/null; ok watch online g watch php.lab.test; ok watch-list EVERY g watch; ok places admin@lab.test g notices; bad inner-place g notices add address --url https://127.0.0.1/x

@@ -42,6 +42,7 @@ type Line struct {
 type Client struct {
 	base string
 	http *http.Client
+	most int64 // how long an answer may be, 0 = the other side is trusted
 }
 
 // Local reaches the engine on this machine.
@@ -53,6 +54,15 @@ func Local(socket string) *Client {
 		},
 		MaxIdleConns: 8, IdleConnTimeout: time.Minute,
 	}}}
+}
+
+// Bound reaches a program that belongs to somebody else: its answers have to begin in time and may not be endless.
+func Bound(socket string, wait time.Duration, most int64) *Client {
+	c := Local(socket)
+	t := c.http.Transport.(*http.Transport)
+	t.ResponseHeaderTimeout, t.DisableKeepAlives, t.MaxResponseHeaderBytes = wait, true, 64<<10
+	c.most = most
+	return c
 }
 
 // Remote reaches the engine of another machine. pin is the fingerprint of its certificate.
@@ -120,7 +130,11 @@ func (c *Client) Call(ctx context.Context, op string, in, out any, log func(stri
 		return err
 	}
 	defer res.Body.Close()
-	r := bufio.NewReaderSize(res.Body, 64<<10)
+	var from io.Reader = res.Body
+	if c.most > 0 {
+		from = io.LimitReader(from, c.most)
+	}
+	r := bufio.NewReaderSize(from, 64<<10)
 	for {
 		raw, err := r.ReadBytes('\n')
 		if len(raw) > 0 {
@@ -164,6 +178,11 @@ func (c *Client) Get(ctx context.Context, op string, q url.Values) (io.ReadClose
 }
 
 func (c *Client) Put(ctx context.Context, op string, q url.Values, body io.Reader) error {
+	return c.Send(ctx, op, q, body, nil)
+}
+
+// Send is a Put that is answered.
+func (c *Client) Send(ctx context.Context, op string, q url.Values, body io.Reader, out any) error {
 	res, err := c.send(ctx, http.MethodPut, "/v1/"+op+"?"+q.Encode(), body)
 	if err != nil {
 		return err
@@ -172,7 +191,14 @@ func (c *Client) Put(ctx context.Context, op string, q url.Values, body io.Reade
 	if res.StatusCode != http.StatusOK {
 		return answerError(res)
 	}
-	return nil
+	if out == nil {
+		return nil
+	}
+	var l Line
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&l); err != nil {
+		return errAway.With(err)
+	}
+	return json.Unmarshal(l.Out, out)
 }
 
 func answerError(res *http.Response) error {

@@ -2,10 +2,12 @@ package panel
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"strconv"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/store"
 )
 
 // container is what the form for a new site says about its image.
@@ -106,4 +108,35 @@ func (p *Panel) RenewImage(ctx context.Context, u *User, id int64, back bool) (i
 		log(now.Image + " " + core.Short(now.Digest))
 		return nil
 	})
+}
+
+// backRegistry puts the password for a registry back that came with a backup. That of another panel cannot be opened here.
+func (p *Panel) backRegistry(ctx context.Context, b *back, s *core.ParcelSite, id int64) error {
+	if s.Kind != core.KindContainer || s.Container.User == "" || s.Login == "" {
+		return nil
+	}
+	plain, err := p.Box.Open(scopeRegistry(&s.Site), s.Login)
+	if err != nil {
+		b.log("! " + s.Domain + ": " + core.Tf("The password for %s does not come back. Write it into the settings of the site.", "%s parolası geri gelmiyor. Sitenin ayarlarına yeniden yazın.", s.Container.Registry()).In(b.u.Locale))
+		return nil
+	}
+	here := s.Site
+	here.ID = id
+	return p.SetSetting(ctx, registryKey(id), p.Box.Seal(scopeRegistry(&here), plain))
+}
+
+// withoutImage goes on with a restore when the image does not come: the site is switched off and its files come back.
+// Whoever switches it on fetches the image.
+func (p *Panel) withoutImage(ctx context.Context, b *back, s *Site, why error) error {
+	s.App.Stopped = true
+	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keepSpec(ctx, tx, &s.Site) }); err != nil {
+		return err
+	}
+	if err := p.sendSite(ctx, s.Server, &s.Site, b.log); err != nil {
+		return err
+	}
+	b.bad++
+	b.off = append(b.off, s.ID)
+	b.log("! " + s.Domain + ": " + core.AsError(why).Msg.In(b.u.Locale) + " " + core.T("The site is switched off for now. Switch it on to try again.", "Site şimdilik kapalı. Yeniden denemek için açın.").In(b.u.Locale))
+	return nil
 }

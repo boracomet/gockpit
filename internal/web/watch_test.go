@@ -139,7 +139,8 @@ func TestWatchedSite(t *testing.T) {
 		t.Error("the page does not say why")
 	}
 	if _, body := p.get("/sites"); !strings.Contains(body, "Kapalı") {
-		t.Error("the list does not say it")
+		_, row, _ := strings.Cut(body, "api.kahve.example")
+		t.Errorf("the list does not say it: %.500s", row)
 	}
 	here.Engine.On("site.look", old)
 	p.json("POST", at+"/watch/now", "{}", nil)

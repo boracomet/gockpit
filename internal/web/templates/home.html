@@ -1,14 +1,14 @@
 {{define "title"}}{{t "Home" "Ana sayfa"}}{{end}}
 {{define "main"}}{{if eq .Skin "cpanel"}}{{template "cpanel-home" .}}{{else if eq .Skin "plesk"}}{{template "plesk-home" .}}{{else}}{{template "own-home" .}}{{end}}{{end}}
 {{define "own-home"}}
-<div class="head"><div><h1>{{if .U.Name}}{{t "Hello" "Merhaba"}}, {{.U.Name}}{{else}}{{t "Home" "Ana sayfa"}}{{end}}</h1><p>{{if .D.sites}}{{t "Everything at a glance." "Her şey bir bakışta."}}{{else}}{{t "Start with your first website. It takes about a minute." "İlk web sitenizle başlayın. Yaklaşık bir dakika sürer."}}{{end}}</p></div>
+<div class="head"><div><h1>{{if .Me.Name}}{{t "Hello" "Merhaba"}}, {{.Me.Name}}{{else}}{{t "Home" "Ana sayfa"}}{{end}}</h1><p>{{if or .D.sites (not (.Open "/sites" "POST"))}}{{t "Everything at a glance." "Her şey bir bakışta."}}{{else}}{{t "Start with your first website. It takes about a minute." "İlk web sitenizle başlayın. Yaklaşık bir dakika sürer."}}{{end}}</p></div>
 <div class="acts"><a class="btn main" href="/sites/new">{{icon "plus"}}{{t "New website" "Yeni web sitesi"}}</a></div></div>
 {{with .D.server}}<div data-refresh="10" data-part="meters">{{template "meters" $}}</div>{{end}}
-<section class="card"><header><div><h2>{{t "Websites" "Web siteleri"}}</h2></div>{{if .D.sites}}<a href="/sites">{{t "All" "Tümü"}} ({{len .D.sites}})</a>{{end}}</header>
+{{if .Open "/sites"}}<section class="card"><header><div><h2>{{t "Websites" "Web siteleri"}}</h2></div>{{if .D.sites}}<a href="/sites">{{t "All" "Tümü"}} ({{len .D.sites}})</a>{{end}}</header>
 {{if .D.sites}}<ul class="rows">{{range $i, $s := .D.sites}}{{if lt $i 6}}{{template "siteline" (dict "s" $s "staff" $.U.Staff)}}{{end}}{{end}}</ul>
-{{else}}{{template "none" (dict "icon" "globe" "title" (t "No website yet" "Henüz web sitesi yok") "text" (t "Choose a name and what it runs on. The certificate for https comes by itself." "Bir ad ve üzerinde çalışacağı dili seçin. https sertifikası kendiliğinden gelir.") "href" "/sites/new" "button" (t "Make a website" "Web sitesi oluştur"))}}{{end}}</section>
-<div{{if ne .U.Role "admin"}} class="two"{{end}}>
-{{if ne .U.Role "admin"}}<section class="card"><header><div><h2>{{t "Your package" "Paketiniz"}}</h2></div></header><div class="body">{{template "use" .D.used}}</div></section>{{end}}
+{{else}}{{template "none" (dict "icon" "globe" "title" (t "No website yet" "Henüz web sitesi yok") "text" (t "Choose a name and what it runs on. The certificate for https comes by itself." "Bir ad ve üzerinde çalışacağı dili seçin. https sertifikası kendiliğinden gelir.") "href" "/sites/new" "button" (t "Make a website" "Web sitesi oluştur"))}}{{end}}</section>{{else}}{{template "places" .}}{{end}}
+<div{{if .D.used}}{{if ne .U.Role "admin"}} class="two"{{end}}{{end}}>
+{{if and .D.used (ne .U.Role "admin")}}<section class="card"><header><div><h2>{{t "Your package" "Paketiniz"}}</h2></div></header><div class="body">{{template "use" .D.used}}</div></section>{{end}}
 <section class="card"><header><div><h2>{{t "Latest work" "Son işler"}}</h2></div><a href="/tasks">{{t "All" "Tümü"}}</a></header>{{if .D.tasks}}{{template "tasks" .D.tasks}}{{else}}<div class="body dim">{{t "Nothing yet." "Henüz bir şey yok."}}</div>{{end}}</section>
 </div>{{end}}
 {{define "meters"}}{{with .D.server}}{{if .Away}}<div class="note">{{icon "alert"}}<p>{{.Away}}</p></div>{{else}}{{$l := last .Hour}}<div class="tiles four">

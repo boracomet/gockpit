@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"text/template"
 	"time"
 
@@ -266,7 +267,7 @@ func (e *Engine) sites() {
 
 func siteByID(id int64) (core.Site, error) { return load[core.Site]("sites", siteName(id)) }
 
-// needed is the program a site cannot run without.
+// needed is the first program that a site cannot run without and that is not there.
 func needed(s *core.Site) (name string, there bool) {
 	switch s.Kind {
 	case core.KindPHP:
@@ -323,10 +324,12 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 	}
 	want := s.Web
 	s.Web = seen(s).Web
-	if name, there := needed(&s); !there {
-		log("› " + name)
-		if err := e.install(ctx, name, log); err != nil {
-			return err
+	for range 2 { // a web server, and what runs behind it
+		if name, there := needed(&s); !there {
+			log("› " + name)
+			if err := e.install(ctx, name, log); err != nil {
+				return err
+			}
 		}
 	}
 	if lacksIonCube(&s) {
@@ -421,10 +424,21 @@ func (e *Engine) Refresh(ctx context.Context) {
 			slog.Error("pages not refreshed", "err", err)
 		}
 	}
+	e.refresh(ctx, func(core.Site) bool { return true })
+	have, _ := loadAll[caches]("caches")
+	for _, c := range have {
+		if a, err := owned(c.Account); err == nil && !a.Suspended {
+			_ = followCaches(ctx, a)
+		}
+	}
+}
+
+func (e *Engine) refresh(ctx context.Context, which func(core.Site) bool) {
 	if err := shutBase(); err != nil {
 		slog.Error("settings and logs stay open to customers", "err", err)
 	}
 	all, err := loadAll[core.Site]("sites")
+	all = slices.DeleteFunc(all, func(s core.Site) bool { return !which(s) })
 	if err != nil || len(all) == 0 {
 		return
 	}
@@ -491,6 +505,24 @@ func (e *Engine) startUnit(ctx context.Context, s *core.Site, again bool, log fu
 	return nil
 }
 
+// letWebIn opens a folder that was there before its site, from a backup or made by hand, to the web server.
+func letWebIn(root *os.Root, dir string, uid, web int) error {
+	f, err := root.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil // a link, for instance: what follows says what is wrong with it
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	who, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || int(who.Uid) != uid || int(who.Gid) == web && st.Mode()&0o010 != 0 {
+		return nil
+	}
+	return errors.Join(f.Chown(-1, web), f.Chmod(st.Mode().Perm()|0o010))
+}
+
 // siteFolders makes the folders of a site. Those below the customer's own folder are made as the customer.
 func siteFolders(ctx context.Context, s *core.Site, first bool) error {
 	uid, gid, err := idsOf(s.Account)
@@ -511,6 +543,8 @@ func siteFolders(ctx context.Context, s *core.Site, first bool) error {
 			return err
 		}
 	} else if !errors.Is(err, os.ErrExist) {
+		return err
+	} else if err := letWebIn(root, s.Dir, uid, web); err != nil {
 		return err
 	}
 	for _, d := range []string{s.Dir + "/.home", s.Dir + "/" + s.Public} {
@@ -628,19 +662,29 @@ ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), App).serve_forever()
 // sandbox is what every program of a site is locked into: its own files, no other site, no new rights. The other sites of
 // the same customer run as the same user, so file rights alone would not keep a broken-in one away from them.
 func sandbox(s *core.Site) []string {
-	own := siteDir(s) + " " + siteRun(s.ID) + " " + siteLog(s.ID) + "/app.log"
-	return append([]string{
-		"User=" + s.Account, "Group=" + s.Account, "Slice=" + slice(s.Account), "UMask=0022",
-		"ProtectHome=tmpfs", "TemporaryFileSystem=" + brand.Etc + ":ro " + brand.Log + ":ro " + brand.Run + ":ro /dev/shm:mode=1777",
-		"BindPaths=" + own, "BindReadOnlyPaths=" + siteEtc(s.ID),
-		"ProtectSystem=strict", "ReadWritePaths=" + own,
-		"InaccessiblePaths=-" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
-		"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible",
-		"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
-		"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
-		"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
-	}, ownUsers()...)
+	return lockedIn(s.Account, siteDir(s)+" "+siteRun(s.ID)+" "+siteLog(s.ID)+"/app.log", siteEtc(s.ID))
 }
+
+// lockedIn keeps programs of an account among their own files. own is what they may change, see what they only read.
+func lockedIn(account, own, see string) []string {
+	return append([]string{
+		"User=" + account, "Group=" + account, "Slice=" + slice(account), "UMask=0022",
+		"ProtectHome=tmpfs", "TemporaryFileSystem=" + brand.Etc + ":ro " + brand.Log + ":ro " + brand.Run + ":ro /dev/shm:mode=1777",
+		"BindPaths=" + own, "BindReadOnlyPaths=" + see, "ReadWritePaths=" + own,
+		"InaccessiblePaths=-" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
+	}, append(ownUsers(), hardened...)...)
+}
+
+// lockedDown is what no program needs that works for a customer.
+var lockedDown = []string{
+	"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes",
+	"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
+	"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+	"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
+}
+
+// hardened is what every program that runs as a customer has to live with.
+var hardened = append([]string{"ProtectSystem=strict", "CapabilityBoundingSet=", "ProtectProc=invisible"}, lockedDown...)
 
 // ownUsers gives a program its own list of users. Without it /proc/PID/root of a program of another site of the same
 // customer is a way into the files of that site. A few servers have no such lists at all; there nothing would start.
@@ -754,7 +798,8 @@ func siteFiles(st *steps, s *core.Site) error {
 	if s.Kind == core.KindPython {
 		env = append(env, `PYTHONUNBUFFERED="1"`)
 	}
-	for _, k := range sortedKeys(s.App.Env) {
+	env = append(env, cacheEnv(s.Account)...)
+	for _, k := range sortedKeys(s.App.Env) { // the customer's own come last and win
 		env = append(env, k+"="+quote(s.App.Env[k]))
 	}
 	if err := st.put(etc+"/env", strings.Join(env, "\n")+"\n", 0o600); err != nil {
@@ -853,13 +898,15 @@ func shutTo(pattern, group string) error {
 
 // shutBase does so for what the services keep about all customers together: every site, mailbox and domain.
 func shutBase() error {
-	err := errors.Join(shut(brand.Log+"/*.log"), shut(brand.Etc+"/sites/*/litespeed.conf*"), shutTo(postfixDir+"/*", "postfix"), shutTo("/etc/bind/panel.conf", "bind"))
+	err := errors.Join(shut(brand.Log+"/*.log"), shut(brand.Etc+"/sites/*/litespeed.conf*"), shutTo(postfixDir+"/*", "postfix"), shutTo(zoneConf, "bind"), shutTo(copyConf, "bind"))
 	keys, _ := filepath.Glob(brand.Etc + "/keys/*")
 	for _, f := range keys { // sshd reads them as the user they belong to
 		err = errors.Join(err, shutTo(f, filepath.Base(f)))
 	}
-	if e := os.Chmod("/var/lib/bind/panel", 0o750); !errors.Is(e, os.ErrNotExist) {
-		err = errors.Join(err, e)
+	for d, mode := range map[string]os.FileMode{zoneDir: 0o750, copyDir: 0o750, bindCache: 0o770} {
+		if e := os.Chmod(d, mode); !errors.Is(e, os.ErrNotExist) {
+			err = errors.Join(err, e)
+		}
 	}
 	for _, d := range []string{"/nginx", "/apache"} { // only root reads these, before a web server becomes somebody else
 		if e := os.Chmod(brand.Etc+d, 0o700); !errors.Is(e, os.ErrNotExist) {
@@ -941,7 +988,7 @@ func nginxText(s *core.Site) (string, error) {
 		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Quic": http3For(s), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
-		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s), "Small": copiesOf(s),
+		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s), "Old": oldOnes(s), "Known": believed(), "Small": copiesOf(s),
 	}
 	switch {
 	case s.Kind == core.KindProxy:

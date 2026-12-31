@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,7 +37,8 @@ var Fields = []Field{
 	{"mailboxes", core.T("Mailboxes", "E-posta kutusu"), core.Text{}, "", 20, func(l *core.Limits) *int { return &l.Mailboxes }},
 	{"ftp", core.T("FTP accounts", "FTP hesabı"), core.Text{}, "", 5, func(l *core.Limits) *int { return &l.FTP }},
 	{"cron", core.T("Scheduled jobs", "Zamanlanmış iş"), core.Text{}, "", 10, func(l *core.Limits) *int { return &l.Cron }},
-	{"backups", core.T("Kept backups", "Saklanan yedek"), core.T("For each site", "Site başına"), "", 7, func(l *core.Limits) *int { return &l.Backups }},
+	{"backups", core.T("Kept backups", "Saklanan yedek"), core.T("On the server, where they count as disk space, and at places you share", "Sunucuda (disk alanından sayılır) ve paylaştığınız yerlerde"), "", 7, func(l *core.Limits) *int { return &l.Backups }},
+	{"targets", core.T("Own backup places", "Kendi yedek yeri"), core.T("Such as an S3 storage or another server of theirs. 0 means none", "Kendi S3 deposu ya da başka bir sunucusu gibi. 0 ise ekleyemez"), "", 3, func(l *core.Limits) *int { return &l.Targets }},
 	{"customers", core.T("Customers", "Müşteri"), core.T("Resellers only", "Yalnızca bayiler"), "", 0, func(l *core.Limits) *int { return &l.Customers }},
 }
 
@@ -101,7 +103,7 @@ func scanPlan(scan func(...any) error) (pl Plan, err error) {
 
 // readLimits reads what the database kept. Limits that did not exist yet when it was written are open.
 func readLimits(raw string, l *core.Limits) error {
-	l.IOPS, l.IO, l.Traffic = -1, -1, -1
+	l.IOPS, l.IO, l.Traffic, l.Targets = -1, -1, -1, -1
 	return json.Unmarshal([]byte(raw), l)
 }
 
@@ -147,8 +149,11 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	if pl.Role == Customer {
 		pl.Limits.Customers, pl.Limits.Oversell, pl.Limits.Addresses = 0, false, false
 	}
+	if pl.Limits.Off, err = checkOff(pl.Limits.Off); err != nil {
+		return 0, err
+	}
 	for _, f := range Fields {
-		if n := f.at(&pl.Limits); *n < -1 || *n > 100_000_000 {
+		if n := f.at(&pl.Limits); *n < -1 || *n > mostLimit {
 			return 0, core.Bad(f.Key, core.T("Write a number, or leave the field empty for no limit.", "Bir sayı yazın ya da sınırsız için boş bırakın."))
 		}
 	}
@@ -191,19 +196,24 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	if old.Role != pl.Role && old.People > 0 {
 		return 0, core.Conflict(core.T("People already have this package, so its kind stays.", "Bu paketi kullananlar var, bu yüzden türü değişmez."))
 	}
-	people, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE plan = ?`, pl.ID)
-	if err != nil {
-		return 0, err
-	}
-	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+	var people []User
+	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) (err error) {
+		if people, err = store.Query(ctx, tx, scanUser, `SELECT `+userCols+` FROM users WHERE plan = ?`, pl.ID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE plans SET role = ?, name = ?, limits = ? WHERE id = ?`, pl.Role, pl.Name, string(raw), pl.ID); err != nil {
 			return err
 		}
 		for _, x := range people {
+			limits := with(pl.Limits, x.Extra)
 			if x.Role == Customer && x.Parent != 0 {
-				if err := p.promise(ctx, tx, x.Parent, x.ID, pl.Limits); err != nil {
+				if err := p.promise(ctx, tx, x.Parent, x.ID, limits); err != nil {
 					return err
 				}
+			}
+			raw, err := json.Marshal(limits)
+			if err != nil {
+				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE users SET limits = ? WHERE id = ?`, string(raw), x.ID); err != nil {
 				return err
@@ -214,15 +224,10 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 		return 0, err
 	}
 	p.Audit(ctx, u, "plan.edit", pl.Name)
+	p.CheckTerms(ctx)
 	if len(people) > 0 {
 		_, err = p.Start(ctx, u, core.Tf("New limits for %s", "%s için yeni sınırlar", pl.Name), "/plans", func(ctx context.Context, log func(string)) error {
-			var bad error
-			for _, x := range people {
-				log(x.Email)
-				bad = errors.Join(bad, p.applyAccount(ctx, x.ID, ""))
-			}
-			p.meter(ctx)
-			return bad
+			return p.refitAll(ctx, people, log)
 		})
 	}
 	return pl.ID, err
@@ -244,8 +249,9 @@ func (p *Panel) RemovePlan(ctx context.Context, u *User, id int64) error {
 // Share is how much of one limit somebody uses.
 type Share struct {
 	Field
-	Used int `json:"used"`
-	Most int `json:"most"`
+	Used  int `json:"used"`
+	Most  int `json:"most"`
+	Extra int `json:"extra,omitempty"` // how much of Most does not come from the package
 }
 
 // Percent is how full the bar on the page is.
@@ -261,23 +267,23 @@ func (s Share) Tight() bool { return s.Most > 0 && s.Used*100 >= s.Most*90 }
 // Used counts what somebody has. For a reseller the customers count too.
 func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 	who := usersOf(u)
-	var domains, dbs, boxes, ftp, cron, customers int
+	var domains, dbs, boxes, ftp, cron, customers, targets int
 	var disk, memory, traffic int64
 	var cpu float64
 	var procs, iops, io int
 	err := p.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sites WHERE user `+who+`), (SELECT count(*) FROM databases WHERE user `+who+`), (SELECT count(*) FROM mailboxes WHERE user `+who+`), (SELECT count(*) FROM ftp WHERE user `+who+`),
 		(SELECT count(*) FROM jobs WHERE user `+who+`), (SELECT count(*) FROM users WHERE parent = ?1), (SELECT COALESCE(sum(disk),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(memory),0) FROM usage WHERE user `+who+`),
-		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(bytes),0) FROM traffic WHERE user `+who+` AND day >= ?2)`, u.ID, p.month()+"-01").Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io, &traffic)
+		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(bytes),0) FROM traffic WHERE user `+who+` AND day >= ?2), (SELECT count(*) FROM depots WHERE owner `+who+`)`, u.ID, p.month()+"-01").Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io, &traffic, &targets)
 	if err != nil {
 		return nil, err
 	}
-	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6, "traffic": int(traffic >> 20)}
+	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "targets": targets, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6, "traffic": int(traffic >> 20)}
 	out := []Share{}
 	for _, f := range Fields {
-		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller {
+		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller || slices.Contains(u.Off, partOfLimit[f.Key]) {
 			continue
 		}
-		out = append(out, Share{f, n[f.Key], f.Of(u.Limits)})
+		out = append(out, Share{f, n[f.Key], f.Of(u.Limits), f.Of(u.Extra)})
 	}
 	return out, nil
 }
@@ -285,6 +291,9 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 // room refuses what a package has no place for. A reseller's own limits hold for all customers together.
 func (p *Panel) room(ctx context.Context, u *User, key string) error {
 	check := func(x *User) error {
+		if part, _ := partOf(partOfLimit[key]); part.Key != "" && slices.Contains(x.Off, part.Key) {
+			return core.Conflict(core.Text{EN: part.Title.EN + ": the package of this account does not have this part.", TR: part.Title.TR + ": bu hesabın paketinde bu bölüm yok."})
+		}
 		all, err := p.Used(ctx, x)
 		if err != nil {
 			return err
@@ -293,7 +302,7 @@ func (p *Panel) room(ctx context.Context, u *User, key string) error {
 			if s.Key == key && s.Most >= 0 && s.Used+1 > s.Most {
 				return core.Conflict(core.Text{EN: fmt.Sprintf("%s: the package allows %d, and all are used.", s.Title.EN, s.Most), TR: fmt.Sprintf("%s: paket %d tane veriyor ve hepsi dolu.", s.Title.TR, s.Most)})
 			}
-			if s.Key == "disk" && s.Most > 0 && s.Used >= s.Most {
+			if s.Key == "disk" && key != "targets" && s.Most > 0 && s.Used >= s.Most {
 				return errFull
 			}
 		}

@@ -29,6 +29,9 @@ func Run(args []string) error {
 	if args[0] == inner {
 		return inside()
 	}
+	if args[0] == Owners {
+		return giveBack(".", os.Stdin)
+	}
 	c, in, err := wishes(args[0])
 	if err != nil {
 		return err

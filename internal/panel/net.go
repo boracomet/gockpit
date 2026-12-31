@@ -3,8 +3,8 @@ package panel
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,7 +63,7 @@ const (
 
 func (p *Panel) MailDomains(ctx context.Context, u *User) ([]MailDomain, error) {
 	where, args := p.below(u, "user")
-	return p.mailDomains(ctx, where, args...)
+	return p.mailDomains(ctx, where+u.onlyNames("name"), args...)
 }
 
 func (p *Panel) mailDomains(ctx context.Context, where string, args ...any) ([]MailDomain, error) {
@@ -96,15 +96,17 @@ func (p *Panel) mailDomains(ctx context.Context, where string, args ...any) ([]M
 }
 
 func (p *Panel) MailDomain(ctx context.Context, u *User, id int64) (MailDomain, error) {
-	all, err := p.mailDomains(ctx, "id = ?", id)
+	all, err := p.mailDomains(ctx, "id = ?"+u.onlyNames("name"), id)
 	if err != nil {
 		return MailDomain{}, err
 	}
 	if len(all) == 0 {
 		return MailDomain{}, core.ErrNotFound
 	}
-	_, err = p.Person(ctx, u, all[0].User)
-	return all[0], err
+	if _, err = p.Person(ctx, u, all[0].User); err != nil {
+		return MailDomain{}, err
+	}
+	return all[0], nil
 }
 
 func (p *Panel) AddMailDomain(ctx context.Context, u *User, user int64, name string) (int64, error) {
@@ -113,6 +115,12 @@ func (p *Panel) AddMailDomain(ctx context.Context, u *User, user int64, name str
 		return 0, err
 	}
 	if name, err = core.Domain("domain", name); err != nil {
+		return 0, err
+	}
+	if u.only("") != "" {
+		return 0, ErrPart
+	}
+	if err := p.opens(ctx, u, "@"+name); err != nil {
 		return 0, err
 	}
 	if err := p.room(ctx, &t, "mailboxes"); err != nil {
@@ -177,6 +185,9 @@ func (p *Panel) RemoveMailDomain(ctx context.Context, u *User, id int64, confirm
 		if confirm != d.Name {
 			return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", d.Name))
 		}
+		if err := p.opens(ctx, u, "@"+d.Name); err != nil {
+			return err
+		}
 		gone = d
 		_, err := tx.ExecContext(ctx, `DELETE FROM mail_domains WHERE id = ?`, id)
 		return err
@@ -224,6 +235,9 @@ func (p *Panel) SaveMailbox(ctx context.Context, u *User, domain int64, in SaveB
 	}
 	if in.ID != 0 && hash == "" {
 		return core.ErrNotFound
+	}
+	if err := p.opens(ctx, u, address); err != nil {
+		return err
 	}
 	if in.ID == 0 {
 		if err := core.MailLocal(in.Name); err != nil {
@@ -283,6 +297,9 @@ func (p *Panel) RemoveMailbox(ctx context.Context, u *User, domain, id int64) er
 	err := p.changeMail(ctx, u, domain, "mail.box_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
 		for _, b := range d.Boxes {
 			if b.ID == id {
+				if err := p.opens(ctx, u, b.Address); err != nil {
+					return err
+				}
 				gone, server = append(gone, b.Address), d.Server
 			}
 		}
@@ -318,6 +335,9 @@ func (p *Panel) AddAlias(ctx context.Context, u *User, domain int64, name, to st
 		return core.Bad("to", core.T("Write 1 to 50 addresses the mail goes to.", "Postanın gideceği 1-50 adres yazın."))
 	}
 	return p.changeMail(ctx, u, domain, "mail.alias", name, func(tx *sql.Tx, d MailDomain) error {
+		if err := p.opens(ctx, u, name+"@"+d.Name); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO mail_aliases (user, domain, address, goes) VALUES (?,?,?,?)`, d.User, domain, name+"@"+d.Name, strings.Join(goes, " "))
 		return err
 	})
@@ -325,6 +345,13 @@ func (p *Panel) AddAlias(ctx context.Context, u *User, domain int64, name, to st
 
 func (p *Panel) RemoveAlias(ctx context.Context, u *User, domain, id int64) error {
 	return p.changeMail(ctx, u, domain, "mail.alias_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
+		for _, a := range d.Alias {
+			if a.ID == id {
+				if err := p.opens(ctx, u, a.From); err != nil {
+					return err
+				}
+			}
+		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM mail_aliases WHERE id = ? AND domain = ?`, id, domain)
 		return err
 	})
@@ -367,9 +394,12 @@ func (p *Panel) Hostname(ctx context.Context, server int64) string {
 	return i.Hostname
 }
 
+// movedFrom finds what belongs to accounts that left server ?1 and have a copy there. Names lead to it for a while.
+const movedFrom = `user IN (SELECT user FROM moves WHERE source = ?1 AND state = 'moved')`
+
 func (p *Panel) pushMail(ctx context.Context, server int64) error {
 	key, n := "mail:"+strconv.FormatInt(server, 10), 0
-	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE server = ?`, server).Scan(&n); err != nil {
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE server = ?1 OR `+movedFrom, server).Scan(&n); err != nil {
 		return err
 	}
 	if n == 0 && p.Setting(ctx, key) == "" {
@@ -377,6 +407,11 @@ func (p *Panel) pushMail(ctx context.Context, server int64) error {
 	}
 	if err := p.sendMail(ctx, p.DB, server); err != nil {
 		return err
+	}
+	for _, old := range p.oldServers(ctx, server) { // mail still arrives there
+		if err := p.sendMail(ctx, p.DB, old); err != nil {
+			slog.Warn("the old server of a moved account was not told", "server", old, "err", err)
+		}
 	}
 	return p.SetSetting(ctx, key, "1")
 }
@@ -396,7 +431,7 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		paused bool
 	}
 	all, err := store.Query(ctx, db, func(scan func(...any) error) (l line, err error) { return l, scan(&l.id, &l.name, &l.paused) },
-		`SELECT d.id, d.name, u.suspended FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
+		`SELECT d.id, d.name, u.suspended FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ?1 OR d.`+movedFrom+` ORDER BY d.name`, server)
 	if err != nil {
 		return err
 	}
@@ -473,257 +508,6 @@ func (p *Panel) MailToZone(ctx context.Context, u *User, id int64) error {
 		}
 		return nil
 	})
-}
-
-// DNS
-
-type Zone struct {
-	ID      int64         `json:"id"`
-	User    int64         `json:"user"`
-	Owner   string        `json:"owner"`
-	Server  int64         `json:"server"`
-	Name    string        `json:"name"`
-	DNSSEC  bool          `json:"dnssec"`
-	Records []core.Record `json:"records"`
-	next    int64
-}
-
-func (z *Zone) add(r core.Record) {
-	r.ID = z.next
-	z.next++
-	z.Records = append(z.Records, r)
-}
-
-func scanZone(scan func(...any) error) (z Zone, err error) {
-	var recs string
-	if err = scan(&z.ID, &z.User, &z.Owner, &z.Server, &z.Name, &z.DNSSEC, &z.next, &recs); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			err = core.ErrNotFound
-		}
-		return z, err
-	}
-	return z, json.Unmarshal([]byte(recs), &z.Records)
-}
-
-const zoneCols = `SELECT id, user, (SELECT email FROM users WHERE id = zones.user), server, name, dnssec, next, records FROM zones WHERE `
-
-func (p *Panel) Zones(ctx context.Context, u *User) ([]Zone, error) {
-	where, args := p.below(u, "user")
-	return store.Query(ctx, p.DB, scanZone, zoneCols+where+` ORDER BY name`, args...)
-}
-
-func (p *Panel) Zone(ctx context.Context, u *User, id int64) (Zone, error) {
-	z, err := scanZone(p.DB.QueryRowContext(ctx, zoneCols+`id = ?`, id).Scan)
-	if err == nil {
-		_, err = p.Person(ctx, u, z.User)
-	}
-	return z, err
-}
-
-func (p *Panel) zoneByName(ctx context.Context, name string) (Zone, error) {
-	return scanZone(p.DB.QueryRowContext(ctx, zoneCols+`name = ?`, name).Scan)
-}
-
-// NameServers are what customers enter where they bought their domain.
-func (p *Panel) NameServers(ctx context.Context) []string {
-	if s := strings.Fields(p.Setting(ctx, "nameservers")); len(s) > 0 {
-		return s
-	}
-	return nil
-}
-
-func (p *Panel) AddZone(ctx context.Context, u *User, user int64, name string) (int64, error) {
-	t, err := p.Person(ctx, u, user)
-	if err != nil {
-		return 0, err
-	}
-	if name, err = core.Domain("domain", name); err != nil {
-		return 0, err
-	}
-	if err := p.claim(ctx, p.DB, &t, -1, []string{"dns-check." + name}); err != nil {
-		return 0, err
-	}
-	c, err := p.Engine(ctx, t.Server)
-	if err != nil {
-		return 0, err
-	}
-	var i engine.Info
-	if err := c.Call(ctx, "sys.info", struct{}{}, &i, nil); err != nil {
-		return 0, err
-	}
-	z := Zone{Name: name, next: 1, Records: []core.Record{}}
-	ns := p.NameServers(ctx)
-	if len(ns) == 0 {
-		ns = []string{"ns1." + name, "ns2." + name}
-	}
-	for _, n := range ns {
-		z.add(core.Record{Name: "@", Type: "NS", Value: n})
-	}
-	for _, ip := range i.IPs {
-		kind := "A"
-		if strings.Contains(ip, ":") {
-			kind = "AAAA"
-		}
-		for _, n := range append([]string{"@", "www", "mail"}, glue(ns, name)...) {
-			z.add(core.Record{Name: n, Type: kind, Value: ip})
-		}
-	}
-	raw, err := json.Marshal(z.Records)
-	if err != nil {
-		return 0, err
-	}
-	res, err := p.DB.ExecContext(ctx, `INSERT INTO zones (user, server, name, next, records) VALUES (?,?,?,?,?)`, t.ID, t.Server, name, z.next, string(raw))
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			return 0, core.Bad("domain", core.T("This domain is already here.", "Bu alan adı zaten burada."))
-		}
-		return 0, err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	if err := p.pushDNS(ctx, t.Server); err != nil {
-		_, _ = p.DB.ExecContext(ctx, `DELETE FROM zones WHERE id = ?`, id)
-		return 0, err
-	}
-	p.Audit(ctx, u, "dns.add", name)
-	var mail int64
-	if p.DB.QueryRowContext(ctx, `SELECT id FROM mail_domains WHERE name = ?`, name).Scan(&mail) == nil {
-		return id, p.MailToZone(ctx, u, mail)
-	}
-	return id, nil
-}
-
-// glue are the names of name servers that lie in the zone itself and so need an address there.
-func glue(ns []string, zone string) (out []string) {
-	for _, n := range ns {
-		if short, ok := strings.CutSuffix(n, "."+zone); ok {
-			out = append(out, short)
-		}
-	}
-	return out
-}
-
-func (p *Panel) changeZone(ctx context.Context, u *User, id int64, action string, f func(z *Zone) error) error {
-	z, err := p.Zone(ctx, u, id)
-	if err != nil {
-		return err
-	}
-	defer p.lock(-1000 - z.Server)()
-	old, err := json.Marshal(z.Records)
-	if err != nil {
-		return err
-	}
-	was, wasNext := z.DNSSEC, z.next
-	if err := f(&z); err != nil {
-		return err
-	}
-	if len(z.Records) > 2000 {
-		return core.Conflict(core.T("A domain can have at most 2000 records.", "Bir alan adının en fazla 2000 kaydı olabilir."))
-	}
-	if _, err := engine.ZoneFile(core.Zone{Name: z.Name, Records: z.Records}); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(z.Records)
-	if err != nil {
-		return err
-	}
-	keep := func(records string, dnssec bool, next int64) error {
-		_, err := p.DB.ExecContext(ctx, `UPDATE zones SET records = ?, dnssec = ?, next = ? WHERE id = ?`, records, dnssec, next, id)
-		return err
-	}
-	if err := keep(string(raw), z.DNSSEC, z.next); err != nil {
-		return err
-	}
-	if err := p.pushDNS(ctx, z.Server); err != nil {
-		return errors.Join(err, keep(string(old), was, wasNext))
-	}
-	p.Audit(ctx, u, action, z.Name)
-	return nil
-}
-
-func (p *Panel) SaveRecord(ctx context.Context, u *User, zone int64, r core.Record) error {
-	r.Type = strings.ToUpper(strings.TrimSpace(r.Type))
-	r.Value = strings.TrimSpace(r.Value)
-	return p.changeZone(ctx, u, zone, "dns.record", func(z *Zone) error {
-		r.Name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Name), "."))
-		if r.Name == z.Name || r.Name == "" {
-			r.Name = "@"
-		}
-		r.Name = strings.TrimSuffix(r.Name, "."+z.Name)
-		if r.ID == 0 {
-			z.add(r)
-			return nil
-		}
-		i := slices.IndexFunc(z.Records, func(o core.Record) bool { return o.ID == r.ID })
-		if i < 0 {
-			return core.ErrNotFound
-		}
-		z.Records[i] = r
-		return nil
-	})
-}
-
-func (p *Panel) RemoveRecord(ctx context.Context, u *User, zone, id int64) error {
-	return p.changeZone(ctx, u, zone, "dns.record_remove", func(z *Zone) error {
-		z.Records = slices.DeleteFunc(z.Records, func(o core.Record) bool { return o.ID == id })
-		return nil
-	})
-}
-
-func (p *Panel) SetDNSSEC(ctx context.Context, u *User, zone int64, on bool) error {
-	return p.changeZone(ctx, u, zone, "dns.dnssec", func(z *Zone) error { z.DNSSEC = on; return nil })
-}
-
-// DS is what the seller of the domain needs once DNSSEC is on.
-func (p *Panel) DS(ctx context.Context, z Zone) (out []string, err error) {
-	if !z.DNSSEC {
-		return nil, nil
-	}
-	c, err := p.Engine(ctx, z.Server)
-	if err != nil {
-		return nil, err
-	}
-	return out, c.Call(ctx, "dns.ds", engine.Named{Name: z.Name}, &out, nil)
-}
-
-func (p *Panel) RemoveZone(ctx context.Context, u *User, id int64, confirm string) error {
-	z, err := p.Zone(ctx, u, id)
-	if err != nil {
-		return err
-	}
-	if confirm != z.Name {
-		return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", z.Name))
-	}
-	if _, err := p.DB.ExecContext(ctx, `DELETE FROM zones WHERE id = ?`, id); err != nil {
-		return err
-	}
-	p.Audit(ctx, u, "dns.remove", z.Name)
-	return p.pushDNS(ctx, z.Server)
-}
-
-func (p *Panel) pushDNS(ctx context.Context, server int64) error {
-	c, err := p.Engine(ctx, server)
-	if err != nil {
-		return err
-	}
-	all, err := store.Query(ctx, p.DB, scanZone, zoneCols+`server = ? ORDER BY name`, server)
-	if err != nil {
-		return err
-	}
-	key := "dns:" + strconv.FormatInt(server, 10)
-	if len(all) == 0 && p.Setting(ctx, key) == "" {
-		return nil
-	}
-	zones := []core.Zone{}
-	for _, z := range all {
-		zones = append(zones, core.Zone{Name: z.Name, DNSSEC: z.DNSSEC, Records: z.Records})
-	}
-	if err := c.Call(ctx, "dns.apply", map[string]any{"zones": zones}, nil, nil); err != nil {
-		return err
-	}
-	return p.SetSetting(ctx, key, "1")
 }
 
 // FTP
@@ -813,12 +597,23 @@ func (p *Panel) pushFTP(ctx context.Context, server int64) error {
 	if err != nil {
 		return err
 	}
-	users, err := store.Query(ctx, p.DB, func(scan func(...any) error) (f core.FTPUser, err error) {
-		return f, scan(&f.Name, &f.Hash, &f.Account, &f.Path)
-	}, `SELECT f.name, f.hash, u.account, f.path FROM ftp f JOIN users u ON u.id = f.user WHERE u.server = ? AND u.suspended = 0`, server)
+	shut := []string{} // those whose package has no FTP
+	owners, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE server = ? AND id IN (SELECT user FROM ftp)`, server)
 	if err != nil {
 		return err
 	}
+	for _, u := range owners {
+		if slices.Contains(u.Off, PartFTP) {
+			shut = append(shut, u.Account)
+		}
+	}
+	users, err := store.Query(ctx, p.DB, func(scan func(...any) error) (f core.FTPUser, err error) {
+		return f, scan(&f.Name, &f.Hash, &f.Account, &f.Path)
+	}, `SELECT f.name, f.hash, u.account, f.path FROM ftp f JOIN users u ON u.id = f.user WHERE u.server = ? AND u.suspended = 0 AND NOT EXISTS (SELECT 1 FROM moves WHERE user = u.id AND state = 'away')`, server)
+	if err != nil {
+		return err
+	}
+	users = slices.DeleteFunc(users, func(f core.FTPUser) bool { return slices.Contains(shut, f.Account) })
 	key := "ftp:" + strconv.FormatInt(server, 10)
 	if len(users) == 0 && p.Setting(ctx, key) == "" {
 		return nil

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -256,6 +257,10 @@ func TestMCPLooking(t *testing.T) {
 					args[n] = first("list_accounts", "", "email")
 				case n == "path" && x.Name == "read_file" && len(sites) > 0:
 					args[n] = "sites/" + sites[0].Domain + "/public/index.php"
+				case n == "path" && x.Name == "folder_size":
+					args[n] = "sites"
+				case n == "path" && x.Name == "look_into_archive":
+					args[n] = "sites/kahve.example/public/yedek.zip"
 				case n == "id":
 					args[n] = first("list_work", "", "id")
 				}
@@ -263,8 +268,12 @@ func TestMCPLooking(t *testing.T) {
 			if someNil(args) {
 				continue // this person has none of these
 			}
+			if x.Name == "find_files" {
+				args["name"] = "e"
+			}
 			text, ok := h.use(x.Name, args)
-			if !ok && x.Name != "read_file" && (x.Name != "list_files" && x.Name != "show_scan" || len(sites) > 0) { // not every site has this file, and without a site there are none
+			files := strings.Contains(x.Name, "file") || slices.Contains([]string{"folder_size", "list_bin", "look_into_archive"}, x.Name)
+			if !ok && x.Name != "read_file" && x.Name != "look_into_archive" && (!files && x.Name != "show_scan" || len(sites) > 0) { // not every site has these files, and without a site there are none
 				t.Errorf("%s: %s %v: %s", who, x.Name, args, text)
 			}
 			if text == "" || text == "null" {
@@ -369,7 +378,7 @@ func TestMCPBorders(t *testing.T) {
 	h.not("read_page", map[string]any{"path": "//evil.example/"}, "begins with /")
 	h.not("show_site", map[string]any{}, "missing")
 	h.not("show_site", map[string]any{"site": "kahve.example", "more": 1}, "no field")
-	h.not("remove_backup", map[string]any{"site": "kahve.example", "name": "../../../remove"}, "not possible")
+	h.not("remove_backup", map[string]any{"vault": 1, "place": 1, "backup": "../../../remove"}, "not possible")
 
 	// An app password must not turn into more than it is, not even at the pages themselves.
 	call := func(path, body string) int {
@@ -434,6 +443,46 @@ func TestMCPWork(t *testing.T) {
 	if code, body := h.get("/activity"); code != 200 || !strings.Contains(body, "(Helper)") {
 		t.Error("the activity does not name the program")
 	}
+}
+
+func TestMCPFiles(t *testing.T) {
+	h := hire(t, "defne@kahve.example", "change")
+	const pub = "sites/kahve.example/public"
+	h.must("make_folder", map[string]any{"path": pub + "/yapay"})
+	h.must("write_file", map[string]any{"path": pub + "/yapay/bir.txt", "text": "bir\niki\n"})
+	h.must("copy_files", map[string]any{"paths": []string{pub + "/yapay/bir.txt"}, "to": pub + "/wp-content"})
+	h.not("copy_files", map[string]any{"paths": []string{pub + "/yapay/bir.txt"}, "to": pub + "/wp-content"}, "already there")
+	if text := h.must("copy_files", map[string]any{"paths": []string{pub + "/yapay/bir.txt"}, "to": pub + "/wp-content", "exists": "both"}); !strings.Contains(text, "bir (2).txt") {
+		t.Errorf("the answer does not say how it is called: %s", text)
+	}
+	h.not("copy_files", map[string]any{"paths": []string{pub + "/yapay/bir.txt"}, "to": pub + "/wp-content", "exists": "burn"}, "both")
+	h.not("copy_files", map[string]any{"paths": []string{pub + "/yapay/bir.txt"}, "to": "sites", "into_account": "bora@panel.example"}, "may not")
+	if text := h.must("find_files", map[string]any{"path": pub, "text": "iki"}); !strings.Contains(text, "yapay/bir.txt") {
+		t.Errorf("not found: %s", text)
+	}
+	h.must("move_file", map[string]any{"path": pub + "/yapay/bir.txt", "to": pub + "/yapay/iki.txt"})
+	h.must("move_files", map[string]any{"paths": []string{pub + "/wp-content/bir.txt", pub + "/wp-content/bir (2).txt"}, "to": pub + "/yapay"})
+	h.must("pack_files", map[string]any{"paths": []string{pub + "/yapay"}, "to": pub + "/yapay.tar.gz"})
+	if text := h.must("look_into_archive", map[string]any{"path": pub + "/yapay.tar.gz"}); !strings.Contains(text, "yapay/iki.txt") {
+		t.Errorf("the archive: %s", text)
+	}
+	h.must("remove_files", map[string]any{"paths": []string{pub + "/yapay"}})
+	var bin []struct{ ID, Name string }
+	if err := json.Unmarshal([]byte(h.must("list_bin", nil)), &bin); err != nil || len(bin) == 0 || bin[0].Name != "yapay" {
+		t.Fatalf("the bin: %v %v", bin, err)
+	}
+	h.must("restore_files", map[string]any{"ids": []string{bin[0].ID}})
+	h.must("unpack_file", map[string]any{"path": pub + "/yapay.tar.gz", "exists": "replace"})
+	if text := h.must("read_file", map[string]any{"path": pub + "/yapay/iki.txt", "from": 2}); !strings.Contains(text, "iki") || strings.Contains(text, "bir") {
+		t.Errorf("the second line: %s", text)
+	}
+	h.must("file_rights", map[string]any{"path": pub + "/yapay", "mode": "700", "deep": true})
+	h.must("remove_files", map[string]any{"paths": []string{pub + "/yapay", pub + "/yapay.tar.gz"}, "forever": true})
+	h.not("read_file", map[string]any{"path": pub + "/yapay/iki.txt"}, "")
+	h.not("fetch_file", map[string]any{"url": "https://127.0.0.1/x", "to": pub}, "")
+	h.not("fetch_file", map[string]any{"url": "http://example.com/x", "to": pub}, "https://")
+	h.not("write_file", map[string]any{"path": "../../.quarantine/x", "text": "x"}, "")
+	h.not("write_file", map[string]any{"path": pub + "/x.json", "text": "{", "check": true}, "")
 }
 
 // The tools are written by hand, so each address has to exist.

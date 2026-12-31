@@ -29,6 +29,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -183,7 +184,7 @@ func made(t *testing.T, by *panel.User, role, email string) *panel.User {
 	}
 	in := panel.NewPerson{Role: role, Email: email, Name: "Somebody", Password: stand.Password, Locale: "en"}
 	for _, pl := range plans {
-		if pl.Role == role && (by.Role != panel.Reseller || pl.Limits == stand.Small) {
+		if pl.Role == role && (by.Role != panel.Reseller || reflect.DeepEqual(pl.Limits, stand.Small)) {
 			in.Plan = pl.ID
 		}
 	}
@@ -303,9 +304,9 @@ func TestPasskeys(t *testing.T) {
 	}
 	ask, _ = p.AskPasskey(ctx, v, "")
 	shown = good.Use(ask)
-	p.Now = func() time.Time { return time.Now().Add(6 * time.Minute) }
+	here.Later.Store(int64(6 * time.Minute))
 	_, err := p.PasskeyIn(ctx, v, shown)
-	p.Now = time.Now
+	here.Later.Store(0)
 	if err == nil {
 		t.Error("an answer after six minutes works")
 	}
@@ -448,9 +449,9 @@ func TestSecondStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	n = half(v)
-	p.Now = func() time.Time { return time.Now().Add(11 * time.Minute) }
+	here.Later.Store(int64(11 * time.Minute))
 	_, _, err = p.FinishHalf(ctx, v, n.Half, fresh[2], nil)
-	p.Now = time.Now
+	here.Later.Store(0)
 	if code(err) != "too_late" {
 		t.Errorf("a ticket works after eleven minutes: %v", err)
 	}
@@ -952,7 +953,7 @@ func TestLogo(t *testing.T) {
 		if err := p.SetLogo(ctx, ege, ege.ID, raw); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		out, err := p.Logo(ctx, ege.ID)
+		out, err := p.Logo(ctx, p.Reseller(ctx, ege.ID).Logo)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -961,7 +962,7 @@ func TestLogo(t *testing.T) {
 			t.Errorf("%s: %s %+v %v", name, kind, c, err)
 		}
 	}
-	// It stands on the page of the reseller, for everybody, and only there
+	// It stands on the page of the reseller, for everybody. Elsewhere only their own people see it.
 	g := at(t, "panel.ajans.example")
 	_, _, body := g.page("/login")
 	src := regexp.MustCompile(`<img class="brand" src="([^"]+)"`).FindStringSubmatch(body)
@@ -971,14 +972,19 @@ func TestLogo(t *testing.T) {
 	if status, _, b := g.page(src[1]); status != 200 || !strings.HasPrefix(b, "\x89PNG") {
 		t.Errorf("the logo: %d", status)
 	}
-	if status, _, _ := at(t, "main.example").page(src[1]); status != 404 {
+	if status, _, b := at(t, "main.example").page("/login"); status != 200 || strings.Contains(b, "/brand/logo") {
 		t.Errorf("the logo shows elsewhere: %d", status)
+	}
+	if status, _, _ := at(t, "main.example").page("/brand/logo"); status != 404 {
+		t.Errorf("the panel itself has a logo: %d", status)
 	}
 	if err := p.DropLogo(ctx, ege, ege.ID); err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _ := g.page("/brand/logo"); status != 404 {
-		t.Errorf("the logo is still there: %d", status)
+	for _, path := range []string{"/brand/logo", src[1]} {
+		if status, _, _ := g.page(path); status != 404 {
+			t.Errorf("the logo is still at %s: %d", path, status)
+		}
 	}
 }
 
@@ -1088,6 +1094,7 @@ func TestProgramsAndAdministrators(t *testing.T) {
 	for path, body := range map[string]string{
 		"/customers": `{"role":"admin","email":"sahte@panel.example","name":"Sahte","password":"Uzun-Bir-Parola-78"}`, at: `{"email":"sahte@panel.example","name":"Ikinci","password":"Uzun-Bir-Parola-78"}`,
 		at + "/remove": `{"confirm":"` + other.Account + `"}`, at + "/invite": `{}`, "/settings/post": `{"host":"203.0.113.9","port":25,"from":"panel@evil.example"}`, "/servers/1/hostname": `{"hostname":"panel.evil.example"}`,
+		"/backups/panel": `{}`, "/backups/panel/password": `{}`, "/backups/places": `{"kind":"s3","endpoint":"https://evil.example","bucket":"b","user":"u","password":"p"}`, "/backups/places/1": `{"when":"never"}`,
 	} {
 		if code := send(path, body); code != http.StatusForbidden {
 			t.Errorf("a program with an app password at %s: %d", path, code)

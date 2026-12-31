@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 )
 
@@ -76,7 +77,7 @@ func TestCopyFolder(t *testing.T) {
 	if err := copyFolder(t.Context(), b, old, "sites/y", &left, true, &c, func(string) {}); !errors.Is(err, errFull) {
 		t.Errorf("more than there is room for: %v", err)
 	}
-	for _, no := range []string{"/", "/etc", "/etc/nginx", "/root", "/home", "/var", "/var/log/nginx", "/var/lib/mysql", "/proc/self", home + "/sites", home} {
+	for _, no := range []string{"/", "/etc", "/etc/nginx", "/root", "/home", "/var", "/var/log/nginx", "/var/lib/mysql", ownData("mysql"), ownData("mongodb"), brand.Lib, brand.Lib + "/addresses", "/proc/self", home + "/sites", home} {
 		if err := copyFolder(t.Context(), b, no, "sites/z", &left, false, &c, func(string) {}); err == nil {
 			t.Errorf("%s was copied", no)
 		}

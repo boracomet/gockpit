@@ -1,14 +1,12 @@
 package panel
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +16,6 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/store"
-	"github.com/boracomet/gockpit/internal/wire"
 )
 
 // Site is a site with what only the panel knows about it.
@@ -61,7 +58,7 @@ func (p *Panel) Sites(ctx context.Context, u *User, user int64) ([]Site, error) 
 	if user != 0 {
 		where, args = where+" AND s.user = ?", append(args, user)
 	}
-	return store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE `+where+` ORDER BY s.domain`, args...)
+	return store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE `+where+u.only("s.id")+` ORDER BY s.domain`, args...)
 }
 
 func (p *Panel) Site(ctx context.Context, u *User, id int64) (Site, error) {
@@ -69,7 +66,13 @@ func (p *Panel) Site(ctx context.Context, u *User, id int64) (Site, error) {
 	if err == nil && s.User != u.ID {
 		_, err = p.Person(ctx, u, s.User)
 	}
-	return s, err
+	if err == nil && !u.sees(s.ID) {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return Site{}, err
+	}
+	return s, nil
 }
 
 func siteLink(id int64) string   { return "/sites/" + strconv.FormatInt(id, 10) }
@@ -141,6 +144,9 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (Made, error) 
 
 // newSite writes a new site down. The work that makes it true comes back, for whoever runs it.
 func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work func(ctx context.Context, log func(string)) error, err error) {
+	if u.only("") != "" || in.GitURL != "" && !u.May(PartGit) {
+		return m, nil, ErrPart
+	}
 	t, err := p.Person(ctx, u, in.User)
 	if err != nil {
 		return m, nil, err
@@ -242,8 +248,10 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 		if err := p.claim(ctx, tx, &t, 0, s.Names()); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO sites (id, user, server, domain, spec, hook, backup, created)
-			VALUES (CASE WHEN ? > coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'sites'), 0) THEN ? + 1 END,?,?,?,'',?,?,?)`, last, last, t.ID, t.Server, s.Domain, core.Secret(20), t.Limits.Backups != 0, p.now())
+		if err := store.After(ctx, p.DB, tx, "sites", last); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO sites (user, server, domain, spec, hook, backup, created) VALUES (?,?,?,'',?,?,?)`, t.ID, t.Server, s.Domain, core.Secret(20), t.Limits.Backups != 0, p.now())
 		if err != nil {
 			return err
 		}
@@ -365,6 +373,25 @@ func (p *Panel) claim(ctx context.Context, q querier, t *User, site int64, names
 	return nil
 }
 
+// keepsTo refuses changes to a part of a site that is not for somebody. All of the settings come over one address.
+func (p *Panel) keepsTo(u *User, old, s Site) error {
+	if s.Git != old.Git && !u.May(PartGit) || s.Backup != old.Backup && !u.May(PartBackups) {
+		return ErrPart
+	}
+	if u.May(PartSites) {
+		return nil
+	}
+	old.Git, old.Backup = s.Git, s.Backup
+	a, err := json.Marshal(old)
+	if err != nil {
+		return err
+	}
+	if b, err := json.Marshal(s); err != nil || !bytes.Equal(a, b) {
+		return errors.Join(err, ErrPart)
+	}
+	return nil
+}
+
 // EditSite changes a site. The engine tries the new settings first; what it refuses is never kept. A change that has to
 // install a program runs in the background and returns the number of its task.
 func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *Site) error) (int64, error) {
@@ -387,8 +414,11 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 	if err := change(&s); err != nil {
 		return 0, err
 	}
+	if err := p.keepsTo(u, old, s); err != nil {
+		return 0, err
+	}
 	// These do not change here, whatever the request says.
-	s.ID, s.Account, s.Dir, s.User, s.Server, s.Cloud = old.ID, old.Account, old.Dir, old.User, old.Server, old.Cloud
+	s.ID, s.Account, s.Dir, s.User, s.Server, s.Cloud, s.Behind, s.Sign = old.ID, old.Account, old.Dir, old.User, old.Server, old.Cloud, old.Behind, false
 	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
 	if s.Kind != old.Kind && s.Kind.App() && !t.Limits.Apps {
 		return 0, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
@@ -408,6 +438,9 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 	// Names the site already has stay its own, even when somebody else brought mail or DNS of the domain above it here later.
 	fresh := slices.DeleteFunc(s.Names(), func(n string) bool { return slices.Contains(old.Names(), n) })
 	if err := p.claim(ctx, p.DB, &t, id, fresh); err != nil {
+		return 0, err
+	}
+	if err := p.apart(ctx, u, fresh); err != nil {
 		return 0, err
 	}
 	if s.Container.User != "" && p.registryPassword(ctx, &s.Site) == "" {
@@ -448,6 +481,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 
 // applyAll writes all sites of somebody again, for instance after they were paused.
 func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) error {
+	defer p.inTurn(user)()
 	t, err := p.user(ctx, p.DB, user)
 	if err != nil {
 		return err
@@ -480,6 +514,9 @@ func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm strin
 	}
 	if !strings.EqualFold(strings.TrimSpace(confirm), s.Title()) && confirm != s.Domain {
 		return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", s.Title()))
+	}
+	if u.only("") != "" || dbs && !u.May(PartDatabases) {
+		return ErrPart
 	}
 	c, err := p.Engine(ctx, s.Server)
 	if err != nil {
@@ -615,7 +652,7 @@ func (p *Panel) Hooked(ctx context.Context, secret, ip string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if u.Suspended {
+	if u.Suspended || !u.May(PartGit) {
 		return 0, core.ErrNotFound
 	}
 	u.IP = ip
@@ -800,224 +837,4 @@ func (p *Panel) TryGate(ctx context.Context, u *User, id int64, v core.Visitor) 
 		out.Why = "countries"
 	}
 	return out, nil
-}
-
-// Files
-
-// FileCall runs an operation of the file manager in the home of somebody.
-func (p *Panel) FileCall(ctx context.Context, u *User, user int64, op string, in map[string]any, out any) error {
-	t, c, err := p.homeOf(ctx, u, user)
-	if err != nil {
-		return err
-	}
-	if op == "write" || op == "zip" || op == "unzip" || op == "mkdir" {
-		most, err := p.spare(ctx, t)
-		if err != nil {
-			return err
-		}
-		in["most"] = most
-	}
-	in["account"] = t.Account
-	if err := c.Call(ctx, "files."+op, in, out, nil); err != nil {
-		return err
-	}
-	if op != "list" && op != "read" {
-		changed := []string{}
-		for _, k := range []string{"path", "to"} {
-			if f, ok := in[k].(string); ok {
-				changed = append(changed, f)
-			}
-		}
-		if more, ok := in["paths"].([]string); ok {
-			changed = append(changed, more...)
-		}
-		p.staleFiles(ctx, t.ID, changed...)
-	}
-	return nil
-}
-
-func (p *Panel) homeOf(ctx context.Context, u *User, user int64) (*User, *wire.Client, error) {
-	t, err := p.Person(ctx, u, user)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !t.ready {
-		return nil, nil, core.Conflict(core.T("The files appear once there is a first site.", "Dosyalar, ilk site açılınca görünür."))
-	}
-	c, err := p.Engine(ctx, t.Server)
-	return &t, c, err
-}
-
-func (p *Panel) FileGet(ctx context.Context, u *User, user int64, path string) (io.ReadCloser, string, error) {
-	t, c, err := p.homeOf(ctx, u, user)
-	if err != nil {
-		return nil, "", err
-	}
-	r, h, err := c.Get(ctx, "files.get", url.Values{"account": {t.Account}, "path": {path}})
-	return r, h.Get("Content-Length"), err
-}
-
-func (p *Panel) FilePut(ctx context.Context, u *User, user int64, path string, r io.Reader) error {
-	t, c, err := p.homeOf(ctx, u, user)
-	if err != nil {
-		return err
-	}
-	most, err := p.spare(ctx, t)
-	if err != nil {
-		return err
-	}
-	if err := c.Put(ctx, "files.put", url.Values{"account": {t.Account}, "path": {path}, "most": {strconv.FormatInt(most, 10)}}, r); err != nil {
-		return err
-	}
-	p.staleFiles(ctx, t.ID, path)
-	return nil
-}
-
-// Backups
-
-func (p *Panel) backupArgs(ctx context.Context, s *Site) (map[string]any, error) {
-	t, err := p.user(ctx, p.DB, s.User)
-	if err != nil {
-		return nil, err
-	}
-	dbs, err := p.databases(ctx, "site = ?", s.ID)
-	if err != nil {
-		return nil, err
-	}
-	list := []engine.Database{}
-	for _, d := range dbs {
-		list = append(list, d.wire(t.Account))
-	}
-	keep := t.Limits.Backups
-	if keep < 0 {
-		keep = 30
-	}
-	return map[string]any{"id": s.ID, "databases": list, "keep": keep, "far": p.Far(ctx)}, nil
-}
-
-func (p *Panel) MakeBackup(ctx context.Context, u *User, id int64) (int64, error) {
-	s, err := p.Site(ctx, u, id)
-	if err != nil {
-		return 0, err
-	}
-	t, err := p.user(ctx, p.DB, s.User)
-	if err != nil {
-		return 0, err
-	}
-	if t.Limits.Backups == 0 {
-		return 0, core.Conflict(core.T("The package of this account has no backups.", "Bu hesabın paketinde yedekleme yok."))
-	}
-	p.Audit(ctx, u, "backup.make", s.Domain)
-	return p.Start(ctx, u, core.Tf("Back up %s", "%s yedekleniyor", s.Title()), siteLink(id)+"/backups", func(ctx context.Context, log func(string)) error {
-		return p.makeBackup(ctx, &s, log)
-	})
-}
-
-func (p *Panel) makeBackup(ctx context.Context, s *Site, log func(string)) error {
-	args, err := p.backupArgs(ctx, s)
-	if err != nil {
-		return err
-	}
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
-		return err
-	}
-	return c.Call(ctx, "backup.create", args, nil, log)
-}
-
-func (p *Panel) RestoreBackup(ctx context.Context, u *User, id int64, name string, files, dbs bool) (int64, error) {
-	s, err := p.Site(ctx, u, id)
-	if err != nil {
-		return 0, err
-	}
-	if !files && !dbs {
-		return 0, core.Bad("files", core.T("Choose what to bring back.", "Neyin geri geleceğini seçin."))
-	}
-	args, err := p.backupArgs(ctx, &s)
-	if err != nil {
-		return 0, err
-	}
-	args["name"], args["files"] = name, files
-	if !dbs {
-		args["databases"] = nil
-	}
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
-		return 0, err
-	}
-	p.Audit(ctx, u, "backup.restore", s.Domain+" "+name)
-	return p.Start(ctx, u, core.Tf("Restore %s", "%s geri yükleniyor", s.Title()), siteLink(id)+"/backups", func(ctx context.Context, log func(string)) error {
-		if err := c.Call(ctx, "backup.restore", args, nil, log); err != nil {
-			return err
-		}
-		p.stale(s)
-		return nil
-	})
-}
-
-func (p *Panel) BackupGet(ctx context.Context, u *User, id int64, name string) (io.ReadCloser, string, error) {
-	s, err := p.Site(ctx, u, id)
-	if err != nil {
-		return nil, "", err
-	}
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
-		return nil, "", err
-	}
-	p.Audit(ctx, u, "backup.download", s.Domain+" "+name)
-	r, _, err := c.Get(ctx, "backup.get", url.Values{"id": {strconv.FormatInt(id, 10)}, "name": {name}})
-	return r, fmt.Sprintf("%s-%s.tar", s.Domain, name), err
-}
-
-// nightly backs up every site that wants it, one after the other.
-func (p *Panel) nightly(ctx context.Context) {
-	now := p.Now()
-	day := now.Format("2006-01-02")
-	if now.Hour() != 3 || p.Setting(ctx, "nightly") == day {
-		return
-	}
-	if err := p.SetSetting(ctx, "nightly", day); err != nil {
-		return
-	}
-	root, err := p.Root(ctx)
-	if err != nil {
-		return
-	}
-	sites, err := store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE s.backup = 1 AND u.suspended = 0 ORDER BY s.server, s.id`)
-	if err != nil || len(sites) == 0 {
-		return
-	}
-	_, _ = p.Start(ctx, root, core.T("Backups of the night", "Gece yedekleri"), "/", func(ctx context.Context, log func(string)) error {
-		var bad error
-		failed := map[int64][]Site{}
-		for _, s := range sites {
-			log("› " + s.Domain)
-			if err := p.makeBackup(ctx, &s, log); err != nil {
-				log(core.AsError(err).Msg.EN)
-				bad = err
-				failed[s.User] = append(failed[s.User], s)
-			}
-		}
-		for user, list := range failed {
-			p.about(ctx, user, backupReport(list, day))
-		}
-		return bad
-	})
-}
-
-func backupReport(list []Site, day string) report {
-	names, sites := []string{}, []string{}
-	for _, s := range list {
-		names, sites = append(names, s.Title()), append(sites, s.Domain)
-	}
-	r := report{topic: "backup", state: "warn", letter: true, sites: sites}
-	r.Letter = Letter{Mark: "backup:" + day + ":" + itoa(list[0].User), Path: siteLink(list[0].ID) + "/backups", Button: core.T("Look at the backups", "Yedeklere bak"),
-		Subject: core.Tf("The backup of %s did not work", "%s yedeklenemedi", names[0]),
-		Lines:   []core.Text{core.T("The older backups are still there. The panel tries again next night; you can also make one now.", "Eski yedekler duruyor. Panel gelecek gece yeniden dener; isterseniz şimdi de yedek alabilirsiniz.")}}
-	if len(list) > 1 {
-		all := strings.Join(names[:min(len(names), 10)], ", ")
-		r.Subject = core.Tf("%d sites could not be backed up", "%d site yedeklenemedi", len(list))
-		r.Lines = append([]core.Text{{EN: all, TR: all}}, r.Lines...)
-	}
-	return r
 }

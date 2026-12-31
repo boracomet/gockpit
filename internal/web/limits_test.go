@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestDiskLimits(t *testing.T) {
 	if _, err := here.Panel.DB.ExecContext(context.Background(), `INSERT INTO plans (owner, role, name, limits) SELECT id, 'customer', 'Eski', '{"domains":3,"ram":512}' FROM users WHERE role = 'admin' LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
-	if l := find(boss, "Eski").Limits; l.IOPS != -1 || l.IO != -1 || l.Traffic != -1 || l.RAM != 512 {
+	if l := find(boss, "Eski").Limits; l.IOPS != -1 || l.IO != -1 || l.Traffic != -1 || l.Targets != -1 || l.RAM != 512 {
 		t.Errorf("an old package reads as %+v", l)
 	}
 	if _, body := boss.get("/plans"); !strings.Contains(body, "500 IOPS") || !strings.Contains(body, "20 MB/s") {
@@ -55,7 +56,13 @@ func TestDiskLimits(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT id, limits FROM users WHERE email = 'ege@ajans.example'`).Scan(&ege, &before); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE users SET limits = json_set(limits, '$.iops', 500) WHERE id = ?`, ege); err != nil {
+	var limits map[string]any // by hand, because SQLite and PostgreSQL have different words for it
+	if err := json.Unmarshal([]byte(before), &limits); err != nil {
+		t.Fatal(err)
+	}
+	limits["iops"] = 500
+	after, _ := json.Marshal(limits)
+	if _, err := db.ExecContext(ctx, `UPDATE users SET limits = ? WHERE id = ?`, string(after), ege); err != nil {
 		t.Fatal(err)
 	}
 	defer db.ExecContext(ctx, `UPDATE users SET limits = ? WHERE id = ?`, before, ege) //nolint:errcheck
@@ -65,7 +72,7 @@ func TestDiskLimits(t *testing.T) {
 		ok   bool
 	}{{"500", true}, {"500", true}, {"600", false}, {"", false}} {
 		name := "Paket" + string(rune('a'+i))
-		if code, body := seller.post("/plans", url.Values{"name": {name}, "role": {"customer"}, "iops": {x.iops}, "io": {"50"}, "traffic": {"1"}, "domains": {"0"}, "disk": {"0"}, "ram": {"0.1"}, "databases": {"0"}, "mailboxes": {"0"}, "ftp": {"0"}}); code != 200 {
+		if code, body := seller.post("/plans", url.Values{"name": {name}, "role": {"customer"}, "iops": {x.iops}, "io": {"50"}, "traffic": {"1"}, "domains": {"0"}, "disk": {"0"}, "ram": {"0.1"}, "databases": {"0"}, "mailboxes": {"0"}, "ftp": {"0"}, "targets": {"0"}}); code != 200 {
 			t.Fatalf("%d %s", code, body)
 		}
 		in := `{"role":"customer","email":"` + strings.ToLower(name) + `@ajans.example","name":"` + name + `","account":"` + strings.ToLower(name) + `","password":"Sincap-Ucak-Bulut-26","plan":` + jsonID(find(seller, name).ID) + `}`

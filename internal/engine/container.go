@@ -412,24 +412,6 @@ func (e *Engine) podman(ctx context.Context, s *core.Site, login []byte, out io.
 	return inCrate(ctx, s, c, nil, out, log)
 }
 
-// packAs runs a line of the shell that packs or unpacks the files of a site. Files in the folders of a container can
-// belong to any of its users, and only together with them the customer can read and make such files.
-func packAs(ctx context.Context, s *core.Site, line string, in io.Reader, out io.Writer, log func(string)) error {
-	if s.Kind != core.KindContainer || !exists(podman) {
-		return runAs(ctx, s, line, in, out, log)
-	}
-	c, err := crateOf(ctx, s)
-	if err != nil {
-		return err
-	}
-	c.Args = []string{"/bin/sh", "-c", line}
-	c.Env = append(c.Env, "TAR_OPTIONS=--numeric-owner") // the numbers inside, so that they fit in another account too
-	if in != nil {
-		c.Env[len(c.Env)-1] += " --no-overwrite-dir" // the folder of the site itself also belongs to the web server
-	}
-	return inCrate(ctx, s, c, in, out, log)
-}
-
 // Images
 
 // diskLeft tells how much more of the disk an account may use, in bytes. No limit is a very large number.
@@ -533,6 +515,9 @@ func (i *image) read(b []byte) error {
 	return nil
 }
 
+// imageGone is the code of an error: the registry answers and does not have it.
+const imageGone = "image_gone"
+
 // pullError says in plain words why an image did not come.
 func pullError(ref string, err error) error {
 	host, _, _ := strings.Cut(ref, "/")
@@ -540,6 +525,7 @@ func pullError(ref string, err error) error {
 	has := func(words ...string) bool {
 		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(said, w) })
 	}
+	code := "image"
 	msg := core.Tf("%s could not be fetched. The log shows why.", "%s alınamadı. Nedeni günlükte yazıyor.", ref)
 	switch {
 	case has("toomanyrequests", "too many requests", "rate limit"):
@@ -551,11 +537,12 @@ func pullError(ref string, err error) error {
 	case has("unauthorized", "denied", "authentication required", "forbidden", "invalid username/password"):
 		msg = core.Tf("%s does not hand out this image: it is not there, or it needs a user name and a password.", "%s bu imajı vermiyor: ya böyle bir imaj yok ya da kullanıcı adı ve parola istiyor.", host)
 	case has("manifest unknown", "not found", "name unknown"):
+		code = imageGone
 		msg = core.Tf("There is no image %s. Look at the name and at what stands behind the colon.", "%s adında bir imaj yok. Ada ve iki noktadan sonrasına bakın.", ref)
 	case has("no such host", "connection refused", "i/o timeout", "timeout", "network is unreachable", "server misbehaving", "http response to https"):
 		msg = core.Tf("%s does not answer. Look at the name, or try again later.", "%s yanıt vermiyor. Ada bakın ya da sonra yeniden deneyin.", host)
 	}
-	return (&core.Error{Status: 422, Code: "image", Field: "image", Msg: msg}).With(err)
+	return (&core.Error{Status: 422, Code: code, Field: "image", Msg: msg}).With(err)
 }
 
 // there tells whether an image still lies in the folder of the site.
@@ -656,15 +643,27 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 				return err
 			}
 		}
-		if next.Now, err = e.fetch(ctx, &full, ref, log); err != nil {
-			return undo(err)
+		next.Now, err = e.fetch(ctx, &full, ref, log)
+		if err != nil && ref != s.Container.Image && core.AsError(err).Code == imageGone {
+			log("▲ " + core.T("Nobody hands out this version any more. The newest one comes instead.", "Bu sürümü artık kimse vermiyor. Yerine en yenisi geliyor.").EN)
+			next.Now, err = e.fetch(ctx, &full, s.Container.Image, log)
 		}
-		next.Now.Name = s.Container.Image
-		if ref == s.Container.Image {
-			next.Before = image{}
-		}
-		if err := next.save(s.ID); err != nil {
+		switch {
+		case err != nil && s.App.Stopped && s.Container.Image == had.Now.Name:
+			log("▲ " + core.AsError(err).Msg.EN) // it is off, and it comes when somebody switches it on
+			next = had
+		case err != nil && had.Now.ID != "":
+			return err // from a backup, or it ran before: nothing is thrown away
+		case err != nil:
 			return undo(err)
+		default:
+			next.Now.Name = s.Container.Image
+			if ref == s.Container.Image {
+				next.Before = image{}
+			}
+			if err := next.save(s.ID); err != nil {
+				return undo(err)
+			}
 		}
 	}
 	if err := e.applyLocked(ctx, s, log); err != nil {
@@ -827,60 +826,6 @@ func (e *Engine) renewImage(ctx context.Context, id int64, password string, back
 	}
 	e.tidy(ctx, &s)
 	return running(&s), nil
-}
-
-// restoreContainer brings a backup back together with the version of the image it was made with, because that is the one
-// that knows its files. The container rests meanwhile: a database would write into what is being unpacked.
-func (e *Engine) restoreContainer(ctx context.Context, s *core.Site, in backupArgs, log func(string)) error {
-	if !in.Files {
-		return e.restore(ctx, s, in, log)
-	}
-	defer lockCrate(s.ID)()
-	on := !s.Suspended && !s.App.Stopped
-	rest := *s
-	rest.App.Stopped = true // or it would be started with the version of today
-	if on {
-		if err := systemctl(ctx, "stop", s.Unit()); err != nil {
-			return err
-		}
-	}
-	all := imagesOf(s.ID)
-	err := e.restore(ctx, &rest, in, log)
-	if err == nil {
-		all, err = e.imageOfBackup(ctx, s, in.Name, all, log)
-	}
-	return errors.Join(err, e.useImage(context.WithoutCancel(ctx), s, all, log))
-}
-
-func (e *Engine) imageOfBackup(ctx context.Context, s *core.Site, name string, had images, log func(string)) (images, error) {
-	var b Backup
-	raw, err := os.ReadFile(path.Join(backupDir(s.Account, s.ID), name, "site.json"))
-	if err != nil {
-		return had, err
-	}
-	if err := json.Unmarshal(raw, &b); err != nil || b.Image == "" {
-		return had, err
-	}
-	if now, err := core.ImageAt(had.Now.Name, had.Now.Digest); err == nil && now == b.Image {
-		return had, nil
-	}
-	old, err := e.fetch(ctx, s, b.Image, log)
-	if err != nil { // a registry may have thrown it away
-		log("▲ " + core.AsError(err).Msg.EN + " " + core.T("The site goes on with the version it has.", "Site elindeki sürümle devam eder.").EN)
-		return had, nil
-	}
-	old.Name = s.Container.Image
-	return images{Now: old, Before: had.Now}, nil
-}
-
-// imageAt names the version a site runs, for a backup.
-func imageAt(s *core.Site) string {
-	if s.Kind != core.KindContainer {
-		return ""
-	}
-	now := imagesOf(s.ID).Now
-	at, _ := core.ImageAt(now.Name, now.Digest)
-	return at
 }
 
 // dropCrate throws away everything podman kept for a site.

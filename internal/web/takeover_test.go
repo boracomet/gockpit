@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/panel"
 )
 
 const oldShop = `server {
@@ -222,4 +224,66 @@ func TestTakeoverHere(t *testing.T) {
 	if len(copied) != 1 || !strings.Contains(string(copied[0].In), `"copy":"/var/www/cicek"`) {
 		t.Errorf("copied %v", copied)
 	}
+}
+
+// The team of the administrator reads no files of the server this way, whatever else they may do. The team of a customer
+// takes over sites for the account they work in.
+func TestTakeoverByATeam(t *testing.T) {
+	for role, in := range map[string]panel.SaveMate{"everything": {Role: panel.RoleAll}, "websites": {Role: panel.RoleSites}} {
+		in.Email = strings.ToLower(in.Role) + "@yonetim.example"
+		_, p := mate(t, "bora@panel.example", in)
+		before := len(here.Engine.Calls("old.look")) + len(here.Engine.Calls("old.copy"))
+		for _, path := range []string{"/takeover?here=1", "/takeover?path=/etc"} {
+			if code := p.json("GET", path, "", nil); code < 400 {
+				t.Errorf("%s: %s answers %d", role, path, code)
+			}
+		}
+		for _, body := range []string{`{"here":true}`, `{"path":"/root"}`} {
+			if code := p.json("POST", "/takeover/read", body, nil); code < 400 {
+				t.Errorf("%s: reads with %s: %d", role, body, code)
+			}
+			if code := p.json("POST", "/takeover", body[:len(body)-1]+`,"files":true,"sites":["cicek.example"]}`, nil); code < 400 {
+				t.Errorf("%s: takes over with %s: %d", role, body, code)
+			}
+		}
+		if n := len(here.Engine.Calls("old.look")) + len(here.Engine.Calls("old.copy")); n != before {
+			t.Errorf("%s: the engine read files of the server", role)
+		}
+		if code, body := p.get("/takeover"); code != 200 || strings.Contains(body, `name="here"`) || strings.Contains(body, `name="path"`) {
+			t.Errorf("%s: the page offers the files of the server: %d", role, code)
+		}
+		var v struct {
+			Data core.Old `json:"data"`
+		}
+		text, _ := json.Marshal(map[string]string{"text": oldShop})
+		if code := p.json("POST", "/takeover/read", string(text), &v); code != 200 || len(v.Data.Sites) == 0 || v.Data.Sites[0].Site.Nginx != "" {
+			t.Errorf("%s: %d, own lines of nginx: %q", role, code, v.Data.Sites[0].Site.Nginx)
+		}
+	}
+	boss, defne := somebody(t, "bora@panel.example"), somebody(t, "defne@kahve.example")
+	if err := here.Panel.SetExtra(t.Context(), boss, defne.ID, core.Limits{Domains: 5}); err != nil { // other tests filled the package
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = here.Panel.SetExtra(context.Background(), boss, defne.ID, core.Limits{}) })
+	_, p := mate(t, defne.Email, panel.SaveMate{Role: panel.RoleSites, Email: "aktaran@kahve.example"})
+	text, _ := json.Marshal(map[string]any{"text": "server { listen 80; server_name ekipten.example; root /var/www/x; }", "sites": []string{"ekipten.example"}})
+	if code := p.json("POST", "/takeover", string(text), nil); code != 200 {
+		t.Fatalf("a member with the websites: %d", code)
+	}
+	here.Panel.Wait(10 * time.Second)
+	all, err := here.Panel.Sites(t.Context(), defne, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range all {
+		if s.Domain == "ekipten.example" {
+			if err := here.Panel.RemoveSite(t.Context(), defne, s.ID, s.Domain, true, false); err != nil {
+				t.Error(err)
+			}
+			here.Panel.Wait(10 * time.Second)
+			return
+		}
+	}
+	tasks, _ := here.Panel.Tasks(t.Context(), defne, 3)
+	t.Errorf("the site was not made in the account of the owner: %+v", tasks)
 }

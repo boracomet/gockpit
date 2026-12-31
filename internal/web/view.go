@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"net/http"
 	"net/url"
 	"path"
 	"slices"
@@ -16,25 +17,58 @@ import (
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/panel"
 )
 
 // view is what every page gets.
 type view struct {
-	U        *panel.User
-	D        any
-	Path     string
-	Query    url.Values
-	Locale   string
-	Page     string
-	Skin     string
-	Stamp    string
-	Host     string
-	Entrance panel.Entrance // whose name and logo stand at the top
-	Bare     bool           // without a menu
-	Menu     []group
-	Used     []panel.Share
-	Sites    []panel.Site
+	U      *panel.User // whom the page is about
+	In     *panel.User // whose account is open. Not the same when somebody of a team looks at their own page
+	D      any
+	Path   string
+	Query  url.Values
+	Locale string
+	Page   string
+	Skin   string
+	Stamp  string
+	Host   string
+	Brand  panel.Brand // whose name, logo and colour the page has
+	Bare   bool        // without a menu
+	Menu   []group
+	Used   []panel.Share
+	Sites  []panel.Site
+}
+
+// Open tells whether a link leads somewhere for this person. Without a method it is about looking.
+func (v *view) Open(path string, method ...string) bool {
+	return v.In != nil && opens(v.In, append(method, http.MethodGet)[0], path)
+}
+
+// May tells the same about a part of the panel. "whole" is the account as such, "change" anything at all.
+func (v *view) May(part string) bool {
+	switch part {
+	case "whole":
+		return whole(v.In)
+	case "change":
+		return !v.U.ReadOnly
+	}
+	return v.In.May(part)
+}
+
+// fits leaves out what somebody has nothing to do with. A tile of another layout can lead to a part of a site one still
+// has to choose.
+func fits(u *panel.User, all []group) []group {
+	for g := range all {
+		all[g].Items = slices.DeleteFunc(all[g].Items, func(i item) bool {
+			if _, part, ok := strings.Cut(i.Path, "?for="); ok {
+				return !opens(u, http.MethodGet, "/sites/1/"+part)
+			}
+			page, part, ok := strings.Cut(i.Path, "#by-") // one page for two parts
+			return ok && !u.May(part) || !opens(u, http.MethodGet, page)
+		})
+	}
+	return slices.DeleteFunc(all, func(g group) bool { return len(g.Items) == 0 })
 }
 
 type group struct {
@@ -62,11 +96,17 @@ func menu(u *panel.User, at string) []group {
 		{core.Text{EN: "Cloudflare", TR: "Cloudflare"}, core.Text{}, "link", "/cloudflare", false},
 		{core.T("Schedule", "Zamanlama"), core.Text{}, "clock", "/cron", false},
 		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
+		{core.T("Backups", "Yedekler"), core.Text{}, "archive", "/backups", false},
 		{core.T("Notifications", "Bildirimler"), core.Text{}, "bell", "/notices", false},
 		{core.T("Virus scan", "Virüs taraması"), core.Text{}, "shield", "/scan", false},
 		{core.T("AI assistant", "Yapay zekâ"), core.Text{}, "spark", "/ai", false},
+		{core.T("Team", "Ekip"), core.Text{}, "people", "/team", false},
 	}}}
-	if u.Staff() {
+	if u.Limits.Shell {
+		all := out[0].Items
+		out[0].Items = slices.Insert(all, len(all)-1, item{core.T("Terminal", "Terminal"), core.Text{}, "terminal", "/terminal", false})
+	}
+	if u.Role != panel.Customer {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
 			{core.T("Accounts", "Hesaplar"), core.Text{}, "people", "/customers", false},
 			{core.T("Packages", "Paketler"), core.Text{}, "box", "/plans", false},
@@ -91,7 +131,7 @@ func menu(u *panel.User, at string) []group {
 			out[g].Items[i].Here = at == p || p != "/" && strings.HasPrefix(at+"/", p+"/")
 		}
 	}
-	return out
+	return fits(u, out)
 }
 
 // pages keeps the pages that were shown lately. A page is a copy of all shared parts, so keeping every page in both
@@ -108,7 +148,7 @@ func (s *Server) parse() error {
 	s.pages.base = map[string]*template.Template{}
 	s.pages.ready = map[string]*template.Template{}
 	for _, locale := range []string{"en", "tr"} {
-		t, err := template.New("").Funcs(helpers(locale)).ParseFS(files, "templates/_*.html")
+		t, err := template.New("").Funcs(helpers(locale)).ParseFS(assets, "templates/_*.html")
 		if err != nil {
 			return err
 		}
@@ -132,7 +172,7 @@ func (p *pages) get(locale, name string) (*template.Template, error) {
 	if err != nil {
 		return nil, err
 	}
-	if t, err = t.ParseFS(files, "templates/"+name+".html"); err != nil {
+	if t, err = t.ParseFS(assets, "templates/"+name+".html"); err != nil {
 		return nil, err
 	}
 	if len(p.ready) >= pagesKept {
@@ -162,14 +202,15 @@ func helpers(locale string) template.FuncMap {
 			}
 			return ""
 		},
-		"brand":   func() string { return brand.Name },
-		"version": func() string { return brand.Version },
-		"icon":    icon,
-		"logo":    func() template.HTML { return template.HTML(logoSVG) },
-		"domain":  core.ShowDomain,
-		"bytes":   func(n any) string { return size(toFloat(n)) },
-		"mb":      func(n int) string { return size(float64(n) * (1 << 20)) },
-		"ago":     func(at int64) string { return ago(time.Unix(at, 0), time.Now(), tr) },
+		"toolname": func(name string) string { return panel.ToolTitles[name] },
+		"brand":    func() string { return brand.Name },
+		"version":  func() string { return brand.Version },
+		"icon":     icon,
+		"logo":     func() template.HTML { return template.HTML(logoSVG) },
+		"domain":   core.ShowDomain,
+		"bytes":    func(n any) string { return size(toFloat(n)) },
+		"mb":       func(n int) string { return size(float64(n) * (1 << 20)) },
+		"ago":      func(at int64) string { return ago(time.Unix(at, 0), time.Now(), tr) },
 		"when": func(at any) string {
 			var t time.Time
 			switch v := at.(type) {
@@ -220,13 +261,14 @@ func helpers(locale string) template.FuncMap {
 			slices.Sort(keys)
 			return strings.Join(keys, "\n")
 		},
-		"join":   strings.Join,
-		"cut":    func(s, p string) string { return strings.TrimPrefix(s, p) },
-		"has":    func(l []string, s string) bool { return slices.Contains(l, s) },
-		"prefix": strings.HasPrefix,
-		"add":    func(a, b int) int { return a + b },
-		"chart":  chart,
-		"bars":   bars,
+		"join":    strings.Join,
+		"cut":     func(s, p string) string { return strings.TrimPrefix(s, p) },
+		"newmate": func() mateRow { return mateRow{} },
+		"has":     func(l []string, s string) bool { return slices.Contains(l, s) },
+		"prefix":  strings.HasPrefix,
+		"add":     func(a, b int) int { return a + b },
+		"chart":   chart,
+		"bars":    bars,
 		"course": func(points []engine.Sample, of string, most any, days int) template.HTML {
 			return course(points, of, most, days, tr)
 		},
@@ -290,10 +332,28 @@ func helpers(locale string) template.FuncMap {
 		"under":    path.Join,
 		"base":     path.Base,
 		"editable": editable,
-		"packed": func(n string) bool {
-			n = strings.ToLower(n)
-			return strings.HasSuffix(n, ".zip") || strings.HasSuffix(n, ".tar.gz") || strings.HasSuffix(n, ".tgz")
+		"packed":   packed,
+		"shows":    shows,
+		"look":     files.Look,
+		"rights":   rightsOf,
+		"charset":  charsetName,
+		"filewords": func(which string) (string, error) { // what a script of the file manager says
+			list := map[string]map[string]core.Text{"files": fileWords, "edit": editWords}[which]
+			out := make(map[string]string, len(list))
+			for k, v := range list {
+				out[k] = v.In(locale)
+			}
+			b, err := json.Marshal(out)
+			return string(b), err
 		},
+		"cmwords": func() (string, error) {
+			if !tr {
+				return "{}", nil
+			}
+			b, err := json.Marshal(cmWords)
+			return string(b), err
+		},
+		"recordform": recordForm,
 		"json": func(v any) (string, error) {
 			b, err := json.Marshal(v)
 			return string(b), err
@@ -333,6 +393,15 @@ func helpers(locale string) template.FuncMap {
 			}
 			return u
 		},
+		"extra": func(l core.Limits) string { return panel.ExtraText(l, locale) },
+		"extraval": func(f panel.Field, l core.Limits) string {
+			if f.Of(l) == 0 {
+				return ""
+			}
+			return limitValue(f, l)
+		},
+		"switches": func() []panel.Switch { return panel.Switches },
+		"parts":    func(keys []string) string { return panel.PartNames(keys, locale) },
 		"planval": func(f panel.Field, p any) string {
 			if x, ok := p.(panel.Plan); ok {
 				return limitValue(f, x.Limits)
@@ -578,16 +647,22 @@ func actionName(a string) core.Text {
 
 var actions = map[string]core.Text{
 	"login": core.T("Signed in", "Giriş yaptı"), "login.wrong": core.T("Wrong password", "Yanlış parola"), "login.as": core.T("Signed in as a customer", "Müşteri olarak giriş yaptı"), "logout": core.T("Signed out", "Çıkış yaptı"),
-	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
+	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.extra": core.T("Changed what an account has on top of its package", "Hesabın paketi dışındaki haklarını değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
+	"person.shell_on": core.T("Switched the terminal on", "Terminali açtı"), "person.shell_off": core.T("Switched the terminal off", "Terminali kapattı"), "terminal.open": core.T("Opened a terminal", "Terminal açtı"), "terminal.close": core.T("Closed a terminal", "Terminali kapattı"), "terminal.wrong": core.T("Wrong password or passkey for the terminal", "Terminal için yanlış parola ya da geçiş anahtarı"),
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "scan.run": core.T("Scanned files for viruses", "Dosyalarda virüs taradı"), "scan_lock": core.T("Locked up a suspicious file", "Şüpheli dosyayı kilitledi"), "scan_back": core.T("Brought a locked file back", "Kilitli dosyayı geri koydu"), "scan_fine": core.T("Called a file harmless", "Bir dosyaya zararsız dedi"), "scan_remove": core.T("Deleted a locked file", "Kilitli dosyayı sildi"), "scan.nights": core.T("Changed the scan of every night", "Gece taramasını değiştirdi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"), "updates.self": core.T("Installed a new version of the panel", "Panelin yeni sürümünü kurdu"), "updates.selfauto": core.T("Changed whether new versions install themselves", "Yeni sürümlerin kendiliğinden kurulmasını değiştirdi"),
+	"team.add": core.T("Added somebody to the team", "Ekibe birini ekledi"), "team.edit": core.T("Changed what somebody of the team may do", "Ekipten birinin yetkilerini değiştirdi"), "team.pause": core.T("Paused somebody of the team", "Ekipten birini duraklattı"), "team.resume": core.T("Let somebody of the team in again", "Ekipten birine yeniden izin verdi"), "team.invite": core.T("Invited somebody of the team", "Ekipten birini davet etti"), "team.remove": core.T("Took somebody off the team", "Ekipten birini çıkardı"),
+	"person.move": core.T("Moved an account to another server", "Hesabı başka sunucuya taşıdı"), "person.move.clear": core.T("Deleted the old copy of an account", "Hesabın eski kopyasını sildi"), "import.give": core.T("Gave a read backup to an account", "Okunan yedeği bir hesaba verdi"), "import.read": core.T("Read a backup of another panel", "Başka bir panelin yedeğini okudu"), "import.start": core.T("Took over a backup of another panel", "Başka bir panelin yedeğini aldı"), "import.dump": core.T("Added a database to an import", "İçe aktarmaya veritabanı ekledi"), "import.drop": core.T("Threw away an import", "İçe aktarmayı attı"),
 	"watch.set": core.T("Changed how a site is watched", "Bir sitenin izlenmesini değiştirdi"), "place.add": core.T("Added a place for messages", "İletiler için yer ekledi"), "place.set": core.T("Changed a place for messages", "İletiler için bir yeri değiştirdi"), "place.remove": core.T("Removed a place for messages", "İletiler için bir yeri kaldırdı"), "place.secret": core.T("Made a new secret for messages", "İletiler için yeni gizli anahtar oluşturdu"),
 	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "doctor.aside": core.T("Put a piece of advice aside", "Bir öneriyi kenara koydu"), "doctor.mind": core.T("Took a piece of advice back", "Bir öneriyi geri aldı"), "server.levels": core.T("Changed when a server warns", "Sunucunun ne zaman uyaracağını değiştirdi"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"), "takeover": core.T("Took over sites of another server", "Başka sunucunun sitelerini aktardı"),
-	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
+	"files.move": core.T("Moved files", "Dosyaları taşıdı"), "files.copy": core.T("Copied files to another account", "Dosyaları başka hesaba kopyaladı"), "files.remove": core.T("Deleted files", "Dosyaları sildi"), "files.empty": core.T("Emptied the bin", "Çöp kutusunu boşalttı"), "files.unpack": core.T("Unpacked an archive", "Arşiv açtı"), "files.fetch": core.T("Loaded a file from an address", "Adresten dosya indirdi"), "files.own": core.T("Repaired the owner of files", "Dosyaların sahibini onardı"),
+	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.open": core.T("Opened a database in a tool", "Bir veritabanını araçla açtı"), "db.tool": core.T("Chose the tool for databases", "Veritabanı aracını seçti"), "cache.on": core.T("Switched fast memory on", "Hızlı belleği açtı"), "cache.off": core.T("Switched fast memory off", "Hızlı belleği kapattı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
 	"cron.save": core.T("Saved a scheduled job", "Zamanlanmış iş kaydetti"), "cron.remove": core.T("Deleted a scheduled job", "Zamanlanmış işi sildi"), "backup.make": core.T("Made a backup", "Yedek aldı"), "backup.restore": core.T("Restored a backup", "Yedeği geri yükledi"), "backup.download": core.T("Downloaded a backup", "Yedeği indirdi"),
+	"backup.remove": core.T("Deleted a backup", "Yedeği sildi"), "backup.erase": core.T("Deleted all backups of an account", "Bir hesabın bütün yedeklerini sildi"), "backup.plan": core.T("Changed when backups are made", "Yedek zamanını değiştirdi"),
+	"backup.place": core.T("Saved a place for backups", "Yedek yeri kaydetti"), "backup.place_remove": core.T("Took out a place for backups", "Yedek yerini çıkardı"), "backup.panel_password": core.T("Made a password for the backups of the panel", "Panel yedekleri için parola oluşturdu"),
 	"mail.domain_add": core.T("Turned mail on for a domain", "Alan adı için e-postayı açtı"), "mail.domain_remove": core.T("Turned mail off for a domain", "Alan adı için e-postayı kapattı"), "mail.box": core.T("Saved a mailbox", "Posta kutusu kaydetti"), "mail.box_remove": core.T("Deleted a mailbox", "Posta kutusunu sildi"), "mail.alias": core.T("Added a mail forward", "E-posta yönlendirmesi ekledi"), "mail.alias_remove": core.T("Deleted a mail forward", "E-posta yönlendirmesini sildi"), "mail.queue_send": core.T("Sent waiting mail again", "Bekleyen postaları yeniden gönderdi"), "mail.queue_remove": core.T("Deleted a waiting letter", "Bekleyen bir postayı sildi"), "mail.queue_empty": core.T("Deleted all waiting mail", "Bekleyen bütün postaları sildi"),
-	"dns.add": core.T("Added a domain", "Alan adı ekledi"), "dns.remove": core.T("Deleted a domain", "Alan adını sildi"), "dns.record": core.T("Saved a DNS record", "DNS kaydı kaydetti"), "dns.record_remove": core.T("Deleted a DNS record", "DNS kaydını sildi"), "dns.dnssec": core.T("Changed DNSSEC", "DNSSEC'i değiştirdi"), "dns.mail": core.T("Added the mail records", "E-posta kayıtlarını ekledi"), "dns.acme": core.T("Proved a domain for a certificate", "Sertifika için alan adını kanıtladı"),
+	"dns.add": core.T("Added a domain", "Alan adı ekledi"), "dns.remove": core.T("Deleted a domain", "Alan adını sildi"), "dns.record": core.T("Saved a DNS record", "DNS kaydı kaydetti"), "dns.record_remove": core.T("Deleted a DNS record", "DNS kaydını sildi"), "dns.dnssec": core.T("Changed DNSSEC", "DNSSEC'i değiştirdi"), "dns.mail": core.T("Added the mail records", "E-posta kayıtlarını ekledi"), "dns.import": core.T("Took DNS records over from elsewhere", "Başka yerden DNS kayıtlarını aktardı"), "dns.soa": core.T("Changed the times of a domain", "Alan adının sürelerini değiştirdi"), "dns.template": core.T("Changed the template for new domains", "Yeni alan adları için şablonu değiştirdi"), "dns.second_add": core.T("Added a second name server", "İkinci ad sunucusu ekledi"), "dns.second_key": core.T("Made a new key for a second name server", "İkinci ad sunucusuna yeni anahtar oluşturdu"), "dns.second_remove": core.T("Removed a second name server", "İkinci ad sunucusunu kaldırdı"), "dns.second_use": core.T("Led domains to a second name server", "Alan adlarını ikinci ad sunucusuna yönlendirdi"), "dns.acme": core.T("Proved a domain for a certificate", "Sertifika için alan adını kanıtladı"),
 	"site.test": core.T("Opened a test address", "Test adresi açtı"), "cloud.link": core.T("Linked a Cloudflare account", "Cloudflare hesabı bağladı"), "cloud.unlink": core.T("Unlinked the Cloudflare account", "Cloudflare hesabını ayırdı"),
 	"cloud.record": core.T("Saved a record at Cloudflare", "Cloudflare'de kayıt kaydetti"), "cloud.record.remove": core.T("Deleted a record at Cloudflare", "Cloudflare'de kayıt sildi"), "cloud.setting": core.T("Changed a setting at Cloudflare", "Cloudflare'de ayar değiştirdi"),
 	"cloud.purge": core.T("Cleared the copies at Cloudflare", "Cloudflare'deki kopyaları temizledi"), "cloud.balance": core.T("Changed load balancing at Cloudflare", "Cloudflare'de yük dağıtımını değiştirdi"), "cloud.point": core.T("Led a site here", "Siteyi buraya yönlendirdi"),
@@ -595,8 +670,8 @@ var actions = map[string]core.Text{
 	"ftp.add": core.T("Added an FTP account", "FTP hesabı ekledi"), "ftp.remove": core.T("Deleted an FTP account", "FTP hesabını sildi"), "key.add": core.T("Added an SSH key", "SSH anahtarı ekledi"), "key.remove": core.T("Deleted an SSH key", "SSH anahtarını sildi"), "access.password": core.T("Changed the SFTP password", "SFTP parolasını değiştirdi"),
 	"account.password": core.T("Changed the password", "Parolasını değiştirdi"), "account.2fa_on": core.T("Turned two-step sign-in on", "İki adımlı girişi açtı"), "account.2fa_off": core.T("Turned two-step sign-in off", "İki adımlı girişi kapattı"), "token.add": core.T("Made an access token", "Erişim anahtarı oluşturdu"), "token.remove": core.T("Deleted an access token", "Erişim anahtarını sildi"),
 	"person.second_off": core.T("Took away a second step", "İkinci adımı kaldırdı"), "login.google": core.T("Signed in with Google", "Google ile giriş yaptı"), "login.passkey": core.T("Signed in with a passkey", "Geçiş anahtarıyla giriş yaptı"), "login.link": core.T("Signed in with a link from another program", "Başka bir programın verdiği bağlantıyla giriş yaptı"), "login.link_made": core.T("Made a link that signs somebody in once", "Birinin bir kez giriş yapması için bağlantı oluşturdu"), "login.copied": core.T("Refused a passkey that may have been copied", "Kopyalanmış olabilecek bir geçiş anahtarı reddedildi"), "passkey.add": core.T("Added a passkey", "Geçiş anahtarı ekledi"), "passkey.remove": core.T("Removed a passkey", "Geçiş anahtarını kaldırdı"), "google.connect": core.T("Connected Google", "Google hesabını bağladı"), "google.disconnect": core.T("Disconnected Google", "Google bağlantısını kaldırdı"), "account.codes": core.T("Made new recovery codes", "Yeni kurtarma kodları oluşturdu"),
-	"address.add": core.T("Added an address of the panel", "Panel adresi ekledi"), "address.remove": core.T("Removed an address of the panel", "Panel adresini kaldırdı"), "address.let": core.T("Changed who may add addresses", "Kimlerin adres ekleyebileceğini değiştirdi"), "brand.name": core.T("Changed the name on the sign-in page", "Giriş sayfasındaki adı değiştirdi"), "brand.logo": core.T("Changed the logo", "Logoyu değiştirdi"), "brand.no_logo": core.T("Removed the logo", "Logoyu kaldırdı"), "google.set": core.T("Set up sign-in with Google", "Google ile girişi kurdu"), "google.off": core.T("Turned sign-in with Google off", "Google ile girişi kapattı"), "duty.set": core.T("Changed who needs a second step", "İkinci adımın kime zorunlu olduğunu değiştirdi"), "duty.customers": core.T("Changed whether customers need a second step", "Müşteriler için ikinci adım zorunluluğunu değiştirdi"),
-	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"), "web.http3": core.T("Switched HTTP/3 on or off", "HTTP/3'ü açtı ya da kapattı"),
+	"address.add": core.T("Added an address of the panel", "Panel adresi ekledi"), "address.remove": core.T("Removed an address of the panel", "Panel adresini kaldırdı"), "address.let": core.T("Changed who may add addresses", "Kimlerin adres ekleyebileceğini değiştirdi"), "brand.name": core.T("Changed the name on the sign-in page", "Giriş sayfasındaki adı değiştirdi"), "brand.colour": core.T("Changed the colour of the panel", "Panelin rengini değiştirdi"), "brand.logo": core.T("Changed the logo", "Logoyu değiştirdi"), "brand.no_logo": core.T("Removed the logo", "Logoyu kaldırdı"), "google.set": core.T("Set up sign-in with Google", "Google ile girişi kurdu"), "google.off": core.T("Turned sign-in with Google off", "Google ile girişi kapattı"), "duty.set": core.T("Changed who needs a second step", "İkinci adımın kime zorunlu olduğunu değiştirdi"), "duty.customers": core.T("Changed whether customers need a second step", "Müşteriler için ikinci adım zorunluluğunu değiştirdi"),
+	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "software.remove": core.T("Removed a program", "Program kaldırdı"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"), "web.http3": core.T("Switched HTTP/3 on or off", "HTTP/3'ü açtı ya da kapattı"),
 	"vpn.make": core.T("Made the VPN of the panel", "Panelin VPN'ini kurdu"), "vpn.drop": core.T("Removed the VPN of the panel", "Panelin VPN'ini kaldırdı"), "vpn.device": core.T("Added a device to the VPN", "VPN'e bir cihaz ekledi"), "vpn.device_remove": core.T("Removed a device from the VPN", "VPN'den bir cihazı çıkardı"), "vpn.own": core.T("Named the VPN that leads to the panel", "Panele giden VPN'i belirledi"),
 	"vpn.close": core.T("Closed the panel to the outside, on trial", "Paneli deneme için dışarıya kapattı"), "vpn.keep": core.T("Closed the panel to the outside", "Paneli dışarıya kapattı"), "vpn.open": core.T("Opened the panel to everyone", "Paneli herkese açtı"),
 }

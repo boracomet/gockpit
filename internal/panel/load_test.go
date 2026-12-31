@@ -149,4 +149,32 @@ func TestAdvice(t *testing.T) {
 	if got := ids(1); got != "php:7.4 far" {
 		t.Errorf("after both: %s", got)
 	}
+	// Somebody of the team of an administrator counts when they can change the servers or the customers.
+	for _, c := range []struct {
+		in     SaveMate
+		counts bool
+	}{{SaveMate{Role: RoleAll}, true}, {SaveMate{Role: RoleCustomers}, true}, {SaveMate{Role: RoleOwn, Parts: []string{PartServer}}, true},
+		{SaveMate{Role: RoleOwn, Parts: []string{PartServer}, Look: true}, false}, {SaveMate{Role: RoleLook}, false}, {SaveMate{Role: RoleSites}, false}} {
+		c.in.Email, c.in.Password = "ekip@panel.example", "Uzun-Bir-Parola-80"
+		m, err := p.SaveMate(ctx, boss, c.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(1); strings.Contains(got, "second") != c.counts {
+			t.Errorf("%+v: %s", c.in, got)
+		}
+		if c.counts {
+			for _, x := range []string{`UPDATE users SET suspended = 1 WHERE id = ?`, `UPDATE users SET suspended = 0, totp_on = 1 WHERE id = ?`} {
+				if _, err := p.DB.ExecContext(ctx, x, m.ID); err != nil {
+					t.Fatal(err)
+				}
+				if got := ids(1); strings.Contains(got, "second") {
+					t.Errorf("%+v after %s: %s", c.in, x, got)
+				}
+			}
+		}
+		if err := p.RemoveMate(ctx, boss, m.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

@@ -1,4 +1,10 @@
-{{define "title"}}{{.D.path}}{{end}}
-{{define "main"}}<div class="head"><div><a class="up" href="/files?user={{.D.user}}&amp;path={{.D.folder}}">{{icon "right"}}{{.D.folder}}</a><h1 class="mono">{{base .D.path}}</h1></div></div>
-<form method="post" action="/files/write?user={{.D.user}}" class="fields wide"><input type="hidden" name="path" value="{{.D.path}}"><textarea class="editor" name="text" spellcheck="false" autocapitalize="off" aria-label="{{.D.path}}">
-{{.D.text}}</textarea><div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button><small>⌘S</small></div></form>{{end}}
+{{define "title"}}{{look (base .D.path)}}{{end}}
+{{define "main"}}{{$u := .D.user}}<link rel="stylesheet" href="/static/files.css?{{.Stamp}}">
+<h1 class="sr">{{look .D.path}}</h1>
+{{/* Without scripts this is a plain form. edit.js puts the editor in its place. */}}
+<div id="ed" class="fm" data-user="{{$u}}" data-words="{{filewords "edit"}}" data-editor="{{cmwords}}" data-sets="{{range $i, $c := .D.sets}}{{if $i}},{{end}}{{$c}}|{{charset $c}}{{end}}"><div class="plain">
+<a class="up" href="/files?user={{$u}}&amp;path={{.D.folder}}">{{icon "right"}}{{look .D.folder}}</a>
+<form method="post" action="/files/write?user={{$u}}" class="fields wide"><input type="hidden" name="path" value="{{.D.path}}"><input type="hidden" name="mark" value="{{.D.mark}}"><input type="hidden" name="charset" value="{{.D.charset}}"><input type="hidden" name="lines" value="{{.D.lines}}"><textarea class="editor" name="text" spellcheck="false" autocapitalize="off" aria-label="{{look .D.path}}">
+{{.D.text}}</textarea><div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button><small>{{charset .D.charset}}</small></div></form></div></div>
+<template id="icons">{{range list "alert" "code" "file" "folder" "home" "list" "redo" "rise" "search" "sliders" "text" "undo" "x"}}<i data-i="{{.}}">{{icon .}}</i>{{end}}</template>
+<script src="/static/codemirror.js?{{.Stamp}}" defer></script><script src="/static/edit.js?{{.Stamp}}" defer></script>{{end}}

@@ -15,7 +15,7 @@ for n in out:203.0.113 dev:198.51.100 two:192.0.2; do
 	ip netns add $h; ip link add v$h type veth peer name eth0 netns $h; ip addr add $a.1/24 dev v$h; ip link set v$h up
 	ip -n $h link set lo up; ip -n $h addr add $a.2/24 dev eth0; ip -n $h link set eth0 up; ip -n $h route add default via $a.1
 done
-me=203.0.113.1; port=8443
+me=203.0.113.1; port=8443; T=$((port+2)) # phpMyAdmin and Adminer answer at the second one
 on() { local h=$1; shift; ip netns exec $h curl -sk -m 5 "$@"; } # on MACHINE curl…
 st() { on "$@" -o /dev/null -w '%{http_code}'; }
 pass() { g ai add "$@" --json | grep -o 'gp_[A-Za-z0-9]*' | head -1; }
@@ -46,23 +46,41 @@ ip netns exec dev ping -c1 -W2 ${IN%.*}.3 >/dev/null 2>&1 && no "a device reache
 ip netns exec dev ping -c1 -W2 203.0.113.2 >/dev/null 2>&1 && no "a device goes on into the internet" || echo "ok   a device does not go on into the internet"
 is "but still the panel" 200 "$(st dev -H "$A" https://$IN:$port/vpn)"
 runuser -u ali -- curl -sk -m 3 https://${IN%.*}.2:80 >/dev/null 2>&1; runuser -u ali -- timeout 3 bash -c "exec 3<>/dev/tcp/${IN%.*}.2/22" 2>/dev/null && no "a customer reaches a device" || echo "ok   a customer's program does not reach a device"
+is "a device reaches the tools for databases" 410 "$(st dev https://$IN:$T/)"; is "while it is open, a stranger too" 410 "$(st out https://$me:$T/)"
 # Somebody who only looks like a device.
 ip -n out addr add ${IN%.*}.2/32 dev eth0; ip -n out route add $IN/32 via $me
 is "a borrowed address gets no answer" 000 "$(st out --interface ${IN%.*}.2 https://$me:$port/login)"; is "the inner address does not answer outside" 000 "$(st out https://$IN:$port/login)"
+is "nor at the tools" "000 000" "$(st out --interface ${IN%.*}.2 https://$me:$T/) $(st out https://$IN:$T/)"
 
 echo "- the trial"
 bad "an app password closing the door" bash -c "ip netns exec dev curl -sk -m 10 -H '$A' -H 'Content-Type: application/json' -d '{\"door\":\"admins\"}' -f https://$IN:$port/vpn/close"
 is "sign in over the VPN" 200 "$(enter dev $IN)"; is "sign in outside" 200 "$(enter out $me)"
+T=/root/lab/tty-browser; term() { local h=$1 to=$2; shift 2; COOKIE=$(awk 'NF == 7 { print $6 "=" $7 }' /tmp/jar.$h) PASSWORD=$word AT=$to:$port ip netns exec $h $T "$@"; } # a terminal in the browser of MACHINE at ADDRESS
+ok "a terminal as root over the VPN" "uid=0" term dev $IN root 1 'want:#' 'type:id\r' want:uid=0
+ORIGIN=https://$IN bad "from a page at another port" term dev $IN root 1 'want:#'
+term out $me root 1 'want:#' over:VPN sleep:0 >/tmp/term.out 2>&1 & far=$!
+sleep 2
 ok "closing from outside is refused" "from outside" order out $me /vpn/close '{"door":"admins"}'
 ok "closing from the VPN" '"ok":true' order dev $IN /vpn/close '{"door":"admins"}'; is "the outside is closed" 403 "$(st out -H "$A" https://$me:$port/servers)"
+wait $far && echo "ok   an open terminal outside ends" || no "a terminal outside goes on: $(tail -c 300 /tmp/term.out)"
+bad "a new one outside" term out $me open /servers/1/terminal/open sleep:1; ok "inside it opens" "uid=0" term dev $IN root 1 'want:#' 'type:id\r' want:uid=0
 ok "keeping it from outside is refused" '"vpn"' order out $me /vpn/keep
 sleep 62; is "after a minute it is open again" 200 "$(st out -H "$A" https://$me:$port/servers)"; ok "and says so" "open from everywhere" g vpn
+echo "- tools for databases"
+for p in mariadb adminer; do g software | grep -w "$p" | grep -q "●" || one "$p" g software install $p; done; one "Adminer opens" g databases tool mariadb adminer
+g databases | grep -q ali_kapi || one "a database" g databases add kapi --site acik.vpn.test
+D=$(g databases --json | tr -d ' \n' | grep -o '"id":[0-9]*,[^{}]*"name":"ali_kapi"' | tail -1 | grep -o '[0-9]*' | head -1); [ -n "$D" ] || no "the number of the database is not found"
+ticket() { order "$1" "$2" "/databases/$D/open" | grep -o '"url":"https://[^"]*' | head -1 | cut -d'"' -f4; }
+walk() { ip netns exec "$1" curl -skL -m 30 -b /tmp/jar.$1 -c /tmp/jar.$1.tool -o /tmp/tool.$1 -w '%{http_code}' "$2"; } # goes in with the session of that machine
+K=$(ticket dev $IN); [ "${K%/enter/*}" = "https://$IN:$T" ] && echo "ok   the way to a tool stays in the VPN" || no "a visit over the VPN leads to '${K%/enter/*}'"
+is "a tool opens over the VPN" 200 "$(walk dev "$K")"; grep -qi adminer /tmp/tool.dev && echo "ok   it is Adminer" || no "not Adminer: $(head -c 200 /tmp/tool.dev)"
 echo "- only administrators"
 ok "closed again" '"ok":true' order dev $IN /vpn/close '{"door":"admins"}'; ok "kept" '"ok":true' order dev $IN /vpn/keep
 shut() {
 	is "$1: administrator outside" 403 "$(st out -H "$A" https://$me:$port/servers)"; late "$1: over the VPN" 200 st dev -H "$A" https://$IN:$port/servers # a device notices after 15 seconds that the other end is new
 	is "$1: a customer goes on" 200 "$(st out -H "$C" https://$me:$port/sites)"
 }
+is "the tools for an administrator outside" 410 "$(walk out "$(ticket dev $IN | sed "s#//$IN#//$me#")")"; is "and inside" 200 "$(walk dev "$(ticket dev $IN)")"
 shut closed; is "the session from before" 403 "$(st out -b /tmp/jar.out https://$me:$port/)"; is "the right password outside" 401 "$(enter out $me)"
 is "AI program outside" 403 "$(st out -H "$A" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' https://$me:$port/mcp)"
 is "a customer's program with the administrator's password" 403 "$(runuser -u ali -- curl -sk -m 5 -o /dev/null -w '%{http_code}' -H "$A" https://127.0.0.1:$port/servers)"
@@ -78,9 +96,11 @@ echo "- everybody"
 ok "everybody needs it" '"ok":true' order dev $IN /vpn/close '{"door":"all"}'; ok "kept" '"ok":true' order dev $IN /vpn/keep
 is "the port is silent outside" 000 "$(st out https://$me:$port/login)"; is "over the VPN it answers" 200 "$(st dev https://$IN:$port/login)"; is "the customer needs it, too" 200 "$(st dev -H "$C" https://$IN:$port/sites)"
 is "a customer's program on this server" 403 "$(runuser -u ali -- curl -sk -m 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:$port/login)"; ok "the command line" panel.lab g servers
-is "the rules name the port of the panel and no other" "dport $port" "$(nft list table inet panel_vpn | grep -o 'dport [0-9]*' | sort -u)"; is "websites stay open" 200 "$(on out -o /dev/null -w '%{http_code}' --resolve acik.vpn.test:443:$me https://acik.vpn.test/)"
+is "the port of the tools is silent outside" 000 "$(st out https://$me:$T/)"; is "over the VPN they open" 200 "$(walk dev "$(ticket dev $IN)")"; is "a customer's program does not get to them" 403 "$(runuser -u ali -- curl -sk -m 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:$T/)"
+is "the rules name the two ports of the panel and no other" "dport $port dport $T" "$(nft list table inet panel_vpn | grep -o 'dport [0-9]*' | sort -u | xargs)"; is "websites stay open" 200 "$(on out -o /dev/null -w '%{http_code}' --resolve acik.vpn.test:443:$me https://acik.vpn.test/)"
 g sites | grep -q git.lab.test || g sites add git.lab.test --static >/dev/null 2>&1; g sites set git.lab.test --git https://git.example/a/b.git >$L 2>&1; systemctl restart gockpit; sleep 3
 late "a site with Git opens a slit" 403 st out https://$me:$port/login; is "its service gets an answer" 404 "$(st out -X POST -d '{}' https://$me:$port/hook/wrong-secret)"; is "nothing else does" 403 "$(st out -H "$A" https://$me:$port/servers)"
+is "the slit does not open the tools" 000 "$(st out https://$me:$T/)"
 g sites remove git.lab.test --yes --files >/dev/null; systemctl restart gockpit; sleep 3; late "without it the slit closes" 000 st out https://$me:$port/login
 echo "- trouble"
 cp /etc/gockpit/vpn/wg.conf /tmp/wg.conf; echo nonsense > /etc/gockpit/vpn/wg.conf; systemctl restart gockpit-vpn 2>/dev/null; ok "a VPN that does not start is shown" "failed" g vpn
@@ -100,6 +120,7 @@ ok "it is in the list" wgco g vpn own; bad "the whole internet" gockpit vpn own 
 ok "somebody in it is inside" '"inside":true' on two -H "$A" https://10.200.0.1:$port/vpn; ip -n out addr add 10.200.0.9/32 dev eth0
 is "sign in there" 200 "$(enter two 10.200.0.1)"; ok "close" '"ok":true' order two 10.200.0.1 /vpn/close '{"door":"all"}'; ok "keep" '"ok":true' order two 10.200.0.1 /vpn/keep
 is "outside is closed" 000 "$(st out https://$me:$port/login)"; is "in the VPN it is open" 200 "$(st two https://10.200.0.1:$port/login)"; is "a borrowed address from it" 000 "$(st out --interface 10.200.0.9 https://$me:$port/login)"
+is "the tools: outside, in it, borrowed" "000 410 000" "$(st out https://$me:$T/) $(st two https://10.200.0.1:$T/) $(st out --interface 10.200.0.9 https://$me:$T/)"
 bad "forgetting the only way" gockpit vpn own --forget --en; one "off" g vpn off; one "forget it" g vpn own --forget; is "open" 200 "$(st out https://$me:$port/login)"
 ip link del wgco; for h in out dev two; do ip netns del $h; done; rm -rf /tmp/vpn /tmp/k1 /tmp/k2 /tmp/jar.*
 [ -s $fails ] && { echo "$(wc -l < $fails) not as it should be"; exit 1; }; echo "all good"

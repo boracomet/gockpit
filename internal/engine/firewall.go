@@ -188,6 +188,14 @@ func panelPort() int {
 	return n
 }
 
+// toolPorts is where the tools for databases answer: beside the panel, so only where the panel runs.
+func toolPorts() []int {
+	if !exists(PortFile) {
+		return nil
+	}
+	return []int{core.ToolPort(panelPort())}
+}
+
 func set(name string, a netip.Addr) string {
 	if a.Is4() {
 		return name + "4"
@@ -286,6 +294,7 @@ func putWall(ctx context.Context, f core.Firewall) error {
 			ids = append(ids, uid)
 		}
 	}
+	always := append(append(sshPorts(ctx), panelPort()), toolPorts()...)
 	more := ""
 	if uid, there := relayUID(); there {
 		more = relayRules(uid)
@@ -293,7 +302,7 @@ func putWall(ctx context.Context, f core.Firewall) error {
 	if v, err := savedVPN(); err == nil && v.Port > 0 {
 		f.Open = append(slices.Clone(f.Open), core.Port{Number: v.Port, Proto: "udp"})
 	}
-	text := Rules(f, append(sshPorts(ctx), panelPort()), ids, closedPorts, more)
+	text := Rules(f, always, ids, closedPorts, more)
 	for _, b := range keep {
 		if a, err := netip.ParseAddr(b.IP); err == nil && b.Left > 0 {
 			text += fmt.Sprintf("add element %s %s { %s timeout %ds }\n", table, set("ban", a), a, b.Left)

@@ -173,8 +173,16 @@ func (p *Panel) order(ctx context.Context, user, server int64, names []string, l
 			if err := c.Call(ctx, "acme.put", map[string]string{"token": ch.Token, "value": value}, nil, nil); err != nil {
 				return "", "", err
 			}
+			all := []*wire.Client{c}
+			for _, id := range p.oldServers(ctx, server) { // the name may still lead there
+				if old, err := p.Engine(ctx, id); err == nil && old.Call(ctx, "acme.put", map[string]string{"token": ch.Token, "value": value}, nil, nil) == nil {
+					all = append(all, old)
+				}
+			}
 			undo = func() {
-				_ = c.Call(context.WithoutCancel(ctx), "acme.put", map[string]string{"token": ch.Token}, nil, nil)
+				for _, c := range all {
+					_ = c.Call(context.WithoutCancel(ctx), "acme.put", map[string]string{"token": ch.Token}, nil, nil)
+				}
 			}
 		}
 		_, err = a.Accept(ctx, ch)
@@ -233,6 +241,13 @@ func (p *Panel) dnsWord(ctx context.Context, name, value string) (func(), error)
 			return nil, err
 		}
 		time.Sleep(3 * time.Second)
+		// The word has to be known everywhere, whichever name server is asked.
+		for range 5 {
+			if all := p.Answers(ctx, z); len(all) == 1 || !slices.ContainsFunc(all, func(a Answer) bool { return a.Serial != 0 && !a.Same }) {
+				break
+			}
+			time.Sleep(2 * time.Second)
+		}
 		return func() {
 			_ = p.changeZone(context.WithoutCancel(ctx), root, z.ID, "dns.acme", func(z *Zone) error {
 				z.Records = slices.DeleteFunc(z.Records, func(r core.Record) bool { return r.Name == short && r.Value == value })

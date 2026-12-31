@@ -111,3 +111,39 @@ func TestFreeDevice(t *testing.T) {
 		t.Errorf("%d devices", len(v.Devices))
 	}
 }
+
+// The tools for databases are a second way in. It is open and closed exactly like the first one, but never for programs of others.
+func TestVPNRulesForTools(t *testing.T) {
+	const shut, slit = "\t\ttcp dport 8445 drop\n", "\t\ttcp dport 8443 drop\n"
+	v := core.VPN{Range: "10.71.12.0/24", Here: "10.71.12.1", Face: "tailscale0", Nets: []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}}
+	s := VPNRules(v, 0, 8443, 8445)
+	for _, want := range []string{
+		`iifname "` + VPNName + `" ip saddr 10.71.12.0/24 ip daddr 10.71.12.1 tcp dport 8445 accept`,
+		"iifname \"tailscale0\" ip saddr { 100.64.0.0/10 } tcp dport 8445 accept\n\t\tip saddr { 100.64.0.0/10 } tcp dport 8445 drop",
+		"iifname \"tailscale0\" ip6 saddr { fd7a:115c:a1e0::/48 } tcp dport 8445 accept\n\t\tip6 saddr { fd7a:115c:a1e0::/48 } tcp dport 8445 drop",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing: %s\n%s", want, s)
+		}
+	}
+	if strings.Index(s, "dport 8445 accept") > strings.Index(s, `iifname "`+VPNName+`" drop`) {
+		t.Error("devices are sent away before they reach the tools")
+	}
+	for name, c := range map[string]struct {
+		door         string
+		slit         bool
+		panel, tools bool
+	}{"open": {"", false, false, false}, "admins": {core.DoorAdmins, false, false, false}, "all": {core.DoorAll, false, true, true}, "all, with a slit": {core.DoorAll, true, false, true}} {
+		v.Door, v.Slit = c.door, c.slit
+		s := VPNRules(v, 0, 8443, 8445)
+		if strings.Contains(s, slit) != c.panel || strings.Contains(s, shut) != c.tools {
+			t.Errorf("%s:\n%s", name, s)
+		}
+		if c.tools && strings.Index(s, shut) < strings.LastIndex(s, "dport 8445 accept") {
+			t.Errorf("%s: closed before the inside is let in", name)
+		}
+		if strings.Contains(VPNRules(v, 0, 8443), "8445") {
+			t.Errorf("%s: a port without tools has rules", name)
+		}
+	}
+}

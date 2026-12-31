@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/files"
 )
 
 // What a site does with addresses and files.
@@ -77,10 +78,8 @@ func RuleDo(r *core.Rules, what string, at int) error {
 
 // Htaccess reads the .htaccess file in the main folder of a site. There is none when it says "".
 func (p *Panel) Htaccess(ctx context.Context, u *User, s *Site) string {
-	var out struct {
-		Text string `json:"text"`
-	}
-	if err := p.FileCall(ctx, u, s.User, "read", map[string]any{"path": path.Join("sites", s.Dir, s.Public, ".htaccess")}, &out); err != nil {
+	var out files.Text
+	if err := p.FileCall(ctx, u, s.User, "read", files.In{Path: path.Join("sites", s.Dir, s.Public, ".htaccess")}, &out); err != nil {
 		return ""
 	}
 	return out.Text

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/wire"
 )
 
@@ -103,8 +104,15 @@ func (s *Server) Serve(ctx context.Context, socket string) error {
 	quiet := slog.NewLogLogger(slog.DiscardHandler, slog.LevelInfo) // broken handshakes of robots
 	open := &http.Server{Handler: s.router, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10, ErrorLog: quiet,
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}, GetCertificate: s.certificate}}
+	side := &http.Server{ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10, ErrorLog: quiet, TLSConfig: open.TLSConfig.Clone()}
 	local := &http.Server{Handler: s.Local(), ReadHeaderTimeout: 10 * time.Second}
-	errs := make(chan error, 2)
+	errs := make(chan error, 3)
+	if tl, err := net.Listen("tcp", ":"+strconv.Itoa(core.ToolPort(s.Port))); err != nil {
+		slog.Error("the tools for databases have no port", "err", err) // everything else works without them
+	} else {
+		side.Handler = s.Tools(core.ToolPort(s.Port))
+		go func() { errs <- side.ServeTLS(helpful{tl}, "", "") }()
+	}
 	go func() { errs <- open.ServeTLS(helpful{l}, "", "") }()
 	go func() { errs <- local.Serve(ul) }()
 	slog.Info(brand.Name+" is ready", "address", "https://"+host+":"+strconv.Itoa(s.Port))
@@ -115,6 +123,7 @@ func (s *Server) Serve(ctx context.Context, socket string) error {
 	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_ = open.Shutdown(end)
+	_ = side.Close()
 	_ = local.Shutdown(end)
 	return err
 }

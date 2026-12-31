@@ -122,6 +122,9 @@ func mayVPN(u *User) error {
 	if u.Role != Admin {
 		return core.ErrDenied
 	}
+	if u.Mate != nil {
+		return errTeam
+	}
 	if u.Via != "" {
 		return errProgram
 	}

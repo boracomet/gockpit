@@ -16,9 +16,12 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/bridge"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/crate"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/files"
+	"github.com/boracomet/gockpit/internal/foreign"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/web"
@@ -55,7 +58,16 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "tr", "en"} // these take no value, or on and off
+
+// bare tells whether an option stands alone before the next word. --databases deletes them with a site, and with a number it
+// is the limit of a package. --keep leaves records alone, and with a number it says how many backups stay.
+func bare(k, next string) bool {
+	if _, err := strconv.Atoi(next); err == nil && (k == "databases" || k == "keep") {
+		return false
+	}
+	return strings.HasPrefix(next, "--") || slices.Contains(switches, k) && next != "on" && next != "off"
+}
 
 func parse(args []string) (f flags) {
 	f.opts, f.every = map[string]string{}, map[string][]string{}
@@ -68,7 +80,7 @@ func parse(args []string) (f flags) {
 		}
 		if name, v, has := strings.Cut(k, "="); has {
 			set(name, v)
-		} else if i+1 == len(args) || strings.HasPrefix(args[i+1], "--") || slices.Contains(switches, k) && args[i+1] != "on" && args[i+1] != "off" {
+		} else if i+1 == len(args) || bare(k, args[i+1]) {
 			set(k, "")
 		} else {
 			i++
@@ -125,6 +137,10 @@ func main() {
 	case pictures.Command:
 		debug.SetGCPercent(50)
 		err = pictures.Main(ctx, os.Args[2:])
+	case "keeper":
+		debug.SetGCPercent(50)
+		slog.SetDefault(slog.New(slog.DiscardHandler)) // its mistakes are answers, and the names in them belong to the customer
+		err = files.Serve(ctx, strings.Join(os.Args[2:], " "))
 	case "sendmail":
 		err = sendmail(os.Args[2:])
 	case "setup":
@@ -133,21 +149,36 @@ func main() {
 		err = join(ctx, f)
 	case "update":
 		err = update(ctx, f)
+	case "bridge":
+		err = bridge.Run(args)
+	case "unpack":
+		err = foreign.Run(ctx, "/stage", os.Stdin, os.Stdout, func(s string) { fmt.Fprintln(os.Stderr, s) })
+	case "restore":
+		if lostServer(f) {
+			err = restorePanel(ctx, f)
+		} else {
+			err = cli(ctx, what, f)
+		}
 	case "uninstall":
 		err = uninstall(ctx)
+	case "database-step":
+		err = databaseStep(ctx, f)
 	default:
 		err = cli(ctx, what, f)
 	}
 	if err != nil {
-		msg := err.Error()
-		var e *core.Error
-		if errors.As(err, &e) {
-			msg = e.Msg.In(locale)
-		}
-		fmt.Fprintln(os.Stderr, "▲ "+msg)
+		fmt.Fprintln(os.Stderr, "▲ "+inWords(err))
 		stop()
 		os.Exit(1)
 	}
+}
+
+func inWords(err error) string {
+	var e *core.Error
+	if errors.As(err, &e) {
+		return e.Msg.In(locale)
+	}
+	return err.Error()
 }
 
 func serve(ctx context.Context, f flags) error {

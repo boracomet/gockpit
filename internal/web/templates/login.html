@@ -1,5 +1,5 @@
 {{define "title"}}{{t "Sign in" "Giriş yap"}}{{end}}
-{{define "main"}}<div>{{template "mark" .}}<h1>{{t "Sign in" "Giriş yap"}}</h1>{{if .Entrance.Owner}}<p class="dim">{{.Entrance.Name}}</p>{{end}}</div>
+{{define "main"}}<div>{{template "mark" .}}<h1>{{t "Sign in" "Giriş yap"}}</h1>{{if .Brand.Own}}<p class="dim">{{.Brand.Name}}</p>{{end}}</div>
 <form method="post" action="/login" class="fields" data-plain>
 	{{with .D.error}}<p class="err" role="alert">{{tx .Msg}}</p>{{end}}
 	<input type="hidden" name="next" value="{{.D.next}}">

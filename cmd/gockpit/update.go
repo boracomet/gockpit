@@ -110,7 +110,8 @@ func replace(ctx context.Context, raw []byte, want string) error {
 		if err := sh(ctx, "systemctl", "stop", brand.Bin+".service"); err != nil {
 			return err
 		}
-		if err := keepDB(".old"); err != nil {
+		_, err := stepOf(ctx, old, "keep", "") // does nothing when the panel keeps its data in the file
+		if err := errors.Join(err, keepDB(".old")); err != nil {
 			return errors.Join(err, sh(ctx, "systemctl", "start", brand.Bin+".service"))
 		}
 	}
@@ -146,11 +147,15 @@ func replace(ctx context.Context, raw []byte, want string) error {
 	fmt.Println(tr("The new program does not answer, so the old one comes back.", "Yeni program yanıt vermiyor, eskisi geri geliyor."))
 	if withPanel {
 		_ = sh(ctx, "systemctl", "stop", brand.Bin+".service")
-		if err := restoreDB(".old"); err != nil {
+		_, err := stepOf(ctx, old, "bring", "")
+		if err := errors.Join(err, restoreDB(".old")); err != nil {
 			return err
 		}
 	}
-	return errors.Join(err, copyFile(old, program), start())
+	back := copyFile(old, program)
+	// systemd counts how often the new one has ended, and would refuse to start the old one.
+	_ = sh(ctx, "systemctl", append([]string{"reset-failed"}, units...)...)
+	return errors.Join(err, back, start())
 }
 
 var dbFiles = []string{"panel.db", "panel.db-wal", "panel.db-shm"}

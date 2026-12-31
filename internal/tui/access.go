@@ -18,14 +18,24 @@ func access(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		Host    string      `json:"host"`
 		Ready   bool        `json:"ftp_ready"`
 		Account string      `json:"account"`
+		Open    struct{ SSH, FTP bool }
 	}
 	if err := c.Get(ctx, "/access", &v); err != nil {
 		return nil, nil, nil, err
 	}
 	password := field{key: "password", label: core.T("Password", "Parola"), value: core.Password(), hint: core.T("Write it down now, it is not shown again.", "Şimdi not edin, bir daha gösterilmez.")}
-	rows := []row{{cells: []string{"SFTP", v.Account + "@" + v.Host, ""}, acts: []action{{title: core.T("New password", "Yeni parola"), fields: []field{password}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-		return c.Post(ctx, "/access/password", v)
-	}}}}}
+	rows, news := []row{}, []action{}
+	if v.Open.SSH {
+		rows = append(rows, row{cells: []string{"SFTP", v.Account + "@" + v.Host, ""}, acts: []action{{title: core.T("New password", "Yeni parola"), fields: []field{password}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+			return c.Post(ctx, "/access/password", v)
+		}}}})
+		news = append(news, action{title: core.T("New SSH key", "Yeni SSH anahtarı"), fields: []field{
+			{key: "name", label: core.T("Name", "Ad")},
+			{key: "key", label: core.T("Key", "Anahtar"), hint: core.T("The line in the file that ends in .pub.", ".pub ile biten dosyadaki satır.")},
+		}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+			return c.Post(ctx, "/access/keys", v)
+		}})
+	}
 	for _, k := range v.Keys {
 		kind, _, _ := strings.Cut(k.Key, " ")
 		rows = append(rows, row{cells: []string{core.T("SSH key", "SSH anahtarı").In(l), k.Name, kind}, acts: []action{
@@ -37,13 +47,7 @@ func access(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 			{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s can no longer sign in. The files stay.", "%s artık giremez. Dosyalar kalır.", f.Name), do: post(c, "/access/ftp/"+itoa(f.ID)+"/remove", nil)},
 		}})
 	}
-	news := []action{{title: core.T("New SSH key", "Yeni SSH anahtarı"), fields: []field{
-		{key: "name", label: core.T("Name", "Ad")},
-		{key: "key", label: core.T("Key", "Anahtar"), hint: core.T("The line in the file that ends in .pub.", ".pub ile biten dosyadaki satır.")},
-	}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-		return c.Post(ctx, "/access/keys", v)
-	}}}
-	if v.Ready {
+	if v.Ready && v.Open.FTP {
 		news = append(news, action{title: core.T("New FTP account", "Yeni FTP hesabı"), fields: []field{
 			{key: "name", label: core.Tf("Name, after %s-", "Ad, %s- sonrası", v.Account)}, password,
 			{key: "path", label: core.T("Folder", "Klasör"), value: "sites"},

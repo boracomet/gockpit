@@ -55,6 +55,8 @@ func Serve(ctx context.Context) error {
 	if err := os.Chown(Socket, 0, gid); err != nil {
 		return err
 	}
+	sweepTerms(ctx)
+	sweepWork(ctx)
 	e.raiseDoor(ctx)
 	go e.Refresh(ctx)
 	go e.Watch(ctx)
@@ -67,6 +69,10 @@ func Serve(ctx context.Context) error {
 	go e.scanEvery(ctx)
 	go e.keepNets(ctx)
 	go e.freshLands(ctx)
+	go e.ownNews(ctx)
+	visited := make(chan struct{})
+	go func() { e.watchVisits(ctx); close(visited) }()
+	go e.Sweep(ctx)
 	errs := make(chan error, 2)
 	servers := []*http.Server{{Handler: e.Handler(), ReadHeaderTimeout: 10 * time.Second}}
 	go func() { errs <- servers[0].Serve(peers{l}) }()
@@ -96,10 +102,14 @@ func Serve(ctx context.Context) error {
 	case <-ctx.Done():
 		err = nil
 	}
+	e.terms.end()
 	for _, s := range servers {
 		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_ = s.Shutdown(stop)
 		cancel()
+	}
+	if ctx.Err() != nil {
+		<-visited
 	}
 	return err
 }

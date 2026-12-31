@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -158,8 +159,19 @@ func (p *Panel) RemoveServer(ctx context.Context, u *User, id int64) error {
 	if s.Sites > 0 || people > 0 {
 		return core.Conflict(core.Tf("%d people and %d sites are still on this server.", "Bu sunucuda hâlâ %d kişi ve %d site var.", people, s.Sites))
 	}
+	if slices.ContainsFunc(p.seconds(ctx), func(x Second) bool { return x.Server == id }) {
+		return core.Conflict(core.T("This server is a second name server. Take that away under Domains first.", "Bu sunucu ikinci ad sunucusu. Önce Alan adları bölümünden bunu kaldırın."))
+	}
+	var copies int
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM moves WHERE source = ?1 OR target = ?1`, id).Scan(&copies); err != nil {
+		return err
+	}
+	if copies > 0 {
+		return core.Conflict(core.Tf("Old copies of %d moved accounts are still on this server. Delete them first.", "Bu sunucuda taşınmış %d hesabın eski kopyası duruyor. Önce onları silin.", copies))
+	}
 	p.forgetClient(id)
 	_, err = p.DB.ExecContext(ctx, `DELETE FROM servers WHERE id = ?`, id)
+	_, _ = p.DB.ExecContext(ctx, `DELETE FROM settings WHERE key IN (?, ?)`, "dns:"+itoa(id), copiesKey(id))
 	p.Audit(ctx, u, "server.remove", s.Name)
 	return err
 }
@@ -176,7 +188,6 @@ func (p *Panel) Tend(ctx context.Context) {
 		if n%5 == 0 {
 			go p.tend(ctx)
 		}
-		p.forgetQuestions()
 		select {
 		case <-ctx.Done():
 			return
@@ -193,7 +204,9 @@ func (p *Panel) tend(ctx context.Context) {
 	p.Measure(ctx)
 	p.watch(ctx)
 	p.renew(ctx)
+	p.followMoves(ctx)
 	p.nightly(ctx)
+	p.tendDNS(ctx)
 	now := p.now()
 	for q, args := range map[string][]any{
 		`DELETE FROM sessions WHERE seen < ?`:                        {now - int64(sessionLife.Seconds())},
@@ -211,6 +224,7 @@ func (p *Panel) tend(ctx context.Context) {
 		}
 	}
 	p.limit.Sweep()
+	p.forgetQuestions()
 	p.oldSweep()
 }
 

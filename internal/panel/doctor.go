@@ -179,7 +179,7 @@ func (p *Panel) certAil(s *Site) remedy {
 	return r
 }
 
-// ownDatabase checks the file the panel keeps everything in.
+// ownDatabase checks what the panel keeps everything in.
 func (p *Panel) ownDatabase(ctx context.Context) remedy {
 	r := remedy{Finding: core.Finding{ID: "panel:database", State: core.Fine, Title: core.T("The database of the panel is whole", "Panelin veritabanı sağlam")}}
 	lines, err := store.Check(ctx, p.DB)
@@ -191,6 +191,9 @@ func (p *Panel) ownDatabase(ctx context.Context) remedy {
 	}
 	r.State, r.Title = core.Sick, core.T("The database of the panel is damaged", "Panelin veritabanı hasarlı")
 	r.Why = core.T("Entries can be missing. Often a full disk or a hard switch-off is the reason. Put back a copy of the folder of the panel if nothing below helps.", "Kayıtlar eksik olabilir. Çoğu zaman nedeni dolu disk ya da ani kapanmadır. Aşağıdakiler yardımcı olmazsa panel klasörünün bir kopyasını geri koyun.")
+	if p.dataPlace != "" {
+		r.Why = core.T("The panel keeps its data in PostgreSQL, and that cannot read all of it. Often a full disk or a hard switch-off is the reason. Put back a copy of that database.", "Panel verilerini PostgreSQL'de tutuyor ve PostgreSQL bunların hepsini okuyamıyor. Çoğu zaman nedeni dolu disk ya da ani kapanmadır. O veritabanının bir kopyasını geri koyun.")
+	}
 	r.Detail = strings.Join(lines, "\n")
 	if err == nil && store.OnlyIndexes(lines) {
 		what := core.T("Builds the lists for searching anew. The entries themselves are whole and stay as they are.", "Arama listelerini yeniden oluşturur. Kayıtların kendisi sağlamdır ve olduğu gibi kalır.")

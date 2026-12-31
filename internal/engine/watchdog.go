@@ -55,7 +55,7 @@ type pulse struct {
 }
 
 // loud are services that write down every visit.
-var loud = []string{"postfix", "dovecot", "pure-ftpd", "mariadb"}
+var loud = []string{"postfix", "dovecot", "pure-ftpd", "mariadb", dbUser("mongodb")}
 
 // dog decides. What it needs to know and do is given to it, so that tests can play a server.
 type dog struct {
@@ -188,6 +188,11 @@ func (q question) asks(ctx context.Context) error {
 func askService(ctx context.Context, name string) error {
 	if q, ok := questions[name]; ok {
 		return q.asks(ctx)
+	}
+	if m, ok := makers[strings.TrimPrefix(name, dbUser(""))]; ok && m.alive != nil && name == dbUser(m.name) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return m.alive(ctx)
 	}
 	if name+".service" == webUnit(front()) {
 		return question{"tcp", "127.0.0.1:80", "HEAD / HTTP/1.0\r\nHost: localhost\r\nUser-Agent: " + brand.Name + "\r\n\r\n", []string{"HTTP/"}}.asks(ctx)

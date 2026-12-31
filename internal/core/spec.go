@@ -79,6 +79,8 @@ type Site struct {
 	Rate       int               `json:"rate,omitempty"`       // requests a second and visitor, 0 = no limit
 	Nginx      string            `json:"nginx,omitempty"`      // extra lines, written by administrators only
 	Git        Git               `json:"git"`
+	Behind     []string          `json:"behind,omitempty"` // the old server after a move: it passes visitors on and says who they are
+	Sign       bool              `json:"sign,omitempty"`   // on that old server: nothing but a sign to the new one
 }
 
 type PHP struct {
@@ -131,25 +133,27 @@ type Git struct {
 
 // Limits are what a package gives. -1 means no limit.
 type Limits struct {
-	Domains   int  `json:"domains" form:"domains"`
-	Disk      int  `json:"disk" form:"disk"` // MB
-	RAM       int  `json:"ram" form:"ram"`   // MB
-	CPU       int  `json:"cpu" form:"cpu"`   // percent of one core
-	Procs     int  `json:"procs" form:"procs"`
-	IOPS      int  `json:"iops" form:"iops"`       // reads a second, and as many writes
-	IO        int  `json:"io" form:"io"`           // MB a second read, and as many written
-	Traffic   int  `json:"traffic" form:"traffic"` // MB a month that visitors get
-	Databases int  `json:"databases" form:"databases"`
-	Mailboxes int  `json:"mailboxes" form:"mailboxes"`
-	FTP       int  `json:"ftp" form:"ftp"`
-	Cron      int  `json:"cron" form:"cron"`
-	Backups   int  `json:"backups" form:"backups"`
-	Customers int  `json:"customers" form:"customers"` // resellers only
-	Apps      bool `json:"apps" form:"apps"`           // Node.js, Python and other programs
-	Shell     bool `json:"shell" form:"shell"`         // a command line over SSH
-	Soft      bool `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
-	Oversell  bool `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
-	Addresses bool `json:"addresses" form:"addresses"` // resellers only: may give the panel names of their own
+	Domains   int      `json:"domains" form:"domains"`
+	Disk      int      `json:"disk" form:"disk"` // MB
+	RAM       int      `json:"ram" form:"ram"`   // MB
+	CPU       int      `json:"cpu" form:"cpu"`   // percent of one core
+	Procs     int      `json:"procs" form:"procs"`
+	IOPS      int      `json:"iops" form:"iops"`       // reads a second, and as many writes
+	IO        int      `json:"io" form:"io"`           // MB a second read, and as many written
+	Traffic   int      `json:"traffic" form:"traffic"` // MB a month that visitors get
+	Databases int      `json:"databases" form:"databases"`
+	Mailboxes int      `json:"mailboxes" form:"mailboxes"`
+	FTP       int      `json:"ftp" form:"ftp"`
+	Cron      int      `json:"cron" form:"cron"`
+	Backups   int      `json:"backups" form:"backups"`     // kept on the server and at places somebody shares
+	Targets   int      `json:"targets" form:"targets"`     // backup places of their own
+	Customers int      `json:"customers" form:"customers"` // resellers only
+	Apps      bool     `json:"apps" form:"apps"`           // Node.js, Python and other programs
+	Shell     bool     `json:"shell" form:"shell"`         // a command line over SSH
+	Soft      bool     `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
+	Oversell  bool     `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
+	Addresses bool     `json:"addresses" form:"addresses"` // resellers only: may give the panel names of their own
+	Off       []string `json:"off" form:"-"`               // parts of the panel that are not there
 }
 
 // Signposts is where the numbers of signposts begin. A signpost is a site that only sends visitors on to the panel: it
@@ -189,7 +193,17 @@ type Job struct {
 type Zone struct {
 	Name    string   `json:"name"`
 	DNSSEC  bool     `json:"dnssec,omitempty"`
+	SOA     *SOA     `json:"soa,omitempty"`
 	Records []Record `json:"records"`
+}
+
+// SOA are the numbers at the head of a zone. Zero means the usual one.
+type SOA struct {
+	Mail    string `json:"mail,omitempty"`    // hostmaster@… when empty
+	Refresh int    `json:"refresh,omitempty"` // second servers ask this often
+	Retry   int    `json:"retry,omitempty"`   // and this often after no answer
+	Expire  int    `json:"expire,omitempty"`  // and give up after this long
+	Minimum int    `json:"minimum,omitempty"` // how long others remember that a name does not exist
 }
 
 type Record struct {
@@ -332,6 +346,11 @@ func (s *Site) Clean() (err error) {
 		}
 	} else {
 		s.Proxy, s.Targets, s.Stick = "", nil, false
+	}
+	for i := range s.Behind {
+		if s.Behind[i], err = Net("behind", s.Behind[i]); err != nil {
+			return err
+		}
 	}
 	if !slices.Contains([]string{"self", "acme", "own"}, s.Cert) {
 		s.Cert = "self"

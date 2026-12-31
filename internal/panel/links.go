@@ -30,6 +30,9 @@ var ErrLink = &core.Error{Status: 401, Code: "link_old", Msg: core.T("This link 
 
 // SignInLink makes one for a customer or a reseller u looks after.
 func (p *Panel) SignInLink(ctx context.Context, u *User, id int64) (string, error) {
+	if u.Mate != nil {
+		return "", errTeam // it opens a session that no longer says who of the team is behind it
+	}
 	t, err := p.Person(ctx, u, id)
 	if err != nil {
 		return "", err

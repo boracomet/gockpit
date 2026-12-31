@@ -17,7 +17,6 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/store"
@@ -29,12 +28,11 @@ import (
 
 // Entrance is the address of the panel somebody came to. The panel's own one has no number and no owner.
 type Entrance struct {
-	ID     int64  `json:"id"`
-	Owner  int64  `json:"-"`
-	Name   string `json:"name"` // what stands beside the logo
-	Logo   string `json:"-"`    // changes with the picture, "" when there is none
-	Host   string `json:"-"`    // without the port
-	Origin string `json:"-"`    // https://host:port, as browsers write it
+	ID    int64 `json:"id"`
+	Owner int64 `json:"-"`
+	Brand
+	Host   string `json:"-"` // without the port
+	Origin string `json:"-"` // https://host:port, as browsers write it
 }
 
 // Visit is one request as the sign-in sees it.
@@ -46,7 +44,7 @@ type Visit struct {
 // EntranceAt finds out where a request came to. host is what the browser says, secure whether it came encrypted.
 func (p *Panel) EntranceAt(ctx context.Context, host string, secure bool) Entrance {
 	host = strings.ToLower(host)
-	at := Entrance{Name: brand.Name, Host: host, Origin: "http://" + host}
+	at := Entrance{Host: host, Origin: "http://" + host}
 	if secure {
 		at.Origin = "https://" + host
 	}
@@ -54,21 +52,18 @@ func (p *Panel) EntranceAt(ctx context.Context, host string, secure bool) Entran
 		at.Host = h
 	}
 	at.Host = strings.Trim(at.Host, "[]")
-	var name, own, stamp string
-	err := p.DB.QueryRowContext(ctx, `SELECT a.id, a.user, u.name, COALESCE(r.name, ''), COALESCE(r.stamp, '') FROM addresses a JOIN users u ON u.id = a.user LEFT JOIN resellers r ON r.user = a.user WHERE a.name = ?`,
-		strings.TrimSuffix(at.Host, ".")).Scan(&at.ID, &at.Owner, &name, &own, &stamp)
-	if err != nil {
-		return at
-	}
-	if at.Logo, at.Name = stamp, own; own == "" {
-		at.Name = name
+	if err := p.DB.QueryRowContext(ctx, `SELECT id, user FROM addresses WHERE name = ?`, strings.TrimSuffix(at.Host, ".")).Scan(&at.ID, &at.Owner); err != nil {
+		at.Brand = p.panelBrand(ctx)
+	} else {
+		at.Brand = p.resellerBrand(ctx, at.Owner)
 	}
 	return at
 }
 
 // Welcomes tells whether somebody may sign in here.
 func (at Entrance) Welcomes(u *User) bool {
-	return at.Owner == 0 || u.Role == Admin || u.ID == at.Owner || u.Parent == at.Owner
+	id, role, parent := u.seat()
+	return at.Owner == 0 || role == Admin || id == at.Owner || parent == at.Owner
 }
 
 // Address is a name of the panel that belongs to a reseller.
@@ -391,7 +386,15 @@ func (p *Panel) putSignpost(ctx context.Context, a Address, cert, key string) er
 			return err
 		}
 	}
-	if err := p.applyAccount(ctx, root.ID, ""); err != nil {
+	if err := p.Away(ctx, root.ID); err != nil { // it is paused, and the next try finds the certificate
+		return err
+	}
+	if root.Server != 1 { // the account has moved, and here it holds nothing but signposts
+		err = c.Call(ctx, "account.apply", core.Account{Name: root.Account, Suspended: true}, nil, nil)
+	} else {
+		err = p.applyAccount(ctx, root.ID, "")
+	}
+	if err != nil {
 		return err
 	}
 	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET signpost = ? WHERE id = ?`, root.Account, a.ID); err != nil {
@@ -401,6 +404,23 @@ func (p *Panel) putSignpost(ctx context.Context, a Address, cert, key string) er
 		return err
 	}
 	return c.Call(ctx, "cert.put", map[string]any{"id": s.ID, "cert": cert, "key": key}, nil, nil)
+}
+
+// dropPosts removes the signposts an account left on the first server when it moved. Somebody else gets them, see
+// renewAddresses.
+func (p *Panel) dropPosts(ctx context.Context, t *User, log func(string)) error {
+	var n int
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM addresses WHERE signpost = ?`, t.Account).Scan(&n); err != nil || n == 0 || t.Server == 1 {
+		return err
+	}
+	c, err := p.Engine(ctx, 1)
+	if err != nil {
+		return err
+	}
+	if err := c.Call(ctx, "account.remove", map[string]string{"name": t.Account}, nil, log); err != nil && core.AsError(err).Code != "not_found" {
+		return err
+	}
+	return nil
 }
 
 // leadsHere says in plain words what is missing when a name does not arrive at this server.
@@ -463,7 +483,7 @@ func (p *Panel) ours(ctx context.Context) (v4, v6 []string) {
 		}
 	}
 	home := func(a, b string) int {
-		x, y := public(netip.MustParseAddr(a)), public(netip.MustParseAddr(b))
+		x, y := core.Public(netip.MustParseAddr(a)), core.Public(netip.MustParseAddr(b))
 		switch {
 		case x == y:
 			return 0
@@ -531,27 +551,27 @@ func (p *Panel) renewAddresses(ctx context.Context) {
 	}
 }
 
-// PanelOf is the address and the name of the panel somebody knows: customers of a reseller with a working address know that
+// PanelOf is the address and the look of the panel somebody knows: customers of a reseller with a working address know that
 // one. Letters lead there.
-func (p *Panel) PanelOf(ctx context.Context, user int64) (host, name string) {
-	var own, brandName, person string
-	err := p.DB.QueryRowContext(ctx, `SELECT a.name, COALESCE(r.name, ''), b.name FROM users u JOIN addresses a ON a.user = u.parent JOIN users b ON b.id = u.parent LEFT JOIN resellers r ON r.user = u.parent WHERE u.id = ? AND a.cert_until > ? ORDER BY a.id LIMIT 1`, user, p.now()).Scan(&own, &brandName, &person)
+func (p *Panel) PanelOf(ctx context.Context, user int64) (host string, b Brand) {
+	u, err := p.user(ctx, p.DB, user)
 	if err != nil {
-		return p.Home(ctx), brand.Name
+		return p.Home(ctx), p.panelBrand(ctx)
 	}
-	if brandName == "" {
-		brandName = person
+	_, _, parent := u.seat()
+	if err := p.DB.QueryRowContext(ctx, `SELECT name FROM addresses WHERE user = ? AND cert_until > ? ORDER BY id LIMIT 1`, parent, p.now()).Scan(&host); err != nil {
+		return p.Home(ctx), p.BrandOf(ctx, &u)
 	}
-	return net.JoinHostPort(own, strconv.Itoa(p.Port)), brandName
+	return net.JoinHostPort(host, strconv.Itoa(p.Port)), p.resellerBrand(ctx, parent)
 }
 
 // leadTo is the same for links that are sent to somebody. Behind the VPN the address of a reseller stays the one their
 // customers know; everybody else who needs the VPN is led to the address inside.
-func (p *Panel) leadTo(ctx context.Context, user int64) (host, name string) {
-	host, name = p.PanelOf(ctx, user)
+func (p *Panel) leadTo(ctx context.Context, user int64) (host string, b Brand) {
+	host, b = p.PanelOf(ctx, user)
 	u, err := p.user(ctx, p.DB, user)
-	if boss := err == nil && u.Role == Admin; boss || host == p.Home(ctx) {
+	if boss := err == nil && u.OfAdmin(); boss || host == p.Home(ctx) {
 		host = cmp.Or(p.innerHome(boss), host)
 	}
-	return host, name
+	return host, b
 }

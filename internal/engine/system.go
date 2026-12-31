@@ -78,7 +78,7 @@ type ServiceState struct {
 }
 
 var serviceNames = [][2]string{
-	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
+	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {dbUser("mysql"), "MySQL"}, {dbUser("mongodb"), "MongoDB"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
 	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"}, {VPNName, "VPN"},
 }
 
@@ -154,6 +154,9 @@ func (e *Engine) system() {
 	})
 	add(e, "sys.setup", func(ctx context.Context, _ struct{}, log func(string)) (any, error) { return nil, e.setup(ctx, log) })
 	add(e, "software.list", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) { return software(ctx), nil })
+	add(e, "software.remove", func(ctx context.Context, in Named, _ func(string)) (any, error) {
+		return nil, takeAway(ctx, in.Name)
+	})
 	add(e, "software.install", func(ctx context.Context, in Named, log func(string)) (any, error) {
 		return nil, e.install(ctx, in.Name, log)
 	})
@@ -162,10 +165,13 @@ func (e *Engine) system() {
 		defer e.mu.Unlock()
 		return nil, applyAccount(ctx, in)
 	})
-	add(e, "account.remove", func(ctx context.Context, in Named, log func(string)) (any, error) {
+	add(e, "account.remove", func(ctx context.Context, in struct {
+		Name string
+		Post bool // its signposts stay, see core.Signposts
+	}, log func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		return nil, e.removeAccount(ctx, in.Name)
+		return nil, e.removeAccount(ctx, in.Name, in.Post)
 	})
 	add(e, "account.usage", func(ctx context.Context, in struct{ Fresh bool }, _ func(string)) (any, error) {
 		meter.mu.Lock()
@@ -374,7 +380,7 @@ func applyAccount(ctx context.Context, a core.Account) error {
 			return err
 		}
 	}
-	_, known := owned(a.Name)
+	before, known := owned(a.Name)
 	if _, err := user.Lookup(a.Name); err == nil && known != nil {
 		return core.Conflict(core.Tf("The server already has a user called %s.", "Sunucuda %s adında bir kullanıcı zaten var.", a.Name))
 	} else if err != nil {
@@ -429,6 +435,9 @@ func applyAccount(ctx context.Context, a core.Account) error {
 	if err := run(ctx, "usermod", "--shell", shell, "--groups", group, "--expiredate", expire, a.Name); err != nil {
 		return err
 	}
+	if known == nil && (before.Shell && !a.Shell || a.Suspended && !before.Suspended) {
+		_ = systemctl(ctx, "stop", fmt.Sprintf("user-%d.slice", uid)) // whoever is inside over SSH does not stay
+	}
 	if a.Password != "" {
 		if err := (cmd{name: "chpasswd", in: strings.NewReader(a.Name + ":" + a.Password + "\n")}).run(ctx); err != nil {
 			return err
@@ -462,8 +471,19 @@ func applyAccount(ctx context.Context, a core.Account) error {
 			return err
 		}
 	}
+	if a.Suspended { // who is inside already would stay there: SFTP, SSH and scheduled jobs that run
+		endAll(ctx, a.Name, uid)
+		if exists("/etc/systemd/system/" + tunnelUnit(a.Name)) { // it leads to the page that says so, or to the new server
+			if err := systemctl(ctx, "start", "--no-block", tunnelUnit(a.Name)); err != nil {
+				return err
+			}
+		}
+	}
 	a.Password = ""
-	return save("accounts", a.Name, a)
+	if err := save("accounts", a.Name, a); err != nil {
+		return err
+	}
+	return followCaches(ctx, a)
 }
 
 // disks are paths on the different disks that programs of customers write to. File systems without a disk of their own
@@ -524,7 +544,8 @@ func refresh(ctx context.Context, group string, changed, freeDisk bool) error {
 	}
 	if changed {
 		if err := run(ctx, "systemd-run", "--quiet", "--collect", "--wait", "--slice="+group, "true"); err != nil {
-			return err
+			// The limits hold as soon as systemd makes the group. In a full one nothing more can start.
+			slog.Warn("nothing could start in a group", "group", group, "err", err)
 		}
 	}
 	f := filepath.Join(dir, "io.max")
@@ -559,8 +580,15 @@ func quotaOn(ctx context.Context) bool {
 	return strings.Contains(s, "is on") || strings.Contains(s, "enforced")
 }
 
-func (e *Engine) removeAccount(ctx context.Context, name string) error {
-	if _, err := owned(name); err != nil {
+// endAll ends every program of a customer.
+func endAll(ctx context.Context, name string, uid int) {
+	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
+	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
+}
+
+func (e *Engine) removeAccount(ctx context.Context, name string, post bool) error {
+	a, err := owned(name)
+	if err != nil {
 		return err
 	}
 	uid, _, err := idsOf(name)
@@ -572,17 +600,26 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 		return err
 	}
 	for _, s := range sites {
-		if s.Account == name {
+		if s.Account == name && !(post && s.ID >= core.Signposts) {
 			if err := e.removeSite(ctx, s.ID, true); err != nil {
 				return err
 			}
 		}
 	}
+	endVisits(ctx, func(v *toolVisit) bool { return v.db.Account == name })
+	if err := removeCaches(ctx, name); err != nil {
+		return err
+	}
 	if err := e.putTunnel(ctx, name, "", quiet); err != nil {
 		return err
 	}
-	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
-	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
+	e.keepers.mu.Lock()
+	e.endKeeper(ctx, name)
+	e.keepers.mu.Unlock()
+	endAll(ctx, name, uid)
+	if posts, _, err := signposts(name); err != nil || len(posts) > 0 {
+		return errors.Join(err, strip(ctx, a, posts))
+	}
 	// Root never follows a link here: RemoveAll removes the links themselves.
 	if err := os.RemoveAll(home(name)); err != nil {
 		return err
@@ -613,12 +650,14 @@ func measure(ctx context.Context) {
 	work, now := map[string]effort{}, time.Now()
 	for _, a := range accounts {
 		u := Usage{Name: a.Name}
-		if s, _ := output(ctx, "nice", "-n", "15", "du", "-sk", "--one-file-system", home(a.Name)); s != "" {
-			n, _ := strconv.ParseInt(strings.Fields(s)[0], 10, 64)
-			u.Disk = n << 10
+		for _, dir := range []string{home(a.Name), filepath.Join(vaultDir, a.Name)} { // the backups on this server count too
+			if s, _ := output(ctx, "nice", "-n", "15", "du", "-sk", "--one-file-system", dir); s != "" {
+				n, _ := strconv.ParseInt(strings.Fields(s)[0], 10, 64)
+				u.Disk += n << 10
+			}
 		}
 		for db, size := range sizes {
-			if strings.HasPrefix(db, a.Name+"_") {
+			if _, db, _ = strings.Cut(db, "/"); strings.HasPrefix(db, a.Name+"_") {
 				u.Disk += size
 			}
 		}

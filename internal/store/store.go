@@ -1,4 +1,4 @@
-// Package store opens the database of the panel, one SQLite file.
+// Package store opens the database of the panel: one SQLite file, or PostgreSQL when somebody asks for it.
 package store
 
 import (
@@ -11,7 +11,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// steps are the versions of the schema. Old ones never change; a new version adds one at the end.
+// steps are the versions of the schema. Old ones never change; a new version adds one at the end. They are written for
+// SQLite; pgSchema turns them into what PostgreSQL wants, so keep to plain CREATE TABLE, CREATE INDEX, ALTER TABLE and INSERT.
 var steps = []string{`
 CREATE TABLE users (
 	id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('admin','reseller','customer')), parent INTEGER REFERENCES users(id),
@@ -88,10 +89,26 @@ CREATE TABLE google_people (user INTEGER PRIMARY KEY REFERENCES users(id) ON DEL
 CREATE TABLE passkeys (id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, host TEXT NOT NULL, credential TEXT NOT NULL UNIQUE, key TEXT NOT NULL,
 	handle TEXT NOT NULL, count INTEGER NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX passkeys_user ON passkeys(user);
-`}
+`, `
+ALTER TABLE users ADD COLUMN boss INTEGER REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE users ADD COLUMN rights TEXT NOT NULL DEFAULT '{}';
+CREATE INDEX users_boss ON users(boss);
+ALTER TABLE tasks ADD COLUMN by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+`, `
+ALTER TABLE users ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+`, `
+ALTER TABLE resellers ADD COLUMN colour TEXT NOT NULL DEFAULT '';
+`, `
+ALTER TABLE users ADD COLUMN shell TEXT NOT NULL DEFAULT '';
+`, `
+ALTER TABLE zones ADD COLUMN soa TEXT NOT NULL DEFAULT '';
+`, backupTables, moveTables, importTables}
 
-// Open opens the file and brings its schema up to date.
+// Open opens the file, or the PostgreSQL database behind an address, and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	if IsPostgres(path) {
+		return openPostgres(ctx, path)
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
@@ -158,8 +175,22 @@ func Query[T any](ctx context.Context, db interface {
 	return out, rows.Err()
 }
 
-// Check looks whether the file is whole. It returns what is wrong, at most a few lines.
+// Check looks whether the database is whole. It returns what is wrong, at most a few lines. PostgreSQL has no such
+// question for a program without its highest rights, so there every row is read once: what is damaged gives an error.
 func Check(ctx context.Context, db *sql.DB) ([]string, error) {
+	if _, ok := db.Driver().(pgDriver); ok {
+		var bad []string
+		for _, t := range tables {
+			var n int64
+			if err := db.QueryRowContext(ctx, `SELECT count(x::text) FROM `+t+` x`).Scan(&n); err != nil && len(bad) < 8 {
+				bad = append(bad, t+": "+err.Error())
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+		}
+		return bad, nil
+	}
 	lines, err := Query(ctx, db, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `PRAGMA integrity_check(8)`)
 	if len(lines) == 1 && lines[0] == "ok" {
 		lines = nil

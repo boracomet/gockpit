@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,13 +38,27 @@ func run(t *testing.T, args ...string) (string, error) {
 	os.Stdout = w
 	out := make(chan string)
 	go func() { raw, _ := io.ReadAll(r); out <- string(raw) }()
+	in, keys, err := os.Pipe() // what a terminal is told
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = keys.WriteString("size\n")
+	_ = keys.Close()
+	stdin := os.Stdin
+	os.Stdin = in
 	err = cli(t.Context(), args[0], parse(args[1:]))
+	os.Stdin = stdin
+	_ = in.Close()
 	os.Stdout = old
 	_ = w.Close()
 	return <-out, err
 }
 
 func TestCommands(t *testing.T) {
+	zone := filepath.Join(t.TempDir(), "zone")
+	if err := os.WriteFile(zone, []byte("$TTL 1h\ndosya A 192.0.2.77\n$INCLUDE /etc/passwd\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct{ line, want string }{
 		{"help", "gockpit sites add DOMAIN"},
 		{"version", "Gockpit"},
@@ -58,8 +74,35 @@ func TestCommands(t *testing.T) {
 		{"sites purge yeni.example", "●"},
 		{"run yeni.example php -v", "●"},
 		{"backup yeni.example", "Done."},
-		{"backups yeni.example", "20261231-030000"},
-		{"restore yeni.example 20261231-030000 --yes", "Done."},
+		{"backups yeni.example", "one site"},
+		{"restore yeni.example latest --yes", "Done."},
+		{"restore yeni.example latest --yes --settings", "Done."},
+		{"backup defne", "Done."},
+		{"backups", "defne@kahve.example"},
+		{"backups defne", "everything"},
+		{"backups files defne aaaa", "info@kahve.example"},
+		{"restore defne aaaa --yes --mailbox info@kahve.example --dns kahve.example", "Done."},
+		{"restore defne aaaa --yes", "Done."},
+		{"backups remove defne bbbb --yes", "●"},
+		{"backups when", "0 3 * * *"},
+		{"backups when 0 4 * * 1 --keep 5", "●"},
+		{"backups when --user defne", "0 4 * * 1"},
+		{"backups when 0 5 * * * --keep 3 --user defne", "●"},
+		{"backups when --user defne --standard", "●"},
+		{"backups places add s3 --endpoint https://s3.example.com --bucket yedek --user a --password b --name Uzak", "●"},
+		{"backups places", "Uzak"},
+		{"backups places test Uzak", "●"},
+		{"backups places change Uzak --when never --keep 4 --share ege@ajans.example", "●"},
+		{"backups places", "never ×4"},
+		{"backups places change Uzak --when 0_5_*_*_* --share none --off", "●"},
+		{"backups places", "off"},
+		{"backups places --as defne", "This server"},
+		{"backups places add sftp --host depo.example.com --user a --password b --name Benim --as defne", "●"},
+		{"backups places --as defne", "Benim"},
+		{"backups places remove Benim --yes --as defne", "●"},
+		{"backups places remove Uzak --yes", "●"},
+		{"backups password", "Password"},
+		{"backup panel", "Done."},
 		{"logs yeni.example", "GET /"},
 		{"sites gate yeni.example --only TR,DE", "●"},
 		{"sites gate yeni.example", "Germany"},
@@ -75,6 +118,14 @@ func TestCommands(t *testing.T) {
 		{"databases password yonetici_cli", "Password"},
 		{"databases query yonetici_cli select * from x", "Merhaba"},
 		{"databases remove yonetici_cli --yes", "●"},
+		{"cache", "redis.sock"},
+		{"cache on memcached --memory 32", "Done."},
+		{"cache off redis --user defne@kahve.example", "Done."},
+		{"databases open defne_wp", ":8445/enter/"},
+		{"databases tool", "phpmyadmin, adminer"},
+		{"databases tool mysql adminer", "●"},
+		{"databases add kedi --engine mongodb --user kaan@yazilim.example", "mongodb://kaan_kedi:"},
+		{"databases add fil --engine mysql --user kaan@yazilim.example", "127.0.0.1:3307"},
 		{"mail", "info@kahve.example"},
 		{"mail add yeni.example", "●"},
 		{"mail box bora@yeni.example", "Password"},
@@ -84,6 +135,31 @@ func TestCommands(t *testing.T) {
 		{"dns add yeni.example", "●"},
 		{"dns set yeni.example test A 192.0.2.9", "●"},
 		{"dns show yeni.example", "192.0.2.9"},
+		{"dns set yeni.example @ CAA 0 issue letsencrypt.org --ttl 300", "●"},
+		{"dns show yeni.example", `0 issue "letsencrypt.org"`},
+		{"dns kinds", "SSHFP"},
+		{"dns export yeni.example", "$ORIGIN yeni.example."},
+		{"dns import yeni.example " + zone, "Nothing has changed yet"},
+		{"dns import yeni.example " + zone, "$INCLUDE"},
+		{"dns import yeni.example " + zone + " --yes", "●"},
+		{"dns show yeni.example", "192.0.2.77"},
+		{"dns import kahve.example --ask --keep", "+"},
+		{"dns import kahve.example --usual --clear", "-"},
+		{"dns remove yeni.example dosya.yeni.example. A --yes", "●"},
+		{"dns times yeni.example --refresh 3600", "●"},
+		{"dns times yeni.example", "3600"},
+		{"dns sign yeni.example on", "dns show yeni.example"},
+		{"dns show yeni.example", "DS"},
+		{"dns sign yeni.example off", "●"},
+		{"dns template", "{{ip}}"},
+		{"dns template add blog CNAME {{domain}}.", "●"},
+		{"dns template", "blog"},
+		{"dns template remove 1", "●"},
+		{"dns template reset --yes", "●"},
+		{"dns second", "Nothing here yet"},
+		{"dns second add --address 203.0.113.7 --name ns9.ornek.example", "Key"},
+		{"dns second", "203.0.113.7"},
+		{"dns drop yeni.example --yes", "●"},
 		{"cloudflare", "dash.cloudflare.com"},
 		{"cloudflare link --token " + cftest.Token, "●"},
 		{"cloudflare", "rapor.example"},
@@ -123,13 +199,62 @@ func TestCommands(t *testing.T) {
 		{"cron", "php artisan x"},
 		{"accounts", "ege@ajans.example"},
 		{"accounts add ali@ornek.example --role customer", "Password"},
+		{"accounts more ali@ornek.example --disk 5G --shell on", "●"},
+		{"accounts more ali@ornek.example", "+5 GB"},
+		{"accounts more ali@ornek.example --domains 2", "●"},
+		{"accounts", "Disk space +5 GB"},
+		{"accounts more ali@ornek.example --disk 0", "●"},
+		{"accounts more ali@ornek.example --json", `"domains": 2`},
 		{"accounts pause ali@ornek.example", "●"},
 		{"accounts resume ali@ornek.example", "●"},
 		{"accounts remove ali@ornek.example --yes", "●"},
+		{"team --as defne@kahve.example", "elif@tasarim.example"},
+		{"team add ayse@ornek.example --may sites --sites rapor.example --name Ayşe --as defne@kahve.example", "Password"},
+		{"team --as defne@kahve.example", "rapor.example"},
+		{"sites --as ayse@ornek.example", "rapor.example"},
+		{"run rapor.example id --as ayse@ornek.example", "●"},
+		{"team set ayse@ornek.example --parts mail,dns --look --sites all --as defne@kahve.example", "●"},
+		{"team --as defne@kahve.example", "E-mail, Domains · only looking"},
+		{"mail --as ayse@ornek.example", "info@kahve.example"},
+		{"team pause ayse@ornek.example --as defne@kahve.example", "●"},
+		{"team --as defne@kahve.example", "paused"},
+		{"team resume ayse@ornek.example --as defne@kahve.example", "●"},
+		{"team remove ayse@ornek.example --yes --as defne@kahve.example", "●"},
+		{"accounts terminal kaan@yazilim.example on", "●"},
+		{"terminal --as kaan@yazilim.example", "kaan@panel"},
+		{"accounts terminal kaan@yazilim.example off", "●"},
+		{"terminal kahve.example", "site-1@panel"},
+		{"terminal --account defne@kahve.example", "defne@panel"},
+		{"terminal --server 1", "root@panel"},
 		{"password kaan@yazilim.example", "New password"},
+		{"accounts old", "Nothing here"},
+		{"import", "Nothing here"},
+		{"import file cli_test.go --user kaan@yazilim.example", "satis@eski.example: needs a new password"},
+		{"import database cli_test.go --user kaan@yazilim.example", "●"},
+		{"import", "ready to be taken over"},
+		{"import show --user kaan@yazilim.example", "PHP 8.3"},
+		{"import start --user kaan@yazilim.example --site eski.example", "●"},
+		{"import show --user kaan@yazilim.example", "done"},
+		{"import drop --user kaan@yazilim.example", "●"},
+		{"import file cli_test.go", "eski.example"},
+		{"import new yeni@musteri.example --name Yeni", "yeni@musteri.example"},
+		{"import show --user yeni@musteri.example", "ready to be taken over"},
+		{"import drop --user yeni@musteri.example", "●"},
+		{"import file cli_test.go", "eski.example"},
+		{"import give kaan@yazilim.example", "●"},
+		{"import show --user kaan@yazilim.example", "eski.example"},
+		{"import from sftp eski.example htdocs --domain eski.example --login a --password b --user kaan@yazilim.example", "PHP 8.3"},
+		{"import drop --user kaan@yazilim.example", "●"},
 		{"plans", "Başlangıç"},
 		{"plans add Bayi-adres --role reseller --addresses on", "●"},
 		{"plans --json", `"addresses": true`},
+		{"plans add Kisa --role customer --disk 5G --databases 3 --without mail,ftp", "●"},
+		{"plans --json", `"databases": 3,`},
+		{"plans", "ftp,mail"},
+		{"plans set Kisa --with ftp --without cron", "●"},
+		{"plans", "cron,mail"},
+		{"plans --json", `"disk": 5120`},
+		{"plans remove Kisa --yes", "●"},
 		{"addresses", "panel.ajans.example"},
 		{"addresses add ofis.ajans.example --for ege@ajans.example", "ofis"},
 		{"addresses show ofis.ajans.example", "A  ofis"},
@@ -137,6 +262,15 @@ func TestCommands(t *testing.T) {
 		{"addresses add iki.ajans.example --as ege@ajans.example", "ege@ajans.example"},
 		{"addresses remove iki.ajans.example --yes", "●"},
 		{"brand --for ege@ajans.example --name Ege", "●"},
+		{"brand --for ege@ajans.example --colour ffcc00", "●"},
+		{"brand --as ege@ajans.example", "#ffcc00"},
+		{"brand --for ege@ajans.example", "Ege"},
+		{"brand --name Panelim --colour 7a1fa2", "●"},
+		{"brand", "Panelim"},
+		{"brand --json", `"colour": "#7a1fa2"`},
+		{"brand --logo testdata/logo.png", "●"},
+		{"brand --no-logo", "●"},
+		{"brand --name --colour off", "●"},
 		{"brand --as ege@ajans.example --logo testdata/logo.png", "●"},
 		{"brand --as ege@ajans.example --no-logo", "●"},
 		{"google panel.ajans.example --client 1-x.apps.googleusercontent.com --secret sample-secret --by-mail on", "●"},
@@ -155,6 +289,9 @@ func TestCommands(t *testing.T) {
 		{"web", "openlitespeed"},
 		{"software", "ionCube"},
 		{"software install php-8.1", "Done."},
+		{"software", "8.4.13.1"},
+		{"databases remove kaan_fil --yes", "●"},
+		{"software remove mysql --yes", "●"},
 		{"firewall", "80/tcp"},
 		{"firewall ban 203.0.113.9", "●"},
 		{"vpn", "Bora iPhone"},
@@ -213,13 +350,24 @@ func TestCommands(t *testing.T) {
 		{"api GET /sites", `"kahve.example"`},
 		{"sites remove yeni.example --yes --files", "●"},
 	} {
-		got, err := run(t, strings.Fields(c.line)...)
+		got, err := run(t, words(c.line)...)
 		if err != nil {
 			t.Errorf("%s: %v", c.line, err)
 		} else if !strings.Contains(got, c.want) {
 			t.Errorf("%s: %q is missing in\n%s", c.line, c.want, got)
 		}
 	}
+}
+
+// words cuts a line at its spaces. A _ stands for a space inside a word.
+func words(line string) []string {
+	all := strings.Fields(line)
+	for i := range all {
+		if strings.HasPrefix(all[i], "0_") {
+			all[i] = strings.ReplaceAll(all[i], "_", " ")
+		}
+	}
+	return all
 }
 
 // Keys and FTP accounts go in and out by hand, and the private half of a key is refused.
@@ -262,10 +410,86 @@ func TestAccess(t *testing.T) {
 	want("no FTP account", "access", "ftp", "remove", "cizimci", "--yes")
 }
 
+func TestFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := errors.Join(os.MkdirAll(dir+"/klasör/boş", 0o755), os.WriteFile(dir+"/klasör/bir.txt", []byte("bir\n"), 0o644), os.WriteFile(dir+"/iki.html", []byte("<h1>iki</h1>"), 0o644), os.Symlink("/etc/passwd", dir+"/klasör/dışarı")); err != nil {
+		t.Fatal(err)
+	}
+	const defne, site = " --as defne@kahve.example", "kahve.example/public"
+	for _, c := range []struct{ line, want string }{
+		{"files", "panel-blog.example/"},
+		{"files " + site, "wp-content/"},
+		{"files sites" + defne, "kahve.example/"},
+		{"files sites --user defne@kahve.example", "kahve.example/"},
+		{"files " + site + " --all", ".htaccess"},
+		{"files show " + site + "/index.php", "<?php"},
+		{"files info " + site + "/wp-content", "in it"},
+		{"files find " + site + " *.css", "style.css"},
+		{"files find " + site + " --text DB_NAME", "wp-config.php:"},
+		{"files put " + dir + "/klasör " + dir + "/iki.html " + site, "1 links or special files"},
+		{"files " + site + "/klasör", "boş/"},
+		{"files get " + site + "/klasör/bir.txt --to " + dir + "/zurück.txt", "zurück.txt"},
+		{"files get " + site + "/klasör --to " + dir, "klasör.zip"},
+		{"files get " + site + "/klasör " + site + "/iki.html --to " + dir + "/alles.tar.gz", "alles.tar.gz"},
+		{"files get " + site + "/klasör/bir.txt --to -", "bir"},
+		{"files folder " + site + "/yeni", "●"},
+		{"files copy " + site + "/klasör " + site + "/iki.html " + site + "/yeni", "●"},
+		{"files copy " + site + "/iki.html " + site + "/yeni --exists both", "●"},
+		{"files " + site + "/yeni", "iki (2).html"},
+		{"files copy " + site + "/iki.html panel-blog.example/public", "Done."},
+		{"files show panel-blog.example/public/iki.html", "<h1>iki</h1>"},
+		{"files find sites/panel-blog.example iki.html", "public/iki.html"},
+		{"files rename " + site + "/yeni en yeni" + defne, "●"},
+		{"files move " + site + "/iki.html " + site + "/klasör", "●"},
+		{"files pack " + site + "/paket.zip " + site + "/klasör", "●"},
+		{"files look " + site + "/paket.zip", "klasör/bir.txt"},
+		{"files unpack " + site + "/paket.zip " + site + "/açık", "●"},
+		{"files show " + site + "/açık/klasör/bir.txt", "bir"},
+		{"files rights " + site + "/açık 700 --deep", "●"},
+		{"files own " + site + "/açık", "●"},
+		{"files remove " + site + "/açık " + site + "/paket.zip", "bin"},
+		{"files bin" + defne, "paket.zip"},
+		{"files bin restore 1" + defne, "back where it was"},
+		{"files bin empty --yes" + defne, "●"},
+		{"files remove " + site + "/klasör --forever --yes", "●"},
+	} {
+		got, err := run(t, strings.Fields(c.line)...)
+		if err != nil {
+			t.Errorf("%s: %v", c.line, err)
+		} else if !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q is missing in\n%s", c.line, c.want, got)
+		}
+	}
+	if raw, err := os.ReadFile(dir + "/zurück.txt"); err != nil || string(raw) != "bir\n" {
+		t.Errorf("it came back as %q %v", raw, err)
+	}
+	if err := os.Symlink(dir+"/klasör/bir.txt", dir+"/link.txt"); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"files " + site + "/yok", "files yok.example", "files " + site + " --as kaan@yazilim.example", "files sites --user defne@kahve.example --as kaan@yazilim.example", "files get " + site + "/index.php --to " + dir + "/link.txt", "files get " + site + "/index.php --to " + dir + "/iki.html",
+		"files put " + dir + "/yok.txt " + site, "files put " + dir + "/iki.html " + site + "/wp-content/../index.php/x", "files remove " + site + "/index.php --forever", "files remove kahve.example", "files rename " + site + "/index.php ../x.php", "files pack " + site + "/x " + site + "/index.php", "files load http://example.com/x " + site,
+		"files load https://127.0.0.1/x " + site, "files rights " + site + "/index.php 999", "files bin restore 99" + defne, "files copy " + site + "/index.php", "files copy " + site + "/index.php " + site, "tasks stop 999999"} {
+		if got, err := run(t, strings.Fields(line)...); err == nil {
+			t.Errorf("%s works: %s", line, got)
+		}
+	}
+	if raw, _ := os.ReadFile(dir + "/klasör/bir.txt"); string(raw) != "bir\n" {
+		t.Errorf("a download went through a link: %q", raw)
+	}
+	if got := calm("a\x1b]0;x\x07\r\nb\tş\u009b"); got != "a\uFFFD]0;x\uFFFD\nb\tş\uFFFD" {
+		t.Errorf("a terminal would obey %q", got)
+	}
+}
+
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
-		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example",
-		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
+	for _, line := range []string{"nothing", "team add x@y.example", "team add x@y.example --may king", "team remove nobody@y.example --yes", "sites --as nobody@y.example", "databases --as elif@tasarim.example", "team --as elif@tasarim.example", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "brand --colour red", "brand --for kaan@yazilim.example --name x", "brand --as kaan@yazilim.example", "brand --logo /etc/hosts", "plans add Yanlis --without server", "plans add Yanlis --without mail --with nichts", "accounts more kaan@yazilim.example --disk off", "accounts more kaan@yazilim.example --disk much", "accounts more bora@panel.example --disk 1G", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
+		"terminal yok.example", "terminal --as kaan@yazilim.example", "terminal --server 1 --as kaan@yazilim.example", "accounts terminal kaan@yazilim.example", "accounts terminal kaan@yazilim.example maybe", "root-terminal maybe",
+		"dns import kahve.example", "dns import kahve.example /yok", "dns remove kahve.example yok --yes", "dns remove kahve.example www", "dns set kahve.example @ MX mail.kahve.example --prio x", "dns sign kahve.example maybe", "dns template add x A nowhere", "dns template --as defne@kahve.example", "dns second --as ege@ajans.example", "dns second add", "dns second add yok", "dns second key 99 --yes",
+		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes",
+		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long",
+		"restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "backups places add local --path /mnt/x --as defne", "backups places add s3 --endpoint https://127.0.0.1:9000 --bucket kova --user a --password b --as defne", "backups places change yok --off", "restore yok.backup",
+		"accounts move defne@kahve.example", "accounts move defne@kahve.example yok", "accounts move defne@kahve.example panel.lab", "accounts old remove defne@kahve.example --yes",
+		"import show", "import start", "import file yok.tar.gz", "import from smb a.example x --domain a.example --login a --password b", "import from sftp a.example x --login a --password b"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

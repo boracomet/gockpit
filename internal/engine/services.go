@@ -11,37 +11,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/foreign"
 )
 
 func (e *Engine) services() {
 	e.cronOps()
-	e.backups()
+	e.vault()
+	e.moves()
+	e.imports()
 	e.firewall()
 	e.updates()
 	e.queue()
-	add(e, "dns.apply", func(ctx context.Context, in struct{ Zones []core.Zone }, _ func(string)) (any, error) {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		return nil, applyDNS(ctx, in.Zones)
-	})
-	add(e, "dns.ds", func(ctx context.Context, in Named, _ func(string)) (any, error) {
-		d, err := core.Domain("name", in.Name)
-		if err != nil {
-			return nil, err
-		}
-		keys, _ := filepath.Glob("/var/cache/bind/K" + d + ".+*.key")
-		out := []string{}
-		for _, k := range keys {
-			if s, err := output(ctx, "dnssec-dsfromkey", "-2", k); err == nil && s != "" {
-				out = append(out, s)
-			}
-		}
-		return out, nil
-	})
+	e.dns()
 	add(e, "mail.apply", func(ctx context.Context, in core.MailState, _ func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -132,197 +116,6 @@ Include /etc/modsecurity/crs/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
 	return systemctl(ctx, "restart", "nginx.service")
 }
 
-// DNS
-
-var recordTypes = []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA"}
-
-func applyDNS(ctx context.Context, zones []core.Zone) error {
-	if !exists("/usr/sbin/named") {
-		return core.Conflict(core.T("DNS is not installed on this server.", "Bu sunucuda DNS kurulu değil."))
-	}
-	const dir = "/var/lib/bind/panel"
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return err
-	}
-	st := &steps{changed: map[string]bool{}}
-	var conf strings.Builder
-	conf.WriteString("// Written by the panel. Changes in this file are lost.\n")
-	keep := []string{}
-	for _, z := range zones {
-		name, err := core.Domain("name", z.Name)
-		if err != nil {
-			return err
-		}
-		text, err := ZoneFile(z)
-		if err != nil {
-			st.back()
-			return err
-		}
-		path := dir + "/" + name + ".db"
-		keep = append(keep, path)
-		// The serial only moves when something changed.
-		old, _ := os.ReadFile(path)
-		if reSerial.ReplaceAllString(string(old), "SOA_SERIAL") != text {
-			withSerial := strings.Replace(text, "SOA_SERIAL", strconv.FormatInt(time.Now().Unix(), 10)+" ; serial", 1)
-			if err := st.put(path, withSerial, 0o644); err != nil {
-				return err
-			}
-			if err := run(ctx, "named-checkzone", "-q", name, path); err != nil {
-				said, _ := output(ctx, "named-checkzone", name, path)
-				st.back()
-				return core.Bad("records", core.Tf("The records of %s do not fit together: %s", "%s kayıtları birbirine uymuyor: %s", name, said))
-			}
-		}
-		fmt.Fprintf(&conf, "zone %q { type primary; file %q; allow-transfer { none; };", name, path)
-		if z.DNSSEC {
-			conf.WriteString(" dnssec-policy default; inline-signing yes;")
-		}
-		conf.WriteString(" };\n")
-	}
-	if err := st.putFor("/etc/bind/panel.conf", conf.String(), 0o640, groupOf("bind")); err != nil {
-		return err
-	}
-	if err := run(ctx, "named-checkconf"); err != nil {
-		st.back()
-		return err
-	}
-	all, _ := filepath.Glob(dir + "/*.db")
-	for _, f := range all {
-		if !slices.Contains(keep, f) {
-			if err := drop(f, f+".signed", f+".signed.jnl", f+".jbk"); err != nil {
-				return err
-			}
-		}
-	}
-	// inline-signing writes next to the zone file.
-	if u, err := user.Lookup("bind"); err == nil {
-		uid, _ := strconv.Atoi(u.Uid)
-		gid, _ := strconv.Atoi(u.Gid)
-		if err := errors.Join(os.Chown(dir, uid, gid), os.Chmod(dir, 0o750)); err != nil {
-			return err
-		}
-	}
-	return systemctl(ctx, "reload-or-restart", "named.service")
-}
-
-var reSerial = regexp.MustCompile(`[0-9]+ ; serial`)
-
-// ZoneFile writes the records of a zone the way BIND reads them. SOA_SERIAL stands for the number of the version.
-func ZoneFile(z core.Zone) (string, error) {
-	var b strings.Builder
-	ns := "ns1." + z.Name + "."
-	for _, r := range z.Records {
-		if r.Type == "NS" && (r.Name == "@" || r.Name == "") {
-			ns = dot(r.Value)
-			break
-		}
-	}
-	fmt.Fprintf(&b, "$ORIGIN %s.\n$TTL 3600\n@ IN SOA %s hostmaster.%s. (\n\tSOA_SERIAL\n\t7200 3600 1209600 3600 )\n", z.Name, ns, z.Name)
-	for _, r := range z.Records {
-		line, err := recordLine(r)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString(line + "\n")
-	}
-	return b.String(), nil
-}
-
-func dot(s string) string { return strings.TrimSuffix(s, ".") + "." }
-
-var (
-	reRecord = regexp.MustCompile(`^(@|\*|(\*\.)?[a-z0-9_]([a-z0-9_.-]{0,200}[a-z0-9_])?)$`)
-	reHost   = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_.-]{0,250}[a-z0-9])?\.?$`)
-	reSRV    = regexp.MustCompile(`^[0-9]{1,5} [0-9]{1,5} [a-z0-9_.-]{1,250}$`)
-	reCAA    = regexp.MustCompile(`^(0|128) (issue|issuewild|iodef) "[A-Za-z0-9 .:;=@/_-]{0,200}"$`)
-)
-
-func recordLine(r core.Record) (string, error) {
-	name := strings.ToLower(strings.TrimSpace(r.Name))
-	if name == "" {
-		name = "@"
-	}
-	bad := core.Bad("value", core.Tf("The value of the %s record %s is not right.", "%[2]s adlı %[1]s kaydının değeri doğru değil.", r.Type, name))
-	if !reRecord.MatchString(name) || strings.Contains(name, "..") {
-		return "", core.Bad("name", core.Tf("%q cannot be the name of a record.", "%q bir kayıt adı olamaz.", r.Name))
-	}
-	if !slices.Contains(recordTypes, r.Type) {
-		return "", core.Bad("type", core.T("This type of record is not supported.", "Bu kayıt türü desteklenmiyor."))
-	}
-	ttl := r.TTL
-	if ttl == 0 {
-		ttl = 3600
-	}
-	ttl = min(max(ttl, 60), 604800)
-	v := strings.TrimSpace(r.Value)
-	switch r.Type {
-	case "A", "AAAA":
-		ip, err := core.Net("value", v)
-		if err != nil || strings.Contains(ip, "/") || (r.Type == "A") == strings.Contains(ip, ":") {
-			return "", bad
-		}
-		v = ip
-	case "CNAME", "NS":
-		if v = strings.ToLower(v); v != "@" {
-			if !reHost.MatchString(v) {
-				return "", bad
-			}
-			v = dot(v)
-		}
-	case "MX":
-		if v = strings.ToLower(v); !reHost.MatchString(v) {
-			return "", bad
-		}
-		v = strconv.Itoa(min(max(r.Prio, 0), 65535)) + " " + dot(v)
-	case "SRV":
-		if v = strings.ToLower(v); !reSRV.MatchString(v) {
-			return "", bad
-		}
-		v = strconv.Itoa(min(max(r.Prio, 0), 65535)) + " " + dot(v)
-	case "CAA":
-		if !reCAA.MatchString(v) {
-			return "", bad
-		}
-	case "TXT":
-		v = strings.Trim(v, `"`)
-		if v == "" || len(v) > 4000 || strings.ContainsFunc(v, func(c rune) bool { return c < 32 || c > 126 }) {
-			return "", bad
-		}
-		var parts []string
-		for len(v) > 0 {
-			n := min(len(v), 250)
-			parts = append(parts, `"`+strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v[:n])+`"`)
-			v = v[n:]
-		}
-		v = strings.Join(parts, " ")
-	}
-	return fmt.Sprintf("%s %d IN %s %s", name, ttl, r.Type, v), nil
-}
-
-func (e *Engine) afterDNS(ctx context.Context, log func(string)) error {
-	if _, err := write("/etc/bind/named.conf.options", `// Written by the panel. This server answers only for its own domains and looks up nothing for strangers.
-options {
-	directory "/var/cache/bind";
-	recursion no;
-	allow-query { any; };
-	allow-transfer { none; };
-	listen-on-v6 { any; };
-	version "none";
-	minimal-responses yes;
-	rate-limit { responses-per-second 20; };
-};
-`, 0o644); err != nil {
-		return err
-	}
-	if _, err := write("/etc/bind/named.conf.local", "include \"/etc/bind/panel.conf\";\n", 0o644); err != nil {
-		return err
-	}
-	if err := applyDNS(ctx, nil); err != nil {
-		return err
-	}
-	return systemctl(ctx, "enable", "--now", "named.service")
-}
-
 // FTP
 
 func (e *Engine) afterFTP(ctx context.Context, log func(string)) error {
@@ -336,6 +129,9 @@ func (e *Engine) afterFTP(ctx context.Context, log func(string)) error {
 		return err
 	}
 	if err := applyFTP(ctx, nil); err != nil {
+		return err
+	}
+	if err := systemctl(ctx, "restart", "pure-ftpd.service"); err != nil {
 		return err
 	}
 	return systemctl(ctx, "enable", "pure-ftpd.service")
@@ -408,10 +204,9 @@ func applyFTP(ctx context.Context, users []core.FTPUser) error {
 	if _, err := write("/etc/pure-ftpd/pureftpd.passwd", b.String(), 0o600); err != nil {
 		return err
 	}
-	if err := run(ctx, "pure-pw", "mkdb", "/etc/pure-ftpd/pureftpd.pdb", "-f", "/etc/pure-ftpd/pureftpd.passwd"); err != nil {
-		return err
-	}
-	return systemctl(ctx, "restart", "pure-ftpd.service")
+	// The server looks into this file at every sign-in. A restart for each change would be one too many soon: after a few of
+	// them systemd starts it no more.
+	return run(ctx, "pure-pw", "mkdb", "/etc/pure-ftpd/pureftpd.pdb", "-f", "/etc/pure-ftpd/pureftpd.passwd")
 }
 
 // E-mail
@@ -534,7 +329,7 @@ func applyMail(ctx context.Context, m core.MailState) error {
 		if err != nil {
 			return err
 		}
-		if !strings.HasPrefix(b.Hash, "$6$") || strings.ContainsAny(b.Hash, ":\n") {
+		if foreign.MailHash(b.Hash) != b.Hash || b.Hash == "" {
 			return core.Bad("password", core.T("This password cannot be used.", "Bu parola kullanılamaz."))
 		}
 		boxes.WriteString(a + " ok\n")

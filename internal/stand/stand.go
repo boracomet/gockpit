@@ -6,6 +6,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net"
 	"net/http"
@@ -23,10 +24,11 @@ import (
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/pictures"
+	"github.com/boracomet/gockpit/internal/wire"
 )
 
 //go:embed *.json
-var files embed.FS
+var samples embed.FS
 
 type Call struct {
 	Op string
@@ -38,13 +40,15 @@ type Engine struct {
 	mu      sync.Mutex
 	Answers map[string]func(in json.RawMessage) (any, error)
 	calls   []Call
+	homes   homes
+	shells  int
 }
 
 // Start listens where the panel looks for its engine. dir is an empty folder.
 func Start(dir string) (*Engine, func(), error) {
 	e := &Engine{Answers: map[string]func(json.RawMessage) (any, error){}}
 	for _, n := range []string{"software.list", "web.get", "sys.info", "sys.services", "firewall.get"} {
-		raw, err := files.ReadFile(n + ".json")
+		raw, err := samples.ReadFile(n + ".json")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -53,6 +57,7 @@ func Start(dir string) (*Engine, func(), error) {
 	e.samples()
 	e.vpn()
 	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, Self: engine.Self{Now: brand.Version, New: "0.2.0", Date: "2026-12-31", Safety: true, Notes: core.T("Traffic a month as a limit, and a repair tool.", "Aylık trafik sınırı ve onarma aracı.")}, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
+	e.homes.dir = filepath.Join(dir, "home")
 	engine.Socket = filepath.Join(dir, "e.sock")
 	l, err := net.Listen("unix", engine.Socket)
 	if err != nil {
@@ -88,12 +93,31 @@ func (e *Engine) Calls(op string) (out []Call) {
 
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	op := strings.TrimPrefix(r.URL.Path, "/v1/")
+	if at, ok := strings.CutPrefix(op, "visit/"); ok {
+		tool(w, r, at)
+		return
+	}
+	if op == "term.open" {
+		e.shell(w, r)
+		return
+	}
 	var in json.RawMessage
-	_ = json.NewDecoder(r.Body).Decode(&in)
+	if r.Method == http.MethodPost {
+		_ = json.NewDecoder(r.Body).Decode(&in)
+	} else {
+		in, _ = json.Marshal(r.URL.Query())
+	}
 	e.mu.Lock()
 	e.calls = append(e.calls, Call{op, in})
 	f := e.Answers[op]
 	e.mu.Unlock()
+	if op == "site.apply" {
+		e.homes.add(in)
+	}
+	if f == nil && strings.HasPrefix(op, "files.") {
+		e.homes.serve(w, r, in)
+		return
+	}
 	var out any
 	var err error
 	if f != nil {
@@ -106,6 +130,23 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		end["out"] = out
 	}
 	_ = json.NewEncoder(w).Encode(end)
+}
+
+// tool stands in for phpMyAdmin and Adminer, for one that means harm: it tries to reach over to the panel.
+func tool(w http.ResponseWriter, r *http.Request, at string) {
+	if strings.HasSuffix(at, "/gone") {
+		w.Header().Set(wire.Refused, "1")
+		w.WriteHeader(http.StatusGone)
+		_ = json.NewEncoder(w).Encode(wire.Line{Done: true, Err: &core.Error{Status: http.StatusGone, Code: "over"}})
+		return
+	}
+	h := w.Header()
+	h.Add("Set-Cookie", "tool_sid=1; Path=/; Domain=panel.example")
+	h.Add("Set-Cookie", "__Host-gockpit=stolen; Path=/; Secure")
+	h.Set("Strict-Transport-Security", "max-age=1")
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "tool at=%s base=%s cookie=[%s] auth=[%s] query=%s", at, r.Header.Get("X-Base"), r.Header.Get("Cookie"), r.Header.Get("Authorization"), r.URL.RawQuery)
 }
 
 func ptr(s string) *string { return &s }
@@ -159,8 +200,11 @@ func (e *Engine) samples() {
 		days = append(days, engine.Day{Date: time.Now().AddDate(0, 0, i-29).Format("2006-01-02"), Hits: h, Visitors: h / 6, Bytes: int64(h) * 42_000})
 	}
 	e.Say("site.stats", engine.Stats{Days: days, Pages: []engine.Count{{Name: "/", N: 9120}, {Name: "/menu", N: 4210}, {Name: "/iletisim", N: 1100}}, From: []engine.Count{{Name: "google.com", N: 3100}, {Name: "instagram.com", N: 940}}, Codes: []engine.Count{{Name: "200", N: 28100}, {Name: "404", N: 312}}})
-	e.Say("backup.list", []engine.Backup{{Name: "20261231-030000", At: now - 11*3600, Size: 184 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}, {Name: "20261230-030000", At: now - 35*3600, Size: 183 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}})
-	e.Say("db.sizes", map[string]int64{"defne_wp": 38 << 20, "defne_stok": 4 << 20})
+	e.vaults()
+	e.imports()
+	e.Say("visit.open", map[string]string{"id": "sampleVisitSampleVisit00"})
+	e.Say("cache.get", []core.Cache{{Name: "redis", Installed: true, Memory: 64, Most: 512, Used: 9 << 20, Running: true, Socket: "/run/gockpit-redis/defne/redis.sock", URL: "unix:///run/gockpit-redis/defne/redis.sock"}, {Name: "memcached", Installed: true, Most: 512}})
+	e.Say("db.sizes", map[string]int64{"mariadb/defne_wp": 38 << 20, "postgresql/defne_stok": 4 << 20, "mongodb/defne_sepet": 9 << 20})
 	e.Say("db.query", []engine.Result{{Columns: []string{"ID", "post_title", "post_status"}, Rows: [][]*string{{ptr("1"), ptr("Merhaba dünya"), ptr("publish")}, {ptr("2"), ptr("Menü"), ptr("publish")}, {ptr("3"), ptr("Taslak"), nil}}, Affected: 3}})
 	var traffic []engine.Traffic
 	for i, d := range days {
@@ -192,13 +236,6 @@ func (e *Engine) samples() {
 	})
 	e.Say("cron.last", []engine.JobRun{{ID: 1, At: now - 240, OK: true}})
 	e.Say("site.run", map[string]any{"code": 0})
-	e.Say("files.list", []engine.File{{Name: "wp-admin", Dir: true, Mode: "755", At: now - 9e5}, {Name: "wp-content", Dir: true, Mode: "755", At: now - 9e4}, {Name: ".htaccess", Size: 520, Mode: "644", At: now - 7e5}, {Name: "index.php", Size: 405, Mode: "644", At: now - 9e5}, {Name: "logo.png", Size: 48213, Mode: "644", At: now - 3e4}, {Name: "yedek.zip", Size: 12 << 20, Mode: "644", At: now - 3600}, {Name: "wp-config.php", Size: 3120, Mode: "600", At: now - 9e5}})
-	e.On("files.read", func(in json.RawMessage) (any, error) {
-		if strings.Contains(string(in), "/.htaccess") {
-			return map[string]any{"text": "RewriteEngine On\nRewriteRule ^menu/(.*)$ /urunler/$1 [R=301,L]\nRewriteCond %{HTTP_USER_AGENT} semrush [NC]\nRewriteRule .* - [F]\nphp_value memory_limit 256M\nRewriteMap kucuk int:tolower\nRewriteRule ^index\\.php$ - [L]\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n"}, nil
-		}
-		return map[string]any{"text": "<?php\ndefine('WP_USE_THEMES', true);\nrequire __DIR__ . '/wp-blog-header.php';\n"}, nil
-	})
 }
 
 // Password is the one of everybody in the sample.
@@ -290,8 +327,10 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: "wp", Engine: "mariadb", Site: first}); err != nil {
 		return err
 	}
-	if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: "stok", Engine: "postgresql"}); err != nil {
-		return err
+	for _, x := range [][2]string{{"stok", "postgresql"}, {"sepet", "mongodb"}} {
+		if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: x[0], Engine: x[1]}); err != nil {
+			return err
+		}
 	}
 	if err := p.SaveJob(ctx, d, core.Job{Site: first, When: "*/5 * * * *", Command: "php wp-cron.php"}); err != nil {
 		return err
@@ -316,6 +355,16 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if _, err = p.AddFTP(ctx, d, 0, "tasarimci", Password, "sites"); err != nil {
 		return err
 	}
+	for _, m := range []panel.SaveMate{{Email: "elif@tasarim.example", Name: "Elif Tasarım", Role: panel.RoleSites, Only: true, Sites: []int64{first}}, {Email: "can@muhasebe.example", Name: "Can Muhasebe", Role: panel.RoleMail, Look: true}} {
+		m.Password, m.Locale = Password, "tr"
+		if _, err := p.SaveMate(ctx, d, m); err != nil {
+			return err
+		}
+	}
+	if _, err = p.MakeBackup(ctx, u, d.ID, 0); err != nil {
+		return err
+	}
+	p.Wait(10 * time.Second)
 	// Nothing ever arrives there: these names do not exist. That is why no chat is among them.
 	if _, _, err := p.AddPlace(ctx, u, panel.NewPlace{Kind: "address", Name: "Nöbetçi", URL: "https://nobet.example/panel", Wants: []string{"site", "disk", "service"}, Others: true}); err != nil {
 		return err

@@ -452,7 +452,7 @@ func TestAddressPackage(t *testing.T) {
 			t.Errorf("another reseller may: %s", what)
 		}
 	}
-	if _, err := p.RemovePerson(ctx, boss, ada.ID, ada.Account); err != nil {
+	if _, err := p.RemovePerson(ctx, boss, ada.ID, ada.Account, false); err != nil {
 		t.Fatal(err)
 	}
 	p.Wait(10 * time.Second)

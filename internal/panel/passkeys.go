@@ -47,6 +47,7 @@ type question struct {
 	user   int64  // who adds a passkey, 0 when somebody signs in
 	handle string // the name of that person on their device
 	host   string
+	root   string // the session that wants to be root, see AskRoot: such an answer is good for nothing else
 	until  time.Time
 }
 
@@ -56,7 +57,7 @@ func random(n int) string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-func (p *Panel) askNew(user int64, handle, host string) string {
+func (p *Panel) askNew(q question) string {
 	c := random(32)
 	now := p.Now()
 	p.mu.Lock()
@@ -74,18 +75,19 @@ func (p *Panel) askNew(user int64, handle, host string) string {
 			delete(p.questions, oldest)
 		}
 	}
-	p.questions[c] = question{user, handle, host, now.Add(questionLife)}
+	q.until = now.Add(questionLife)
+	p.questions[c] = q
 	return c
 }
 
-// answered takes a question off the list, so that nobody answers it twice.
-func (p *Panel) answered(client string, user int64, host string) (challenge, handle string, ok bool) {
+// answered takes a question off the list, so that nobody answers it twice. It has to be the one that want describes.
+func (p *Panel) answered(client string, want question) (challenge, handle string, ok bool) {
 	c := auth.Challenge(client)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	q, ok := p.questions[c]
 	delete(p.questions, c)
-	return c, q.handle, ok && q.user == user && q.host == host && p.Now().Before(q.until)
+	return c, q.handle, ok && q.user == want.user && q.host == want.host && q.root == want.root && p.Now().Before(q.until)
 }
 
 func (p *Panel) forgetQuestions() {
@@ -152,7 +154,7 @@ func (p *Panel) StartPasskey(ctx context.Context, u *User, at Entrance, password
 	if len(have) > 0 { // one person has one name everywhere
 		handle = have[0].handle
 	}
-	q = PasskeyQuestion{Challenge: p.askNew(u.ID, handle, at.Host), Host: at.Host, Timeout: questionLife.Milliseconds(), Name: at.Name, Algorithms: auth.Algorithms, User: &PasskeyOwner{ID: handle, Email: u.Email, Name: u.Name}}
+	q = PasskeyQuestion{Challenge: p.askNew(question{user: u.ID, handle: handle, host: at.Host}), Host: at.Host, Timeout: questionLife.Milliseconds(), Name: at.Name, Algorithms: auth.Algorithms, User: &PasskeyOwner{ID: handle, Email: u.Email, Name: u.Name}}
 	for _, r := range have {
 		if r.host == at.Host {
 			q.Have = append(q.Have, r.credential)
@@ -172,7 +174,7 @@ func (p *Panel) AddPasskey(ctx context.Context, u *User, at Entrance, name strin
 	if name == "" {
 		name = at.Host
 	}
-	c, handle, ok := p.answered(m.Client, u.ID, at.Host)
+	c, handle, ok := p.answered(m.Client, question{user: u.ID, host: at.Host})
 	if !ok {
 		return nil, errMade
 	}
@@ -280,17 +282,26 @@ func (p *Panel) AskPasskey(ctx context.Context, v Visit, half string) (PasskeyQu
 		if err != nil {
 			return q, err
 		}
-		if q.Have, err = store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT credential FROM passkeys WHERE user = ? AND host = ?`, u.ID, v.Entrance.Host); err != nil {
+		if q.Have, err = p.keysAt(ctx, &u, v.Entrance); err != nil {
 			return q, err
 		}
 	}
-	q.Challenge = p.askNew(0, "", v.Entrance.Host)
+	q.Challenge = p.askNew(question{host: v.Entrance.Host})
 	return q, nil
 }
 
-// usePasskey finds out whose passkey signed. All that is wrong looks the same from outside.
-func (p *Panel) usePasskey(ctx context.Context, v Visit, s auth.Shown) (user int64, err error) {
-	c, _, ok := p.answered(s.Client, 0, v.Entrance.Host)
+// keysAt are the passkeys of somebody that work at this address.
+func (p *Panel) keysAt(ctx context.Context, u *User, at Entrance) ([]string, error) {
+	if !at.CanPasskey() {
+		return nil, nil
+	}
+	return store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT credential FROM passkeys WHERE user = ? AND host = ?`, u.ID, at.Host)
+}
+
+// usePasskey finds out whose passkey signed the answer to want. All that is wrong looks the same from outside.
+func (p *Panel) usePasskey(ctx context.Context, v Visit, s auth.Shown, want question) (user int64, err error) {
+	want.host = v.Entrance.Host
+	c, _, ok := p.answered(s.Client, want)
 	if !ok {
 		return 0, errPasskey
 	}
@@ -298,7 +309,7 @@ func (p *Panel) usePasskey(ctx context.Context, v Visit, s auth.Shown) (user int
 	var key, handle, host string
 	k := auth.Passkey{ID: s.ID}
 	err = p.DB.QueryRowContext(ctx, `SELECT id, user, host, key, handle, count FROM passkeys WHERE credential = ?`, s.ID).Scan(&id, &user, &host, &key, &handle, &count)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (host != v.Entrance.Host || s.Handle != "" && s.Handle != handle) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (host != v.Entrance.Host || want.user != 0 && user != want.user || s.Handle != "" && s.Handle != handle) {
 		return 0, errPasskey
 	}
 	if err != nil {
@@ -336,7 +347,7 @@ func (p *Panel) PasskeyIn(ctx context.Context, v Visit, s auth.Shown) (string, e
 	if wait := p.limit.Take(ruleNet, net); wait > 0 {
 		return "", tooMany(wait)
 	}
-	id, err := p.usePasskey(ctx, v, s)
+	id, err := p.usePasskey(ctx, v, s, question{})
 	if err != nil {
 		p.wrong(ctx, v.IP)
 		return "", behind(ctx, err)

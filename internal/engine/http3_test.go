@@ -1,11 +1,6 @@
 package engine
 
 import (
-	"archive/zip"
-	"errors"
-	"os"
-	"path"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -228,45 +223,5 @@ func TestTurnsOfPictures(t *testing.T) {
 	}
 	if p := (Pictures{Result: pictures.Result{Before: 200, After: 50}}); p.Percent() != 75 || (Pictures{}).Percent() != 0 {
 		t.Error("percent")
-	}
-}
-
-// The copies can be made again at any time, so they have no place in what somebody packs.
-func TestPackedWithoutCopies(t *testing.T) {
-	root, err := os.OpenRoot(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	for _, f := range []string{"sites/a.example/public/a.jpg", "sites/a.example/public/.pictures/own.jpg", "sites/a.example/.pictures/avif/a.jpg", "sites/a.example/.pictures/index.json"} {
-		if err := errors.Join(root.MkdirAll(path.Dir(f), 0o755), root.WriteFile(f, []byte("x"), 0o644)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b := &box{Root: root, uid: os.Getuid(), gid: os.Getgid()}
-	names := func(what string) string {
-		t.Helper()
-		if err := b.zip([]string{what}, "all.zip", 0); err != nil {
-			t.Fatal(err)
-		}
-		z, err := zip.OpenReader(filepath.Join(root.Name(), "all.zip"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer z.Close()
-		defer root.Remove("all.zip")
-		var all []string
-		for _, f := range z.File {
-			if !strings.HasSuffix(f.Name, "/") {
-				all = append(all, f.Name)
-			}
-		}
-		return strings.Join(all, " ")
-	}
-	if got := names("sites/a.example"); got != "a.example/public/.pictures/own.jpg a.example/public/a.jpg" {
-		t.Errorf("a whole site: %s", got)
-	}
-	if got := names("sites/a.example/.pictures"); !strings.Contains(got, ".pictures/avif/a.jpg") {
-		t.Errorf("who asks for the copies gets them: %s", got)
 	}
 }

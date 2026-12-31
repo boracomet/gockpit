@@ -285,8 +285,10 @@ func (e *Engine) raiseDoor(ctx context.Context) {
 }
 
 // VPNRules writes the table of the VPN. It stands beside the firewall and holds even when that is off. A drop here is
-// final, an accept only means that the firewall decides.
-func VPNRules(v core.VPN, now int64, port int) string {
+// final, an accept only means that the firewall decides. The tools for databases answer at a port of their own, which is a
+// second way in: whatever holds for the panel holds there too, only that no program of others has business there.
+func VPNRules(v core.VPN, now int64, port int, tools ...int) string {
+	ports := append([]int{port}, tools...)
 	var b strings.Builder
 	b.WriteString("table " + VPNTable + " {}\ndelete table " + VPNTable + "\n")
 	if !v.Way() && v.Range == "" {
@@ -295,7 +297,10 @@ func VPNRules(v core.VPN, now int64, port int) string {
 	b.WriteString("table " + VPNTable + " {\n\tchain input {\n\t\ttype filter hook input priority -6; policy accept;\n\t\tiif lo accept\n")
 	if v.Range != "" {
 		// Devices reach the panel and nothing else on this server, and nobody else can look like one of them.
-		fmt.Fprintf(&b, "\t\tiifname %q ip saddr %s ip daddr %s tcp dport %d accept\n\t\tiifname %q drop\n\t\tip saddr %s drop\n\t\tip daddr %s drop\n", VPNName, v.Range, v.Here, port, VPNName, v.Range, v.Here)
+		for _, p := range ports {
+			fmt.Fprintf(&b, "\t\tiifname %q ip saddr %s ip daddr %s tcp dport %d accept\n", VPNName, v.Range, v.Here, p)
+		}
+		fmt.Fprintf(&b, "\t\tiifname %q drop\n\t\tip saddr %s drop\n\t\tip daddr %s drop\n", VPNName, v.Range, v.Here)
 	}
 	var four, six []string
 	for _, n := range v.Nets {
@@ -316,14 +321,20 @@ func VPNRules(v core.VPN, now int64, port int) string {
 		if v.Face != "" {
 			from = fmt.Sprintf("iifname %q ", v.Face)
 		}
-		who := f.word + " saddr { " + strings.Join(f.nets, ", ") + " } tcp dport " + strconv.Itoa(port)
-		b.WriteString("\t\t" + from + who + " accept\n")
-		if v.Face != "" {
-			b.WriteString("\t\t" + who + " drop\n")
+		for _, p := range ports {
+			who := f.word + " saddr { " + strings.Join(f.nets, ", ") + " } tcp dport " + strconv.Itoa(p)
+			b.WriteString("\t\t" + from + who + " accept\n")
+			if v.Face != "" {
+				b.WriteString("\t\t" + who + " drop\n")
+			}
 		}
 	}
-	if v.At(now) == core.DoorAll && !v.Slit {
-		fmt.Fprintf(&b, "\t\ttcp dport %d drop\n", port)
+	if v.At(now) == core.DoorAll {
+		for i, p := range ports {
+			if i > 0 || !v.Slit {
+				fmt.Fprintf(&b, "\t\ttcp dport %d drop\n", p)
+			}
+		}
 	}
 	b.WriteString("\t}\n")
 	if v.Range != "" {
@@ -338,14 +349,14 @@ func VPNRules(v core.VPN, now int64, port int) string {
 // putDoor loads the rules, and keeps those that should stand from the first moment after a restart.
 func putDoor(ctx context.Context, v core.VPN) error {
 	now := time.Now().Unix()
-	if err := (cmd{name: "nft", args: []string{"-f", "-"}, in: strings.NewReader(VPNRules(v, now, panelPort()))}).run(ctx); err != nil {
+	if err := (cmd{name: "nft", args: []string{"-f", "-"}, in: strings.NewReader(VPNRules(v, now, panelPort(), toolPorts()...))}).run(ctx); err != nil {
 		return err
 	}
 	v.Trial = ""
 	if err := os.MkdirAll(vpnDir, 0o700); err != nil {
 		return err
 	}
-	_, err := write(vpnWall, VPNRules(v, now, panelPort()), 0o600)
+	_, err := write(vpnWall, VPNRules(v, now, panelPort(), toolPorts()...), 0o600)
 	return err
 }
 

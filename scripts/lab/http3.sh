@@ -6,7 +6,7 @@
 [ $# = 0 ] && set -- nginx
 one() { local n=$1; shift; "$@" >$L 2>&1 || no "$n: $(tail -c 300 $L)"; }
 ready
-g accounts | grep -q $A && one "old account" g accounts remove $A --yes
+g accounts | grep -q $A && one "old account" g accounts remove $A --yes --backups
 one account g accounts add $A --role customer --name Quic --account quic
 one "PHP site" g sites add $P --php 8.3 --user $A; one "site of files" g sites add $S --static --user $A
 for w in $(tr '+' '\n' <<<"$*" | tr ' ' '\n' | sort -u); do [ $w = nginx ] || g software | grep -q "$w .*ready" || one "$w" g software install $w; done
@@ -122,8 +122,9 @@ for w in "$@"; do
 	soon "$w the link is a copy again" 60 avif eval "two $S /foto.jpg -H '$CHROME' >/dev/null; kind /tmp/http3.body"
 	soon "$w a changed picture has a new copy" 60 same eval "[ \$(stat -c %Y $D/.pictures/avif/alt/degisen.jpg) = \$(stat -c %Y $D/public/alt/degisen.jpg) ] && echo same"
 	cp /tmp/foto.jpg $D/public/alt/giden.jpg; cp /tmp/foto.jpg $D/public/alt/degisen.jpg; chown quic: $D/public/alt/*
-	one "$w backup" g backup $S; ok "$w copies stay out of the backup" 0 eval "tar -tzf \$(find /var/backups/gockpit -name files.tar.gz -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2) | grep -c pictures"
-	last=$(g backups $S | grep -o '[0-9]\{8\}-[0-9]\{6\}' | sort | tail -1); cp /tmp/baska.jpg $D/public/foto.jpg; chown quic: $D/public/foto.jpg
+	one "$w backup" g backup $S; last=latest
+	ok "$w copies stay out of the backup" 0 eval "g backups files $S latest sites/$S | grep -c '[.]pictures'"; ok "$w the pictures are in it" public g backups files $S latest sites/$S
+	cp /tmp/baska.jpg $D/public/foto.jpg; chown quic: $D/public/foto.jpg
 	soon "$w a copy of the new picture" 100 same eval "[ \$(stat -c %Y $D/.pictures/avif/foto.jpg) = \$(stat -c %Y $D/public/foto.jpg) ] && echo same"; cp $D/.pictures/avif/foto.jpg /tmp/eski.avif
 	one "$w restore" g restore $S $last --yes; ok "$w nothing old after a restore" "" eval "two $S /foto.jpg -H '$CHROME' >/dev/null; ! cmp -s /tmp/http3.body /tmp/eski.avif"
 	soon "$w copies again after a restore" 60 avif eval "two $S /foto.jpg -H '$CHROME' >/dev/null; kind /tmp/http3.body"; ok "$w not the old one" "" eval "! cmp -s /tmp/http3.body /tmp/eski.avif"
@@ -133,5 +134,5 @@ for w in "$@"; do
 	rm -f "${H:?}/${P:?}/public/.htaccess" "${H:?}/${P:?}/public/kapali/.htaccess"
 done
 [ -n "$made" ] && ip netns del world # gate.sh makes one with more addresses
-one "nginx again" g web nginx; one remove g accounts remove $A --yes
+one "nginx again" g web nginx; one remove g accounts remove $A --yes --backups
 [ -s $fails ] && { echo; echo "$(wc -l < $fails) wrong"; exit 1; }; echo "all good"

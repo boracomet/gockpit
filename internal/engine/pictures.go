@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -140,12 +139,6 @@ func (e *Engine) dropPictures(ctx context.Context, s *core.Site) error {
 	}
 	defer root.Close()
 	return root.RemoveAll(pictures.Folder)
-}
-
-// isCopies tells whether a path in the home folder of a customer is where the copies of a site lie.
-func isCopies(name string) bool {
-	ok, _ := path.Match("sites/*/"+pictures.Folder, name)
-	return ok
 }
 
 // copiesFree refuses a site that has a folder of that name for something else: what has no picture beside it is taken away.

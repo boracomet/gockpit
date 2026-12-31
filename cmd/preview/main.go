@@ -10,12 +10,15 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/stand"
@@ -47,7 +50,15 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("http://localhost:%d", *port)
-	log.Fatal(http.ListenAndServe(fmt.Sprintf("127.0.0.1:%d", *port), l.Web.Handler()))
+	pages := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: l.Web.Handler()}
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, os.Interrupt, syscall.SIGTERM)
+	go func() { <-end; _ = pages.Close() }()
+	err = pages.ListenAndServe()
+	l.Stop() // the sample files are real ones
+	if !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
 }
 
 // signIn gives the panel names that every browser finds on this computer, and a Google that only pretends.

@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/url"
@@ -32,11 +33,17 @@ func (d Database) wire(account string) engine.Database {
 }
 
 // Kind is the name people know.
-func (d Database) Kind() string {
-	if d.Engine == "postgresql" {
-		return "PostgreSQL"
+func (d Database) Kind() string { return core.DBKindOf(d.Engine).Title }
+
+// Port is where it answers.
+func (d Database) Port() int { return core.DBKindOf(d.Engine).Port }
+
+// file is the name of what is downloaded.
+func (d Database) file() string {
+	if d.Engine == "mongodb" {
+		return d.Name + ".archive.gz"
 	}
-	return "MariaDB"
+	return d.Name + ".sql.gz"
 }
 
 func scanDatabase(scan func(...any) error) (d Database, err error) {
@@ -58,7 +65,7 @@ func (p *Panel) Databases(ctx context.Context, u *User, site int64) ([]Database,
 	if site != 0 {
 		where, args = where+" AND d.site = ?", append(args, site)
 	}
-	all, err := p.databases(ctx, where, args...)
+	all, err := p.databases(ctx, where+u.only("d.site"), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +78,7 @@ func (p *Panel) Databases(ctx context.Context, u *User, site int64) ([]Database,
 			}
 			sizes[d.Server] = m
 		}
-		all[i].Size = sizes[d.Server][d.Name]
+		all[i].Size = sizes[d.Server][d.Engine+"/"+d.Name]
 	}
 	return all, nil
 }
@@ -81,7 +88,13 @@ func (p *Panel) Database(ctx context.Context, u *User, id int64) (d Database, ac
 		return d, "", err
 	}
 	t, err := p.Person(ctx, u, d.User)
-	return d, t.Account, err
+	if err == nil && !u.sees(d.Site) {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return Database{}, "", err
+	}
+	return d, t.Account, nil
 }
 
 type NewDatabase struct {
@@ -101,6 +114,16 @@ type Access struct {
 	Name     string `json:"name"`
 	Login    string `json:"login"`
 	Password string `json:"password"`
+	URL      string `json:"url"` // all of it in one line, for programs that want it so
+}
+
+// address writes everything in one line.
+func (a Access) address() string {
+	u := url.URL{Scheme: a.Engine, User: url.UserPassword(a.Login, a.Password), Host: "127.0.0.1:" + strconv.Itoa(a.Port), Path: "/" + a.Name}
+	if a.Engine == "mariadb" {
+		u.Scheme = "mysql"
+	}
+	return u.String()
 }
 
 func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Access, err error) {
@@ -110,6 +133,8 @@ func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Acc
 			return a, err
 		}
 		in.User = s.User
+	} else if u.only("") != "" {
+		return a, core.Bad("site", core.T("Choose the website it is for.", "Hangi site için olduğunu seçin."))
 	}
 	t, err := p.Person(ctx, u, in.User)
 	if err != nil {
@@ -120,6 +145,10 @@ func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Acc
 	}
 	if in.Engine == "" {
 		in.Engine = "mariadb"
+	}
+	kind := core.DBKindOf(in.Engine)
+	if kind.Name == "" {
+		return a, core.Bad("engine", core.T("Choose a kind of database from the list.", "Listeden bir veritabanı türü seçin."))
 	}
 	name := t.Account + "_" + strings.TrimPrefix(strings.ToLower(strings.TrimSpace(in.Name)), t.Account+"_")
 	if in.Name == "" || core.DBName("name", name) != nil || len(name) > 32 {
@@ -151,10 +180,8 @@ func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Acc
 		return a, err
 	}
 	p.Audit(ctx, u, "db.add", name)
-	a = Access{Engine: in.Engine, Host: "localhost", Port: 3306, Name: name, Login: name, Password: in.Password}
-	if in.Engine == "postgresql" {
-		a.Host, a.Port = "127.0.0.1", 5432
-	}
+	a = Access{Engine: in.Engine, Host: kind.Host, Port: kind.Port, Name: name, Login: name, Password: in.Password}
+	a.URL = a.address()
 	a.ID, err = res.LastInsertId()
 	return a, err
 }
@@ -211,7 +238,7 @@ func (p *Panel) Query(ctx context.Context, u *User, id int64, q string) (out []e
 		return nil, err
 	}
 	if q = strings.TrimSpace(q); q == "" || len(q) > 1<<20 {
-		return nil, core.Bad("sql", core.T("Write an SQL statement.", "Bir SQL komutu yazın."))
+		return nil, core.Bad("sql", core.T("Write what the database should do.", "Veritabanının ne yapacağını yazın."))
 	}
 	c, err := p.Engine(ctx, d.Server)
 	if err != nil {
@@ -228,7 +255,10 @@ func (p *Panel) Tables(ctx context.Context, u *User, id int64) (engine.Result, e
 		return engine.Result{}, err
 	}
 	q := `SELECT table_name AS name, COALESCE(table_rows, 0) AS n, COALESCE(data_length + index_length, 0) AS size FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name`
-	if d.Engine == "postgresql" {
+	switch d.Engine {
+	case "mongodb":
+		q = "show collections"
+	case "postgresql":
 		q = `SELECT c.oid::regclass::text AS name, GREATEST(c.reltuples, 0)::bigint AS n, pg_total_relation_size(c.oid) AS size FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p','v','m') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' ORDER BY 1`
 	}
 	out, err := p.Query(ctx, u, id, q)
@@ -247,11 +277,16 @@ func (p *Panel) Rows(ctx context.Context, u *User, id int64, table string, page 
 	for _, r := range all.Rows {
 		if len(r) > 0 && r[0] != nil && *r[0] == table {
 			d, _, _ := p.Database(ctx, u, id)
-			name := table // PostgreSQL already quoted it
-			if d.Engine == "mariadb" {
+			from, name := strconv.Itoa(max(page, 0)*50), table // PostgreSQL already quoted it
+			if d.Engine == "mariadb" || d.Engine == "mysql" {
 				name = "`" + strings.ReplaceAll(table, "`", "``") + "`"
 			}
-			out, err := p.Query(ctx, u, id, "SELECT * FROM "+name+" LIMIT 51 OFFSET "+strconv.Itoa(max(page, 0)*50))
+			q := "SELECT * FROM " + name + " LIMIT 51 OFFSET " + from
+			if d.Engine == "mongodb" {
+				name, _ := json.Marshal(table)
+				q = `{"find": ` + string(name) + `, "skip": ` + from + `, "limit": 51}`
+			}
+			out, err := p.Query(ctx, u, id, q)
 			if err != nil || len(out) == 0 {
 				return engine.Result{}, err
 			}
@@ -295,7 +330,7 @@ func (p *Panel) ExportDatabase(ctx context.Context, u *User, id int64) (io.ReadC
 	}
 	p.Audit(ctx, u, "db.export", d.Name)
 	r, _, err := c.Get(ctx, "db.export", url.Values{"engine": {d.Engine}, "account": {account}, "name": {d.Name}})
-	return r, d.Name + ".sql.gz", err
+	return r, d.file(), err
 }
 
 // Scheduled jobs
@@ -320,7 +355,7 @@ const jobCols = `SELECT j.id, j.user, j.site, s.domain, j.whenever, j.command, j
 
 func (p *Panel) Jobs(ctx context.Context, u *User) ([]Job, error) {
 	where, args := p.below(u, "j.user")
-	jobs, err := store.Query(ctx, p.DB, scanJob, jobCols+where+` ORDER BY s.domain, j.id`, args...)
+	jobs, err := store.Query(ctx, p.DB, scanJob, jobCols+where+u.only("j.site")+` ORDER BY s.domain, j.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +388,13 @@ func (p *Panel) job(ctx context.Context, u *User, id int64) (Job, error) {
 	if err == nil {
 		_, err = p.Person(ctx, u, j.User)
 	}
-	return j, err
+	if err == nil && !u.sees(j.Site) {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return Job{}, err
+	}
+	return j, nil
 }
 
 // SaveJob makes a job, or changes the one with this number.
