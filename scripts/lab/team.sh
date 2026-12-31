@@ -20,7 +20,7 @@ for p in Takim Baska; do g plans remove $p --yes >/dev/null 2>&1; done
 g plans add Takim --domains 3 --disk 1G --databases 3 --ftp 2 --shell on >$L 2>&1 || no "a package: $(cat $L)"
 g accounts add ekip@lab.test --role customer --name Ekip --account ekip --plan Takim >$L 2>&1 || no "an account: $(cat $L)"
 g password ekip@lab.test --password $W >/dev/null
-for s in "bir.lab.test --php 8.3" "iki.lab.test --static"; do g sites add $s --user ekip@lab.test >$L 2>&1 || no "$s: $(tail -c 300 $L)"; done
+for s in "bir.lab.test --php 8.3" "iki.lab.test --php 8.3"; do g sites add $s --user ekip@lab.test >$L 2>&1 || no "$s: $(tail -c 300 $L)"; done
 ONE=$(site bir.lab.test); TWO=$(site iki.lab.test); H=/home/ekip/sites
 echo gizli-iki > $H/iki.lab.test/public/gizli.txt; chown ekip: $H/iki.lab.test/public/gizli.txt
 g software | grep -q 'mariadb .*ready' || g software install mariadb >$L 2>&1 || no "mariadb: $(tail -c 300 $L)"
@@ -36,6 +36,12 @@ ln -sfn $H/iki.lab.test $H/bir.lab.test/public/yan; chown -h ekip: $H/bir.lab.te
 q yazar GET "/files/get?path=sites/bir.lab.test/public/yan/public/gizli.txt" >/dev/null; hasnt "not over a link either" gizli-iki; rm $H/bir.lab.test/public/yan
 work yazar /sites/$ONE/run '{"command":"id -un; pwd"}' > $O; has "runs a command" ekip
 work yazar /sites/$ONE/run "{\"command\":\"cat $H/iki.lab.test/public/gizli.txt ../iki.lab.test/public/gizli.txt; ls $H\"}" > $O; hasnt "which does not read the other website" gizli-iki
+# A program of the other website runs as the same Linux user. What it sees must not be a way in.
+IKI=$(systemctl show -p MainPID --value gockpit-site-$TWO); [ "${IKI:-0}" -gt 0 ] && grep -q gizli-iki /proc/$IKI/root$H/iki.lab.test/public/gizli.txt && echo "ok   a program of the other website runs" || no "no program of the other website to try it with"
+cat > $H/bir.lab.test/ara.sh <<E
+echo tried; for p in $IKI \$(ls /proc | grep '^[0-9]'); do cat /proc/\$p/root$H/iki.lab.test/public/gizli.txt; done 2>/dev/null
+E
+chown ekip: $H/bir.lab.test/ara.sh; work yazar /sites/$ONE/run '{"command":"sh ../bir.lab.test/ara.sh || sh ara.sh"}' > $O; has "it is looked for" tried; hasnt "and not found over the other program" gizli-iki
 is "makes a job" 200 "$(q yazar POST /cron "{\"site\":$ONE,\"when\":\"* * * * *\",\"command\":\"cat $H/iki.lab.test/public/gizli.txt > $H/bir.lab.test/public/alinan.txt; echo is-calisti >> $H/bir.lab.test/public/alinan.txt\"}")"
 is "but not for the other website" 422 "$(q yazar POST /cron "{\"site\":$TWO,\"when\":\"* * * * *\",\"command\":\"true\"}")"
 for p in /team /access /cloudflare /customers /servers /settings /plans /signin; do is "$p is closed" 403 "$(q yazar GET $p)"; done

@@ -469,6 +469,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 
 // applyAll writes all sites of somebody again, for instance after they were paused.
 func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) error {
+	defer p.inTurn(user)()
 	t, err := p.user(ctx, p.DB, user)
 	if err != nil {
 		return err

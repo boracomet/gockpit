@@ -81,7 +81,7 @@ func teamSave(add bool) func(*cmd) error {
 				for _, p := range t.Parts {
 					rows = append(rows, []string{"--parts " + p.Key, p.Title.In(locale), p.Note.In(locale)})
 				}
-				rows = append(rows, []string{"--sites a.com,b.com", tr("Only these websites", "Yalnızca bu siteler"), tr("The panel hides the others, but a program put into a website can read them. Only an account of its own keeps people apart for certain", "Panel diğerlerini gizler ama bir siteye konan program onları okuyabilir. Kesin ayrım için ayrı bir hesap gerekir")})
+				rows = append(rows, []string{"--sites a.com,b.com", tr("Only these websites", "Yalnızca bu siteler"), tr("The panel hides the others. A program put into a website cannot read them, but it can stop them. Only an account of its own keeps people apart for certain", "Panel diğerlerini gizler. Bir siteye konan program onları okuyamaz ama durdurabilir. Kesin ayrım için ayrı bir hesap gerekir")})
 				if err := c.show(nil, nil, rows); err != nil {
 					return err
 				}

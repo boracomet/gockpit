@@ -99,9 +99,9 @@ var classes = classify([]struct {
 	{wide(panel.PartCustomers), `GET /customers POST /customers GET /customers/:id POST /customers/:id POST /customers/:id/traffic
 		POST /customers/:id/pause POST /customers/:id/remove POST /customers/:id/enter`},
 	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
-		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web POST /servers/:id/http3 POST /software/:name/remove POST /tools
+		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web POST /software/:name/remove POST /tools
 		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
-		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels`},
+		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels POST /servers/:id/http3`},
 })
 
 func classify(all []struct {
