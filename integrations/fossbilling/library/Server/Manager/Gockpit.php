@@ -50,7 +50,7 @@ class Server_Manager_Gockpit extends Server_Manager
         $client = $account->getClient();
         $package = $account->getPackage();
         $app = (string) $package->getCustomValue('app');
-        $this->ask(fn ($shop) => $shop->make([
+        $order = [
             'order' => $this->order($account),
             'shop' => 'FOSSBilling',
             'email' => $client->getEmail(),
@@ -61,7 +61,22 @@ class Server_Manager_Gockpit extends Server_Manager
             'domain' => $app !== '' || in_array($package->getCustomValue('website'), ['1', 'yes', 'on'], true) ? $account->getDomain() : '',
             'app' => $app,
             'locale' => $package->getCustomValue('locale') === 'tr' ? 'tr' : 'en',
-        ]));
+        ];
+        $this->ask(function ($shop) use ($order) {
+            $new = $this->isNew($shop, $order['order']);
+            try {
+                $shop->make($order);
+            } catch (GockpitError $e) {
+                if ($new) { // FOSSBilling takes another user name next time, so nothing may stay behind this one
+                    try {
+                        $shop->remove($order['order']);
+                    } catch (GockpitError) {
+                        // there was nothing yet
+                    }
+                }
+                throw $e;
+            }
+        });
 
         return true;
     }
@@ -137,6 +152,19 @@ class Server_Manager_Gockpit extends Server_Manager
     private function order(Server_Account $account): string
     {
         return 'fossbilling-' . $account->getUsername() . '-0';
+    }
+
+    private function isNew(GockpitShop $shop, string $order): bool
+    {
+        try {
+            return $shop->show($order)['state'] === 'gone';
+        } catch (GockpitError $e) {
+            if ($e->status !== 404) {
+                throw $e;
+            }
+
+            return true;
+        }
     }
 
     private function shop(): GockpitShop

@@ -63,7 +63,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
 - A virus scan with ClamAV: by hand or every night, runs as the customer and leaves nothing in memory, locks files up and brings them back
 - An API for other programs with the same app passwords, described as OpenAPI for each account
-- Selling hosting: an order makes the account, the website and a program such as WordPress, hands over a letter for the customer, and opens with one click from the shop. Modules for WHMCS, HostBill, Blesta, WISECP, FOSSBilling and Clientexec (each tried against a real panel with a stand-in for the billing program, not with the programs themselves), libraries for PHP, Node.js, Python and Go, and an app password for the shop that opens orders and nothing else
+- Selling hosting: an order makes the account, the website and a program such as WordPress, hands over a letter for the customer, and opens with one click from the shop. Modules for WHMCS, HostBill, Blesta, WISECP, FOSSBilling and Clientexec (each tried against a real panel with a stand-in for the billing program; only FOSSBilling also with its own classes), libraries for PHP, Node.js, Python and Go, and an app password for the shop that opens orders and nothing else
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet

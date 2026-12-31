@@ -18,7 +18,7 @@ A panel with a name of its own (page "Settings") has a certificate every program
 
 ## What was tried
 
-Every module was run against a real panel with stand-ins for the billing program around it. WHMCS, HostBill, Blesta, WISECP and Clientexec themselves need a licence and were **not** tried: make one test order before you sell. HostBill documents the least of them, so look there most closely.
+Every module was run against a real panel with stand-ins for the billing program around it, the one for FOSSBilling also with the classes of the real 0.8.9. WHMCS, HostBill, Blesta, WISECP and Clientexec themselves need a licence and were **not** tried: make one test order before you sell. HostBill documents the least of them, so look there most closely.
 
 One click opens the account of a customer, for the customer and for your staff. There is no click that opens the panel as its administrator: an app password must not become a whole administrator.
 

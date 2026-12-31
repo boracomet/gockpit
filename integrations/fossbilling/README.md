@@ -1,6 +1,6 @@
 # FOSSBilling
 
-Tried with a real panel and a stand-in for FOSSBilling, not with FOSSBilling itself. Make a test order before you sell.
+Tried with a real panel and the classes of FOSSBilling 0.8.9, but not by clicking through its pages. Make a test order before you sell.
 
 First press "Connect a shop" on the page "Orders" of the panel. It shows the address, the port, an app password and a fingerprint. Leave the fingerprint out when the panel has a name of its own under "Settings"; then its certificate is enough.
 

@@ -58,23 +58,36 @@ switch ($name) {
         break;
 
     case 'fossbilling':
-        class Server_Exception extends Exception { function __construct($m, $v = null) { parent::__construct(strtr($m, $v ?? [])); } }
-        abstract class Server_Manager { public $_config; function __construct($c) { $this->_config = $c; $this->init(); } }
-        class Any { public $x; function __construct($x) { $this->x = $x; } function __call($f, $a) { return $this->x[$f] ?? null; } }
-        class Server_Account extends Any {}
-        class Server_Package extends Any { function getCustomValue(string $k): ?string { return ['website' => '1', 'locale' => 'tr'][$k] ?? null; } }
-        require "$root/fossbilling/library/Server/Manager/Gockpit.php";
-        $m = new Server_Manager_Gockpit(['host' => $host, 'ip' => '', 'port' => $port, 'password' => $app, 'username' => $pin]);
-        $a = new Server_Account(['getUsername' => 'foss' . $n, 'getPassword' => 'Uzun-Fincan-81', 'getDomain' => $domain, 'getClient' => new Any(['getEmail' => $mail, 'getFullName' => 'Ada Söz']), 'getPackage' => new Server_Package(['getName' => $package])]);
+        if ($real = getenv('FOSSBILLING')) { // the folder of a real one: its own classes take the place of the stand-ins
+            require "$real/vendor/autoload.php";
+            define("PATH_CONFIG", "$real/config-sample.php"); defined("DEBUG") || define("DEBUG", false);
+            foreach (['Exception', 'Manager', 'Client', 'Package', 'Account'] as $x) {
+                class_exists("Server_$x") || require "$real/library/Server/$x.php";
+            }
+            require "$root/fossbilling/library/Server/Manager/Gockpit.php";
+            $plan = fn ($x) => (new Server_Package)->setName($x)->setCustomValues(['website' => '1', 'locale' => 'tr']);
+            $a = (new Server_Account)->setUsername('foss' . $n)->setPassword('Uzun-Fincan-81')->setDomain($domain)->setClient((new Server_Client)->setEmail($mail)->setFullName('Ada Söz'))->setPackage($plan($package));
+        } else {
+            eval('class Server_Exception extends Exception { function __construct($m, $v = null) { parent::__construct(strtr($m, $v ?? [])); } }
+            abstract class Server_Manager { public $_config; function __construct($c) { $this->_config = $c; $this->init(); } }
+            class Any { public $x; function __construct($x) { $this->x = $x; } function __call($f, $a) { return $this->x[$f] ?? null; } }
+            class Server_Account extends Any {}
+            class Server_Package extends Any { function getCustomValue(string $k): ?string { return ["website" => "1", "locale" => "tr"][$k] ?? null; } }');
+            require "$root/fossbilling/library/Server/Manager/Gockpit.php";
+            $plan = fn ($x) => new Server_Package(['getName' => $x]);
+            $a = new Server_Account(['getUsername' => 'foss' . $n, 'getPassword' => 'Uzun-Fincan-81', 'getDomain' => $domain, 'getClient' => new Any(['getEmail' => $mail, 'getFullName' => 'Ada Söz']), 'getPackage' => $plan($package)]);
+        }
+        $at = ['host' => $host, 'ip' => '', 'port' => $port, 'password' => $app, 'username' => $pin];
+        $m = new Server_Manager_Gockpit($at);
         $fails = function ($f) { try { $f(); return false; } catch (Server_Exception $e) { return $e->getMessage() !== ''; } };
         $life = [
-            'test' => fn () => $m->testConnection() && $fails(fn () => (new Server_Manager_Gockpit(['password' => 'gp_no'] + $m->_config))->testConnection()),
+            'test' => fn () => $m->testConnection() && $fails(fn () => (new Server_Manager_Gockpit(['password' => 'gp_no'] + $at))->testConnection()),
             'form' => fn () => $m::getForm()['form'] !== [] && preg_match('/^[a-z][a-z0-9]{4,15}$/', $m->generateUsername('3-kahve.example')),
             'make' => fn () => $m->createAccount($a), 'again' => fn () => $m->createAccount($a),
             'link' => fn () => $m->getLoginUrl($a),
             'plain' => fn () => $m->getLoginUrl(null) === "https://$host:$port/login",
             'pause' => fn () => $m->suspendAccount($a), 'resume' => fn () => $m->unsuspendAccount($a),
-            'larger' => fn () => $m->changeAccountPackage($a, new Server_Package(['getName' => $larger])),
+            'larger' => fn () => $m->changeAccountPackage($a, $plan($larger)),
             'password' => fn () => $m->changeAccountPassword($a, 'Yeni-Fincan-92') && $fails(fn () => $m->changeAccountPassword($a, '12345678')),
             'same' => fn () => $m->synchronizeAccount($a) == $a,
             'remove' => fn () => $m->cancelAccount($a),
