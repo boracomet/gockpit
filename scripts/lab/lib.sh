@@ -1,5 +1,5 @@
 # lib.sh: small helpers for the checks inside a lab server
-fails=${fails:-/tmp/fails}; [ -f $fails ] || : > $fails
+fails=${FAILS:-/tmp/fails}; [ -f $fails ] || : > $fails
 g() { gockpit "$@" --en; }
 no() { echo "BAD  $1"; tr '\r\n' '  ' <<<"$1" >> $fails; echo >> $fails; }
 # ok NAME TEXT COMMAND...: the answer of the command has to contain the text; with an empty text it only has to succeed

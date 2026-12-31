@@ -381,7 +381,7 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	RewriteEngine On
 {{.W.ApacheHeads}}
 	{{- if .S.Suspended}}
-	ErrorDocument 503 /.panel/suspended.html
+	ErrorDocument 503 /.panel/{{if .S.Over}}traffic{{else}}suspended{{end}}.html
 	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [R=503,L]
 	{{- else}}
 	{{- if .S.OnlyCloud}}
@@ -916,7 +916,7 @@ errorpage {{.}} {
 {{- end}}
 {{- if .S.Suspended}}
 errorpage 503 {
-  url /.panel/suspended.html
+  url /.panel/{{if .S.Over}}traffic{{else}}suspended{{end}}.html
 }
 {{- else}}
 {{- range $code, $page := .S.Pages}}

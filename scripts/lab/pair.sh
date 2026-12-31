@@ -28,7 +28,7 @@ check)
 	for c in $A $B; do docker cp -q scripts/lab/. "$c:/root/lab"; done
 	docker exec "$A" bash /root/lab/pair-names.sh iki.test "$(ip "$B")"
 	docker exec "$B" bash /root/lab/pair-names.sh bir.test "$(ip "$A")"
-	fails=$(mktemp); export fails A B
+	FAILS=$(mktemp); export FAILS A B
 	. scripts/lab/pair-lib.sh
 	for x in "$@"; do . "scripts/lab/pair-$x.sh"; done
 	[ -s "$fails" ] && { echo; echo "not good:"; cat "$fails"; rm "$fails"; exit 1; }

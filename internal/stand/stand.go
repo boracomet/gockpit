@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
@@ -47,7 +48,7 @@ func Start(dir string) (*Engine, func(), error) {
 		e.Say(n, json.RawMessage(raw))
 	}
 	e.samples()
-	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
+	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, Self: engine.Self{Now: brand.Version, New: "0.2.0", Date: "2026-12-31", Safety: true, Notes: core.T("Traffic a month as a limit, and a repair tool.", "Aylık trafik sınırı ve onarma aracı.")}, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
 	engine.Socket = filepath.Join(dir, "e.sock")
 	l, err := net.Listen("unix", engine.Socket)
 	if err != nil {
@@ -131,6 +132,11 @@ func (e *Engine) samples() {
 	e.Say("backup.list", []engine.Backup{{Name: "20261231-030000", At: now - 11*3600, Size: 184 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}, {Name: "20261230-030000", At: now - 35*3600, Size: 183 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}})
 	e.Say("db.sizes", map[string]int64{"defne_wp": 38 << 20, "defne_stok": 4 << 20})
 	e.Say("db.query", []engine.Result{{Columns: []string{"ID", "post_title", "post_status"}, Rows: [][]*string{{ptr("1"), ptr("Merhaba dünya"), ptr("publish")}, {ptr("2"), ptr("Menü"), ptr("publish")}, {ptr("3"), ptr("Taslak"), nil}}, Affected: 3}})
+	var traffic []engine.Traffic
+	for i, d := range days {
+		traffic = append(traffic, engine.Traffic{Site: 1, Day: d.Date, Hits: int64(d.Hits), Bytes: d.Bytes}, engine.Traffic{Site: 2, Day: d.Date, Hits: int64(200 + i*7), Bytes: int64(9+i%5) << 20})
+	}
+	e.Say("site.traffic", traffic)
 	e.Say("account.usage", []engine.Usage{{Name: "yonetici", Disk: 5 << 30, Memory: 310 << 20, CPU: 4, Procs: 14, IOPS: 60, IO: 3e6}, {Name: "defne", Disk: 2400 << 20, Memory: 420 << 20, CPU: 11, Procs: 21, IOPS: 240, IO: 9e6}})
 	e.Say("mail.queue", json.RawMessage(`{"all":2,"list":[{"id":"4cXyZ12abcz1Fq","queue":"deferred","at":`+strconv.FormatInt(time.Now().Unix()-5400, 10)+`,"size":41200,"from":"info@kahve.example","to":[{"address":"satis@tedarik.example","why":"connect to tedarik.example[192.0.2.14]:25: Connection timed out"}]},{"id":"4cXyZ22abcz1Fr","queue":"active","at":`+strconv.FormatInt(time.Now().Unix()-20, 10)+`,"size":2100,"from":"info@kahve.example","to":[{"address":"ayse@posta.example","why":""}]}]}`))
 	e.Say("mail.usage", map[string]int64{"info@kahve.example": 212 << 20})
@@ -255,8 +261,11 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if err := p.SetDNSSEC(ctx, d, z, true); err != nil {
 		return err
 	}
-	_, err = p.AddFTP(ctx, d, 0, "tasarimci", Password, "sites")
-	return err
+	if _, err = p.AddFTP(ctx, d, 0, "tasarimci", Password, "sites"); err != nil {
+		return err
+	}
+	p.Measure(ctx)
+	return nil
 }
 
 // Link gives the customer of the sample an account at the stand-in for Cloudflare.

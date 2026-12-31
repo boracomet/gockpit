@@ -101,10 +101,12 @@ func init() {
 		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
+		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
+		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
 		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code turns two-step sign-in off", "panel için yeni parola; --drop-code iki adımlı girişi kapatır"), password},
 		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
-		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--apps on] [--shell on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
+		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
 		{"plans set NAME [--iops 500] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
 		{"plans remove NAME --yes", core.T("delete a package nobody has", "kimsenin kullanmadığı paketi sil"), planRemove},
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
@@ -115,6 +117,8 @@ func init() {
 		{"updates [look] [--server NAME]", core.T("programs with a newer version", "yeni sürümü olan programlar"), updates},
 		{"updates install [--safety] [--server NAME]", core.T("install them; --safety only takes the ones that close holes", "güncellemeleri kur; --safety yalnızca açık kapatanları alır"), updatesInstall},
 		{"updates auto [on|off] [--server NAME]", core.T("security updates every night by themselves", "güvenlik güncellemeleri her gece kendiliğinden"), updatesAuto},
+		{"updates panel [--server NAME]", core.T("put the newest version of the panel on a server; the websites keep running", "panelin en yeni sürümünü sunucuya kur; web siteleri çalışmaya devam eder"), updatesPanel},
+		{"updates nights [on|off] [--server NAME]", core.T("new versions of the panel install themselves at night", "panelin yeni sürümleri gece kendiliğinden kurulur"), updatesNights},
 		{"firewall [on|off|confirm]", core.T("show or switch the firewall", "güvenlik duvarını göster ya da değiştir"), firewall},
 		{"firewall ban IP", core.T("lock an address out", "bir adresi engelle"), firewallIP("ban")},
 		{"firewall unban IP", core.T("let it in again", "yeniden izin ver"), firewallIP("unban")},
@@ -141,7 +145,7 @@ func help() {
 		head, _, _ = strings.Cut(head, " --yes")
 		fmt.Fprintf(w, "  %s %s\t%s\n", brand.Bin, head, c.help.In(locale))
 	}
-	fmt.Fprintf(w, "  %s update\t%s\n", brand.Bin, tr("put a newer program file in place of this one", "bu programın yerine yeni bir dosya koy"))
+	fmt.Fprintf(w, "  %s update\t%s\n", brand.Bin, tr("fetch the newest version and use it, or the file you name", "en yeni sürümü ya da verdiğiniz dosyayı kur"))
 	fmt.Fprintf(w, "  %s uninstall\t%s\n", brand.Bin, tr("take the panel off, the sites stay", "paneli kaldır, siteler kalır"))
 	_ = w.Flush()
 	fmt.Println("\n  " + tr("COMMAND --help shows its options. --json prints JSON. --as EMAIL acts as that person.", "KOMUT --help seçenekleri gösterir. --json JSON yazar. --as EPOSTA o kişi olarak çalışır."))
@@ -442,9 +446,6 @@ func siteAdd(c *cmd) error {
 	}
 	if a, ok := panel.AppByName(in.App); ok && !c.on("php") && !c.on("node") && !c.on("python") {
 		in.Kind = a.Kind
-	}
-	if in.Kind == core.KindPHP && in.Version == "" {
-		in.Version = "8.4"
 	}
 	if who := c.get("user"); who != "" {
 		p, err := c.person(who)
@@ -1062,6 +1063,8 @@ func accounts(c *cmd) error {
 		state := "●"
 		if p.Suspended {
 			state = tr("paused", "duraklatıldı")
+		} else if p.Over {
+			state = tr("traffic used up", "trafik bitti")
 		}
 		rows = append(rows, []string{p.Email, p.Name, p.Account, p.Role, name[p.Plan], state})
 	}
@@ -1116,6 +1119,16 @@ func updates(c *cmd) error {
 	if err := c.Get(c, at, &in); err != nil {
 		return err
 	}
+	if v := in.Updates.Self; !c.on("json") {
+		fmt.Printf("%s %s", brand.Name, v.Now)
+		if v.New != "" {
+			fmt.Printf(tr(", %s is ready: %s updates panel", ", %s hazır: %s updates panel"), v.New, brand.Bin)
+		}
+		fmt.Println()
+		if v.Last != nil && !v.Last.OK {
+			fmt.Printf(tr("▲ %s could not be installed: %s\n", "▲ %s kurulamadı: %s\n"), v.Last.To, v.Last.Text.In(locale))
+		}
+	}
 	rows := [][]string{}
 	for _, u := range in.Updates.List {
 		why := ""
@@ -1145,6 +1158,22 @@ func updatesAuto(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/auto", map[string]bool{"on": len(c.args) == 0 || c.args[0] != "off"}))
+}
+
+func updatesPanel(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/self", nil))
+}
+
+func updatesNights(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/selfauto", map[string]bool{"on": len(c.args) == 0 || c.args[0] != "off"}))
 }
 
 func accountInvite(c *cmd) error {
@@ -1212,6 +1241,43 @@ func accountPause(on bool) func(*cmd) error {
 		}
 		return c.done(c.Post(c, "/customers/"+id(p.ID)+"/pause", map[string]bool{"on": on}))
 	}
+}
+
+func traffic(c *cmd) error {
+	at := "/account/usage"
+	if len(c.args) > 0 {
+		p, err := c.person(c.args[0])
+		if err != nil {
+			return err
+		}
+		at = "/customers/" + id(p.ID)
+	}
+	var in struct {
+		Traffic panel.TrafficUse `json:"traffic"`
+	}
+	if err := c.Get(c, at, &in); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, m := range in.Traffic.Months {
+		rows = append(rows, []string{m.Month, size(m.Bytes), strconv.FormatInt(m.Hits, 10)})
+	}
+	for _, s := range in.Traffic.Sites {
+		name := core.ShowDomain(s.Domain)
+		if s.Site == 0 {
+			name = tr("deleted websites", "silinmiş siteler")
+		}
+		rows = append(rows, []string{"  " + name, size(s.Bytes), strconv.FormatInt(s.Hits, 10)})
+	}
+	return c.show(in.Traffic, []string{tr("month", "ay"), tr("traffic", "trafik"), tr("requests", "istek")}, rows)
+}
+
+func trafficOpen(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/traffic", nil))
 }
 
 func accountRemove(c *cmd) error {
@@ -1296,7 +1362,7 @@ func planSave(fresh bool) func(*cmd) error {
 			}
 			f.Set(&p.Limits, n)
 		}
-		for flag, to := range map[string]*bool{"apps": &p.Limits.Apps, "shell": &p.Limits.Shell, "oversell": &p.Limits.Oversell} {
+		for flag, to := range map[string]*bool{"apps": &p.Limits.Apps, "shell": &p.Limits.Shell, "soft": &p.Limits.Soft, "oversell": &p.Limits.Oversell} {
 			if c.on(flag) {
 				*to = c.get(flag) != "off"
 			}

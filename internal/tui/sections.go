@@ -346,6 +346,10 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	for _, p := range v.People {
 		b := "/customers/" + itoa(p.ID)
 		r := row{cells: []string{p.Email, p.Name, roles[p.Role], names[p.Plan], map[bool]string{true: core.T("paused", "duraklatıldı").In(l), false: "●"}[p.Suspended]}}
+		if p.Over && !p.Suspended {
+			r.cells[4] = core.T("traffic used up", "trafik bitti").In(l)
+			r.acts = append(r.acts, action{title: core.T("Open the sites until the end of the month", "Siteleri ay sonuna kadar aç"), do: post(c, b+"/traffic", nil)})
+		}
 		if p.Suspended {
 			r.acts = append(r.acts, action{title: core.T("Switch on again", "Yeniden aç"), do: post(c, b+"/pause", map[string]bool{"on": false})})
 		} else {
@@ -392,11 +396,11 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			}
 			out = append(out, x)
 		}
-		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)})
+		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)}, field{key: "soft", label: core.T("Sites stay open when the traffic is used up", "Trafik bitince siteler açık kalsın"), value: on[p.Limits.Soft], options: yesNo(l)})
 	}
 	save := func(p panel.Plan, at string) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, v map[string]string) (api.Done, error) {
-			p.Name, p.Limits.Apps, p.Limits.Shell = v["name"], v["apps"] == "on", v["shell"] == "on"
+			p.Name, p.Limits.Apps, p.Limits.Shell, p.Limits.Soft = v["name"], v["apps"] == "on", v["shell"] == "on", v["soft"] == "on"
 			if r, ok := v["role"]; ok {
 				p.Role = r
 			}
@@ -411,7 +415,7 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		}
 	}
 	head := []string{core.T("package", "paket").In(l), core.T("accounts", "hesap").In(l)}
-	shown := []string{"disk", "ram", "cpu", "iops", "io"} // the others are in the form
+	shown := []string{"disk", "ram", "cpu", "traffic", "iops", "io"} // the others are in the form
 	for _, f := range panel.Fields {
 		if f.Key == "iops" {
 			head = append(head, f.Unit)
@@ -480,6 +484,12 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 			r.acts = append(r.acts, action{title: core.T("Change the web server", "Web sunucusunu değiştir"), ask: core.T("All sites are away for a few seconds.", "Bütün siteler birkaç saniye kapalı kalır."), fields: []field{{key: "front", label: core.T("Web server", "Web sunucusu"), value: s.State.Web.Front, options: webs}, {key: "key", label: core.T("Licence key, only for LiteSpeed Enterprise", "Lisans anahtarı, yalnızca LiteSpeed Enterprise için")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/web", map[string]string{"front": v["front"], "key": v["key"]})
 			}})
+		}
+		if s.State.Away == "" {
+			r.acts = append(r.acts,
+				action{title: core.T("Install the security updates", "Güvenlik güncellemelerini kur"), do: post(c, b+"/updates/install", map[string]bool{"safety": true})},
+				action{title: core.T("Install all updates…", "Bütün güncellemeleri kur…"), ask: core.T("Services restart for a moment.", "Servisler kısa süre yeniden başlar."), do: post(c, b+"/updates/install", map[string]bool{"safety": false})},
+				action{title: core.T("Newest version of the panel…", "Panelin en yeni sürümü…"), ask: core.T("The panel is away for a few seconds, the websites keep running.", "Panel birkaç saniye kapalı kalır, web siteleri çalışmaya devam eder."), do: post(c, b+"/updates/self", nil)})
 		}
 		var more []row
 		var m struct {
