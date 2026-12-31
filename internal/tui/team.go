@@ -37,7 +37,7 @@ func team(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 		return f
 	}
 	where := func(now []string) field {
-		return field{key: "websites", label: core.T("Only these websites", "Yalnızca bu siteler"), value: strings.Join(now, ", "), hint: core.T("Leave it empty for all. Otherwise their names, with commas between them.", "Hepsi için boş bırakın. Yoksa adlarını virgülle ayırarak yazın.")}
+		return field{key: "websites", label: core.T("Only these websites", "Yalnızca bu siteler"), value: strings.Join(now, ", "), hint: core.T("Leave it empty for all. Otherwise their names, with commas between them. The panel hides the others, but a program put into a website can read them: for certain only an account of its own keeps people apart.", "Hepsi için boş bırakın. Yoksa adlarını virgülle ayırarak yazın. Panel diğerlerini gizler ama bir siteye konan program onları okuyabilir: kesin ayrım için ayrı bir hesap gerekir.")}
 	}
 	send := func(at string) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, f map[string]string) (api.Done, error) {

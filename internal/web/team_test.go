@@ -22,7 +22,7 @@ import (
 // These answer people who are not signed in, or ask who somebody is themselves. Every other address goes through the check
 // and has to say in parts.go whom it is for.
 var strangers = []string{
-	"GET /login", "POST /login", "GET /login/second", "POST /login/second", "POST /login/passkey/start", "POST /login/passkey",
+	"GET /login", "POST /login", "GET /login/second", "POST /login/second", "POST /login/passkey/start", "POST /login/passkey", "GET /login/link", "POST /login/link",
 	"GET /login/google", "GET /login/google/back", "GET /brand/logo", "GET /brand/colour/:hex", "GET /forgot", "POST /forgot", "GET /reset/:token", "POST /reset/:token",
 	"POST /hook/:secret", "POST /join", "GET /join/gockpit", "GET /static/*path",
 	"POST /local/first", "POST /local/password", // only over the socket of root
@@ -133,7 +133,7 @@ func TestRolesAndAddresses(t *testing.T) {
 	all, _ := here.Web.Routes()
 	const (
 		always = `^(GET /|GET /search|GET /tasks|GET /tasks/:id|GET /activity|POST /logout|GET /account|GET /account/second|POST /account/.*|(GET|POST) /ai)$`
-		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn)|/customers/:id/(addresses|second/remove|invite)|POST /servers$|/servers/:id/(token|remove|hostname)$`
+		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn)|/customers/:id/(addresses|second/remove|invite|link)|POST /servers$|/servers/:id/(token|remove|hostname)$`
 		server = `| /(servers|software|security|doctor)|/scan/nights`
 	)
 	boss, ege, defne := "bora@panel.example", "ege@ajans.example", "defne@kahve.example"
@@ -640,6 +640,33 @@ func TestOnlyTheOwnerLeadsTheTeam(t *testing.T) {
 				if code := q.json("POST", path, body, nil); code != http.StatusForbidden {
 					t.Errorf("%s: %s at %s: %d", owner, who, path, code)
 				}
+			}
+		}
+		// A link that signs a customer in opens a session that knows nothing of the team any more.
+		if owner != "defne@kahve.example" {
+			link := "/customers/" + jsonID(somebody(t, "selin@butik.example").ID) + "/link"
+			for who, x := range map[string]struct {
+				u    *panel.User
+				want int
+			}{"the owner": {o, 200}, "somebody with everything": {m, 403}} {
+				u := *x.u
+				secret, err := p.AddToken(ctx, &u, "Shop", false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if code := send(secret, link, `{}`); code != x.want {
+					t.Errorf("%s: a program of %s makes a link: %d", owner, who, code)
+				}
+			}
+			if code := page.json("POST", link, `{}`, nil); code != 403 {
+				t.Errorf("%s: somebody of the team makes a link: %d", owner, code)
+			}
+			acting, err := p.Acting(ctx, m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.SignInLink(ctx, acting, somebody(t, "selin@butik.example").ID); err == nil {
+				t.Errorf("%s: a link without the page", owner)
 			}
 		}
 		if after := all(); after != before {

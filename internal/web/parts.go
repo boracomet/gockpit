@@ -50,7 +50,7 @@ var classes = classify([]struct {
 		POST /signin/:id/google/off POST /signin/duty POST /signin/customers POST /signin/brand GET /signin/logo PUT /signin/logo
 		POST /signin/logo/remove
 		GET /plans POST /plans POST /plans/:id POST /plans/:id/remove
-		POST /customers/:id/extra POST /customers/:id/addresses POST /customers/:id/second/remove POST /customers/:id/invite
+		POST /customers/:id/extra POST /customers/:id/addresses POST /customers/:id/second/remove POST /customers/:id/invite POST /customers/:id/link
 		POST /servers POST /servers/:id/token POST /servers/:id/remove POST /servers/:id/hostname
 		GET /settings POST /settings POST /settings/post POST /settings/storage
 		GET /vpn POST /vpn/make POST /vpn/drop POST /vpn/devices POST /vpn/devices/remove POST /vpn/own POST /vpn/at

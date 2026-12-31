@@ -1,0 +1,4 @@
+{{define "title"}}{{t "Change the account" "Hesap değiştir"}}{{end}}
+{{define "main"}}<div>{{template "mark" .}}<h1>{{t "Go on as somebody else?" "Başka biri olarak devam edilsin mi?"}}</h1><p class="dim">{{t "You are signed in as" "Şu anda giriş yapan:"}} <b>{{.D.me}}</b>. {{t "This link opens the account of" "Bu bağlantının açtığı hesap:"}} <b>{{.D.to}}</b>.</p></div>
+<form method="post" action="/login/link" class="fields" data-plain><input type="hidden" name="word" value="{{.D.word}}">
+	<button class="main">{{t "Open the other account" "Diğer hesabı aç"}}</button><a class="btn" href="/">{{t "Stay as I am" "Olduğum gibi kal"}}</a></form>{{end}}

@@ -24,7 +24,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Resellers have addresses of their own for the panel, with own certificate; only they and their customers sign in there; the administrator adds them or lets the reseller do it
 - Own name, logo and colour for resellers and for the whole panel: on the sign-in page, for their customers after signing in too, and in letters with the logo inside. The colour is made darker or lighter until it can be read on light and dark pages
 - Sign-in with passkeys and with Google (each reseller with an own Google client; not tried with the real Google yet), two-step sign-in with an app or a passkey, recovery codes; passkeys and Google need the name of the panel, so not at its address in the VPN; the second step can be a duty for staff, for everybody or for the customers of a reseller
-- A team for every account: other people sign in with their own e-mail address and work there. Ready roles (everything, websites and files, e-mail, databases, only looking) or single parts, for all websites or only some; the others stay out of sight. One list says for every address who may use it, for pages, command line, API and AI programs alike. What each one did stands in the activity log
+- A team for every account: other people sign in with their own e-mail address and work there. Ready roles (everything, websites and files, e-mail, databases, only looking) or single parts, for all websites or only some. The panel hides the others, but all websites of an account belong to one Linux user, so a program somebody puts into their website can read them: who has to be kept apart for certain gets an account of their own. One list says for every address who may use it, for pages, command line, API and AI programs alike. What each one did stands in the activity log
 - Sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - The panel behind a VPN, for those who want it: WireGuard on this server with one click, a key for each device as a QR code or a file with steps for iPhone, Android, Mac, Windows and Linux, or a VPN that is there already (Tailscale, a company, a fixed address). Only administrators need it, or everybody. It closes only for somebody who came through, for a minute at first, and `gockpit vpn off` opens it again
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
@@ -41,7 +41,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
 - A virus scan with ClamAV: by hand or every night, runs as the customer and leaves nothing in memory, locks files up and brings them back
-- An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS (tried with a stand-in for WHMCS)
+- An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS with one-click sign-in for its clients (tried with a stand-in for WHMCS)
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet
@@ -60,5 +60,5 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |
-| Billing with other programs (Blesta, HostBill), one-click sign-in from WHMCS | C P Y | later |
+| Billing with other programs (Blesta, HostBill) | C P Y | later |
 | Site builder, extensions, more languages | C P | later |

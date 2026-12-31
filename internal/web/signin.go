@@ -252,6 +252,48 @@ func (s *Server) login() {
 		}
 		return nil
 	}))
+	// A link from a program where the person has signed in already, such as a shop
+	byLink := func(r *req, word string) error {
+		a, err := s.P.ByLink(r.Request.Context(), s.visit(r.Context), word)
+		switch {
+		case err != nil && wantsJSON(r.Context):
+			return err
+		case err != nil:
+			s.loginPage(r.Context, "", "", err)
+		case a.Half != "":
+			keep(r.Context, cookieHalf, a.Half)
+			r.Redirect(http.StatusSeeOther, "/login/second")
+		default:
+			s.entered(r.Context, a.Token, a.Next)
+		}
+		return nil
+	}
+	s.router.GET("/login/link", s.strange(func(r *req) error {
+		word := r.Query("word")
+		me, _ := s.known(r.Context)
+		if me == nil {
+			return byLink(r, word)
+		}
+		// Somebody is signed in here. Nobody becomes another person without being asked.
+		switch to := s.P.LinkFor(word); {
+		case to == 0:
+			s.loginPage(r.Context, "", "", panel.ErrLink)
+		case to == me.ID && me.By == nil:
+			r.Redirect(http.StatusSeeOther, "/")
+		default:
+			return s.show(r.Context, http.StatusOK, "link", nil, gin.H{"me": cmp.Or(me.Name, me.Email), "to": s.P.Called(r.Request.Context(), to), "word": word})
+		}
+		return nil
+	}))
+	s.router.POST("/login/link", s.strange(func(r *req) error {
+		var in struct {
+			Word string `json:"word"`
+		}
+		if err := r.read(&in); err != nil {
+			return err
+		}
+		return byLink(r, in.Word)
+	}))
 	// The picture of a reseller or of the whole panel, by its stamp
 	s.router.GET("/brand/logo", func(c *gin.Context) {
 		s.picture(c, cmp.Or(c.Request.URL.RawQuery, s.entrance(c).Logo))

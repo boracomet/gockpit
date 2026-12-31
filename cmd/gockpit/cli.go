@@ -89,6 +89,7 @@ func init() {
 		{"accounts", core.T("resellers and customers", "bayiler ve müşteriler"), accounts},
 		{"accounts add EMAIL [--role customer|reseller|admin] [--plan NAME] [--name NAME] [--account SHORT] [--parent EMAIL] [--server NAME] [--invite]", core.T("make an account", "hesap oluştur"), accountAdd},
 		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
+		{"accounts link EMAIL", core.T("a link that signs this person in once, within two minutes", "bu kişiyi iki dakika içinde bir kez içeri alan bağlantı"), accountLink},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
 		{"accounts more EMAIL [--disk 5G] [--traffic 50G] [--domains 2] [--shell on] …", core.T("give one account more than its package; it stays when the package changes, 0 takes it back", "bir hesaba paketinden fazlasını ver; paket değişse de kalır, 0 geri alır"), accountMore},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
@@ -1358,6 +1359,23 @@ func accountInvite(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/invite", nil))
+}
+
+func accountLink(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Data struct {
+			Link string `json:"link"`
+		} `json:"data"`
+	}
+	if err := c.Do(c, http.MethodPost, "/customers/"+id(p.ID)+"/link", struct{}{}, &out); err != nil {
+		return err
+	}
+	fmt.Println(out.Data.Link)
+	return nil
 }
 
 // post shows how the panel itself sends mail, or changes it and sends a test.

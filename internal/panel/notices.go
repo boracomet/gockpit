@@ -164,7 +164,7 @@ func (p *Panel) newPlace(ctx context.Context, u *User, agent string) {
 		who = "email = ?3"
 	}
 	ips, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) },
-		`SELECT DISTINCT ip FROM audit WHERE user = ?1 AND `+who+` AND action IN ('login', 'login.google', 'login.passkey') AND at > ?2`, id, p.now()-90*86400, u.Email)
+		`SELECT DISTINCT ip FROM audit WHERE user = ?1 AND `+who+` AND action IN ('login', 'login.google', 'login.passkey', 'login.link') AND at > ?2`, id, p.now()-90*86400, u.Email)
 	if err != nil || len(ips) == 0 { // nobody is surprised by the very first time
 		return
 	}
