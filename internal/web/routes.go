@@ -39,6 +39,7 @@ func (s *Server) routes() {
 	s.mailServer()
 	s.scan()
 	s.staff()
+	s.signin()
 	s.server()
 	s.ai()
 	s.vpn()
@@ -120,7 +121,7 @@ func (s *Server) forgotten() {
 		if err := r.read(&in); err != nil {
 			return in, nil, err
 		}
-		if err := s.P.Forgot(r.Request.Context(), in.Email, ip(r.Context)); err != nil {
+		if err := s.P.Forgot(r.Request.Context(), s.entrance(r.Context), in.Email, ip(r.Context)); err != nil {
 			return in, nil, err
 		}
 		return in, said("If this address has an account, a letter is on its way.", "Bu adresin bir hesabı varsa ileti yola çıktı."), nil
@@ -159,44 +160,8 @@ func (s *Server) forgotten() {
 }
 
 func (s *Server) account() {
-	s.router.GET("/login", func(c *gin.Context) {
-		if s.P.Empty(c.Request.Context()) {
-			_ = s.show(c, http.StatusOK, "empty", nil, nil)
-			return
-		}
-		if err := s.show(c, http.StatusOK, "login", nil, gin.H{"next": inside(c.Query("next")), "email": "", "error": nil}); err != nil {
-			s.fail(c, err)
-		}
-	})
-	s.router.POST("/login", func(c *gin.Context) {
-		if err := s.guard.Check(c.Request); err != nil {
-			s.fail(c, core.ErrDenied.With(err))
-			return
-		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<16)
-		var in loginForm
-		r := &req{Context: c, s: s, P: s.P}
-		if err := r.read(&in); err != nil {
-			s.fail(c, err)
-			return
-		}
-		token, err := s.P.SignIn(c.Request.Context(), in.Email, in.Password, in.Code, ip(c), c.Request.UserAgent())
-		if err != nil {
-			e := core.AsError(err)
-			if wantsJSON(c) || e.Status >= 500 {
-				s.fail(c, err)
-			} else {
-				_ = s.show(c, e.Status, "login", nil, gin.H{"next": inside(in.Next), "email": in.Email, "error": e})
-			}
-			return
-		}
-		setCookie(c, token)
-		if wantsJSON(c) {
-			c.JSON(http.StatusOK, Done{OK: true, Go: inside(in.Next)})
-			return
-		}
-		c.Redirect(http.StatusSeeOther, inside(in.Next))
-	})
+	s.login()
+	s.accountWays()
 	s.forgotten()
 	// The command line of the server makes the first account and helps people who forgot their password.
 	local := func(f func(c *gin.Context) (*Done, error)) gin.HandlerFunc {
@@ -300,7 +265,11 @@ func (s *Server) account() {
 			return nil, err
 		}
 		used, err := r.P.Used(ctx, r.U)
-		return gin.H{"me": r.U, "sessions": sessions, "tokens": tokens, "used": used, "skins": panel.Skins}, err
+		if err != nil {
+			return nil, err
+		}
+		out := gin.H{"me": r.U, "sessions": sessions, "tokens": tokens, "used": used, "skins": panel.Skins}
+		return out, s.ways(r, out)
 	})
 	s.get(anyone, "/account/usage", "usage", func(r *req) (any, error) {
 		used, err := r.P.Used(r.Request.Context(), r.U)
@@ -328,7 +297,7 @@ func (s *Server) account() {
 		return said("Your new password is set. Other devices were signed out.", "Yeni parolanız ayarlandı. Diğer cihazlardan çıkış yapıldı.").to("/account"), r.P.ChangePassword(r.Request.Context(), r.U, in.Old, in.Next)
 	})
 	s.do(anyone, "/account/2fa/start", func(r *req) (*Done, error) {
-		t, err := r.P.StartTOTP(r.Request.Context(), r.U)
+		t, err := r.P.StartTOTP(r.Request.Context(), r.U, s.entrance(r.Context).Name)
 		return said("", "").with(t), err
 	})
 	s.do(anyone, "/account/2fa/confirm", func(r *req) (*Done, error) {
@@ -1021,7 +990,7 @@ func (s *Server) staff() {
 		}
 		l := r.U.Locale
 		return said("The account is ready. Send these details to the person.", "Hesap hazır. Bu bilgileri kişiye iletin.").
-			secret(core.T("Address", "Adres").In(l), "https://"+s.address(r.Context), core.T("E-mail", "E-posta").In(l), n.Email, core.T("Password", "Parola").In(l), in.Password).
+			secret(core.T("Address", "Adres").In(l), "https://"+s.addressFor(r.Context, &n), core.T("E-mail", "E-posta").In(l), n.Email, core.T("Password", "Parola").In(l), in.Password).
 			with(n).to("/customers/" + strconv.FormatInt(n.ID, 10)), nil
 	})
 	s.get(staff, "/customers/:id", "customer", func(r *req) (any, error) {
@@ -1043,7 +1012,18 @@ func (s *Server) staff() {
 			return nil, err
 		}
 		traffic, err := r.P.Traffic(ctx, &x)
-		return gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic}, err
+		if err != nil {
+			return nil, err
+		}
+		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic}
+		if x.Role == panel.Reseller {
+			own, err := r.P.Addresses(ctx, &x)
+			if err != nil {
+				return nil, err
+			}
+			out["reseller"], out["addresses"] = r.P.Reseller(ctx, x.ID), own
+		}
+		return out, nil
 	})
 	s.do(staff, "/customers/:id/traffic", func(r *req) (*Done, error) {
 		return said("The websites open again and stay open until the end of the month.", "Web siteleri yeniden açılıyor ve ay sonuna kadar açık kalıyor."), r.P.OpenTraffic(r.Request.Context(), r.U, r.id())
@@ -1082,6 +1062,11 @@ func (s *Server) staff() {
 		id, err := r.P.RemovePerson(r.Request.Context(), r.U, r.id(), in.Confirm)
 		return said("The account is being deleted.", "Hesap siliniyor.").to("/customers").task(id), err
 	})
+	// For programs: a shop where the customer has signed in already leads them on with it.
+	s.do(staff, "/customers/:id/link", func(r *req) (*Done, error) {
+		to, err := r.P.SignInLink(r.Request.Context(), r.U, r.id())
+		return said("This link signs the person in once, within two minutes.", "Bu bağlantı kişiyi iki dakika içinde bir kez içeri alır.").with(gin.H{"link": to}), err
+	})
 	s.do(staff, "/customers/:id/enter", func(r *req) (*Done, error) {
 		own, _ := r.Cookie(cookie)
 		t, err := r.P.LoginAs(r.Request.Context(), r.U, r.id(), r.Request.UserAgent())
@@ -1110,7 +1095,7 @@ func (s *Server) staff() {
 			f := r.Request.PostForm
 			pl.Name, pl.Role = f.Get("name"), f.Get("role")
 			on := func(k string) bool { return f.Get(k) == "on" }
-			pl.Limits.Apps, pl.Limits.Shell, pl.Limits.Soft, pl.Limits.Oversell = on("apps"), on("shell"), on("soft"), on("oversell")
+			pl.Limits.Apps, pl.Limits.Shell, pl.Limits.Soft, pl.Limits.Oversell, pl.Limits.Addresses = on("apps"), on("shell"), on("soft"), on("oversell"), on("addresses")
 			raw, err := json.Marshal(pl.Limits)
 			if err != nil {
 				return nil, err
@@ -1469,7 +1454,7 @@ func (s *Server) server() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		if err := r.P.SetPost(ctx, in); err != nil {
+		if err := r.P.SetPost(ctx, r.U, in); err != nil {
 			return nil, err
 		}
 		r.P.Audit(ctx, r.U, "settings", "post "+in.Host)

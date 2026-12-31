@@ -116,7 +116,7 @@ func mend(ctx context.Context, all []ail, ids []string, locale string, log func(
 func (e *Engine) examine(ctx context.Context, sites []int64) []ail {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	parts := []func(context.Context) []ail{e.serviceAils, tunnelAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils,
+	parts := []func(context.Context) []ail{e.serviceAils, tunnelAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils, e.adviceAils,
 		func(ctx context.Context) []ail { return e.leftovers(ctx, sites) }, func(context.Context) []ail { return lost(sites) }}
 	out := make([][]ail, len(parts))
 	var all sync.WaitGroup
@@ -634,7 +634,12 @@ func (e *Engine) siteAils(ctx context.Context) []ail {
 
 func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out []ail) {
 	name := core.ShowDomain(s.Domain)
-	put := func(a ail) { a.Site = s.ID; out = append(out, a) }
+	put := func(a ail) {
+		if a.Site = s.ID; s.ID >= core.Signposts {
+			a.Site, a.Link = 0, fmt.Sprintf("/signin/%d", s.ID-core.Signposts)
+		}
+		out = append(out, a)
+	}
 	if n, there := needed(s); !there {
 		a := ill(siteID(s.ID, "version"), core.Sick, core.Tf("%s: %s is not installed any more", "%s: %s artık kurulu değil", name, title(n)), core.T("Without it the site cannot start.", "O olmadan site başlayamaz."))
 		a.repair(core.Tf("Installs %s again.", "%s sürümünü yeniden kurar.", title(n)), func(ctx context.Context, log func(string)) error {

@@ -100,14 +100,29 @@ func init() {
 		{"accounts", core.T("resellers and customers", "bayiler ve müşteriler"), accounts},
 		{"accounts add EMAIL [--role customer|reseller|admin] [--plan NAME] [--name NAME] [--account SHORT] [--parent EMAIL] [--server NAME] [--invite]", core.T("make an account", "hesap oluştur"), accountAdd},
 		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
+		{"accounts link EMAIL", core.T("a link that signs this person in once, within two minutes", "bu kişiyi iki dakika içinde bir kez içeri alan bağlantı"), accountLink},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
 		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
 		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
-		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code turns two-step sign-in off", "panel için yeni parola; --drop-code iki adımlı girişi kapatır"), password},
+		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code takes the second step, passkeys and Google away", "panel için yeni parola; --drop-code ikinci adımı, geçiş anahtarlarını ve Google bağlantısını kaldırır"), password},
+		{"addresses", core.T("names of the panel: its own and those of resellers", "panelin adresleri: kendi adı ve bayilerinki"), addresses},
+		{"addresses add NAME [--for EMAIL]", core.T("give a reseller an address of the panel; only they and their customers sign in there", "bir bayiye panel adresi ver; oradan yalnızca kendisi ve müşterileri girer"), addressAdd},
+		{"addresses show NAME", core.T("its state and the DNS record it needs", "durumu ve gereken DNS kaydı"), addressShow},
+		{"addresses check NAME", core.T("look whether it leads here and get its certificate", "buraya gelip gelmediğine bak ve sertifikasını al"), addressDo("check")},
+		{"addresses allow EMAIL on|off", core.T("let a reseller add addresses without asking", "bayinin kendisinin adres eklemesine izin ver"), addressAllow},
+		{"addresses remove NAME --yes", core.T("take an address away", "adresi kaldır"), addressDo("remove")},
+		{"brand [--for EMAIL] [--name NAME] [--logo FILE] [--no-logo]", core.T("name and logo at the addresses of a reseller", "bir bayinin adreslerindeki ad ve logo"), brandCmd},
+		{"google [NAME] [--client ID] [--secret S] [--by-mail on|off] [--off]", core.T("sign-in with Google, for the panel or for one address", "Google ile giriş, panel ya da tek bir adres için"), google},
+		{"passkeys", core.T("passkeys of an account, with --as EMAIL", "bir hesabın geçiş anahtarları, --as EPOSTA ile"), passkeys},
+		{"passkeys remove NUMBER --yes", core.T("take a passkey away", "geçiş anahtarını kaldır"), passkeyRemove},
+		{"second-step [off|staff|all]", core.T("who needs a second step to sign in", "girişte ikinci adım kime zorunlu"), secondStep},
+		{"second-step customers [on|off] [--for EMAIL]", core.T("customers of a reseller need one", "bir bayinin müşterilerine zorunlu"), secondCustomers},
+		{"second-step codes", core.T("ten new recovery codes, with --as EMAIL", "on yeni kurtarma kodu, --as EPOSTA ile"), secondCodes},
+		{"second-step drop EMAIL --yes", core.T("for somebody who lost phone and codes: the password alone opens the account again", "telefonunu ve kodlarını kaybeden için: hesabı yeniden yalnızca parola açar"), secondDrop},
 		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
-		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
+		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] [--addresses on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
 		{"plans set NAME [--iops 500] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
 		{"plans remove NAME --yes", core.T("delete a package nobody has", "kimsenin kullanmadığı paketi sil"), planRemove},
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
@@ -138,6 +153,8 @@ func init() {
 	commands = slices.Insert(commands, at+1, vpnCommands()...)
 	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })
 	commands = slices.Insert(commands, at, watchCommands...)
+	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "web [") })
+	commands = slices.Insert(commands, at, loadCommands...)
 }
 
 func help() {
@@ -1189,6 +1206,23 @@ func accountInvite(c *cmd) error {
 	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/invite", nil))
 }
 
+func accountLink(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Data struct {
+			Link string `json:"link"`
+		} `json:"data"`
+	}
+	if err := c.Do(c, http.MethodPost, "/customers/"+id(p.ID)+"/link", struct{}{}, &out); err != nil {
+		return err
+	}
+	fmt.Println(out.Data.Link)
+	return nil
+}
+
 // post shows how the panel itself sends mail, or changes it and sends a test.
 func post(c *cmd) error {
 	var in struct {
@@ -1367,7 +1401,7 @@ func planSave(fresh bool) func(*cmd) error {
 			}
 			f.Set(&p.Limits, n)
 		}
-		for flag, to := range map[string]*bool{"apps": &p.Limits.Apps, "shell": &p.Limits.Shell, "soft": &p.Limits.Soft, "oversell": &p.Limits.Oversell} {
+		for flag, to := range map[string]*bool{"apps": &p.Limits.Apps, "shell": &p.Limits.Shell, "soft": &p.Limits.Soft, "oversell": &p.Limits.Oversell, "addresses": &p.Limits.Addresses} {
 			if c.on(flag) {
 				*to = c.get(flag) != "off"
 			}
