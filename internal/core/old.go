@@ -139,7 +139,11 @@ func (s OldSite) Facts() (out []OldFact) {
 	case x.Kind == KindStatic:
 		say(T("Runs on", "Çalıştığı şey"), T("plain files, no program", "düz dosyalar, program yok"))
 	case x.Kind == KindProxy && len(x.Targets) > 0:
-		say(T("Shows", "Gösterdiği"), same(strings.Join(x.Targets, ", ")))
+		all := make([]string, len(x.Targets))
+		for i, t := range x.Targets {
+			all[i] = strings.TrimSuffix(strings.Replace(t, " ", " ×", 1), " ×1")
+		}
+		say(T("Shows", "Gösterdiği"), same(strings.Join(all, ", ")))
 	case x.Kind == KindProxy:
 		say(T("Shows", "Gösterdiği"), same(x.Proxy))
 	}

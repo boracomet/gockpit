@@ -137,6 +137,12 @@ func oldList(pattern string) (out []string) {
 		return nil
 	}
 	all, _ := filepath.Glob(pattern)
+	if n := "/etc/nginx/sites-available/default"; pattern == "/etc/nginx/sites-enabled/*" && !slices.Contains(all, "/etc/nginx/sites-enabled/default") {
+		// The set-up of the panel takes the link to this sample away. Some people wrote their own site into it.
+		if text, ok := oldText(n); ok && core.OldNamed(text) {
+			all = append(all, n)
+		}
+	}
 	for _, n := range all {
 		if st, err := os.Stat(n); err == nil && st.Mode().IsRegular() && !strings.HasPrefix(path.Base(n), ".") && len(out) < 3000 {
 			out = append(out, n)
@@ -228,7 +234,10 @@ func copyFolder(ctx context.Context, b *box, from, to string, left *int64, limit
 	if !core.OldFolderFits(path.Clean(from)) || !core.OldFolderFits(real) {
 		return denied
 	}
-	for _, own := range []string{brand.Lib, brand.Etc, brand.Log, brand.Opt, brand.Backups, b.Name() + "/sites"} {
+	for _, own := range []string{brand.Lib, brand.Etc, brand.Log, brand.Opt, brand.Backups, b.Name()} {
+		if at, err := filepath.EvalSymlinks(own); err == nil {
+			own = at
+		}
 		if real == own || strings.HasPrefix(real, own+"/") || strings.HasPrefix(own, real+"/") {
 			return denied
 		}
@@ -270,17 +279,17 @@ func copyFolder(ctx context.Context, b *box, from, to string, left *int64, limit
 			if err != nil {
 				return err
 			}
-			if path.IsAbs(link) {
+			if in := path.Join(path.Dir(name), link); path.IsAbs(link) || in == ".." || strings.HasPrefix(in, "../") {
+				// It leaves the folder, and perhaps it comes back by its old name. There the new one stands.
+				if !path.IsAbs(link) {
+					link = path.Join(real, in)
+				}
 				rest, ok := strings.CutPrefix(path.Clean(link)+"/", real+"/")
 				if !ok {
 					c.Links++
 					return nil
 				}
 				link = strings.Repeat("../", strings.Count(name, "/")) + path.Clean(rest)
-			}
-			if in := path.Join(path.Dir(name), link); in == ".." || strings.HasPrefix(in, "../") {
-				c.Links++
-				return nil
 			}
 			if _, err := b.Lstat(at); err == nil {
 				if err := b.Remove(at); err != nil {

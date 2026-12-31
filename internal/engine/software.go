@@ -227,7 +227,9 @@ func baseFiles(ctx context.Context) error {
 			return err
 		}
 	}
-	if to, err := os.Readlink("/etc/nginx/sites-enabled/default"); err == nil && strings.HasSuffix(to, "sites-available/default") {
+	// It answers for all names nobody has, and so does the panel. A site somebody wrote into it stays when both can stand beside each other.
+	text, _ := oldText("/etc/nginx/sites-available/default")
+	if to, err := os.Readlink("/etc/nginx/sites-enabled/default"); err == nil && strings.HasSuffix(to, "sites-available/default") && (strings.Contains(text, "default_server") || !core.OldNamed(text)) {
 		if err := drop("/etc/nginx/sites-enabled/default"); err != nil {
 			return err
 		}
@@ -238,11 +240,11 @@ func baseFiles(ctx context.Context) error {
 	if err := writePages(); err != nil {
 		return err
 	}
-	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
+	conf, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
 	if err != nil {
 		return err
 	}
-	if _, err := write("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644); err != nil {
+	if _, err := write("/etc/nginx/conf.d/"+brand.Bin+".conf", conf, 0o644); err != nil {
 		return err
 	}
 	if _, err := write("/etc/logrotate.d/"+brand.Bin, brand.Log+"/*/*.log {\n\tdaily\n\trotate 30\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcopytruncate\n\tsu root root\n}\n", 0o644); err != nil {

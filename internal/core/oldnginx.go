@@ -461,7 +461,11 @@ func (r *oldBase) groups(servers []*oldServer) []*oldGroup {
 					return x != n && x != h && strings.TrimPrefix(x, "www.") == strings.TrimPrefix(h, "www.")
 				}) {
 					goal.www = map[bool]string{true: "www", false: "bare"}[strings.HasPrefix(h, "www.")]
-					goal.lead = append(goal.lead, oldLead{s, taken, T("Becomes “one form of the domain”: with or without www.", "“Tek alan adı biçimi” olur: www ile ya da www'siz.")})
+					if goal.main.ssl {
+						goal.lead = append(goal.lead, oldLead{s, taken, T("Becomes “one form of the domain”: with or without www.", "“Tek alan adı biçimi” olur: www ile ya da www'siz.")})
+					} else {
+						goal.lead = append(goal.lead, oldLead{s, near, T("Becomes “one form of the domain”: with or without www. Here it leads to the encrypted address.", "“Tek alan adı biçimi” olur: www ile ya da www'siz. Burada şifreli adrese götürür.")})
+					}
 				} else {
 					goal.reds = append(goal.reds, Redirect{From: "/*", To: s.to.url(), Code: s.to.code, Name: n})
 					goal.lead = append(goal.lead, oldLead{s, taken, Tf("%s becomes one more name of the site and leads to %s.", "%s sitenin ek bir adı olur ve %s adresine götürür.", n, h)})
@@ -505,6 +509,18 @@ func (r *oldBase) begin(server string, g *oldGroup) OldSite {
 	return s
 }
 
+// OldNamed tells whether an nginx setting has a site with a name of its own in it.
+func OldNamed(text string) bool {
+	i, at := 0, 1
+	var named func([]order) bool
+	named = func(list []order) bool {
+		return slices.ContainsFunc(list, func(o order) bool {
+			return len(o.args) > 1 && o.args[0] == "server_name" && slices.ContainsFunc(o.args[1:], func(n string) bool { return n != "_" && n != "" && n != "localhost" }) || named(o.kids)
+		})
+	}
+	return named(orders(text[:min(len(text), 1<<20)], &i, &at, 0))
+}
+
 // oldWalk goes through one server block.
 type oldWalk struct {
 	r     *oldNginxReader
@@ -515,6 +531,8 @@ type oldWalk struct {
 	pass  *order // what answers at /
 	door  string // the file with the passwords of the whole site
 	php   bool
+	plain bool // PHP runs only for addresses that end in .php
+	miss  bool // what is no file is “not found” in the whole site
 	named map[string][]order
 }
 
@@ -675,6 +693,9 @@ func (w *oldWalk) walk(g *oldGroup) {
 	list = w.unfold(list)
 	w.n.names(list)
 	w.php = w.isPHP(list)
+	w.plain = !slices.ContainsFunc(list, func(o order) bool {
+		return len(o.args) > 1 && o.args[0] == "location" && w.isPHP(o.kids) && !strings.HasSuffix(o.args[len(o.args)-1], `\.php$`)
+	})
 	if w.php {
 		w.s.Site.Kind = KindPHP
 	}
@@ -716,6 +737,9 @@ func (w *oldWalk) walk(g *oldGroup) {
 		return o.args[0] == "listen" || o.args[0] == "server_name" && len(g.main.odd) > 0
 	}), spot{})
 	w.places(places)
+	if w.miss {
+		w.missing(spot{match: "^/"})
+	}
 	if w.pass != nil {
 		w.program(*w.pass)
 	}
@@ -902,7 +926,8 @@ func (w *oldWalk) common(o order, around []order, p spot) order {
 				}
 			}
 			w.n.say(o, taken, notePHP)
-		} else if slices.Contains([]string{"SCRIPT_FILENAME", "SCRIPT_NAME", "PATH_INFO", "PATH_TRANSLATED", "DOCUMENT_ROOT", "HTTPS", "HTTP_PROXY", "QUERY_STRING", "REQUEST_METHOD", "CONTENT_TYPE", "CONTENT_LENGTH", "REMOTE_ADDR", "SERVER_NAME", "SERVER_PORT", "REDIRECT_STATUS", "HTTP_AUTHORIZATION"}, v) {
+		} else if slices.Contains([]string{"SCRIPT_FILENAME", "SCRIPT_NAME", "PATH_INFO", "PATH_TRANSLATED", "DOCUMENT_ROOT", "HTTPS", "HTTP_PROXY", "QUERY_STRING", "REQUEST_METHOD", "CONTENT_TYPE", "CONTENT_LENGTH", "REMOTE_ADDR", "SERVER_NAME", "SERVER_PORT", "REDIRECT_STATUS", "HTTP_AUTHORIZATION",
+			"REQUEST_URI", "DOCUMENT_URI", "SERVER_PROTOCOL", "REQUEST_SCHEME", "GATEWAY_INTERFACE", "SERVER_SOFTWARE", "REMOTE_PORT", "REMOTE_USER", "SERVER_ADDR", "HTTP_HOST"}, v) {
 			w.n.say(o, already, noteAlready)
 		} else {
 			w.n.say(o, left, T("Values for the program belong into its own settings, for instance the file .env.", "Program için değerler kendi ayarlarına, örneğin .env dosyasına yazılır."))
@@ -919,6 +944,9 @@ func (w *oldWalk) common(o order, around []order, p spot) order {
 		switch {
 		case w.php && (p.whole() || p.path == "/") && slices.Contains([]string{"/index.php", "/index.php?$args", "/index.php?$query_string", "/index.php$is_args$args", "/index.php$is_args$query_string"}, last):
 			w.n.say(o, already, T("What is no file goes to index.php anyway.", "Dosya olmayan her adres zaten index.php'ye gider."))
+		case w.php && (p.whole() || p.path == "/" && !p.exact) && last == "=404" && w.plain:
+			w.miss = true
+			w.n.say(o, taken, T("What is no file is “not found”, as before.", "Dosya olmayan her adres eskisi gibi “bulunamadı” olur."))
 		case w.php && (p.whole() || p.path == "/") && strings.HasPrefix(last, "="):
 			w.n.say(o, near, T("What is no file goes to index.php when there is one. Otherwise the answer is “not found”, as before.", "Dosya olmayan her adres, varsa index.php'ye gider. Yoksa yanıt eskisi gibi “bulunamadı” olur."))
 		case strings.HasPrefix(last, "@"):
@@ -1067,9 +1095,7 @@ func (w *oldWalk) places(list []order) {
 		}
 	}
 	for i, o := range list {
-		before := len(w.n.t.Rules.Moves)
-		w.location(o, 0)
-		if i >= from || len(w.n.t.Rules.Moves) > before || len(w.n.t.Rules.Moves) > 200 {
+		if moved := w.inside(o, 0); i >= from || moved || len(w.n.t.Rules.Moves) > 200 {
 			continue
 		}
 		// A later location sends its visitors on. Those of this one stay.
@@ -1093,6 +1119,41 @@ func (w *oldWalk) places(list []order) {
 			}
 			break
 		}
+	}
+}
+
+// inside reads a location and tells whether it became a rule about addresses. Where the old site only looked for a file,
+// a missing one was “not found”. Here index.php would answer for it.
+func (w *oldWalk) inside(o order, depth int) bool {
+	before := len(w.n.t.Rules.Moves)
+	w.location(o, depth)
+	if len(w.n.t.Rules.Moves) > before {
+		return true
+	}
+	mod, at := nginxPlace(o.args[1:])
+	if !w.php || len(o.kids) == 0 || at == "" || at == "/" && mod != "=" || strings.HasPrefix(at, "@") || strings.HasPrefix(at, `/\.`) || strings.HasPrefix(at, `\/\.`) || strings.Contains(at, "well-known") || w.isPHP(o.kids) {
+		return false
+	}
+	if slices.ContainsFunc(o.kids, func(k order) bool {
+		return len(k.args) > 0 && (k.open || strings.HasSuffix(k.args[0], "_pass") || slices.Contains([]string{"try_files", "return", "rewrite", "error_page", "include"}, k.args[0]))
+	}) {
+		return false
+	}
+	p := spot{match: "^" + regexp.QuoteMeta(at)}
+	if mod == "=" {
+		p.match += "$"
+	} else if mod == "~" || mod == "~*" {
+		p = spot{match: at, any: mod == "~*"}
+	}
+	w.missing(p)
+	return false
+}
+
+// missing is the rule for what is no file: not found.
+func (w *oldWalk) missing(p spot) {
+	m := Move{Match: p.match, Any: p.any, Code: 404, If: []Cond{{What: "path", Is: "file", Not: true}, {What: "path", Is: "folder", Not: true}}}
+	if (&Rules{Moves: []Move{m}}).Clean() == nil {
+		w.n.t.Rules.Moves = append(w.n.t.Rules.Moves, m)
 	}
 }
 
@@ -1164,7 +1225,7 @@ func (w *oldWalk) location(o order, depth int) {
 	}
 	w.n.block(rest, p)
 	for _, k := range places {
-		w.location(k, depth+1)
+		w.inside(k, depth+1)
 	}
 }
 

@@ -330,6 +330,8 @@ func everything(p string) bool {
 // only finds out whether a VirtualHost sends everybody on. What else stands in it is never reached then.
 func (r *oldApacheReader) only(s *oldServer) *oldTo {
 	on, asks := false, true
+	var hosts []string // the names the next rule is for, nil = all
+	or := false
 	for _, k := range s.d.kids {
 		a := k.w[1:]
 		switch name := k.name(); name {
@@ -347,15 +349,18 @@ func (r *oldApacheReader) only(s *oldServer) *oldTo {
 			case "%{SERVER_PORT}":
 				asks = asks && !s.ssl && (strings.Contains(host, "80") || strings.HasPrefix(host, "!") && strings.Contains(host, "443"))
 			case "%{SERVER_NAME}", "%{HTTP_HOST}":
-				asks = asks && slices.Contains(s.names, strings.ToLower(strings.Trim(strings.ReplaceAll(host, `\`, ""), "^$")))
+				asks = asks && (hosts == nil || or)
+				hosts = append(hosts, strings.ToLower(strings.Trim(strings.ReplaceAll(host, `\`, ""), "^$")))
 			case "%{REQUEST_URI}":
 				asks = asks && strings.Contains(host, "well-known")
 			default:
 				asks = false
 			}
+			or = slices.ContainsFunc(flags(a[2:]), func(f string) bool { return strings.EqualFold(f, "OR") || strings.EqualFold(f, "ornext") })
 		case "rewriterule":
-			fits := asks && on && len(a) > 2 && everything(a[0])
-			asks = true
+			all := hosts == nil || !slices.ContainsFunc(s.names, func(n string) bool { return !slices.Contains(hosts, n) })
+			fits := asks && all && on && len(a) > 2 && everything(a[0])
+			asks, hosts, or = true, nil, false
 			if !fits {
 				if len(a) > 1 && a[1] == "-" {
 					continue
@@ -401,6 +406,7 @@ type oldHost struct {
 	pass    []back // what answers at /
 	passAt  int
 	php     bool
+	front   bool // what is no file goes to index.php
 	follow  int // length of the folder that decided about .htaccess files
 	conds   []stanza
 	proxies map[string][]stanza
@@ -560,6 +566,10 @@ func (h *oldHost) walk(g *oldGroup) {
 		h.s.Site.Rules.Follow = !h.r.main
 	}
 	h.s.Site.Rules.Follow = h.s.Site.Rules.Follow && (h.s.Site.Kind == KindPHP || h.s.Site.Kind == KindStatic)
+	if h.r.main && h.s.Site.Kind == KindPHP && !h.s.Site.Rules.Follow && !h.front && !slices.ContainsFunc(h.n.t.Rules.Moves, func(m Move) bool { return m.Code == 0 }) {
+		// Nothing led to index.php, so what is no file was “not found”. /index.php/page is one: PHP reads the rest itself.
+		h.n.t.Rules.Moves = append(h.n.t.Rules.Moves, Move{Match: "^/", Code: 404, If: []Cond{{What: "path", Is: "file", Not: true}, {What: "path", Is: "folder", Not: true}, {What: "path", Is: "like", Text: `\.php/`, Not: true}}})
+	}
 }
 
 // phpIn tells whether a site has PHP of its own, and in which version.
@@ -704,6 +714,7 @@ func (h *oldHost) line(k stanza, at string, g *oldGroup) {
 		h.say(k, near, T("The site is made for the program. Say how it starts on the page of the site.", "Site bu program için açılır. Nasıl başladığını sitenin sayfasında yazın."))
 	case name == "fallbackresource" && len(a) > 0:
 		if h.php && a[0] == "/index.php" && at == "" {
+			h.front = true
 			h.say(k, already, T("What is no file goes to index.php anyway.", "Dosya olmayan her adres zaten index.php'ye gider."))
 			return
 		}
@@ -730,6 +741,12 @@ func (h *oldHost) rule(k stanza, a []string, at string) {
 	proxied := len(a) > 2 && slices.ContainsFunc(flags(a[2:]), func(f string) bool { return strings.EqualFold(f, "P") || strings.EqualFold(f, "proxy") })
 	if !proxied || at != "" {
 		h.flush()
+		// Here the path begins with /, in a .htaccess file it does not. So http://example.com$1 is a whole address.
+		if host, ok := strings.CutSuffix(a[1], "$1"); ok && at == "" && slices.Contains([]string{"^(.*)$", "^(.*)", "(.*)", "^(/.*)$", "^(/.*)"}, a[0]) && urlStart.MatchString(host) && strings.Count(host, "/") == 2 {
+			h.say(k, taken, Text{})
+			h.n.line(k.at, strings.Replace(k.text, a[1], host+"%{REQUEST_URI}", 1))
+			return
+		}
 		h.pour(k)
 		return
 	}

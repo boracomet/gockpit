@@ -142,7 +142,7 @@ server {
 func TestOldNginx(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
 		{"WordPress", wordpressNginx,
-			`php blog.example names=www.blog.example main=bare php=8.2 folder=/var/www/blog https=true upload=64 head=Strict-Transport-Security:max-age=31536000 keep=2592000 rules=! ^/eski/(.*)$ /yeni/$1 [R=301,L] ! ^/xmlrpc\.php$ - [F,L] ? %{REMOTE_ADDR} !=203.0.113.7 ? %{REMOTE_ADDR} !^198\.51\.100\. ! ^/wp-login\.php$ - [F,L]`},
+			`php blog.example names=www.blog.example main=bare php=8.2 folder=/var/www/blog https=true upload=64 head=Strict-Transport-Security:max-age=31536000 keep=2592000 rules=! ^/eski/(.*)$ /yeni/$1 [R=301,L] ? %F !-f ? %F !-d ! ^/favicon\.ico$ - [R=404,L] ! ^/xmlrpc\.php$ - [F,L] ? %F !-f ? %F !-d ! \.(js|css|png|jpg|gif|ico)$ - [R=404,NC,L] ? %{REMOTE_ADDR} !=203.0.113.7 ? %{REMOTE_ADDR} !^198\.51\.100\. ! ^/wp-login\.php$ - [F,L]`},
 		{"Laravel", `server {
     listen 80 default_server;
     server_name app.example;
@@ -162,7 +162,7 @@ func TestOldNginx(t *testing.T) {
         fastcgi_hide_header X-Powered-By;
     }
     location ~ /\.(?!well-known).* { deny all; }
-}`, `php app.example php=8.3 folder=/srv/app/current/public upload=25 head=X-Frame-Options:SAMEORIGIN head=X-Powered-By: page=404/index.php`},
+}`, `php app.example php=8.3 folder=/srv/app/current/public upload=25 head=X-Frame-Options:SAMEORIGIN head=X-Powered-By: page=404/index.php rules=? %F !-f ? %F !-d ! ^/robots\.txt$ - [R=404,L]`},
 		{"program behind it, elsewhere", `
 map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
@@ -208,6 +208,10 @@ server { server_name map.example; root /srv/m; if ($bad) { return 403; } if ($en
 			`static map.example folder=/srv/m gate=block:192.0.2.0/24 rules=? %{HTTP_USER_AGENT} semrush [NC] ! ^/ - [F,L] ? %{REQUEST_URI} =/a ! ^/ /b? [R=301,L] ? %{REQUEST_URI} ^/c/(.*)$ ! ^/ /d/%1? [R=301,L]`},
 		{"order of places", `server { server_name o.example; root /srv/o; location / { return 301 https://neu.example$request_uri; } location /bleibt/ { autoindex off; } location = /eins { return 410; } }`,
 			`static o.example folder=/srv/o rules=! ^/eins$ - [G,L] ! ^/bleibt/ - [L] ! ^/ https://neu.example%{REQUEST_URI} [R=301,L]`},
+		{"PHP without a front page, www over http", `server { listen 80; server_name www.p.example; return 301 http://p.example$request_uri; }
+server { listen 80; server_name p.example; root /srv/p; location / { try_files $uri $uri/ =404; } location /neu { return 301 /alt; }
+	location ~ \.php$ { include fastcgi.conf; fastcgi_param REQUEST_URI $request_uri; fastcgi_param SERVER_PROTOCOL $server_protocol; fastcgi_pass unix:/run/php/php8.4-fpm.sock; } }`,
+			`php p.example names=www.p.example main=bare php=8.4 folder=/srv/p rules=! \.php$ - [L] ! ^/neu /alt? [R=301,L] ? %F !-f ? %F !-d ! ^/ - [R=404,L]`},
 		{"names", `server { listen 8080; server_name .stern.example ~^www\d+\.x$ 10.0.0.1 _; root /srv/s; }
 server { listen 80 default_server; server_name _; root /var/www/html; }`,
 			"static stern.example names=*.stern.example folder=/srv/s\nstatic  folder=/var/www/html why=This block has no name. It answers whoever asks for a name nobody else has."},
@@ -302,6 +306,14 @@ func TestOldApache(t *testing.T) {
  WSGIDaemonProcess py python-home=/srv/py/venv
  WSGIScriptAlias / /srv/py/py/wsgi.py
 </VirtualHost>`, `python py.example`},
+		{"several names, one of them sent on", `<VirtualHost *:80>
+	ServerName dukkan.example
+	ServerAlias www.dukkan.example magaza.example
+	DocumentRoot /srv/d
+	RewriteEngine On
+	RewriteCond %{HTTP_HOST} ^www\.dukkan\.example$ [NC]
+	RewriteRule ^(.*)$ http://dukkan.example$1 [R=301,L]
+</VirtualHost>`, `php dukkan.example names=www.dukkan.example,magaza.example folder=/srv/d follow=true rules=? %{HTTP_HOST} ^www\.dukkan\.example$ [NC] ! ^(.*)$ http://dukkan.example%{REQUEST_URI} [R=301,L]`},
 		{"www only", `<VirtualHost *:80>
  ServerName www.x.example
  DocumentRoot /srv/x
@@ -356,7 +368,7 @@ func TestOldArchive(t *testing.T) {
 	}
 	want := []string{
 		"/etc/nginx/sites-enabled/shop:1 static shop.example folder=/var/www/shop lock=ali gate=block/intern: head=X-All:yes",
-		"/etc/apache2/sites-enabled/a.conf:1 php a.example php=8.2 folder=/var/www/a door=/gizli:ali rules=! /kapali\\.php$ - [F,L]",
+		"/etc/apache2/sites-enabled/a.conf:1 php a.example php=8.2 folder=/var/www/a door=/gizli:ali rules=! /kapali\\.php$ - [F,L] ? %F !-f ? %F !-d ? %{REQUEST_URI} !\\.php/ ! ^/ - [R=404,L]",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -482,4 +494,15 @@ func FuzzOldApache(f *testing.F) {
 	f.Add("<Proxy balancer://a>\nBalancerMember http://10.0.0.1:1 loadfactor=20\n</Proxy>\n<VirtualHost *:443>\nServerName a.example\nServerAlias *.a.example\nProxyPass /x http://10.0.0.2/y\nProxyPass / balancer://a/\n<IfVersion >= 2.4>\nRedirect 301 / https://b.example/\n</IfVersion>\n</VirtualHost>")
 	f.Add("<VirtualHost *:80>\nServerName a.example\nDocumentRoot /srv/a\n<LocationMatch ^/(a|b)>\nRequire user x\n</LocationMatch>\n<Files x>\nRequire ip 10.0.0.0/9\n</Files>\nAlias /q /srv/q\nFallbackResource /index.php\nErrorDocument 404 /n.html\nphp_value memory_limit 64M\n</VirtualHost>")
 	fuzzOld(f, "apache")
+}
+
+func TestOldNamed(t *testing.T) {
+	for text, want := range map[string]bool{
+		"server { listen 80 default_server; server_name _; root /var/www/html; }\n# server { server_name example.com; }": false,
+		"server { listen 80; server_name _ a.example; }": true, "http { server { server_name b.example; } }": true, "": false, "}": false, "server_name": false,
+	} {
+		if OldNamed(text) != want {
+			t.Errorf("%q", text)
+		}
+	}
 }

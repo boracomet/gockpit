@@ -185,7 +185,7 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 		return m, nil, err
 	}
 	if s.Nameless() {
-		s.Cert, s.ForceHTTPS = "self", false
+		s.Cert, s.ForceHTTPS = "self", s.ForceHTTPS && in.old != nil // an old site keeps its way
 	}
 	if in.WWW && !strings.HasPrefix(s.Domain, "www.") {
 		s.Aliases = []string{"www." + s.Domain}
