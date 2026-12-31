@@ -121,7 +121,7 @@ button svg.icon, .btn svg.icon { width: 16px; height: 16px }
 .rows > li, .rows > form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 18px; min-height: 56px }
 .rows > li + li { border-top: 1px solid var(--line) }
 .rows .what { flex: 1 1 240px; min-width: 0 }
-.rows > li > svg.icon + .what { flex-basis: 180px } /* leaves room for a button on a phone */
+.rows > li > svg.icon + .what, .rows > li > .mark + .what { flex-basis: 180px } /* leaves room for a button on a phone */
 .rows .what b { font-weight: 600 }
 .rows .what small { display: block }
 .rows a.what { text-decoration: none; color: var(--ink) }

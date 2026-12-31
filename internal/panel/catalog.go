@@ -132,7 +132,7 @@ var Catalog = []App{
 		Note: core.T("WordPress with a shop in it.", "İçinde mağaza olan WordPress.")},
 	{Name: "prestashop", Title: "PrestaShop", Group: "shop", Kind: core.KindPHP, Home: "https://prestashop.com", DB: "mariadb", From: "8.1", Login: true, Mail: true, Folder: true, Langs: tongues, from: prestashopRelease, php: core.PHP{Memory: 512, Vars: 5000, Time: 300, Upload: 128},
 		Note: core.T("A complete shop with stock, taxes and shipping.", "Stok, vergi ve kargo yönetimi olan eksiksiz bir mağaza.")},
-	{Name: "opencart", Title: "OpenCart", Group: "shop", Kind: core.KindPHP, Home: "https://www.opencart.com", DB: "mariadb", From: "8.0", Login: true, Folder: true, from: github("opencart/opencart", `opencart-{v}\.zip`),
+	{Name: "opencart", Title: "OpenCart", Group: "shop", Kind: core.KindPHP, Home: "https://www.opencart.com", DB: "mariadb", From: "8.0", Login: true, from: github("opencart/opencart", `opencart-{v}\.zip`),
 		Note: core.T("A light shop that is quick to learn.", "Öğrenmesi kolay, hafif bir mağaza.")},
 
 	{Name: "phpbb", Title: "phpBB", Group: "talk", Kind: core.KindPHP, Home: "https://www.phpbb.com", DB: "mariadb postgresql", From: "8.1", Login: true, Folder: true, Door: "/ucp.php?mode=login", from: phpbbRelease, web: "apache",
