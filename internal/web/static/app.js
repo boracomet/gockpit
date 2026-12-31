@@ -3,6 +3,13 @@ const $ = (s, at = document) => at.querySelector(s), $$ = (s, at = document) => 
 const words = $("#words")?.dataset ?? {}
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e }
 
+// look is a name of a file for the eyes. A name on a disk may be any bytes, and those that are no text travel as signs
+// nobody uses, see Show and Look in Go.
+const look = s => s.replace(/[\u{10fe00}-\u{10feff}\x80-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu, c => {
+	const b = c.codePointAt(0) - 0x10fe00
+	return b < 0 || b > 127 ? "\ufffd" : b === 92 ? "\\" : b === 127 ? "␡" : String.fromCodePoint(b === 32 ? 0x2423 : 0x2400 + b)
+})
+
 // toast says something for a moment, with a button when something can still be done about it.
 function toast(text, more, run) {
 	if (!text) return

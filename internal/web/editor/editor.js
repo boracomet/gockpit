@@ -67,7 +67,7 @@ const look = EditorView.theme({
 	"&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": { backgroundColor: "color-mix(in srgb, var(--fill) 30%, transparent)" },
 	".cm-selectionMatch": { backgroundColor: "var(--sky)" },
 	".cm-matchingBracket, &.cm-focused .cm-matchingBracket": { backgroundColor: "var(--sky)", outline: "1px solid var(--edge)" },
-	".cm-nonmatchingBracket, &.cm-focused .cm-nonmatchingBracket": { color: "var(--bad)" },
+	".cm-nonmatchingBracket, &.cm-focused .cm-nonmatchingBracket": { backgroundColor: "transparent" }, // "<?php" at the top of a file has no end, and that is fine
 	".cm-searchMatch": { backgroundColor: "var(--sand)", outline: "1px solid var(--warm)" },
 	".cm-searchMatch-selected": { backgroundColor: "color-mix(in srgb, var(--warm) 45%, transparent)" },
 	".cm-panels": { backgroundColor: "var(--soft)", color: "var(--ink)", borderColor: "var(--line)" },

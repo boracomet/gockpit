@@ -5,7 +5,6 @@ const say = (k, ...v) => W[k].replace(/%s/g, () => v.shift())
 const icon = n => $(`[data-i="${n}"]`, $("#icons").content).firstElementChild.cloneNode(true)
 const base = p => p.slice(p.lastIndexOf("/") + 1), parent = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "."
 const query = o => new URLSearchParams(o)
-const look = s => s.replace(/[\u{10fe00}-\u{10feff}\x80-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu, "\ufffd")
 const post = (op, body) => call(`/files/${op}?user=${user}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
 const complain = e => { if (e instanceof Error) throw e; toast(e.text) }
 const press = (i, text, run) => { const b = el("button", null, "bare icon-only"); b.type = "button"; b.title = b.ariaLabel = text; b.append(icon(i)); b.onclick = run; return b }
@@ -43,8 +42,7 @@ bar.role = "toolbar"
 at.ariaLive = "off"
 alert.hidden = true
 const gap = el("span", null, "end")
-bar.append(press("list", W.files, () => { if (matchMedia("(max-width: 860px)").matches) return box.classList.toggle("with-files"); like("files", !likes.files); box.classList.toggle("alone", !likes.files) }), save, press("rise", W.undo, () => view.undo()), press("refresh", W.redo, () => view.redo()), press("search", W.find, () => view.find()), press("text", W.line, line), gap, press("sliders", W.settings, settings))
-$("svg", bar.children[2]).style.rotate = "-90deg"
+bar.append(press("list", W.files, () => { if (matchMedia("(max-width: 860px)").matches) return box.classList.toggle("with-files"); like("files", !likes.files); box.classList.toggle("alone", !likes.files) }), save, press("undo", W.undo, () => view.undo()), press("redo", W.redo, () => view.redo()), press("search", W.find, () => view.find()), press("text", W.line, line), gap, press("sliders", W.settings, settings))
 foot.append(where, at, how)
 right.append(bar, tabs, alert, room, foot)
 box.append(side, right)

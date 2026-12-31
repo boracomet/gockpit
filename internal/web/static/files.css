@@ -5,7 +5,7 @@ main:has(.fm) { max-width: none; padding: 16px 20px; margin: 0; height: calc(100
 main:has(.fm) > * + * { margin-top: 0 }
 html:not(.js) main:has(.fm) { height: auto }
 .cp { --above: 57px }
-.pl { --above: 55px }
+.pl { --above: 69px }
 .fm { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px }
 
 /* The bar above */
@@ -16,15 +16,16 @@ html:not(.js) main:has(.fm) { height: auto }
 .fm-bar .end { margin-left: auto }
 .fm-bar button[aria-pressed=true] { background: var(--sky); color: var(--link) }
 .fm-bar :is(button, .btn) { padding-inline: 11px }
+@media (max-width: 1640px) { .fm-bar .end > :not([aria-pressed]) > span { display: none } .fm-bar .end > :not([aria-pressed]) { width: 38px; padding: 0 } }
 @media (max-width: 1240px) { .fm-bar .group > :is(button, .btn) > span { display: none } .fm-bar .group > :is(button, .btn) { width: 38px; padding: 0 } }
 
 /* The windows */
 .fm-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
-.two .fm-panes { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-.pane { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); overflow: hidden }
+.both .fm-panes { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.pane { container: pane / inline-size; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); overflow: hidden }
 .cp .pane { border-radius: 6px }
 .pl .pane { border-radius: 4px }
-.two .pane.here { border-color: var(--warm); box-shadow: inset 0 2px 0 var(--warm) }
+.both .pane.here { border-color: var(--warm); box-shadow: inset 0 2px 0 var(--warm) }
 .pane > header { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line) }
 .pane > footer { padding: 6px 14px; border-top: 1px solid var(--line); min-height: 33px }
 .pane[aria-busy=true] .rows-of { opacity: .55 }
@@ -41,8 +42,13 @@ html:not(.js) main:has(.fm) { height: auto }
 .pane-body { flex: 1; min-height: 0; display: flex }
 .pane aside { display: none; width: 232px; flex: none; padding: 8px 6px; border-right: 1px solid var(--line); overflow: auto }
 .with-tree .pane aside { display: block }
-.with-tree.two .pane aside { width: 168px }
+.with-tree.both .pane aside { width: 168px }
 .fm-tabs { display: none }
+@container pane (max-width: 720px) {
+	.pane > header { flex-wrap: wrap }
+	.pane > header .place { flex: 1; max-width: none }
+	.pane > header .path { order: 9; flex: 1 0 100% }
+}
 
 /* The tree of folders */
 .tree { font-size: 14px }
@@ -70,15 +76,15 @@ html:not(.js) main:has(.fm) { height: auto }
 .row > :is(.size, .kind, .at, .mode) { color: var(--dim); font-size: 13.5px }
 .row > .mode { font-family: var(--mono); font-size: 13px }
 .row input { width: 17px; height: 17px; accent-color: var(--fill); display: block; margin: 0 }
-.row .name { display: flex; align-items: center; gap: 9px }
-.row .name a { color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis }
-.row .name a:hover { text-decoration: underline }
-.row.folder .name a { font-weight: 550 }
+.row .called { display: flex; align-items: center; gap: 9px }
+.row .called a { color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis }
+.row .called a:hover { text-decoration: underline }
+.row.folder .called a { font-weight: 550 }
 .row svg.icon { color: var(--dim) }
 .row.folder .pic svg { color: var(--fill) }
 .row .more button { min-height: 32px; width: 34px; opacity: .55 }
 .row:hover .more button, .row:focus-within .more button { opacity: 1 }
-.row.faint .name { opacity: .72 }
+.row.faint .called { opacity: .72 }
 .row.cut { opacity: .5 }
 .row:not(.titles):hover { background: color-mix(in srgb, var(--soft) 60%, transparent) }
 .row[aria-selected=true] { background: var(--sky) !important }
@@ -95,7 +101,7 @@ html:not(.js) main:has(.fm) { height: auto }
 @container (max-width: 470px) { .row { grid-template-columns: 34px minmax(100px, 1fr) 76px 44px } .row > .at { display: none } }
 
 /* As tiles with pictures */
-.as-tiles .titles { display: none }
+.as-tiles .row.titles { display: none }
 .as-tiles .rows-of:not(:has(> .none)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; padding: 10px }
 .as-tiles .row { display: flex; flex-direction: column; position: relative; min-height: 142px; padding: 8px 6px; border: 1px solid transparent; border-radius: 8px; contain-intrinsic-size: auto 142px }
 .as-tiles .row > :is(.kind, .at, .mode) { display: none }
@@ -103,8 +109,8 @@ html:not(.js) main:has(.fm) { height: auto }
 .as-tiles .row > .c { position: absolute; left: 8px; top: 8px; padding: 0; opacity: 0 }
 .as-tiles .row > .more { position: absolute; right: 2px; top: 2px; opacity: 0 }
 .as-tiles .row:is(:hover, :focus-within, [aria-selected=true]) > :is(.c, .more) { opacity: 1 }
-.as-tiles .row .name { flex-direction: column; gap: 6px; width: 100%; white-space: normal; text-align: center }
-.as-tiles .row .name a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13.5px; line-height: 1.3; max-width: 100% }
+.as-tiles .row .called { flex-direction: column; gap: 6px; width: 100%; white-space: normal; text-align: center }
+.as-tiles .row .called a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13.5px; line-height: 1.3; max-width: 100% }
 .as-tiles .pic { height: 78px; width: 100%; display: grid; place-items: center }
 .as-tiles .pic svg { width: 44px; height: 44px; stroke-width: 1.1 }
 .as-tiles .pic img { max-width: 100%; height: 78px; object-fit: contain; border-radius: 5px }
@@ -127,7 +133,7 @@ html:not(.js) main:has(.fm) { height: auto }
 .pop svg.icon { color: var(--dim) }
 .pop hr { border: 0; border-top: 1px solid var(--line); margin: 5px 6px }
 .pop button:disabled { display: flex }
-@media (pointer: coarse) { .pop button { min-height: 44px } }
+@media (pointer: coarse) { .pop button { min-height: 44px } .pop kbd { display: none } }
 
 /* Work that goes on */
 .fm-work { display: grid; gap: 6px; max-height: 190px; overflow: auto }
@@ -171,13 +177,12 @@ dialog.show { width: min(1100px, calc(100vw - 32px)) }
 	.fm-tabs:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line) }
 	.fm-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--dim); overflow: hidden; text-overflow: ellipsis; display: block }
 	.fm-tabs button[aria-selected=true] { border-color: var(--warm); color: var(--ink) }
-	.two .fm-panes { grid-template-columns: minmax(0, 1fr) }
-	.two .pane:not(.here) { display: none }
-	.two .pane.here { border-color: var(--line); box-shadow: none }
-	.pane > header { flex-wrap: wrap }
-	.pane > header .place { flex: 1; max-width: none }
-	.pane > header .path { order: 9; flex: 1 0 100% }
-	.pane > header .filter { width: 110px }
+	.both .fm-panes { grid-template-columns: minmax(0, 1fr) }
+	.both .pane:not(.here) { display: none }
+	.both .pane.here { border-color: var(--line); box-shadow: none }
+	.pane > header .filter { width: 104px }
+	.pane > header .place { width: 0 }
+	.fm-bar .group:not(.end) > button:disabled { display: none }
 	.pane .path button { opacity: 1 }
 	.with-tree .pane aside { width: 100%; border: 0 }
 	.with-tree .pane .list { display: none }

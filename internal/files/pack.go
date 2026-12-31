@@ -364,7 +364,11 @@ func entries(ctx context.Context, f *os.File, size int64, kind string, each func
 		if e.name = within(e.Name); e.name == "" || len(e.name) > 4000 || strings.Count(e.name, "/") > maxDepth {
 			return nil
 		}
-		e.Name, e.At = Show(e.name), e.at.Unix()
+		if e.Name = Show(e.name); e.at.Year() < 1980 {
+			e.at = time.Time{} // whoever packed it did not say when
+		} else {
+			e.At = e.at.Unix()
+		}
 		return each(e)
 	}
 	if kind == "zip" {
@@ -636,7 +640,7 @@ func (u *unpacker) put(e *Entry) error {
 		err = f.Chmod(e.mode&0o755 | 0o600)
 	}
 	if err = errors.Join(err, f.Close()); err == nil {
-		if !e.at.IsZero() && e.at.Unix() > 0 {
+		if !e.at.IsZero() {
 			_ = u.to.Chtimes(part, e.at, e.at)
 		}
 		_, err = settle(u.to, part, e.name, u.exists)

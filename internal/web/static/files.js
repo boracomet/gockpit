@@ -30,13 +30,7 @@ const inside = (p, dir) => p === dir || p.startsWith(dir + "/")
 const ending = n => (/[^.]\.([^.]+)$/.exec(n)?.[1] ?? "").toLowerCase()
 const low = s => s.toLocaleLowerCase(lang)
 
-// A name on a disk may be any bytes. Those that are no text travel as signs nobody uses, see Show and Look in Go.
-const veil = 0x10fe00, strange = /[\u{10fe00}-\u{10feff}\x80-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu
-const look = s => s.replace(strange, c => {
-	const b = c.codePointAt(0) - veil
-	return b < 0 || b > 127 ? "\ufffd" : b === 92 ? "\\" : b === 127 ? "␡" : String.fromCodePoint(b === 32 ? 0x2423 : 0x2400 + b)
-})
-const show = p => p.normalize("NFC").split("/").map(n => n.replace(/^\s+|\s+$|[\x00-\x1f\x7f\\]/g, m => [...new TextEncoder().encode(m)].map(b => String.fromCodePoint(veil + b)).join(""))).join("/")
+const show = p => p.normalize("NFC").split("/").map(n => n.replace(/^\s+|\s+$|[\x00-\x1f\x7f\\]/g, m => [...new TextEncoder().encode(m)].map(b => String.fromCodePoint(0x10fe00 + b)).join(""))).join("/") // like Show in Go
 
 function bytes(n) {
 	for (const u of ["B", "KB", "MB", "GB"]) {
@@ -61,8 +55,10 @@ const written = f => !f.dir && !f.odd && !f.lost && f.size <= 2 << 20 && !shown(
 const kindName = f => f.dir ? W.folder : f.odd ? W.special : ending(f.name) ? ending(f.name).toUpperCase() : W.file
 
 // What somebody likes is kept in the browser
-const keep = { two: false, view: "list", sort: "name", down: false, hidden: true, tree: true }
+const keep = { two: false, view: "list", sort: "name", down: false, hidden: true, tree: true, tree2: false }
 try { Object.assign(keep, JSON.parse(localStorage.getItem("files") ?? "{}")) } catch {}
+const treeOf = () => keep.two ? "tree2" : "tree" // two windows have less room for it
+const phone = matchMedia("(max-width: 860px)")
 const save = () => { try { localStorage.setItem("files", JSON.stringify(keep)) } catch {} }
 
 // Windows that ask something
@@ -270,7 +266,7 @@ function placing(select, user, path) {
 class Pane {
 	constructor(n) {
 		Object.assign(this, { n, files: [], list: [], rows: [], on: new Set(), cur: 0, from: 0, path: "sites", user: +fm.dataset.user, typed: "" })
-		this.place = mk("select.place", { "aria-label": W.place, onchange: () => { const [u, ...p] = this.place.value.split("|"); this.go(p.join("|"), { user: +u }) } })
+		this.place = mk("select.place", { "aria-label": W.place, onchange: () => { const [u, ...p] = this.place.value.split("|"); this.go(p.join("|"), { user: +u, near: true }) } })
 		this.crumbs = mk("nav.path", { "aria-label": W.folder })
 		this.filter = mk("input.filter", { type: "search", placeholder: W.filter, "aria-label": W.filter, oninput: () => { this.cur = 0; this.draw() }, onkeydown: e => {
 			if (e.key === "Escape") { this.filter.value = ""; this.draw(); this.focus() }
@@ -278,7 +274,7 @@ class Pane {
 		} })
 		this.tree = new Tree(W.folders, p => this.go(p))
 		this.head = mk("div.row.titles", { role: "row" }, mk("span.c", { role: "columnheader" }, this.every = mk("input", { type: "checkbox", "aria-label": W.choose_all, onchange: () => this.all(this.every.checked) })),
-			[["name", W.name], ["size", W.size], ["kind", W.kind], ["at", W.changed]].map(([k, t]) => mk("span." + k, { role: "columnheader" }, mk("button", { type: "button", "data-sort": k, onclick: () => sortBy(k) }, t))),
+			[["name", W.name], ["size", W.size], ["kind", W.kind], ["at", W.changed]].map(([k, t]) => mk("span." + (k === "name" ? "called" : k), { role: "columnheader" }, mk("button", { type: "button", "data-sort": k, onclick: () => sortBy(k) }, t))),
 			mk("span.mode", { role: "columnheader" }, W.rights), mk("span.more", { role: "columnheader", "aria-label": W.more }))
 		this.body = mk("div.rows-of", { role: "rowgroup" })
 		this.grid = mk("div.list", { role: "grid", "aria-multiselectable": "true" }, mk("div", { role: "rowgroup" }, this.head), this.body)
@@ -316,7 +312,8 @@ class Pane {
 		return shown(f) || packed(f) ? "/files/info?" + query({ user, path }) : "/files/get?" + query({ user, path })
 	}
 
-	async go(path, { user = this.user, push = true, same, select } = {}) {
+	// go shows a folder. near takes the next one above when it is not there.
+	async go(path, { user = this.user, push = true, same, select, near = same } = {}) {
 		const turn = this.turn = Symbol()
 		this.el.setAttribute("aria-busy", "true")
 		try {
@@ -328,7 +325,7 @@ class Pane {
 		} catch (e) {
 			if (turn !== this.turn || e instanceof Error) throw e
 			if (e.code === "conflict" && !this.files.length) this.fill({ path, user, files: [], problem: e.text })
-			else if (same && path !== "." && e.code === "not_found") return this.go(parent(path), { user, push })
+			else if (near && path !== "." && e.code === "not_found") return this.go(parent(path), { user, push, near })
 			else toast(e.text)
 			return false
 		} finally { if (turn === this.turn) this.el.removeAttribute("aria-busy") }
@@ -345,7 +342,7 @@ class Pane {
 		this.mark()
 		placing(this.place, this.user, this.path)
 		this.way()
-		if (keep.tree) this.tree.show(this.user, this.path, same)
+		if (keep[treeOf()]) this.tree.show(this.user, this.path, same)
 		this.grid.scrollTop = same ? top : 0
 		if (select) this.rows[this.cur]?.scrollIntoView({ block: "nearest" })
 		if (had || select) this.focus()
@@ -410,7 +407,7 @@ class Pane {
 		const pic = k === "image" && keep.view === "tiles" && !f.lost && f.size > 0 && f.size < 8 << 20 ? mk("img", { src: "/files/view?" + query({ user: this.user, path, at: f.at }), alt: "", loading: "lazy", decoding: "async", draggable: "false", onerror: e => e.target.replaceWith(icon("image")) }) : icon(drawn[k])
 		return mk("div.row", { role: "row", tabindex: "-1", draggable: "true", "data-n": i, "data-to": f.dir && !f.lost ? path : null, "aria-rowindex": i + 2, class: "row " + k + (f.name.startsWith(".") ? " faint" : "") },
 			mk("span.c", { role: "gridcell" }, mk("input", { type: "checkbox", tabindex: "-1", "aria-label": say("choose", name) })),
-			mk("span.name", { role: "gridcell" }, mk("span.pic", null, pic), mk("a", { href: this.link(f), tabindex: "-1", draggable: "false", title: name }, name),
+			mk("span.called", { role: "gridcell" }, mk("span.pic", null, pic), mk("a", { href: this.link(f), tabindex: "-1", draggable: "false", title: name }, name),
 				f.link && mk("span.chip" + (f.lost ? ".bad" : ""), { title: f.to ? "→ " + look(f.to) : null }, f.lost ? W.link_lost : W.link), f.alien && mk("span.chip", { title: W.alien_hint }, W.alien)),
 			mk("span.size", { role: "gridcell" }, f.sum ?? (f.dir ? "" : bytes(f.size))), mk("span.kind", { role: "gridcell" }, kindName(f)), mk("span.at", { role: "gridcell" }, time(f.at)), mk("span.mode", { role: "gridcell" }, f.mode),
 			mk("span.more", { role: "gridcell" }, mk("button.bare.icon-only", { type: "button", tabindex: "-1", "aria-label": say("more_of", name), title: W.more }, icon("dots"))))
@@ -532,7 +529,7 @@ let clip = null, here = null
 const other = p => keep.two ? panes[1 - p.n] : null
 const does = {
 	open: { icon: "right", text: () => W.open, when: (p, l) => one(l), run: (p, l) => open_(p, l[0]), key: "Enter" },
-	edit: { icon: "edit", text: () => W.edit, when: (p, l) => some(l) && l.every(f => !f.dir && !f.odd && !f.lost && f.size <= 2 << 20) && l.length < 20, run(p, l) { location.href = `/files/edit?user=${p.user}&` + new URLSearchParams(p.paths(l).map(x => ["path", x])) } },
+	edit: { icon: "edit", text: () => W.edit, when: (p, l) => some(l) && l.every(f => written(f) || ending(f.name) === "svg") && l.length < 20, run(p, l) { location.href = `/files/edit?user=${p.user}&` + new URLSearchParams(p.paths(l).map(x => ["path", x])) } },
 	download: { icon: "down", text: () => W.download, when: (p, l) => some(l), run: fetchAll },
 	copy: { icon: "copy", text: () => keep.two ? W.copy_over : W.copy_to, when: (p, l) => some(l) && (!other(p) || other(p).can), run: (p, l) => over(false, p, l) },
 	move: { icon: "move", text: () => keep.two ? W.move_over : W.move_to, when: (p, l) => some(l) && p.can && (!other(p) || other(p).can), run: (p, l) => over(true, p, l) },
@@ -919,14 +916,15 @@ const bar = mk("div.fm-bar", { role: "toolbar", "aria-label": W.tools },
 	mk("span.group.end", null, find, bin, pull("sliders", W.view, () => [
 		{ text: W.as_list, on: keep.view === "list", run: () => set("view", "list") }, { text: W.as_tiles, on: keep.view === "tiles", run: () => set("view", "tiles") }, "-",
 		...["name", "size", "at", "kind"].map(k => ({ text: say("sort_by", W[k === "at" ? "changed" : k]), on: keep.sort === k, run: () => sortBy(k) })), "-",
-		{ text: W.show_tree, on: keep.tree, run: () => set("tree", !keep.tree) }, { text: W.show_hidden, on: keep.hidden, run: () => set("hidden", !keep.hidden) }, "-",
+		{ text: W.show_tree, on: keep[treeOf()], run: () => set(treeOf(), !keep[treeOf()]) }, { text: W.show_hidden, on: keep.hidden, run: () => set("hidden", !keep.hidden) }, "-",
 		{ icon: "info", text: W.keys, run: () => box(W.keys, [mk("dl.facts.keys", null, keys.map(([k, t]) => [mk("dt", null, mk("kbd", null, k)), mk("dd", null, W[t])]))], () => [], "keys") },
 	]), two))
 function set(k, v) {
 	keep[k] = v
 	save()
-	fm.classList.toggle("with-tree", keep.tree)
-	shownPanes().forEach(p => { p.draw(); if (k === "tree" && v) p.tree.show(p.user, p.path) })
+	if (k !== treeOf()) return shownPanes().forEach(p => p.draw())
+	fm.classList.toggle("with-tree", v)
+	if (v) shownPanes().forEach(p => p.tree.show(p.user, p.path))
 }
 function tools() {
 	for (const b of $$("[data-do]", bar)) {
@@ -946,6 +944,7 @@ function enter(p) {
 	if (here === p) return
 	here = p
 	panes.forEach(x => x.el.classList.toggle("here", x === p))
+	p.crumbs.scrollLeft = p.crumbs.scrollWidth
 	tools()
 }
 
@@ -964,20 +963,20 @@ addEventListener("popstate", () => {
 })
 const refresh = not => Promise.all(shownPanes().filter(p => p !== not && !p.problem).map(p => p.go(p.path, { push: false, same: true })))
 async function split(first) {
-	fm.classList.toggle("two", keep.two)
+	fm.classList.toggle("both", keep.two)
+	fm.classList.toggle("with-tree", keep[treeOf()] && !(first && phone.matches))
+	if (!first && keep[treeOf()]) panes[0].tree.show(panes[0].user, panes[0].path)
 	two.setAttribute("aria-pressed", String(keep.two))
 	panes[1].el.hidden = tabs.hidden = !keep.two
 	if (keep.two) {
 		const q = new URLSearchParams(first ? location.search : ""), at = q.has("path2") ? { user: +q.get("user2"), path: q.get("path2") } : keep.other ?? panes[0]
-		if (!await panes[1].go(at.path, { user: at.user, push: false })) await panes[1].go("sites", { user: panes[0].user, push: false })
+		if (!await panes[1].go(at.path, { user: at.user, push: false, near: true })) await panes[1].go("sites", { user: panes[0].user, push: false })
 	} else enter(panes[0])
 	remember(false)
 }
 
 // Begin with what the page already brought along.
 fm.replaceChildren(bar, tabs, mk("div.fm-panes", null, panes.map(p => p.el)), dock)
-fm.classList.toggle("with-tree", keep.tree)
-if (matchMedia("(max-width: 860px)").matches) fm.classList.remove("with-tree")
 if (new URLSearchParams(location.search).has("path2")) keep.two = true
 enter(panes[0])
 ;(async () => {

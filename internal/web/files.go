@@ -28,6 +28,9 @@ func filesAt(user int64, p string) string {
 	return "/files?" + url.Values{"user": {strconv.FormatInt(user, 10)}, "path": {p}}.Encode()
 }
 
+// who is the account whose files are open.
+func (r *req) who() int64 { return cmp.Or(r.user(), r.U.ID) }
+
 func (r *req) at() string { return r.DefaultQuery("path", "sites") }
 
 func (s *Server) files() {
@@ -39,15 +42,11 @@ func (s *Server) files() {
 		f := files.Folder{Files: []files.File{}, Packs: []string{}}
 		if err := call(r, "list", files.In{Path: p}, &f); err != nil {
 			if core.AsError(err).Code == "conflict" && !wantsJSON(r.Context) {
-				return gin.H{"path": p, "files": f.Files, "problem": core.AsError(err).Msg, "user": r.user()}, nil
+				return gin.H{"path": p, "files": f.Files, "problem": core.AsError(err).Msg, "user": 0}, nil
 			}
 			return nil, err
 		}
-		user := r.user()
-		if user == 0 {
-			user = r.U.ID
-		}
-		return gin.H{"path": f.Path, "files": f.Files, "more": f.More, "can": f.Can, "packs": f.Packs, "user": user, "home": f.Path == "."}, nil
+		return gin.H{"path": f.Path, "files": f.Files, "more": f.More, "can": f.Can, "packs": f.Packs, "user": r.who()}, nil
 	})
 	s.get(anyone, "/files/places", "", func(r *req) (any, error) { return r.P.FilePlaces(r.Request.Context(), r.U) })
 	s.get(anyone, "/files/tree", "", func(r *req) (any, error) {
@@ -66,7 +65,7 @@ func (s *Server) files() {
 		if wantsJSON(r.Context) {
 			return out, nil
 		}
-		return gin.H{"file": out, "user": r.user()}, nil
+		return gin.H{"file": out, "user": r.who()}, nil
 	})
 	s.get(anyone, "/files/find", "file-find", func(r *req) (any, error) {
 		in := files.In{Path: r.at(), Name: r.Query("name"), Text: r.Query("text")}
@@ -76,14 +75,14 @@ func (s *Server) files() {
 				return nil, err
 			}
 		}
-		return gin.H{"path": in.Path, "name": in.Name, "text": in.Text, "hits": out.Hits, "more": out.More, "user": r.user()}, nil
+		return gin.H{"path": in.Path, "name": in.Name, "text": in.Text, "hits": out.Hits, "more": out.More, "user": r.who()}, nil
 	})
 	s.get(anyone, "/files/bin", "file-bin", func(r *req) (any, error) {
 		out := []files.Gone{}
 		if err := call(r, "bin", files.In{}, &out); err != nil {
 			return nil, err
 		}
-		return gin.H{"files": out, "user": r.user()}, nil
+		return gin.H{"files": out, "user": r.who()}, nil
 	})
 	s.get(anyone, "/files/peek", "file-peek", func(r *req) (any, error) {
 		var out files.Peek
@@ -91,7 +90,7 @@ func (s *Server) files() {
 		if err := call(r, "peek", files.In{Path: p}, &out); err != nil {
 			return nil, err
 		}
-		return gin.H{"path": p, "folder": path.Dir(p), "files": out.Files, "count": out.Count, "folders": out.Folders, "bytes": out.Bytes, "more": out.More, "user": r.user()}, nil
+		return gin.H{"path": p, "folder": path.Dir(p), "files": out.Files, "count": out.Count, "folders": out.Folders, "bytes": out.Bytes, "more": out.More, "user": r.who()}, nil
 	})
 	s.get(anyone, "/files/edit", "file-edit", func(r *req) (any, error) {
 		var out files.Text
@@ -99,7 +98,7 @@ func (s *Server) files() {
 		if err := call(r, "read", files.In{Path: p, Charset: r.Query("charset")}, &out); err != nil {
 			return nil, err
 		}
-		return gin.H{"path": p, "text": out.Text, "mark": out.Mark, "charset": out.Charset, "lines": out.Lines, "size": out.Size, "at": out.At, "user": r.user(), "folder": path.Dir(p), "sets": files.Charsets}, nil
+		return gin.H{"path": p, "text": out.Text, "mark": out.Mark, "charset": out.Charset, "lines": out.Lines, "size": out.Size, "at": out.At, "user": r.who(), "folder": path.Dir(p), "sets": files.Charsets}, nil
 	})
 
 	// Transfers
@@ -221,7 +220,7 @@ func (s *Server) fileDo(r *req, op string, in fileForm) (*Done, error) {
 		}
 		return ok.with(out), err
 	}
-	user := cmp.Or(r.user(), r.U.ID)
+	user := r.who()
 	if (op == "copy" || op == "move") && in.Into != 0 && in.Into != user {
 		id, err := r.P.FileAcross(ctx, r.U, user, in.Into, op == "move", in.In)
 		return ok.task(id), err
