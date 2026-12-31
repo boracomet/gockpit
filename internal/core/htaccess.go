@@ -901,6 +901,14 @@ func (r *reader) cond(at int, a []string) {
 			r.say(at, already, T("Links into other folders are not followed anyway.", "Başka klasörlere giden bağlantılar zaten izlenmez."))
 			return
 		}
+		// "a file, a link or a folder": what is left asks for the file and the folder.
+		if last := len(r.conds) - 1; p != "-U" && (c.Or || last >= 0 && r.conds[last].Or) {
+			if !c.Or {
+				r.conds[last].Or = false
+			}
+			r.say(at, already, T("Links into other folders are not followed anyway.", "Başka klasörlere giden bağlantılar zaten izlenmez."))
+			return
+		}
 		no(noteLeft)
 		return
 	default:
