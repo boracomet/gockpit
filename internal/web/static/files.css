@@ -1,6 +1,7 @@
 /* The file manager and its editor. Both use the whole window; what is long scrolls inside. */
 .js .plain { display: none }
 .plain > * + * { margin-top: 18px }
+@media (max-width: 620px) { .plain :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none } }
 main:has(.fm) { max-width: none; padding: 16px 20px; margin: 0; height: calc(100dvh - var(--above, 0px)); min-height: 460px; display: flex; flex-direction: column; gap: 12px }
 main:has(.fm) > * + * { margin-top: 0 }
 html:not(.js) main:has(.fm) { height: auto }
@@ -68,7 +69,7 @@ html:not(.js) main:has(.fm) { height: auto }
 
 /* The list */
 .list { flex: 1; min-width: 0; overflow: auto; position: relative; overscroll-behavior: contain; container-type: inline-size; outline-offset: -2px; font-size: 14px }
-.row { display: grid; grid-template-columns: 34px minmax(120px, 1fr) 84px 92px 158px 52px 42px; align-items: center; min-height: 38px; cursor: default; content-visibility: auto; contain-intrinsic-size: auto 38px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent) }
+.row { display: grid; grid-template-columns: 34px minmax(120px, 1fr) 84px 92px 178px 52px 42px; align-items: center; min-height: 38px; cursor: default; content-visibility: auto; contain-intrinsic-size: auto 38px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent) }
 .row > span { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .row > .c { padding: 0 0 0 12px }
 .row > .more { padding: 0 4px; overflow: visible }
@@ -97,7 +98,7 @@ html:not(.js) main:has(.fm) { height: auto }
 .titles button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; border-radius: 3px }
 .titles [aria-sort=ascending] button::after { content: " ↑"; color: var(--warm-ink) }
 .titles [aria-sort=descending] button::after { content: " ↓"; color: var(--warm-ink) }
-@container (max-width: 700px) { .row { grid-template-columns: 34px minmax(110px, 1fr) 78px 150px 42px } .row > :is(.kind, .mode) { display: none } }
+@container (max-width: 700px) { .row { grid-template-columns: 34px minmax(110px, 1fr) 78px 172px 42px } .row > :is(.kind, .mode) { display: none } }
 @container (max-width: 470px) { .row { grid-template-columns: 34px minmax(100px, 1fr) 76px 44px } .row > .at { display: none } }
 
 /* As tiles with pictures */
