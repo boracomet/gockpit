@@ -15,15 +15,16 @@ import (
 )
 
 type MailDomain struct {
-	ID     int64          `json:"id"`
-	User   int64          `json:"user"`
-	Owner  string         `json:"owner"`
-	Server int64          `json:"server"`
-	Name   string         `json:"name"`
-	Spam   core.SpamRules `json:"spam"` // for mailboxes that say nothing themselves
-	Ways   core.MailWays  `json:"ways"` // without the password
-	Boxes  []Mailbox      `json:"boxes"`
-	Alias  []MailAlias    `json:"aliases"`
+	ID     int64           `json:"id"`
+	User   int64           `json:"user"`
+	Owner  string          `json:"owner"`
+	Server int64           `json:"server"`
+	Name   string          `json:"name"`
+	Spam   core.SpamRules  `json:"spam"` // for mailboxes that say nothing themselves
+	Ways   core.MailWays   `json:"ways"` // without the password
+	Lists  []core.MailList `json:"lists"`
+	Boxes  []Mailbox       `json:"boxes"`
+	Alias  []MailAlias     `json:"aliases"`
 	// The certificate for mail.example.com and the other names of its mail
 	CertUntil int64      `json:"cert_until,omitempty"`
 	CertError *core.Text `json:"cert_error,omitempty"`
@@ -58,8 +59,9 @@ type MailAlias struct {
 
 // domainSettings are what the database keeps about a domain as one text.
 type domainSettings struct {
-	Spam core.SpamRules `json:"spam,omitzero"`
-	Ways core.MailWays  `json:"ways,omitzero"` // the password is sealed
+	Spam  core.SpamRules  `json:"spam,omitzero"`
+	Ways  core.MailWays   `json:"ways,omitzero"` // the password is sealed
+	Lists []core.MailList `json:"lists,omitempty"`
 }
 
 func scanBox(scan func(...any) error) (b Mailbox, err error) {
@@ -93,7 +95,7 @@ func (p *Panel) mailDomains(ctx context.Context, where string, args ...any) ([]M
 		if err = scan(&d.ID, &d.User, &d.Owner, &d.Server, &d.Name, &d.CertUntil, &bad, &names, &settings); err == nil {
 			var s domainSettings
 			err = json.Unmarshal([]byte(settings), &s)
-			d.Spam, d.Ways = s.Spam, s.Ways
+			d.Spam, d.Ways, d.Lists = s.Spam, s.Ways, s.Lists
 			d.Ways.Out.Password = ""
 		}
 		d.CertError, d.certNames = decodeText(bad), strings.Fields(names)
@@ -453,7 +455,7 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		if d.set.Ways.Out, err = p.openOut(outScope(server, d.id), d.set.Ways.Out); err != nil {
 			return err
 		}
-		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Account: d.user, Spam: d.set.Spam, Ways: d.set.Ways, Lang: d.lang})
+		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Account: d.user, Spam: d.set.Spam, Ways: d.set.Ways, Lists: d.set.Lists, Lang: d.lang})
 		boxes, err := store.Query(ctx, db, scanBox, boxCols+`domain = ?`, d.id)
 		if err != nil {
 			return err
@@ -468,6 +470,9 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		for _, a := range aliases {
 			st.Aliases = append(st.Aliases, core.MailAlias{From: a.From, To: a.To})
 		}
+	}
+	if err := listClash(st); err != nil {
+		return err
 	}
 	return c.Call(ctx, "mail.apply", st, nil, nil)
 }

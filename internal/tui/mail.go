@@ -40,6 +40,7 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 			{title: core.T("A copy of everything", "Her şeyin bir kopyası"), fields: []field{{key: "copy", label: core.T("Address for the copies", "Kopyaların gideceği adres"), value: d.Ways.Copy, hint: core.T("Empty turns it off", "Boşsa kapanır")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/copy", map[string]string{"copy": v["copy"]})
 			}},
+			listForm(c, b+"/lists", core.MailList{}),
 			{title: core.T("Get its certificate now", "Sertifikasını şimdi al"), do: post(c, b+"/certificate", nil)},
 			{title: core.T("Turn mail off…", "E-postayı kapat…"), ask: core.Tf("All mailboxes of %s and their mail are deleted.", "%s adresindeki bütün posta kutuları ve postalar silinir.", title), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
 		}})
@@ -81,6 +82,9 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 				rows = append(rows, row{cells: []string{"    " + x.Address + ": " + f.Has, "→ " + cmp.Or(f.To, core.T("trash", "çöp kutusu").In(l)), ""}, acts: []action{{title: core.T("Delete…", "Sil…"), ask: core.T("Delete this filter?", "Bu süzgeç silinsin mi?"), do: post(c, b+"/boxes/"+itoa(x.ID)+"/filters/remove", map[string]any{"n": n, "has": f.Has})}}})
 			}
 		}
+		for _, x := range d.Lists {
+			rows = append(rows, listRow(c, b, d.Name, x))
+		}
 		for _, x := range d.Alias {
 			rows = append(rows, row{cells: []string{"  " + x.From, "→ " + strings.Join(x.To, ", "), ""}, acts: []action{{title: core.T("Delete…", "Sil…"), ask: core.T("Delete this forward?", "Bu yönlendirme silinsin mi?"), do: post(c, b+"/aliases/"+itoa(x.ID)+"/remove", nil)}}})
 		}
@@ -113,9 +117,9 @@ func serverMail(c *api.Client, b string, now panel.MailServer) action {
 		return strconv.Itoa(n)
 	}
 	return action{title: core.T("Mail settings", "E-posta ayarları"), fields: []field{{key: "lists", label: core.T("Ask the block lists of the internet", "İnternetteki engel listelerine sor"), value: on(now.NoLists), options: yesNo(l)}, {key: "grey", label: core.T("Make doubtful strangers try again", "Şüpheli göndericiler bir kez daha göndersin"), value: on(now.NoGrey), options: yesNo(l)},
-		{key: "box", label: core.T("Receivers within an hour, each mailbox", "Saatte alıcı, her posta kutusu"), value: number(now.Limits.Box), hint: usual}, {key: "domain", label: core.T("…all mailboxes of a domain", "…bir alan adının bütün kutuları"), value: number(now.Limits.Domain), hint: usual}, {key: "site", label: core.T("…each website", "…her web sitesi"), value: number(now.Limits.Site), hint: usual}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+		{key: "box", label: core.T("Receivers within an hour, each mailbox", "Saatte alıcı, her posta kutusu"), value: number(now.Limits.Box), hint: usual}, {key: "domain", label: core.T("…all mailboxes of a domain", "…bir alan adının bütün kutuları"), value: number(now.Limits.Domain), hint: usual}, {key: "site", label: core.T("…each website", "…her web sitesi"), value: number(now.Limits.Site), hint: usual}, {key: "list", label: core.T("…all mailing lists of a domain", "…bir alan adının bütün posta listeleri"), value: number(now.Limits.List), hint: usual}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 		in := map[string]any{"lists": v["lists"] == "on", "grey": v["grey"] == "on"}
-		for _, k := range []string{"box", "domain", "site"} {
+		for _, k := range []string{"box", "domain", "site", "list"} {
 			n, err := strconv.Atoi(cmp.Or(strings.TrimSpace(v[k]), "0"))
 			if err != nil {
 				return api.Done{}, core.Bad(k, core.T("Write a number.", "Bir sayı yazın."))

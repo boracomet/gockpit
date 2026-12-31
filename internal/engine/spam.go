@@ -32,7 +32,10 @@ pipe :copy "learn" ["` + kind + `", "${user}"];
 `
 	}
 	return map[string]string{
-		rspamdDir + "/milter_headers.conf": "use = [\"x-spamd-bar\", \"authentication-results\", \"spam-header\", \"x-spam-level\"];\n",
+		rspamdDir + "/milter_headers.conf": "use = [\"x-spamd-bar\", \"authentication-results\", \"spam-header\", \"x-spam-level\"];\n" +
+			// Mailing lists want to know that somebody was signed in. With which name is nobody's business. Webmail comes from this
+			// machine, so the second line is needed too.
+			"authenticated_headers = [\"authentication-results\"];\nlocal_headers = [\"authentication-results\"];\nroutines {\n  authentication-results {\n    add_smtp_user = false;\n  }\n}\n",
 		rspamdDir + "/classifier-bayes.conf": fmt.Sprintf(`min_learns = %d;
 expire = 8640000;
 per_user = <<EOD

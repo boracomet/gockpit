@@ -41,6 +41,7 @@ func (e *Engine) mail() {
 	e.webmailOps()
 	e.limitOps()
 	e.traceOps()
+	listOps(e)
 	e.waysOps()
 	e.fetchOps()
 	add(e, "mail.apply", func(ctx context.Context, in core.MailState, _ func(string)) (any, error) {
@@ -190,7 +191,7 @@ func postfixSettings() []string {
 		"smtpd_sender_login_maps = texthash:" + postfixDir + "/senders", "smtpd_milters = inet:127.0.0.1:11332", "non_smtpd_milters = $smtpd_milters", "milter_default_action = accept",
 		"mynetworks = 127.0.0.0/8 [::1]/128", "smtpd_client_connection_rate_limit = 60",
 		"smtpd_end_of_data_restrictions = check_policy_service unix:" + limitSocket + ", check_policy_service { unix:" + limitSocket + ", policy_context=" + copyContext + " }", "smtpd_policy_service_default_action = DUNNO", "authorized_submit_users = root, vmail", "anvil_rate_time_unit = 60s",
-	}, waysSettings()...)
+	}, append(waysSettings(), listsSettings()...)...)
 }
 
 // mailBase writes these settings and reports whether they differ from the last time.
@@ -215,7 +216,7 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 			return false, err
 		}
 	}
-	needed := []string{postfixDir + "/names", mailCerts, ticketFile}
+	needed := []string{postfixDir + "/names", postfixDir + "/lists", postfixDir + "/headers", mailCerts, ticketFile}
 	for _, n := range waysMaps {
 		needed = append(needed, postfixDir+"/"+n)
 	}
@@ -246,7 +247,7 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 			return false, err
 		}
 	}
-	if err := errors.Join(putSendmail(), waysServices(ctx)); err != nil {
+	if err := errors.Join(putSendmail(), waysServices(ctx), listsBase(ctx)); err != nil {
 		return false, err
 	}
 	return true, save("mail", "base", sum)
@@ -355,7 +356,16 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 			senders.WriteString(from + " " + strings.Join(to, ", ") + "\n")
 		}
 	}
-	for name, text := range map[string]string{"domains": domains.String(), "boxes": boxes.String(), "aliases": aliases.String(), "senders": senders.String()} {
+	listBoxes, listAliases, listWays, lists, err := listLines(m, func(d string) bool { return !away[d] })
+	if err != nil {
+		return err
+	}
+	boxes.WriteString(listBoxes)
+	aliases.WriteString(listAliases)
+	if err := putLists(host, lists); err != nil {
+		return err
+	}
+	for name, text := range map[string]string{"domains": domains.String(), "boxes": boxes.String(), "aliases": aliases.String(), "senders": senders.String(), "lists": listWays, "headers": ownNotes(host)} {
 		changed, err := write(postfixDir+"/"+name, text, 0o644)
 		if err != nil {
 			return err
@@ -464,6 +474,9 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 		for _, b := range m.Boxes {
 			here[b.Address] = true
 		}
+		for _, a := range boxes {
+			here[a] = here[a] || isList(m, a)
+		}
 	}
 	used := core.Conflict(core.T("This address still receives mail.", "Bu adrese hâlâ posta geliyor."))
 	root, err := os.OpenRoot(vmail)
@@ -487,7 +500,7 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 			return err
 		}
 		forgetCube(ctx, a)
-		if err := forgetDav(domain, local); err != nil {
+		if err := errors.Join(forgetDav(domain, local), forgetList(domain, local)); err != nil {
 			return err
 		}
 	}
@@ -499,7 +512,7 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 		if here[d] {
 			return used
 		}
-		if err := errors.Join(root.RemoveAll(d), forgetDav(d, ""), drop(dkimDir+"/"+d+".key", dkimDir+"/"+d+".txt")); err != nil {
+		if err := errors.Join(root.RemoveAll(d), forgetDav(d, ""), forgetList(d, ""), drop(dkimDir+"/"+d+".key", dkimDir+"/"+d+".txt")); err != nil {
 			return err
 		}
 	}

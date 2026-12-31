@@ -156,11 +156,11 @@ func (c *counting) judge(n int, keys ...string) (why string, hold string) {
 			continue
 		}
 		*minute(x) += int32(n)
-		if kind, _, _ := strings.Cut(k, ":"); kind != "domain" && (x.last(burst) >= much && x.last(burst)+n > limit || sum(x.refused[:]) >= max(limit/2, much)) && x.last(60) > 0 {
+		if kind, _, _ := strings.Cut(k, ":"); kind != "domain" && kind != "list" && (x.last(burst) >= much && x.last(burst)+n > limit || sum(x.refused[:]) >= max(limit/2, much)) && x.last(60) > 0 {
 			c.held[k] = c.now().Unix()
 			hold = k
 		}
-		what := map[string][2]string{"box": {"This mailbox", "Bu posta kutusu"}, "domain": {"This domain", "Bu alan adi"}}[strings.Split(k, ":")[0]]
+		what := map[string][2]string{"box": {"This mailbox", "Bu posta kutusu"}, "domain": {"This domain", "Bu alan adi"}, "list": {"The mailing lists of this domain", "Bu alan adinin posta listeleri"}}[strings.Split(k, ":")[0]]
 		if what[0] == "" {
 			what = [2]string{"This website", "Bu web sitesi"}
 		}
@@ -361,6 +361,13 @@ func (e *Engine) policy(q map[string]string) string {
 		if account == "" {
 			return pass // a program of the system
 		}
+		if account == listUser {
+			_, domain, _ := strings.Cut(strings.ToLower(q["sender"]), "@")
+			if why, _ := e.count.judge(n, "list:"+domain); why != "" {
+				return "450 4.7.1 " + why // the rest of the letter waits for the next hour
+			}
+			return pass
+		}
 		if q["sender"] == "" {
 			return "554 5.7.1 Write a sender address. / Bir gonderen adresi yazin."
 		}
@@ -449,10 +456,13 @@ func programOf(a netip.Addr, port, to string) (account string, ok bool) {
 			continue
 		}
 		if uid, ok := holder(string(raw), a, uint16(p), uint16(t)); ok {
+			u, err := user.LookupId(strconv.Itoa(uid))
+			if err == nil && u.Username == listUser {
+				return listUser, true
+			}
 			if uid < 1000 {
 				return "", true
 			}
-			u, err := user.LookupId(strconv.Itoa(uid))
 			if err != nil {
 				return "", false
 			}

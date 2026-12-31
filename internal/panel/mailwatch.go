@@ -81,7 +81,7 @@ func (p *Panel) forgetSenders(ctx context.Context, server int64, boxes, domains 
 	for k := range s.Limits.Own {
 		kind, name, _ := strings.Cut(k, ":")
 		_, at, _ := strings.Cut(name, "@")
-		if kind == "box" && (slices.Contains(boxes, name) || slices.Contains(domains, at)) || kind == "domain" && slices.Contains(domains, name) {
+		if kind == "box" && (slices.Contains(boxes, name) || slices.Contains(domains, at)) || (kind == "domain" || kind == "list") && slices.Contains(domains, name) {
 			delete(s.Limits.Own, k)
 		}
 	}

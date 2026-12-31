@@ -217,7 +217,7 @@ func mailServer(c *cmd) error {
 			in[k] = c.get(k) != "off"
 		}
 	}
-	for _, k := range []string{"box", "domain", "site"} {
+	for _, k := range []string{"box", "domain", "site", "list"} {
 		if c.on("per-" + k) {
 			n, err := strconv.Atoi(c.get("per-" + k))
 			if err != nil {
@@ -237,7 +237,7 @@ func mailServer(c *cmd) error {
 	}
 	word := map[bool]string{true: tr("on", "açık"), false: tr("off", "kapalı")}
 	l := v.Settings.Limits
-	return c.show(v.Settings, nil, [][]string{{"lists", word[!v.Settings.NoLists]}, {"grey", word[!v.Settings.NoGrey]}, {"per-box", limitWord(l.Of("box:"))}, {"per-domain", limitWord(l.Of("domain:"))}, {"per-site", limitWord(l.Of("site:"))}})
+	return c.show(v.Settings, nil, [][]string{{"lists", word[!v.Settings.NoLists]}, {"grey", word[!v.Settings.NoGrey]}, {"per-box", limitWord(l.Of("box:"))}, {"per-domain", limitWord(l.Of("domain:"))}, {"per-site", limitWord(l.Of("site:"))}, {"per-list", limitWord(l.Of("list:"))}})
 }
 
 func limitWord(n int) string {

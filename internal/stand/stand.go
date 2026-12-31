@@ -132,6 +132,17 @@ func (e *Engine) samples() {
 	e.Say("mail.queue", json.RawMessage(`{"all":2,"list":[{"id":"4cXyZ12abcz1Fq","queue":"deferred","at":`+strconv.FormatInt(time.Now().Unix()-5400, 10)+`,"size":41200,"from":"info@kahve.example","to":[{"address":"satis@tedarik.example","why":"connect to tedarik.example[192.0.2.14]:25: Connection timed out"}]},{"id":"4cXyZ22abcz1Fr","queue":"active","at":`+strconv.FormatInt(time.Now().Unix()-20, 10)+`,"size":2100,"from":"info@kahve.example","to":[{"address":"ayse@posta.example","why":""}]}]}`))
 	e.Say("mail.usage", map[string]int64{"info@kahve.example": 212 << 20})
 	e.Say("mail.places", map[string]core.MailPlace{"kahve.example": {Host: "mail.kahve.example", Web: "https://webmail.kahve.example", Dav: "https://webmail.kahve.example/dav/", Open: core.MailNames("kahve.example"), Names: core.MailNames("kahve.example"), Until: time.Now().Unix() + 71*86400}})
+	e.On("mail.list_people", func(raw json.RawMessage) (any, error) {
+		var in core.ListChange
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return nil, err
+		}
+		out := core.ListPeople{Members: []core.ListMember{{Address: "ayse@posta.example", Since: now - 40*86400}, {Address: "mehmet@isyeri.example", Since: now - 12*86400, Bad: 3, LastBad: now - 86400, Paused: true}}, Waiting: 1, Added: len(in.Add), Removed: len(in.Remove)}
+		for _, a := range in.Add {
+			out.Members = append(out.Members, core.ListMember{Address: a, Since: now})
+		}
+		return out, nil
+	})
 	e.Say("mail.fetch", engine.Fetched{Folders: 6, Letters: 1240, Known: 12, Bytes: 310 << 20})
 	e.Say("mail.sending", []engine.Sending{{Key: "box:info@kahve.example", Kind: "box", Name: "info@kahve.example", Hour: 214, Day: 240, Limit: 200, Refused: 38, Held: now - 900}, {Key: "site:1", Kind: "site", Name: "kahve.example", Hour: 12, Day: 130, Limit: 500, Own: true}, {Key: "domain:kahve.example", Kind: "domain", Name: "kahve.example", Hour: 214, Day: 260, Limit: 400}})
 	e.Say("mail.trace", []engine.Trail{

@@ -40,9 +40,9 @@ func waysSettings() []string {
 		// Only for mail that comes in. By the sender alone nobody can tell who wrote a letter, so copies of what goes out are
 		// asked for where the sender is known: see copyFor.
 		"recipient_bcc_maps = " + at("copies"),
-		"relay_domains = " + at("spare"), "transport_maps = " + at("spare_to"),
+		"relay_domains = " + at("spare"), "transport_maps = " + at("lists") + ", " + at("spare_to"),
 		// A spare server asks the main one whether an address exists, and takes the letter when it gets no answer.
-		"unverified_recipient_reject_code = 550", "unverified_recipient_tempfail_action = permit",
+		"unverified_recipient_reject_code = 550", "unverified_recipient_defer_code = 250",
 		"maximal_queue_lifetime = 5d", "bounce_queue_lifetime = 1d", "delay_warning_time = 6h",
 	}
 }

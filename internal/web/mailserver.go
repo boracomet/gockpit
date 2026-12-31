@@ -37,7 +37,7 @@ func (s *Server) mailServer() {
 		if err != nil {
 			return nil, err
 		}
-		return gin.H{"server": x, "tab": "mail", "settings": r.P.MailServer(r.Request.Context(), x.ID), "usual": core.MailLimits{Box: core.BoxLimit, Domain: core.DomainLimit, Site: core.SiteLimit}}, nil
+		return gin.H{"server": x, "tab": "mail", "settings": r.P.MailServer(r.Request.Context(), x.ID), "usual": core.MailLimits{Box: core.BoxLimit, Domain: core.DomainLimit, Site: core.SiteLimit, List: core.ListLimit}}, nil
 	})
 	s.do(admin, "/servers/:id/mail", func(r *req) (*Done, error) {
 		x, err := r.P.Server(r.Request.Context(), r.id())
@@ -51,13 +51,14 @@ func (s *Server) mailServer() {
 			Box    int  `json:"box"`
 			Domain int  `json:"domain"`
 			Site   int  `json:"site"`
-		}{!now.NoGrey, !now.NoLists, now.Limits.Box, now.Limits.Domain, now.Limits.Site}
+			List   int  `json:"list"`
+		}{!now.NoGrey, !now.NoLists, now.Limits.Box, now.Limits.Domain, now.Limits.Site, now.Limits.List}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
 		return said("Saved.", "Kaydedildi."), r.P.ChangeMailServer(r.Request.Context(), r.U, x.ID, "mail.switches", "", func(s *panel.MailServer) error {
 			s.NoGrey, s.NoLists = !in.Grey, !in.Lists
-			s.Limits.Box, s.Limits.Domain, s.Limits.Site = in.Box, in.Domain, in.Site
+			s.Limits.Box, s.Limits.Domain, s.Limits.Site, s.Limits.List = in.Box, in.Domain, in.Site, in.List
 			return nil
 		})
 	})

@@ -104,6 +104,10 @@ func main() {
 		err = engine.Serve(ctx)
 	case "sendmail":
 		err = sendmail(os.Args[2:])
+	case "list-letter":
+		os.Exit(listLetter(os.Args[2:]))
+	case "list-people":
+		err = listPeople()
 	case "setup":
 		err = setup(ctx, f)
 	case "join":

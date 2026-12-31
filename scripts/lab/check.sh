@@ -54,7 +54,19 @@ g accounts add info@lab.test --role customer --name Info --account info --invite
 g mail box gone@lab.test --password Kutu-Parola-2026x >/dev/null; late gone-box selam sh -c "printf 'Subject: selam\n\neski\n' | gockpit sendmail -f info@lab.test gone@lab.test; sleep 2; doveadm fetch -u gone@lab.test hdr mailbox INBOX"
 ok gone-remove "" g mail remove gone@lab.test --yes; bad gone-files test -e /var/vmail/lab.test/gone; ok others-stay "" test -d /var/vmail/lab.test/info
 printf 'Subject: uzak\n\nx\n' | gockpit sendmail -f info@lab.test biri@uzak.invalid.lab; ok queue "" g mail queue; ok queue-empty Deleted g mail queue empty
-for w in apache openlitespeed nginx; do g web $w >/tmp/web 2>&1; late "$w-autoconfig" "<username>%EMAILADDRESS%" page autoconfig.lab.test /mail/config-v1.1.xml; done
+# dav METHOD PATH [CURL...]: a calendar program of info@lab.test; the last line is the number of the answer
+dav() { local m=$1 p=$2; shift 2; curl -sk -m 25 -w '\n%{http_code}\n' --resolve webmail.lab.test:443:127.0.0.1 -X "$m" -u "${WHO:-info}@lab.test:Kutu-Parola-2026x" "$@" "https://webmail.lab.test/dav/$p"; }
+CAL=; [ -e /opt/gockpit/dav/now ] && CAL=calendars/info@lab.test/calendar || echo "     no calendars: they need PHP 8.2 or newer"
+for w in apache openlitespeed nginx; do g web $w >/tmp/web 2>&1; late "$w-autoconfig" "<username>%EMAILADDRESS%" page autoconfig.lab.test /mail/config-v1.1.xml
+	[ $CAL ] && { late $w-calendar 207 dav PROPFIND $CAL/ -H 'Depth: 1'; ok $w-calendar-sync "sync-token" dav REPORT $CAL/ -H 'Content-Type: text/xml' -d '<sync-collection xmlns="DAV:"><sync-token/><sync-level>1</sync-level><prop><getetag/></prop></sync-collection>'; }
+done
+if [ $CAL ]; then
+	printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:u1\r\nDTSTAMP:20270101T100000Z\r\nDTSTART:20270105T100000Z\r\nSUMMARY:Toplanti\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' > /tmp/e.ics; printf 'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:k1\r\nFN:Can\r\nEND:VCARD\r\n' > /tmp/k.vcf
+	ok calendar-write 201 dav PUT $CAL/u1.ics -T /tmp/e.ics; ok calendar-read Toplanti dav GET $CAL/u1.ics; ok contact-write 201 dav PUT addressbooks/info@lab.test/contacts/k1.vcf -T /tmp/k.vcf
+	others() { WHO=admin dav GET $CAL/u1.ics | grep Toplanti; }; bad calendar-of-others others
+	ok calendar-password 401 curl -sk -o /dev/null -w '%{http_code}' --resolve webmail.lab.test:443:127.0.0.1 -u info@lab.test:falsch https://webmail.lab.test/dav/; ok calendar-find /dav/ curl -sk -o /dev/null -w '%{redirect_url}' --resolve webmail.lab.test:443:127.0.0.1 https://webmail.lab.test/.well-known/caldav
+	bad calendar-not-readable runuser -u ali -- ls /var/lib/gockpit-webmail/dav
+fi
 ok apple-profile "info@lab.test" page webmail.lab.test "/apple.mobileconfig?email=info@lab.test"; ok setup-page IMAP page webmail.lab.test /setup; bad door-stranger runuser -u ali -- curl -s -m 5 http://127.0.0.1:8087/setup
 link=$(g mail open info@lab.test | grep -o 'https://.*'); ok webmail "signed in as info@lab.test" bash /root/lab/webmail.sh "$link"; bad webmail-twice bash /root/lab/webmail.sh "$link"
 g mail box kural@lab.test --password Kutu-Parola-2026x >/dev/null; ok filter "" g mail filter kural@lab.test --in subject --has Fatura --folder Muhasebe; ok spam-block "" g mail spam kural@lab.test --block kotu.test
@@ -64,6 +76,11 @@ late filter-folder "Fatura 12" doveadm fetch -u kural@lab.test hdr mailbox Muhas
 bad address-of-others mailed info@lab.test info@lab.test Sahte; bad past-the-limit runuser -u ali -- sh -c "printf 'Subject: x\n\nx\n' | /usr/sbin/sendmail info@lab.test"
 ok sending ali g mail sending; ok trace "went into the spam folder" g mail trace x@kotu.test
 ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
+g mail list haber@lab.test --title "Kahve haberleri" --owners info@lab.test --news >/dev/null; ok list-people "2 new" g mail people haber@lab.test --add kural@lab.test,admin@lab.test
+# posted TO SUBJECT: info@lab.test writes, signed in
+posted() { printf "From: info@lab.test\nTo: $1\nSubject: $2\n\nmerhaba\n" | curl -sk -m 30 --url smtps://127.0.0.1:465 --user info@lab.test:Kutu-Parola-2026x --mail-from info@lab.test --mail-rcpt "$1" -T -; }
+ok list-write "" posted haber@lab.test Acilis; late list-got "List-Id: Kahve haberleri" doveadm fetch -u kural@lab.test hdr mailbox INBOX; late list-got-too "Subject: Acilis" doveadm fetch -u admin@lab.test hdr mailbox INBOX
+bad list-hidden runuser -u ali -- ls /var/lib/gockpit-lists/lab.test; ok list-remove "" g mail unlist haber@lab.test --yes; bad list-files test -e /var/lib/gockpit-lists/lab.test/haber
 late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
 
 part "cache, waf, commands, logs"

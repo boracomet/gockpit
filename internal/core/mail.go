@@ -23,12 +23,13 @@ type MailState struct {
 }
 
 type MailDomain struct {
-	ID      int64     `json:"id"`
-	Name    string    `json:"name"`
-	Account string    `json:"account,omitempty"` // the user of the system it belongs to
-	Spam    SpamRules `json:"spam,omitzero"`     // for mailboxes that say nothing themselves
-	Ways    MailWays  `json:"ways,omitzero"`
-	Lang    string    `json:"lang,omitempty"` // of its owner, for what the server writes by itself
+	ID      int64      `json:"id"`
+	Name    string     `json:"name"`
+	Account string     `json:"account,omitempty"` // the user of the system it belongs to
+	Spam    SpamRules  `json:"spam,omitzero"`     // for mailboxes that say nothing themselves
+	Ways    MailWays   `json:"ways,omitzero"`
+	Lists   []MailList `json:"lists,omitempty"`
+	Lang    string     `json:"lang,omitempty"` // of its owner, for what the server writes by itself
 }
 
 // MailSwitches are for the whole server.
@@ -60,7 +61,8 @@ type MailLimits struct {
 	Box    int            `json:"box,omitempty"`
 	Domain int            `json:"domain,omitempty"`
 	Site   int            `json:"site,omitempty"`
-	Own    map[string]int `json:"own,omitempty"` // for single senders: box:ada@example.com, domain:example.com, site:12, account:ada
+	List   int            `json:"list,omitempty"` // all mailing lists of a domain together
+	Own    map[string]int `json:"own,omitempty"`  // for single senders: box:ada@example.com, domain:example.com, site:12, account:ada, list:example.com
 }
 
 // The usual numbers. Nobody writes to so many people by hand, and a mailing list has its own way.
@@ -68,6 +70,7 @@ const (
 	BoxLimit    = 200
 	DomainLimit = 400
 	SiteLimit   = 200
+	ListLimit   = 1000
 )
 
 // Of returns the limit of a sender.
@@ -80,11 +83,13 @@ func (l MailLimits) Of(key string) int {
 		return cmp.Or(l.Box, BoxLimit)
 	case "domain":
 		return cmp.Or(l.Domain, DomainLimit)
+	case "list":
+		return cmp.Or(l.List, ListLimit)
 	}
 	return cmp.Or(l.Site, SiteLimit)
 }
 
-var reSender = regexp.MustCompile(`^(box|domain|site|account):[a-z0-9._+=@-]{1,250}$`)
+var reSender = regexp.MustCompile(`^(box|domain|site|account|list):[a-z0-9._+=@-]{1,250}$`)
 
 func (l *MailLimits) Check() error {
 	small := func(field string, n int) error {
