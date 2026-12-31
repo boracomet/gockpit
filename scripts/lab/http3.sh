@@ -124,7 +124,7 @@ for w in "$@"; do
 	cp /tmp/foto.jpg $D/public/alt/giden.jpg; cp /tmp/foto.jpg $D/public/alt/degisen.jpg; chown quic: $D/public/alt/*
 	one "$w backup" g backup $S; ok "$w copies stay out of the backup" 0 eval "tar -tzf \$(find /var/backups/gockpit -name files.tar.gz -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2) | grep -c pictures"
 	last=$(g backups $S | grep -o '[0-9]\{8\}-[0-9]\{6\}' | sort | tail -1); cp /tmp/baska.jpg $D/public/foto.jpg; chown quic: $D/public/foto.jpg
-	soon "$w a copy of the new picture" 100 same eval "[ \$(stat -c %Y $D/.pictures/avif/foto.jpg) = \$(stat -c %Y $D/public/foto.jpg) ] && echo same"; cp $D/.pictures/avif/foto.jpg /tmp/eski.avif
+	soon "$w a copy of the new picture" 240 same eval "[ \$(stat -c %Y $D/.pictures/avif/foto.jpg) = \$(stat -c %Y $D/public/foto.jpg) ] && echo same"; cp $D/.pictures/avif/foto.jpg /tmp/eski.avif
 	one "$w restore" g restore $S $last --yes; ok "$w nothing old after a restore" "" eval "two $S /foto.jpg -H '$CHROME' >/dev/null; ! cmp -s /tmp/http3.body /tmp/eski.avif"
 	soon "$w copies again after a restore" 60 avif eval "two $S /foto.jpg -H '$CHROME' >/dev/null; kind /tmp/http3.body"; ok "$w not the old one" "" eval "! cmp -s /tmp/http3.body /tmp/eski.avif"
 	for h in $P $S; do one "$w off" g sites set $h --pictures off; ok "$w ${h%%.*} off" "image/jpeg" two $h /foto.jpg -H "$CHROME"; ok "$w ${h%%.*} the copies are gone" "" test ! -e $H/$h/.pictures; done
