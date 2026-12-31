@@ -35,7 +35,7 @@ type backupPage struct {
 	Backups []panel.Snap     `json:"backups"`
 	Copies  []panel.Copy     `json:"copies"`
 	Plan    panel.BackupPlan `json:"plan"`
-	Places  []panel.Place    `json:"places"`
+	Places  []panel.Depot    `json:"places"`
 	All     []panel.VaultRow `json:"all"`
 }
 
@@ -292,18 +292,18 @@ func backupWhen(c *cmd) error {
 	return c.done(c.Post(c, "/backups/plan", map[string]any{"user": user, "when": plan.When, "keep": plan.Keep, "standard": c.on("standard")}))
 }
 
-type placesPage struct {
-	Places []panel.Place      `json:"places"`
-	Others []panel.Place      `json:"others"`
+type depotsPage struct {
+	Places []panel.Depot      `json:"places"`
+	Others []panel.Depot      `json:"others"`
 	Below  []panel.User       `json:"below"`
 	Copies []panel.Copy       `json:"copies"`
 	Panel  *panel.PanelBackup `json:"panel"`
 }
 
-func (c *cmd) places() (out placesPage, err error) { return out, c.Get(c, "/backups/places", &out) }
+func (c *cmd) depots() (out depotsPage, err error) { return out, c.Get(c, "/backups/places", &out) }
 
 func backupPlaces(c *cmd) error {
-	all, err := c.places()
+	all, err := c.depots()
 	if err != nil {
 		return err
 	}
@@ -341,8 +341,8 @@ func backupPlaces(c *cmd) error {
 }
 
 // placeOf finds one of the own places by its name or number.
-func (c *cmd) placeOf(name string) (p panel.Place, all placesPage, err error) {
-	if all, err = c.places(); err != nil {
+func (c *cmd) placeOf(name string) (p panel.Depot, all depotsPage, err error) {
+	if all, err = c.depots(); err != nil {
 		return p, all, err
 	}
 	for _, p := range all.Places {
@@ -354,7 +354,7 @@ func (c *cmd) placeOf(name string) (p panel.Place, all placesPage, err error) {
 }
 
 // fill puts what was written at the command line into a place and leaves the rest as it is.
-func (f flags) fill(p *panel.Place) error {
+func (f flags) fill(p *panel.Depot) error {
 	for name, at := range map[string]*string{"name": &p.Name, "endpoint": &p.Endpoint, "bucket": &p.Bucket, "region": &p.Region, "host": &p.Host, "path": &p.Path, "user": &p.User, "password": &p.Password, "when": &p.When} {
 		if f.on(name) {
 			*at = f.get(name)
@@ -380,7 +380,7 @@ func (f flags) fill(p *panel.Place) error {
 	return nil
 }
 
-func (f flags) place(kind string) (p panel.Place, err error) {
+func (f flags) place(kind string) (p panel.Depot, err error) {
 	p.Kind, p.Place.Kind = kind, kind
 	if err := f.fill(&p); err != nil {
 		return p, err
@@ -392,7 +392,7 @@ func (f flags) place(kind string) (p panel.Place, err error) {
 }
 
 // share reads all, none or some e-mail addresses.
-func (c *cmd) share(p *panel.Place, below []panel.User) error {
+func (c *cmd) share(p *panel.Depot, below []panel.User) error {
 	if !c.on("share") {
 		return nil
 	}
@@ -418,7 +418,7 @@ func backupPlaceAdd(c *cmd) error {
 	if err != nil {
 		return err
 	}
-	all, err := c.places()
+	all, err := c.depots()
 	if err != nil {
 		return err
 	}

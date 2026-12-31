@@ -34,7 +34,7 @@ func (s *Server) backups() {
 		if out["plan"], err = r.P.PlanOf(ctx, &t); err != nil {
 			return nil, err
 		}
-		if out["places"], err = r.P.Places(ctx, r.U, &v); err != nil {
+		if out["places"], err = r.P.Depots(ctx, r.U, &v); err != nil {
 			return nil, err
 		}
 		if out["sites"], err = r.P.Sites(ctx, r.U, t.ID); err != nil {
@@ -148,7 +148,7 @@ func (s *Server) backups() {
 		if err != nil {
 			return nil, err
 		}
-		places, err := r.P.Places(ctx, r.U, &v)
+		places, err := r.P.Depots(ctx, r.U, &v)
 		return gin.H{"vault": v, "backups": snaps, "places": places}, err
 	})
 
@@ -166,7 +166,7 @@ func (s *Server) backups() {
 		if err != nil {
 			return nil, err
 		}
-		places, err := r.P.Places(ctx, r.U, &v)
+		places, err := r.P.Depots(ctx, r.U, &v)
 		if err != nil {
 			return nil, err
 		}
@@ -175,7 +175,7 @@ func (s *Server) backups() {
 
 	s.get(anyone, "/backups/places", "backup-places", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		own, others, err := r.P.MyPlaces(ctx, r.U)
+		own, others, err := r.P.MyDepots(ctx, r.U)
 		if err != nil {
 			return nil, err
 		}
@@ -198,11 +198,11 @@ func (s *Server) backups() {
 		return out, err
 	})
 	s.do(anyone, "/backups/places", func(r *req) (*Done, error) {
-		var in panel.Place
+		var in panel.Depot
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		_, print, err := r.P.SavePlace(r.Request.Context(), r.U, in)
+		_, print, err := r.P.SaveDepot(r.Request.Context(), r.U, in)
 		if err != nil {
 			return nil, err
 		}
@@ -217,11 +217,11 @@ func (s *Server) backups() {
 	// Programs send only what shall change.
 	s.do(anyone, "/backups/places/:id", func(r *req) (*Done, error) {
 		ctx := r.Request.Context()
-		own, _, err := r.P.MyPlaces(ctx, r.U)
+		own, _, err := r.P.MyDepots(ctx, r.U)
 		if err != nil {
 			return nil, err
 		}
-		i := slices.IndexFunc(own, func(pl panel.Place) bool { return pl.ID == r.id() })
+		i := slices.IndexFunc(own, func(pl panel.Depot) bool { return pl.ID == r.id() })
 		if i < 0 {
 			return nil, core.ErrNotFound
 		}
@@ -234,14 +234,14 @@ func (s *Server) backups() {
 			in.With = own[i].With
 		}
 		in.ID = own[i].ID
-		_, _, err = r.P.SavePlace(ctx, r.U, in)
+		_, _, err = r.P.SaveDepot(ctx, r.U, in)
 		return said("Saved.", "Kaydedildi."), err
 	})
 	s.do(anyone, "/backups/places/:id/test", func(r *req) (*Done, error) {
-		return said("It works. A small backup went there and back.", "Çalışıyor. Küçük bir yedek gidip geri geldi."), r.P.TestPlace(r.Request.Context(), r.U, r.id())
+		return said("It works. A small backup went there and back.", "Çalışıyor. Küçük bir yedek gidip geri geldi."), r.P.TestDepot(r.Request.Context(), r.U, r.id())
 	})
 	s.do(anyone, "/backups/places/:id/remove", func(r *req) (*Done, error) {
-		return said("Taken out. What lies there stays there.", "Çıkarıldı. Oradaki yedekler yerinde duruyor."), r.P.RemovePlace(r.Request.Context(), r.U, r.id())
+		return said("Taken out. What lies there stays there.", "Çıkarıldı. Oradaki yedekler yerinde duruyor."), r.P.RemoveDepot(r.Request.Context(), r.U, r.id())
 	})
 	s.do(admin, "/backups/standard", func(r *req) (*Done, error) {
 		var in panel.BackupPlan

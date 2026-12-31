@@ -47,7 +47,7 @@ func (p *Panel) PanelBackup(ctx context.Context, u *User) (b PanelBackup, err er
 		return b, core.ErrDenied
 	}
 	b.On, b.Copies = p.panelPassword(ctx) != "", []Copy{}
-	places, err := p.openPlaces(ctx)
+	places, err := p.openDepots(ctx)
 	for _, pl := range places {
 		var c Copy
 		_ = json.Unmarshal([]byte(p.Setting(ctx, "backup:panel:"+itoa(pl.ID))), &c)
@@ -72,7 +72,7 @@ func (p *Panel) NewPanelPassword(ctx context.Context, u *User) (string, error) {
 		if err := p.copyPanel(ctx, log); err != nil || old == "" {
 			return err
 		}
-		places, err := p.openPlaces(ctx)
+		places, err := p.openDepots(ctx)
 		if err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ func (p *Panel) copyPanel(ctx context.Context, log func(string)) error {
 	if word == "" {
 		return errNoPassword
 	}
-	places, err := p.openPlaces(ctx)
+	places, err := p.openDepots(ctx)
 	if err != nil {
 		return err
 	}
@@ -277,7 +277,7 @@ func (p *Panel) savePanel(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	places, err := p.openPlaces(ctx)
+	places, err := p.openDepots(ctx)
 	if err != nil {
 		return
 	}

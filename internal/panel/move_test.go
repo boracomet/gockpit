@@ -27,7 +27,7 @@ type two struct {
 	defne int64
 }
 
-func start(t *testing.T) *two {
+func startTwo(t *testing.T) *two {
 	t.Helper()
 	l, err := live.Start(context.Background(), 8443)
 	if err != nil {
@@ -103,8 +103,8 @@ func lastSites(e *stand.Engine) map[string]core.Site {
 	return out
 }
 
-func TestMove(t *testing.T) {
-	x := start(t)
+func TestMoveAccount(t *testing.T) {
+	x := startTwo(t)
 	p := x.Panel
 	if task := x.end(p.Move(t.Context(), x.boss, x.defne, x.id)); task.State != "done" {
 		t.Fatalf("%s %+v", task.Log, task.Error)
@@ -164,7 +164,7 @@ func TestMove(t *testing.T) {
 
 // When the new server fails, everything goes on where it was, and nothing stays on the new one.
 func TestMoveFails(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	tries := 0
 	x.other.On("vault.database", func(json.RawMessage) (any, error) {
 		if tries++; tries > 2 { // the first round works, the last one does not
@@ -191,7 +191,7 @@ func TestMoveFails(t *testing.T) {
 
 // A panel that stopped in the middle of a move puts things right when it runs again.
 func TestMoveBreaksOff(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	if _, err := x.Panel.DB.Exec(`INSERT INTO moves (user, source, target, at, state) VALUES (?, 1, ?, 0, 'away')`, x.defne, x.id); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestMoveBreaksOff(t *testing.T) {
 }
 
 func TestMoveIsForAdministrators(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	var id int64
 	if err := x.Panel.DB.QueryRow(`SELECT id FROM users WHERE email = 'ege@ajans.example'`).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -224,7 +224,7 @@ func TestMoveIsForAdministrators(t *testing.T) {
 
 // Names and the tunnel at Cloudflare go along, and only visitors who come through it are let in on both servers.
 func TestMoveTakesCloudflare(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	p := x.Panel
 	add := func(domain string, only, tunnel bool) {
 		t.Helper()

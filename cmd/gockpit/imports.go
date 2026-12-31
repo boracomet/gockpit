@@ -29,8 +29,8 @@ type importPage struct {
 	Person panel.User        `json:"person"`
 }
 
-// forWhom is the account an import belongs to: --user, or whoever calls.
-func (c *cmd) forWhom() (int64, error) {
+// ofWhom is the account an import belongs to: --user, or whoever calls.
+func (c *cmd) ofWhom() (int64, error) {
 	if !c.on("user") {
 		return 0, nil
 	}
@@ -60,7 +60,7 @@ func imports(c *cmd) error {
 }
 
 func importFile(c *cmd) error {
-	user, err := c.forWhom()
+	user, err := c.ofWhom()
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func importFile(c *cmd) error {
 }
 
 func importFrom(c *cmd) error {
-	user, err := c.forWhom()
+	user, err := c.ofWhom()
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func importFrom(c *cmd) error {
 }
 
 func importDump(c *cmd) error {
-	user, err := c.forWhom()
+	user, err := c.ofWhom()
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func (c *cmd) importOf(user int64) (*panel.Import, error) {
 }
 
 func importShow(c *cmd) error {
-	user, err := c.forWhom()
+	user, err := c.ofWhom()
 	if err != nil {
 		return err
 	}
@@ -189,7 +189,7 @@ func (c *cmd) tellFound(user int64) error {
 }
 
 func importStart(c *cmd) error {
-	user, err := c.forWhom()
+	user, err := c.ofWhom()
 	if err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func importStart(c *cmd) error {
 }
 
 func importDrop(c *cmd) error {
-	user, err := c.forWhom()
+	user, err := c.ofWhom()
 	if err != nil {
 		return err
 	}

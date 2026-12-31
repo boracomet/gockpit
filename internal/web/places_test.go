@@ -12,11 +12,11 @@ import (
 	"github.com/boracomet/gockpit/internal/stand"
 )
 
-type placesPage struct{ Places, Others []panel.Place }
+type depotsPage struct{ Places, Others []panel.Depot }
 
-func (p person) place(name string) panel.Place {
+func (p person) place(name string) panel.Depot {
 	p.Helper()
-	var all placesPage
+	var all depotsPage
 	p.json("GET", "/backups/places", "", &all)
 	for _, x := range append(all.Places, all.Others...) {
 		if x.Name == name {
@@ -24,7 +24,7 @@ func (p person) place(name string) panel.Place {
 		}
 	}
 	p.Fatalf("there is no place %q: %+v", name, all)
-	return panel.Place{}
+	return panel.Depot{}
 }
 
 // at is the address of the newest own backup at a place.
@@ -72,7 +72,7 @@ func TestOwnPlaces(t *testing.T) {
 	boss.send("/backups/places", s3("Bayi deposu", "http://10.9.8.7:9000", `,"shared":"some","with":[`+jsonID(sahil)+`]`))
 	boss.send("/backups/places", s3("Yalnız biz", "https://yalniz.gizli.example", `,"shared":"none"`))
 	defer func() { // the other tests know only the server itself
-		var all placesPage
+		var all depotsPage
 		boss.json("GET", "/backups/places", "", &all)
 		for _, x := range all.Places {
 			if x.ID != 1 {
@@ -88,7 +88,7 @@ func TestOwnPlaces(t *testing.T) {
 		want string
 	}{"deniz": {deniz, "Bayi deposu,Bu sunucu,Sahil S3,Storage"}, "kumsal": {kumsal, "Bayi deposu,Bu sunucu,Storage"}, "uzak": {enter(t, "uzak@bayi.example"), "Bu sunucu,Storage"}} {
 		var raw json.RawMessage
-		var all placesPage
+		var all depotsPage
 		x.p.json("GET", "/backups/places", "", &raw)
 		_ = json.Unmarshal(raw, &all)
 		for _, w := range strings.Split(x.want, ",") {
@@ -283,7 +283,7 @@ func TestMCPBackups(t *testing.T) {
 	must("plan_backups", map[string]any{"standard": true})
 
 	must("add_backup_place", map[string]any{"kind": "s3", "name": "Yapay depo", "endpoint": "https://depo.example", "bucket": "yedek", "user": "ANAHTAR-YAPAY", "password": "gizli-yapay-parola"})
-	var places struct{ Places []panel.Place }
+	var places struct{ Places []panel.Depot }
 	if err := json.Unmarshal([]byte(must("list_backup_places", nil)), &places); err != nil {
 		t.Fatal(err)
 	}

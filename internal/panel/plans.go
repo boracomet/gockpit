@@ -263,7 +263,7 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 	var procs, iops, io int
 	err := p.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sites WHERE user `+who+`), (SELECT count(*) FROM databases WHERE user `+who+`), (SELECT count(*) FROM mailboxes WHERE user `+who+`), (SELECT count(*) FROM ftp WHERE user `+who+`),
 		(SELECT count(*) FROM jobs WHERE user `+who+`), (SELECT count(*) FROM users WHERE parent = ?1), (SELECT COALESCE(sum(disk),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(memory),0) FROM usage WHERE user `+who+`),
-		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(bytes),0) FROM traffic WHERE user `+who+` AND day >= ?2), (SELECT count(*) FROM places WHERE owner `+who+`)`, u.ID, p.month()+"-01").Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io, &traffic, &targets)
+		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(bytes),0) FROM traffic WHERE user `+who+` AND day >= ?2), (SELECT count(*) FROM depots WHERE owner `+who+`)`, u.ID, p.month()+"-01").Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io, &traffic, &targets)
 	if err != nil {
 		return nil, err
 	}

@@ -119,14 +119,14 @@ func (e *Engine) vault() {
 	add(e, "vault.mail", func(ctx context.Context, in mailArgs, log func(string)) (any, error) {
 		return nil, restoreMail(ctx, in)
 	})
-	add(e, "vault.open", func(ctx context.Context, in ticket, _ func(string)) (any, error) {
+	add(e, "vault.open", func(ctx context.Context, in pass, _ func(string)) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
 		in.until = time.Now().Add(time.Minute)
 		word := core.Secret(20)
 		tickets.Range(func(k, v any) bool {
-			if time.Now().After(v.(ticket).until) {
+			if time.Now().After(v.(pass).until) {
 				tickets.Delete(k)
 			}
 			return true
@@ -286,7 +286,7 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 			return err
 		}
 		for _, f := range []string{certDir(x.ID) + "/key.pem", certDir(x.ID) + "/full.pem", siteEtc(x.ID) + keyFile, siteEtc(x.ID) + keyFile + ".pub"} {
-			if err := copyFile(f, to+"/"+filepath.Base(f)); err != nil {
+			if err := copyPlain(f, to+"/"+filepath.Base(f)); err != nil {
 				return err
 			}
 		}
@@ -297,7 +297,7 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 			return core.ErrDenied
 		}
 		for _, ext := range []string{".key", ".txt"} {
-			if err := copyFile(dkimDir+"/"+name+ext, dir+"/dkim/"+name+ext); err != nil {
+			if err := copyPlain(dkimDir+"/"+name+ext, dir+"/dkim/"+name+ext); err != nil {
 				return err
 			}
 		}
@@ -309,7 +309,7 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 		}
 		keys, _ := filepath.Glob(bindKeys + "/K" + name + ".+*")
 		for _, k := range keys {
-			if err := copyFile(k, dir+"/dnssec/"+filepath.Base(k)); err != nil {
+			if err := copyPlain(k, dir+"/dnssec/"+filepath.Base(k)); err != nil {
 				return err
 			}
 		}
@@ -319,8 +319,8 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 
 const bindKeys = "/var/cache/bind"
 
-// copyFile copies a small file of the system. One that is not there is no problem.
-func copyFile(from, to string) error {
+// copyPlain copies a small file of the system. One that is not there is no problem.
+func copyPlain(from, to string) error {
 	raw, err := os.ReadFile(from)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -891,14 +891,14 @@ func testPlace(ctx context.Context, r Repo) (any, error) {
 
 // Streams. The panel asks for a word first, because the way to a backup holds passwords and an address must not.
 
-type ticket struct {
+type pass struct {
 	Source
 	Path  string // what to send
 	Put   bool   // or take: a file for a new backup
 	until time.Time
 }
 
-func (t *ticket) check() error {
+func (t *pass) check() error {
 	if t.Put {
 		return t.Repo.check()
 	}
@@ -907,12 +907,12 @@ func (t *ticket) check() error {
 
 var tickets sync.Map
 
-func takeTicket(r *http.Request, put bool) (ticket, error) {
+func takeTicket(r *http.Request, put bool) (pass, error) {
 	v, ok := tickets.LoadAndDelete(r.URL.Query().Get("ticket"))
-	if !ok || v.(ticket).Put != put || time.Now().After(v.(ticket).until) {
-		return ticket{}, core.ErrNotFound
+	if !ok || v.(pass).Put != put || time.Now().After(v.(pass).until) {
+		return pass{}, core.ErrNotFound
 	}
-	return v.(ticket), nil
+	return v.(pass), nil
 }
 
 // vaultGet sends one file as it is, a folder as .tar.gz.

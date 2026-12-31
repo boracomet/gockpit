@@ -16,8 +16,8 @@ import (
 func places(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
 	l := c.Locale
 	var all struct {
-		Places []panel.Place `json:"places"`
-		Others []panel.Place `json:"others"`
+		Places []panel.Depot `json:"places"`
+		Others []panel.Depot `json:"others"`
 		Below  []panel.User  `json:"below"`
 		Copies []panel.Copy  `json:"copies"`
 		Most   int           `json:"most"`
@@ -25,7 +25,7 @@ func places(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 	if err := c.Get(ctx, "/backups/places", &all); err != nil {
 		return nil, nil, nil, err
 	}
-	state := func(p panel.Place) (string, bool) {
+	state := func(p panel.Depot) (string, bool) {
 		if p.Over {
 			return core.T("more than the package allows", "paketin izin verdiğinden fazla").In(l), true
 		}
@@ -40,7 +40,7 @@ func places(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		return core.T("on", "açık").In(l), false
 	}
 	var rows []row
-	add := func(p panel.Place, acts ...action) {
+	add := func(p panel.Depot, acts ...action) {
 		say, bad := state(p)
 		times := p.When
 		if p.Keep > 0 {
@@ -48,7 +48,7 @@ func places(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		}
 		rows = append(rows, row{cells: []string{p.Title(l), p.Kind, times, say}, bad: bad, acts: acts})
 	}
-	save := func(p panel.Place) func(context.Context, map[string]string) (api.Done, error) {
+	save := func(p panel.Depot) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, v map[string]string) (api.Done, error) {
 			if err := fillPlace(&p, v, all.Below, l); err != nil {
 				return api.Done{}, err
@@ -56,7 +56,7 @@ func places(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 			return c.Post(ctx, "/backups/places", p)
 		}
 	}
-	times := func(p panel.Place) []field {
+	times := func(p panel.Depot) []field {
 		return []field{
 			{key: "when", label: core.T("When", "Ne zaman"), value: p.When, hint: core.T("Empty: with the other backups. never: only by hand. Or like 0 3 * * 1", "Boş: diğer yedeklerle birlikte. never: yalnızca elle. Ya da 0 3 * * 1 gibi")},
 			{key: "keep", label: core.T("How many stay", "Kaç tanesi kalsın"), value: strconv.Itoa(p.Keep), hint: core.T("0: as many as of the other backups", "0: diğer yedekler kadar")},
@@ -79,7 +79,7 @@ func places(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		add(p)
 	}
 	head := []string{core.T("place", "yer").In(l), core.T("kind", "tür").In(l), core.T("times", "zaman").In(l), core.T("state", "durum").In(l)}
-	admin := slices.ContainsFunc(all.Places, func(p panel.Place) bool { return p.ID == 1 })
+	admin := slices.ContainsFunc(all.Places, func(p panel.Depot) bool { return p.ID == 1 })
 	if all.Most == 0 && !admin {
 		return head, rows, nil, nil
 	}
@@ -99,7 +99,7 @@ func places(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 		{key: "key", label: core.T("Key file", "Anahtar dosyası"), hint: core.T("Where it lies. For Google, and for SFTP without a password", "Dosyanın yolu. Google için ve parolasız SFTP için")},
 		{key: "path", label: core.T("Folder", "Klasör")},
 	}
-	first := panel.Place{Shared: "none"}
+	first := panel.Depot{Shared: "none"}
 	if admin {
 		first.Shared = "all"
 	}
@@ -109,7 +109,7 @@ func places(ctx context.Context, c *api.Client) ([]string, []row, []action, erro
 	return head, rows, []action{{title: core.T("New place", "Yeni yer"), fields: append(fields, times(first)...), do: save(first)}}, nil
 }
 
-func fillPlace(p *panel.Place, v map[string]string, below []panel.User, l string) error {
+func fillPlace(p *panel.Depot, v map[string]string, below []panel.User, l string) error {
 	for key, at := range map[string]*string{"kind": &p.Kind, "name": &p.Name, "endpoint": &p.Endpoint, "bucket": &p.Bucket, "region": &p.Region, "host": &p.Host, "user": &p.User, "password": &p.Password, "path": &p.Path, "when": &p.When} {
 		if s, ok := v[key]; ok {
 			*at = strings.TrimSpace(s)

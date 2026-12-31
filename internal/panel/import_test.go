@@ -20,7 +20,7 @@ func (x *two) defneSelf() *panel.User {
 }
 
 func TestImport(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	defne := x.defneSelf()
 	ctx := t.Context()
 	if task := x.end(x.Panel.ImportUpload(ctx, defne, 0, "/tmp/../cpmove-eski.tar.gz", "", strings.NewReader("archive"))); task.State != "done" {
@@ -91,7 +91,7 @@ func TestImport(t *testing.T) {
 
 // What a package has no room for is refused before anything is changed.
 func TestImportNeedsRoom(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	defne := x.defneSelf()
 	if _, err := x.Panel.DB.Exec(`UPDATE users SET limits = json_set(limits, '$.mailboxes', 1) WHERE id = ?`, x.defne); err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestImportNeedsRoom(t *testing.T) {
 }
 
 func TestImportAsksForTheDomain(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	defne := x.defneSelf()
 	x.Engine.On("import.open", func(raw json.RawMessage) (any, error) {
 		if !strings.Contains(string(raw), `"domain":"yeni-ev.example"`) {
@@ -137,7 +137,7 @@ func TestImportAsksForTheDomain(t *testing.T) {
 
 // Whose import it is, and what only administrators may do.
 func TestImportBorders(t *testing.T) {
-	x := start(t)
+	x := startTwo(t)
 	ctx := t.Context()
 	defne := x.defneSelf()
 	x.end(x.Panel.ImportUpload(ctx, defne, 0, "a.tar.gz", "", strings.NewReader("x")))
