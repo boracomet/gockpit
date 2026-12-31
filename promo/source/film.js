@@ -62,20 +62,21 @@ const look = (img, x, y, a, tag, ty) => { const e = el(3, `<div class="win" styl
   el(3, `<div class="tag">${tag}</div>`, x + 26, y + ty, t => { const u = spring(P(t, a + .4, 1)); return { o: P(t, a + .4, .2), s: lerp(.7, 1, u) } }); return e.querySelector('.dark') }
 const darks = [look('cp', X, 262, W.cp - .3, 'arranged like cPanel', -32), look('pl', X + 330, 540, W.pl - .15, 'arranged like Plesk', -32)]
 
-// ---- 4 memory: clouds that carry what each one asks for
+// ---- 4 memory: clouds that carry what a whole server takes while it rests
+const REST = { cpanel: 920, plesk: [500, 700], all: 256, own: 45 } // MB, fresh server without websites; where from: site/README.md
 el(4, '<h1>Now, memory</h1>', X, 96, show(Q.memory.at - .3))
-el(4, '<h2>The least each one asks for</h2>', X + 4, 204, show(Q.memory.at + .5))
-const MB = .2148, C2 = 'M0 60A44 44 0 0 1 44 14 62 62 0 0 1 160-6 48 48 0 0 1 244 20 38 38 0 0 1 246 96H44A40 40 0 0 1 0 60Z'
+el(4, '<h2>A fresh server at rest, no websites yet</h2>', X + 4, 204, show(Q.memory.at + .5))
+const MB = .46, C2 = 'M0 60A44 44 0 0 1 44 14 62 62 0 0 1 160-6 48 48 0 0 1 244 20 38 38 0 0 1 246 96H44A40 40 0 0 1 0 60Z'
 const load = (x, a, name, parts, sink) => { // a cloud, two ropes and what hangs on them
   let y = 0; const w = 236, sub = parts.map(([mb, txt, bg, when]) => { const h = mb * MB, r = { h, y, txt, bg, when, mb }; y += h + 8; return r })
-  const drop = t => sub.reduce((s, p) => s + sink * p.mb / 2048 * spring(P(t, p.when, 1.5)), 0)
+  const drop = t => sub.reduce((s, p) => s + sink * p.mb / REST.cpanel * spring(P(t, p.when, 1.5)), 0)
   el(4, `<svg width="300" height="130" viewBox="-6 -24 300 130" style="overflow:visible"><path d="${C2}" fill="#77818e"/><path d="M48 92V150M236 92V150" stroke="#77818e" stroke-width="5"/></svg>`, x - 30, 330, t => { const u = spring(P(t, a - .5, 1.2)); return { o: P(t, a - .5, .25), y: (1 - u) * -60 + drop(t) + 4 * Math.sin(t * 1.3 + x) } })
   sub.forEach(p => el(4, `<div class="block" style="width:${w}px;height:${p.h}px;background:${p.bg};font-size:${p.h > 150 ? 52 : 40}px;text-align:center;line-height:1.1">${p.txt}</div>`, x, 476 + p.y, t => { const u = spring(P(t, p.when, 1.1)); return { o: P(t, p.when, .15), y: (1 - u) * -90 + drop(t) + 4 * Math.sin(t * 1.3 + x) } }))
   el(4, `<div style="width:300px;text-align:center;font-size:38px;font-weight:700">${name}</div>`, x - 32, 284, show(a - .4)) }
-load(X + 60, W.mcp, 'cPanel', [[2048, '2 GB', '#b0b8c2', W.mcp + .75]], 40)
-load(X + 460, W.mpl, 'Plesk', [[1024, '1 GB', '#b0b8c2', W.mpl + .55], [1024, '<span>1 GB<br><span style="font-size:32px;font-weight:700">swap</span></span>', 'repeating-linear-gradient(135deg,#8b95a1 0 14px,#7d8793 14px 28px)', W.swap + .1]], 40)
-el(4, '<div class="small" style="width:1060px;font-size:22px">cPanel &amp; WHM and Plesk Obsidian for Linux: minimum RAM in their own documentation, 31 December 2026. Gockpit: our own test in a container with 512 MB and no swap, Debian 12, with nginx, MariaDB and WordPress.</div>', X, 985, show(W.mcp + 1))
-el(4, `<div style="font-size:44px;font-weight:800;color:#f3bd8c;white-space:nowrap">The panel itself: 58 MB</div>`, 1330, 176, show(W.wp + 1.2))
+load(X + 60, W.mcp, 'cPanel', [[REST.cpanel, `~${REST.cpanel} MB`, '#b0b8c2', W.mcp + .75]], 40)
+load(X + 460, W.mpl, 'Plesk', [[REST.plesk[0], `${REST.plesk[0]} MB`, '#b0b8c2', W.mpl + .55], [REST.plesk[1] - REST.plesk[0], `<span style="font-size:36px">to ${REST.plesk[1]} MB</span>`, 'repeating-linear-gradient(135deg,#8b95a1 0 14px,#7d8793 14px 28px)', W.more + .1]], 40)
+el(4, '<div class="small" style="width:1100px;font-size:22px">The whole server with its operating system. cPanel &amp; WHM and Plesk, with database and mail: adminbolt.com, February 2026, method not given. Gockpit with nginx, database and mail are added when needed: own measurement, 31 December 2026, Debian 13, 4 GB, total minus available.</div>', X, 972, show(W.mcp + 1))
+el(4, `<div style="font-size:44px;font-weight:800;color:#9cc0ec;white-space:nowrap">The panel itself: ${REST.own} MB</div>`, 1330, 176, show(W.own - .1))
 
 // ---- 5 people: from you to resellers to their customers, and to more servers
 el(5, '<h1>Your customers fly along</h1>', X, 96, show(Q.people.at - .3))
@@ -132,7 +133,7 @@ function plane(t, night) {
   let x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u), s = lerp(a[2], b[2], u), r = 0
   for (let k = 1; k < ids.length; k++) { const v = P(t, go[k] - .1, MV + .5); if (v > 0 && v < 1) { const h = Math.sin(Math.PI * v); x += (k % 2 ? -1 : 1) * 60 * Math.sin(2 * Math.PI * v); y -= (k % 2 ? 1 : -.7) * 95 * h; r += (k % 2 ? 9 : -9) * Math.sin(2 * Math.PI * v) } }
   if (t < 2.3) { const v = out(t / 2.3); x = lerp(-420, x, v); y = lerp(860, y, v) - 190 * Math.sin(Math.PI * v); s = lerp(5, s, v); r = lerp(-16, 0, v) } // from the lower left across the title
-  const heavy = spring(P(t, W.m512 + .1, 1.4)) * (1 - io(P(t, go[5], .5)))
+  const heavy = spring(P(t, W.rest + .1, 1.4)) * (1 - io(P(t, go[5], .5)))
   y += 9 * Math.sin(t * 1.55) + 5 * Math.sin(t * 2.7 + 1) + heavy * 12; r += 1.3 * Math.sin(t * 1.1)
   const e = t - (Q.end.end + 1.1); if (e > 0) { const v = Math.pow(cl(e / 2.6), 2.2); x += v * 900; y -= v * 760; r -= 14 * io(e / 1.2); s *= 1 - .35 * v }
   T(g('plane'), `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${r.toFixed(3)}) scale(${s.toFixed(4)}) translate(-32 -38)`)
@@ -146,8 +147,8 @@ function plane(t, night) {
   const w = k => Math.sin(t * 7 + k * 1.1) * k * .45; g('scarf').setAttribute('d', `M33 38.500Q26 ${36.500 + w(1)} 20 ${38 + w(2)}T7 ${36.500 + w(3)}L6 ${32.800 + w(3)}Q13 ${32.500 + w(2.500)} 20 ${34 + w(2)}T33 34Z`)
   g('paw').style.display = wave > .01 ? '' : 'none'; T(g('paw'), `rotate(${((1 - wave) * 70 + 12 * Math.sin(t * 9) * wave).toFixed(2)} 48.500 41)`)
   // what it carries in the scene about memory
-  const h = 512 * MB, o = P(t, W.m512, .15), d = (1 - spring(P(t, W.m512, 1.1))) * -70, off = P(t, go[5], .45), bx = x, by = y + 21 * s
-  g('rope').innerHTML = o > 0 && off < 1 ? `<g opacity="${o * (1 - off)}" transform="translate(${off * -260} ${off * 200}) rotate(${(1.6 * Math.sin(t * 1.9)).toFixed(2)} ${bx} ${by})"><path d="M${bx - 78} ${by - 30}V${by + 74 + d}M${bx + 78} ${by - 30}V${by + 74 + d}" stroke="#9cc0ec" stroke-width="5"/><rect x="${bx - 118}" y="${by + 72 + d}" width="236" height="${h}" rx="20" fill="#eba25f"/><text x="${bx}" y="${by + 72 + d + h / 2 + 17}" text-anchor="middle" font-family="G" font-weight="800" font-size="50" fill="#272b31">512 MB</text><text x="${bx}" y="${by + 72 + d + h + 56}" text-anchor="middle" font-family="G" font-weight="700" font-size="38" fill="#edeff2">Gockpit</text><text x="${bx}" y="${by + 72 + d + h + 98}" text-anchor="middle" font-family="G" font-weight="600" font-size="28" fill="#abb3be" opacity="${P(t, W.wp, .4)}">with WordPress and MariaDB</text></g>` : ''
+  const h = REST.all * MB, part = REST.own * MB * spring(P(t, W.own - .1, 1)), o = P(t, W.rest, .15), d = (1 - spring(P(t, W.rest, 1.1))) * -70, off = P(t, go[5], .45), bx = x, top = y + 21 * s + 72 + d
+  g('rope').innerHTML = o > 0 && off < 1 ? `<g opacity="${o * (1 - off)}" transform="translate(${off * -260} ${off * 200}) rotate(${(1.6 * Math.sin(t * 1.9)).toFixed(2)} ${bx} ${top - 72 - d})"><path d="M${bx - 78} ${top - 102 - d}V${top + 2}M${bx + 78} ${top - 102 - d}V${top + 2}" stroke="#9cc0ec" stroke-width="5"/><clipPath id="hold"><rect x="${bx - 118}" y="${top}" width="236" height="${h}" rx="20"/></clipPath><g clip-path="url(#hold)"><rect x="${bx - 118}" y="${top}" width="236" height="${h}" fill="#eba25f"/><rect x="${bx - 118}" y="${top + h - part}" width="236" height="${part + 1}" fill="#6f9fd6"/></g><text x="${bx}" y="${top + (h - part) / 2 + 17}" text-anchor="middle" font-family="G" font-weight="800" font-size="50" fill="#272b31">${REST.all} MB</text><text x="${bx}" y="${top + h + 56}" text-anchor="middle" font-family="G" font-weight="700" font-size="38" fill="#edeff2">Gockpit</text></g>` : ''
 }
 
 window.renderAt = t => {
