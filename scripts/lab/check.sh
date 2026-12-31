@@ -52,6 +52,8 @@ g accounts add info@lab.test --role customer --name Info --account info --invite
 g mail box gone@lab.test --password Kutu-Parola-2026x >/dev/null; late gone-box selam sh -c "printf 'Subject: selam\n\neski\n' | gockpit sendmail -f info@lab.test gone@lab.test; sleep 2; doveadm fetch -u gone@lab.test hdr mailbox INBOX"
 ok gone-remove "" g mail remove gone@lab.test --yes; bad gone-files test -e /var/vmail/lab.test/gone; ok others-stay "" test -d /var/vmail/lab.test/info
 printf 'Subject: uzak\n\nx\n' | gockpit sendmail -f info@lab.test biri@uzak.invalid.lab; ok queue "" g mail queue; ok queue-empty Deleted g mail queue empty
+for w in apache openlitespeed nginx; do g web $w >/tmp/web 2>&1; late "$w-autoconfig" "<username>%EMAILADDRESS%" page autoconfig.lab.test /mail/config-v1.1.xml; done
+ok apple-profile "info@lab.test" page webmail.lab.test "/apple.mobileconfig?email=info@lab.test"; ok setup-page IMAP page webmail.lab.test /setup; bad door-stranger runuser -u ali -- curl -s -m 5 http://127.0.0.1:8087/setup
 ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
 late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
 

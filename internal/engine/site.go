@@ -24,12 +24,17 @@ import (
 
 var acmeDir = brand.Lib + "-acme"
 
-func siteDir(s *core.Site) string { return filepath.Join(home(s.Account), "sites", s.Dir) }
-func siteEtc(id int64) string     { return fmt.Sprintf("%s/sites/%d", brand.Etc, id) }
-func siteRun(id int64) string     { return fmt.Sprintf("%s/site-%d", brand.Run, id) }
-func siteLog(id int64) string     { return fmt.Sprintf("%s/%d", brand.Log, id) }
-func siteNginx(id int64) string   { return fmt.Sprintf("%s/nginx/%d.conf", brand.Etc, id) }
-func certDir(id int64) string     { return fmt.Sprintf("%s/certs/%d", brand.Etc, id) }
+func siteDir(s *core.Site) string {
+	if s.ID <= 0 { // a door has no files, but some web servers want to see a folder
+		return brand.Etc + "/pages"
+	}
+	return filepath.Join(home(s.Account), "sites", s.Dir)
+}
+func siteEtc(id int64) string   { return fmt.Sprintf("%s/sites/%d", brand.Etc, id) }
+func siteRun(id int64) string   { return fmt.Sprintf("%s/site-%d", brand.Run, id) }
+func siteLog(id int64) string   { return fmt.Sprintf("%s/%d", brand.Log, id) }
+func siteNginx(id int64) string { return fmt.Sprintf("%s/nginx/%d.conf", brand.Etc, id) }
+func certDir(id int64) string   { return fmt.Sprintf("%s/certs/%d", brand.Etc, id) }
 func webFiles(id int64) []string {
 	return []string{siteNginx(id), fmt.Sprintf("%s/apache/sites/%d.conf", brand.Etc, id)}
 }
@@ -59,6 +64,7 @@ func render(t *template.Template, data any) (string, error) {
 type steps struct {
 	undo    []func()
 	changed map[string]bool
+	after   []string // folders to delete once the change stands
 }
 
 func (s *steps) put(path, content string, mode os.FileMode) error {
@@ -354,6 +360,9 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 	}
 	s.Web = want
 	if err := save("sites", siteName(s.ID), s); err != nil {
+		return err
+	}
+	if err := e.moveDoors(ctx); err != nil { // the site may use a name that mail had
 		return err
 	}
 	return e.reloadWeb(ctx)
@@ -757,6 +766,9 @@ func (e *Engine) removeSite(ctx context.Context, id int64, files bool) error {
 	if err := liteSpeedFiles(&steps{changed: map[string]bool{}}, nil); err != nil {
 		return err
 	}
+	if err := e.moveDoors(ctx); err != nil {
+		return err
+	}
 	if err := e.reloadWeb(ctx); err != nil {
 		return err
 	}
@@ -872,6 +884,9 @@ func (e *Engine) putCert(ctx context.Context, s *core.Site, cert, key string) er
 	}
 	if err != nil {
 		st.back()
+		return err
+	}
+	if err := e.siteCert(ctx, s.ID); err != nil {
 		return err
 	}
 	return e.reloadWeb(ctx)

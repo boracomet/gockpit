@@ -56,6 +56,7 @@ func Serve(ctx context.Context) error {
 		return err
 	}
 	go e.Refresh(ctx)
+	go e.refreshMail(ctx)
 	go e.Watch(ctx)
 	go e.Schedule(ctx)
 	go e.Guard(ctx)

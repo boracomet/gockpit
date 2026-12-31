@@ -148,6 +148,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14.5px }
 th, td { text-align: left; padding: 9px 18px; vertical-align: middle }
 th { font-weight: 550; color: var(--dim); font-size: 13.5px; white-space: nowrap; border-bottom: 1px solid var(--line) }
 tbody tr + tr td { border-top: 1px solid var(--line) }
+.kind { white-space: nowrap }
 td.num, th.num { text-align: right; white-space: nowrap }
 td.act { text-align: right; white-space: nowrap; padding-top: 5px; padding-bottom: 5px }
 td.act form, .inline { display: inline-flex; gap: 8px; align-items: center }

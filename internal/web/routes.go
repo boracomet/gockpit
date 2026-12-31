@@ -32,6 +32,7 @@ func (s *Server) routes() {
 	s.account()
 	s.sites()
 	s.data()
+	s.mail()
 	s.staff()
 	s.server()
 }
@@ -816,72 +817,6 @@ func (s *Server) data() {
 	})
 	s.do(anyone, "/cron/:id/remove", func(r *req) (*Done, error) {
 		return said("The job is gone.", "İş silindi.").to("/cron"), r.P.RemoveJob(r.Request.Context(), r.U, r.id())
-	})
-
-	s.get(anyone, "/mail", "mail", func(r *req) (any, error) {
-		ctx := r.Request.Context()
-		all, err := r.P.MailDomains(ctx, r.U)
-		if err != nil {
-			return nil, err
-		}
-		sites, err := r.P.Sites(ctx, r.U, 0)
-		ready := slices.ContainsFunc(s.versions(ctx, r.U.Server)["mail"], func(x engine.Software) bool { return x.Installed })
-		return gin.H{"domains": all, "sites": sites, "ready": ready}, err
-	})
-	s.do(anyone, "/mail", func(r *req) (*Done, error) {
-		var in struct {
-			User   int64  `json:"user"`
-			Domain string `json:"domain"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		id, err := r.P.AddMailDomain(r.Request.Context(), r.U, in.User, in.Domain)
-		return said("Mail is on for this domain. Add the first mailbox.", "Bu alan adı için e-posta açık. İlk posta kutusunu ekleyin.").to("/mail/" + strconv.FormatInt(id, 10)), err
-	})
-	s.get(anyone, "/mail/:id", "mail-domain", func(r *req) (any, error) {
-		ctx := r.Request.Context()
-		d, err := r.P.MailDomain(ctx, r.U, r.id())
-		if err != nil {
-			return nil, err
-		}
-		recs, err := r.P.MailRecords(ctx, d)
-		return gin.H{"domain": d, "records": recs, "host": r.P.Hostname(ctx, d.Server)}, err
-	})
-	s.do(anyone, "/mail/:id/boxes", func(r *req) (*Done, error) {
-		var in panel.SaveBox
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		return said("Saved.", "Kaydedildi."), r.P.SaveMailbox(r.Request.Context(), r.U, r.id(), in)
-	})
-	s.do(anyone, "/mail/:id/boxes/:box/remove", func(r *req) (*Done, error) {
-		return said("The mailbox is gone.", "Posta kutusu silindi."), r.P.RemoveMailbox(r.Request.Context(), r.U, r.id(), r.num("box"))
-	})
-	s.do(anyone, "/mail/:id/aliases", func(r *req) (*Done, error) {
-		var in struct {
-			Name string `json:"name"`
-			To   string `json:"to"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		return said("Saved.", "Kaydedildi."), r.P.AddAlias(r.Request.Context(), r.U, r.id(), in.Name, in.To)
-	})
-	s.do(anyone, "/mail/:id/aliases/:alias/remove", func(r *req) (*Done, error) {
-		return said("The forward is gone.", "Yönlendirme silindi."), r.P.RemoveAlias(r.Request.Context(), r.U, r.id(), r.num("alias"))
-	})
-	s.do(anyone, "/mail/:id/records", func(r *req) (*Done, error) {
-		return said("The records are in the DNS now.", "Kayıtlar artık DNS'te."), r.P.MailToZone(r.Request.Context(), r.U, r.id())
-	})
-	s.do(anyone, "/mail/:id/remove", func(r *req) (*Done, error) {
-		var in struct {
-			Confirm string `json:"confirm"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		return said("Mail is off for this domain.", "Bu alan adı için e-posta kapalı.").to("/mail"), r.P.RemoveMailDomain(r.Request.Context(), r.U, r.id(), in.Confirm)
 	})
 
 	s.get(anyone, "/dns", "dns", func(r *req) (any, error) {

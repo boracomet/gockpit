@@ -212,6 +212,9 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 				return err
 			}
 		}
+		if err := doorVhosts(st); err != nil {
+			return err
+		}
 		if err := systemctl(ctx, "daemon-reload"); err != nil {
 			return err
 		}
@@ -787,6 +790,7 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 	if err != nil {
 		return err
 	}
+	all = append(all, doors()...)
 	if s != nil {
 		all = append(slices.DeleteFunc(all, func(o core.Site) bool { return o.ID == s.ID }), *s)
 	}

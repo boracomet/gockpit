@@ -154,31 +154,6 @@ type Record struct {
 	TTL   int    `json:"ttl,omitempty" form:"ttl"`
 }
 
-type MailState struct {
-	Hostname string       `json:"hostname"`
-	Domains  []MailDomain `json:"domains"`
-	Boxes    []Mailbox    `json:"boxes"`
-	Aliases  []MailAlias  `json:"aliases"`
-}
-
-type MailDomain struct {
-	Name string `json:"name"`
-}
-
-type Mailbox struct {
-	Address string `json:"address"`
-	Hash    string `json:"hash"` // {ARGON2ID}… or {SHA512-CRYPT}…
-	Quota   int    `json:"quota"`
-	Off     bool   `json:"off,omitempty"`
-	Reply   string `json:"reply,omitempty"` // an automatic answer
-	Subject string `json:"subject,omitempty"`
-}
-
-type MailAlias struct {
-	From string   `json:"from"` // info@example.com, or @example.com for everything
-	To   []string `json:"to"`
-}
-
 type Firewall struct {
 	On    bool     `json:"on"`
 	Open  []Port   `json:"open"`

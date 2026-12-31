@@ -69,6 +69,8 @@ func TestCommands(t *testing.T) {
 		{"mail box bora@yeni.example", "Password"},
 		{"mail forward satis@yeni.example bora@yeni.example", "●"},
 		{"mail records yeni.example", "MX"},
+		{"mail records kahve.example", "autoconfig"},
+		{"mail setup info@kahve.example", "https://webmail.kahve.example/setup"},
 		{"dns", "kahve.example"},
 		{"dns add yeni.example", "●"},
 		{"dns set yeni.example test A 192.0.2.9", "●"},

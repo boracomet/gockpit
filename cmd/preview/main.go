@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/stand/live"
@@ -16,7 +17,11 @@ import (
 )
 
 func main() {
-	l, err := live.Start(context.Background(), 8099)
+	port, _ := strconv.Atoi(os.Getenv("PORT")) // several copies of the code can show their pages at the same time
+	if port == 0 {
+		port = 8099
+	}
+	l, err := live.Start(context.Background(), port)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -28,6 +33,6 @@ func main() {
 		}
 		return
 	}
-	log.Print("http://localhost:8099")
-	log.Fatal(http.ListenAndServe("127.0.0.1:8099", l.Web.Handler()))
+	log.Printf("http://localhost:%d", port)
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+strconv.Itoa(port), l.Web.Handler()))
 }
