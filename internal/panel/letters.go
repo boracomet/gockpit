@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/store"
@@ -195,18 +194,18 @@ func (p *Panel) Deliver(ctx context.Context) {
 
 func (p *Panel) deliver(ctx context.Context) {
 	type letter struct {
-		id                        int64
+		id, user                  int64
 		tries                     int
 		subject, body, to, locale string
 	}
 	list, err := store.Query(ctx, p.DB, func(scan func(...any) error) (l letter, err error) {
-		return l, scan(&l.id, &l.tries, &l.subject, &l.body, &l.to, &l.locale)
-	}, `SELECT l.id, l.tries, l.subject, l.body, u.email, u.locale FROM letters l JOIN users u ON u.id = l.user WHERE l.sent = 0 AND l.due > 0 AND l.due <= ? ORDER BY l.id LIMIT 50`, p.now())
+		return l, scan(&l.id, &l.user, &l.tries, &l.subject, &l.body, &l.to, &l.locale)
+	}, `SELECT l.id, l.user, l.tries, l.subject, l.body, u.email, u.locale FROM letters l JOIN users u ON u.id = l.user WHERE l.sent = 0 AND l.due > 0 AND l.due <= ? ORDER BY l.id LIMIT 50`, p.now())
 	if err != nil || len(list) == 0 {
 		return
 	}
 	for _, l := range list {
-		err := p.send(ctx, l.to, l.locale, l.subject, l.body)
+		err := p.send(ctx, l.user, l.to, l.locale, l.subject, l.body)
 		if err == nil {
 			// The body may hold a link that signs somebody in: it goes as soon as it is not needed any more.
 			_, err = p.DB.ExecContext(ctx, `UPDATE letters SET sent = ?, body = '', error = '' WHERE id = ?`, p.now(), l.id)
@@ -224,7 +223,7 @@ func (p *Panel) deliver(ctx context.Context) {
 	}
 }
 
-func (p *Panel) send(ctx context.Context, to, locale, subject, sealed string) error {
+func (p *Panel) send(ctx context.Context, user int64, to, locale, subject, sealed string) error {
 	raw, err := p.Box.Open("letter", sealed)
 	if err != nil {
 		return err
@@ -233,18 +232,16 @@ func (p *Panel) send(ctx context.Context, to, locale, subject, sealed string) er
 	if err := json.Unmarshal([]byte(raw), &b); err != nil {
 		return err
 	}
-	o, home := p.Post(ctx), p.Home(ctx)
-	host, _, _ := net.SplitHostPort(home)
+	o := p.Post(ctx)
+	host, _, _ := net.SplitHostPort(p.Home(ctx)) // the mail server knows this name, whatever the reader sees
 	if o.From == "" {
 		o.From = "panel@" + host
 	}
-	if in := p.innerHome(b.Boss); in != "" {
-		home = in
-	}
+	home, name := p.leadTo(ctx, user)
 	if b.Path != "" {
-		b.Path = "https://" + home + b.Path
+		b.Path = p.Scheme + "://" + home + b.Path
 	}
-	msg, err := compose(o.From, to, locale, subject, b, "https://"+home, p.Now())
+	msg, err := compose(name, o.From, to, locale, subject, b, p.Scheme+"://"+home, p.Now())
 	if err != nil {
 		return err
 	}
@@ -254,7 +251,7 @@ func (p *Panel) send(ctx context.Context, to, locale, subject, sealed string) er
 // TryPost sends a letter at once and tells what the mail server said.
 func (p *Panel) TryPost(ctx context.Context, u *User) error {
 	raw, _ := json.Marshal(letterBody{Lines: []string{core.T("If you can read this, the panel can write to you.", "Bunu okuyabiliyorsanız panel size e-posta gönderebiliyor.").In(u.Locale)}})
-	err := p.send(ctx, u.Email, u.Locale, core.T("It works", "Çalışıyor").In(u.Locale), p.Box.Seal("letter", string(raw)))
+	err := p.send(ctx, u.ID, u.Email, u.Locale, core.T("It works", "Çalışıyor").In(u.Locale), p.Box.Seal("letter", string(raw)))
 	if err == nil {
 		return nil
 	}
@@ -269,10 +266,10 @@ var paper = template.Must(template.New("").Parse(`<!doctype html><html lang="{{.
 {{range .Lines}}<p style="margin:0 0 14px">{{.}}</p>{{end}}{{if .Path}}<p style="margin:22px 0 8px"><a href="{{.Path}}" style="display:inline-block;padding:11px 20px;border-radius:8px;background:#3a6ea5;color:#ffffff;text-decoration:none;font-weight:600">{{.Button}}</a></p><p style="margin:14px 0 0;font-size:13px;color:#59626d;word-break:break-all">{{.Path}}</p>{{end}}
 </td></tr></table><p style="margin:16px 0 0;font:13px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#59626d">{{.Foot}}</p></td></tr></table></body></html>`))
 
-func compose(from, to, locale, subject string, b letterBody, home string, now time.Time) ([]byte, error) {
+func compose(name, from, to, locale, subject string, b letterBody, home string, now time.Time) ([]byte, error) {
 	foot := core.Tf("Sent by the panel at %s", "%s adresindeki panel gönderdi", home).In(locale)
 	var page bytes.Buffer
-	if err := paper.Execute(&page, map[string]any{"Locale": locale, "Subject": subject, "Brand": brand.Name, "Lines": b.Lines, "Path": b.Path, "Button": b.Button, "Foot": foot}); err != nil {
+	if err := paper.Execute(&page, map[string]any{"Locale": locale, "Subject": subject, "Brand": name, "Lines": b.Lines, "Path": b.Path, "Button": b.Button, "Foot": foot}); err != nil {
 		return nil, err
 	}
 	plain := strings.Join(b.Lines, "\n\n")
@@ -284,7 +281,7 @@ func compose(from, to, locale, subject string, b letterBody, home string, now ti
 	_, domain, _ := strings.Cut(from, "@")
 	var out bytes.Buffer
 	for _, h := range [][2]string{
-		{"From", (&mail.Address{Name: brand.Name, Address: from}).String()}, {"To", (&mail.Address{Address: to}).String()},
+		{"From", (&mail.Address{Name: name, Address: from}).String()}, {"To", (&mail.Address{Address: to}).String()},
 		{"Subject", mime.QEncoding.Encode("utf-8", strings.Join(strings.Fields(subject), " "))}, {"Date", now.Format(time.RFC1123Z)}, {"Message-ID", "<" + core.Secret(12) + "@" + domain + ">"},
 		{"Auto-Submitted", "auto-generated"}, {"MIME-Version", "1.0"}, {"Content-Type", `multipart/alternative; boundary="` + cut + `"`},
 	} {

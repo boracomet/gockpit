@@ -45,6 +45,17 @@ func wrongLogin(ctx context.Context) error {
 	return errWrong
 }
 
+// behind adds the same words to the answer of the other ways to sign in, for everybody as well.
+func behind(ctx context.Context, err error) error {
+	e := core.AsError(err)
+	if !Outside(ctx) || e.Status != errWrong.Status {
+		return err
+	}
+	out := *e
+	out.Msg = core.T(e.Msg.EN+" Administrators sign in over the VPN only.", e.Msg.TR+" Yöneticiler yalnızca VPN üzerinden giriş yapar.")
+	return &out
+}
+
 // VPN is what the panel knows without asking.
 func (p *Panel) VPN() *core.VPN {
 	if v := p.vpn.Load(); v != nil {

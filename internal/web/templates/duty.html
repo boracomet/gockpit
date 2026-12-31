@@ -1,0 +1,6 @@
+{{define "title"}}{{t "Protect your account" "Hesabınızı koruyun"}}{{end}}
+{{define "main"}}<div>{{template "mark" .}}<h1>{{t "Protect your account" "Hesabınızı koruyun"}}</h1><p class="dim">{{t "Your provider wants a second step for this account. Then a stolen password alone is worth nothing. Choose one, it takes a minute." "Sağlayıcınız bu hesap için ikinci bir adım istiyor. Böylece çalınan parola tek başına işe yaramaz. Birini seçin, bir dakika sürer."}}</p></div>
+<div class="ways">{{if .D.can_passkey}}<button class="main" data-open="passkey" data-keys hidden>{{icon "key"}}{{t "With a passkey: finger, face or PIN" "Geçiş anahtarı: parmak, yüz ya da PIN"}}</button>{{end}}
+<form method="post" action="/account/2fa/start" data-then="totp"><button>{{icon "lock"}}{{t "With an authenticator app" "Doğrulama uygulamasıyla"}}</button></form></div>
+<form method="post" action="/logout"><button class="bare">{{t "Sign out" "Çıkış yap"}}</button></form>
+{{template "totpwindow"}}{{template "keywindow" .}}{{end}}

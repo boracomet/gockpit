@@ -19,7 +19,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
-- Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
+- Resellers have addresses of their own for the panel, with own certificate, name and logo; only they and their customers sign in there; the administrator adds them or lets the reseller do it
+- Sign-in with passkeys and with Google (each reseller with an own Google client; not tried with the real Google yet), two-step sign-in with an app or a passkey, recovery codes; passkeys and Google need the name of the panel, so not at its address in the VPN; the second step can be a duty for staff, for everybody or for the customers of a reseller
+- Sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - The panel behind a VPN, for those who want it: WireGuard on this server with one click, a key for each device as a QR code or a file with steps for iPhone, Android, Mac, Windows and Linux, or a VPN that is there already (Tailscale, a company, a fixed address). Only administrators need it, or everybody. It closes only for somebody who came through, for a minute at first, and `gockpit vpn off` opens it again
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
 - Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, load of a server, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
@@ -52,8 +54,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Terminal in the browser | C P | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | DNS: template, more kinds, import, second server | C P Y | next |
-| Own name and logo for resellers, feature lists, own limits per customer | C P | next |
-| Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
+| Feature lists, own limits per customer | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |

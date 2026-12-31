@@ -131,6 +131,15 @@ func TestAdvice(t *testing.T) {
 	if got := ids(2); got != "php:7.4" {
 		t.Errorf("on another server: %s", got)
 	}
+	if _, err := p.DB.ExecContext(ctx, `INSERT INTO passkeys (user, host, credential, key, handle, count, name, created) VALUES (?, 'panel.example.com', 'c', 'k', 'h', 0, 'Phone', 1)`, boss.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(1); got != "php:7.4 name far" {
+		t.Errorf("with a passkey: %s", got)
+	}
+	if _, err := p.DB.ExecContext(ctx, `DELETE FROM passkeys`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.DB.ExecContext(ctx, `UPDATE users SET totp_on = 1 WHERE id = ?`, boss.ID); err != nil {
 		t.Fatal(err)
 	}
