@@ -123,8 +123,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "panel-blog.example/", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "items", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "panel-blog.example/", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "açık", "CyberPanel", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "items", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "This server", "CyberPanel", "address", "reseller", "50 MB/s", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -334,6 +334,32 @@ func TestLogOfWork(t *testing.T) {
 	s.wants("terminal.example")
 }
 
+func TestMakePlace(t *testing.T) {
+	s := open(t, "tr")
+	write := func(words string) {
+		for _, r := range words {
+			s.press(string(r))
+		}
+		s.press("enter")
+	}
+	s.to("Backup places")
+	s.press("n", "enter")
+	for _, w := range []string{"Uzak depo", "https://s3.example.com", "kova", "", "", "anahtar", "gizli-parola", "", "yedek", "", "0 4 * * *", "5"} {
+		write(w)
+	}
+	s.wants("Uzak depo", "0 4 * * * ×5", "açık")
+	s.press("down", "enter")
+	s.wants("Dene", "Zamanları değiştir", "Kapat", "Çıkar…")
+	s.press("down", "down", "enter")
+	s.wants("kapalı")
+	s.press("enter", "down", "down", "down", "enter")
+	s.wants("Oradaki yedekler kalır")
+	s.press("e")
+	if strings.Contains(s.text(), "Uzak depo") {
+		t.Errorf("the place is still there:\n%s", s.text())
+	}
+}
+
 func TestSignIn(t *testing.T) {
 	s := open(t, "en")
 	s.to("Sign-in")
@@ -469,7 +495,7 @@ func TestMoreThanThePackage(t *testing.T) {
 	for _, r := range "5G" {
 		s.press(string(r))
 	}
-	for range 16 {
+	for range 17 {
 		s.press("enter")
 	}
 	s.wants("Bayi +")
@@ -532,6 +558,24 @@ func TestDomains(t *testing.T) {
 	s.wants("Alan adı ekle", "Yeni alan adları neyle başlar", "İkinci ad sunucusu ekle")
 }
 
+func TestMovingActions(t *testing.T) {
+	c := &api.Client{Locale: "en"}
+	p := &panel.User{ID: 3, Server: 1}
+	v := moving{Servers: []panel.Server{{ID: 1, Name: "bir", Joined: true}, {ID: 2, Name: "iki", Joined: true}, {ID: 4, Name: "uc"}}}
+	a := v.actions(c, p, "/customers/3")
+	if len(a) != 1 || len(a[0].fields) != 1 || len(a[0].fields[0].options) != 1 || a[0].fields[0].options[0].title != "iki" {
+		t.Fatalf("the choice of servers is wrong: %+v", a)
+	}
+	v.Moves = []panel.Moving{{User: 3, State: "going"}}
+	if a := v.actions(c, p, "/customers/3"); len(a) != 0 {
+		t.Errorf("an account on its way can be moved: %+v", a)
+	}
+	v.Moves[0].State = "moved"
+	if a := v.actions(c, p, "/customers/3"); len(a) != 1 || a[0].ask.EN == "" {
+		t.Errorf("the old copy cannot be deleted: %+v", a)
+	}
+}
+
 // The sites of an nginx that was here first: a look, what is left out, and then one of them is made.
 func TestTakeover(t *testing.T) {
 	s := open(t, "en")
@@ -554,5 +598,19 @@ func TestTakeover(t *testing.T) {
 	s.until(func() bool { return s.m.logEnd })
 	if len(here.Engine.Calls("old.copy")) != 1 {
 		t.Error("the files were not copied")
+	}
+}
+
+// What an administrator read for somebody new goes to a customer: a new one, or one that is there.
+func TestGiving(t *testing.T) {
+	c := &api.Client{Locale: "en"}
+	i := &panel.Import{Suggest: "eski", Found: &core.Found{}}
+	i.Found.Parcel.Owner.Email = "eski@musteri.example"
+	a := giving(c, 1, i, []panel.User{{ID: 1, Email: "me@x.example"}, {ID: 3, Email: "defne@x.example"}}, []panel.Plan{{ID: 4, Name: "Big", Role: panel.Reseller}, {ID: 5, Name: "Small", Role: panel.Customer}})
+	if len(a) != 2 || a[0].fields[0].value != "eski@musteri.example" || a[0].fields[2].value != "eski" || len(a[0].fields[3].options) != 1 || a[0].fields[3].value != "5" || len(a[1].fields[0].options) != 1 || a[1].fields[0].value != "3" {
+		t.Errorf("%+v", a)
+	}
+	if a := giving(c, 1, i, nil, nil); len(a) != 0 {
+		t.Errorf("without a package and customers: %+v", a)
 	}
 }

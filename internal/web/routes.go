@@ -37,9 +37,12 @@ func (s *Server) routes() {
 	s.data()
 	s.scan()
 	s.staff()
+	s.moves()
+	s.imports()
 	s.signin()
 	s.team()
 	s.server()
+	s.backups()
 	s.ai()
 	s.vpn()
 	s.mcp()
@@ -269,13 +272,17 @@ func (s *Server) account() {
 		if err != nil {
 			return nil, err
 		}
+		move, err := r.moved()
+		if err != nil {
+			return nil, err
+		}
 		used := []panel.Share{}
 		if r.U.Boss == 0 {
 			if used, err = r.P.Used(ctx, r.U); err != nil {
 				return nil, err
 			}
 		}
-		out := gin.H{"me": r.U, "sessions": sessions, "tokens": tokens, "used": used, "skins": panel.Skins}
+		out := gin.H{"me": r.U, "sessions": sessions, "tokens": tokens, "used": used, "skins": panel.Skins, "move": move}
 		return out, s.ways(r, out)
 	})
 	s.get(anyone, "/account/usage", "usage", func(r *req) (any, error) {
@@ -647,38 +654,6 @@ func (s *Server) sites() {
 		}
 		c.JSON(http.StatusAccepted, Done{OK: true, Task: id})
 	})
-	s.get(anyone, "/sites/:id/backups", "site-backups", func(r *req) (any, error) {
-		all := []engine.Backup{}
-		if err := r.P.Ask(r.Request.Context(), r.U, r.id(), "backup.list", nil, &all); err != nil {
-			return nil, err
-		}
-		return s.sitePage(r, "backups", all)
-	})
-	s.do(anyone, "/sites/:id/backups", func(r *req) (*Done, error) {
-		id, err := r.P.MakeBackup(r.Request.Context(), r.U, r.id())
-		return said("The backup is being made.", "Yedek alınıyor.").task(id), err
-	})
-	s.do(anyone, "/sites/:id/backups/:name/restore", func(r *req) (*Done, error) {
-		var in struct {
-			Files bool `json:"files"`
-			DBs   bool `json:"databases"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		id, err := r.P.RestoreBackup(r.Request.Context(), r.U, r.id(), r.Param("name"), in.Files, in.DBs)
-		return said("The backup is coming back.", "Yedek geri yükleniyor.").task(id), err
-	})
-	s.do(anyone, "/sites/:id/backups/:name/remove", func(r *req) (*Done, error) {
-		return said("The backup is gone.", "Yedek silindi."), r.P.Ask(r.Request.Context(), r.U, r.id(), "backup.remove", map[string]any{"name": r.Param("name")}, nil)
-	})
-	s.router.GET("/sites/:id/backups/:name", s.in(anyone, func(r *req) error {
-		body, name, err := r.P.BackupGet(r.Request.Context(), r.U, r.id(), r.Param("name"))
-		if err != nil {
-			return err
-		}
-		return send(r.Context, body, name, "")
-	}))
 	s.get(anyone, "/sites/:id/logs", "site-logs", func(r *req) (any, error) {
 		which := r.DefaultQuery("which", "access")
 		lines := []string{}
@@ -991,10 +966,16 @@ func (s *Server) staff() {
 			return nil, err
 		}
 		servers, err := r.P.Servers(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var moves []panel.Moving
 		if r.U.Role != panel.Admin {
 			servers = nil
+		} else if moves, err = r.P.Moves(ctx, r.U); err != nil {
+			return nil, err
 		}
-		return gin.H{"people": people, "plans": plans, "servers": servers, "post": r.P.CanPost(ctx)}, err
+		return gin.H{"people": people, "plans": plans, "servers": servers, "moves": moves, "post": r.P.CanPost(ctx)}, nil
 	})
 	s.do(staff, "/customers", func(r *req) (*Done, error) {
 		var in panel.NewPerson
@@ -1042,7 +1023,11 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic, "team": team, "fields": panel.Fields}
+		move, servers, err := r.moving(x.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic, "team": team, "fields": panel.Fields, "move": move, "servers": servers}
 		if x.Role == panel.Reseller {
 			own, err := r.P.Addresses(ctx, &x)
 			if err != nil {
@@ -1102,11 +1087,12 @@ func (s *Server) staff() {
 	s.do(staff, "/customers/:id/remove", func(r *req) (*Done, error) {
 		var in struct {
 			Confirm string `json:"confirm"`
+			Backups bool   `json:"backups"`
 		}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		id, err := r.P.RemovePerson(r.Request.Context(), r.U, r.id(), in.Confirm)
+		id, err := r.P.RemovePerson(r.Request.Context(), r.U, r.id(), in.Confirm, in.Backups)
 		return said("The account is being deleted.", "Hesap siliniyor.").to("/customers").task(id), err
 	})
 	// For programs: a shop where the customer has signed in already leads them on with it.
@@ -1129,7 +1115,7 @@ func (s *Server) staff() {
 		return gin.H{"plans": plans, "fields": panel.Fields, "features": r.U.Offers()}, err
 	})
 	save := func(r *req) (*Done, error) {
-		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
+		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Targets: -1, Customers: -1}}
 		var old panel.Plan
 		if r.id() != 0 {
 			var err error
@@ -1510,18 +1496,13 @@ func (s *Server) server() {
 	})
 	s.get(admin, "/settings", "settings", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		far := r.P.Far(ctx)
-		if far == nil {
-			far = &engine.Far{}
-		}
-		far.Secret = ""
 		post := r.P.Post(ctx)
 		post.Password = ""
 		letters, err := r.P.Letters(ctx, 20)
 		if err != nil {
 			return nil, err
 		}
-		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "database": r.P.Kept(), "post": post, "can_post": r.P.CanPost(ctx), "letters": letters, "door": r.P.Door()}, nil
+		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "database": r.P.Kept(), "post": post, "can_post": r.P.CanPost(ctx), "letters": letters, "door": r.P.Door()}, nil
 	})
 	s.do(admin, "/settings", func(r *req) (*Done, error) {
 		var in struct {
@@ -1554,14 +1535,6 @@ func (s *Server) server() {
 			return nil, err
 		}
 		return said("Saved. A test letter to "+r.U.Email+" was taken.", "Kaydedildi. "+r.U.Email+" adresine deneme iletisi gönderildi."), nil
-	})
-	s.do(admin, "/settings/storage", func(r *req) (*Done, error) {
-		var in engine.Far
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		r.P.Audit(r.Request.Context(), r.U, "settings", "storage")
-		return said("Saved.", "Kaydedildi."), r.P.SetFar(r.Request.Context(), in)
 	})
 }
 

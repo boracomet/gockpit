@@ -26,7 +26,7 @@ func account(t *testing.T, by *panel.User, role, name string, l core.Limits) (*p
 	}
 	t.Cleanup(func() {
 		p.Wait(10 * time.Second)
-		if _, err := p.RemovePerson(ctx, by, x.ID, x.Account); err != nil {
+		if _, err := p.RemovePerson(ctx, by, x.ID, x.Account, false); err != nil {
 			t.Error(err)
 		}
 		p.Wait(10 * time.Second)

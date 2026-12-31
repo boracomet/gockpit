@@ -202,6 +202,15 @@ server {
 	ssl_session_tickets off;
 
 	{{- template "headers" .}}
+	{{- if .S.Behind}}
+	{{- range .S.Behind}}
+	set_real_ip_from {{.}};
+	{{- end}}
+	{{- range .Known}}
+	set_real_ip_from {{.}};
+	{{- end}}
+	real_ip_header X-Forwarded-For;
+	{{- end}}
 
 	# A link of one customer never leads to the files of another one.
 	disable_symlinks if_not_owner from={{.Root}};
@@ -215,6 +224,9 @@ server {
 	{{- else}}
 	{{- if .S.OnlyCloud}}
 	set $panel_direct $panel_through$uri;
+	{{- range .Old}}
+	if ($realip_remote_addr = "{{.}}") { set $panel_direct 1; }
+	{{- end}}
 	if ($panel_direct ~ "^0(?!/\.well-known/acme-challenge/)") { return 403; }
 	{{- end}}
 	{{- if or .G.On .W.N.Inside}}
@@ -297,6 +309,9 @@ server {
 		proxy_set_header X-Forwarded-For $remote_addr;
 		proxy_set_header X-Forwarded-Proto $scheme;
 		proxy_set_header X-Forwarded-Host $host;
+		{{- if .S.Sign}}
+		proxy_set_header CF-Connecting-IP "";
+		{{- end}}
 		proxy_set_header Upgrade $http_upgrade;
 		proxy_set_header Connection $panel_upgrade;
 		proxy_read_timeout {{if .S.PHP.Version}}{{.Time}}{{else}}300{{end}}s;
@@ -374,7 +389,8 @@ OOMPolicy=continue
 {{- end}}
 WorkingDirectory={{.Dir}}
 EnvironmentFile={{.Etc}}/env
-Restart=on-failure
+# Also when it ended in order: another program of the same customer can tell it to.
+Restart=always
 RestartSec=3
 TimeoutStopSec=20
 StandardOutput=append:{{.Log}}/app.log

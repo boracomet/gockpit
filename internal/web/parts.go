@@ -21,6 +21,7 @@ type class struct {
 	free  bool     // even for somebody who changes nothing
 	kept  bool     // the owner has it whatever the package leaves out
 	acts  bool     // a page with nothing to read, only good for those who may change something
+	whole bool     // for those who have every part of an account
 }
 
 func in(parts ...string) class   { return class{parts: parts} }
@@ -52,8 +53,9 @@ var classes = classify([]struct {
 		GET /plans POST /plans POST /plans/:id POST /plans/:id/remove
 		POST /customers/:id/extra POST /customers/:id/addresses POST /customers/:id/second/remove POST /customers/:id/invite POST /customers/:id/link POST /customers/:id/terminal
 		GET /servers/:id/terminal GET /servers/:id/terminal/open POST /servers/:id/terminal POST /servers/:id/terminal/passkey
+		GET /backups/panel/file POST /backups/panel POST /backups/panel/password POST /backups/all POST /backups/standard
 		POST /servers POST /servers/:id/token POST /servers/:id/remove POST /servers/:id/hostname
-		GET /settings POST /settings POST /settings/post POST /settings/storage
+		GET /settings POST /settings POST /settings/post
 		GET /vpn POST /vpn/make POST /vpn/drop POST /vpn/devices POST /vpn/devices/remove POST /vpn/own POST /vpn/at
 		POST /vpn/close POST /vpn/keep POST /vpn/open`},
 
@@ -73,8 +75,12 @@ var classes = classify([]struct {
 	{in(panel.PartTerminal).form(), `GET /sites/:id/terminal GET /sites/:id/terminal/open`},
 	{wide(panel.PartTerminal).form(), `GET /terminal GET /terminal/open`},
 	{in(panel.PartGit), `GET /sites/:id/deploy POST /sites/:id/deploy`},
-	{in(panel.PartBackups), `GET /sites/:id/backups POST /sites/:id/backups GET /sites/:id/backups/:name
-		POST /sites/:id/backups/:name/restore POST /sites/:id/backups/:name/remove`},
+	// The panel asks once more what is in a backup: one of a single website, or everything.
+	{in(panel.PartBackups), `GET /sites/:id/backups POST /backups GET /backups/of/:vault/:place/:snap GET /backups/of/:vault/:place/:snap/get
+		POST /backups/of/:vault/:place/:snap/restore POST /backups/of/:vault/:place/:snap/remove`},
+	{wide(panel.PartBackups), `GET /backups POST /backups/plan POST /backups/look GET /backups/places POST /backups/places
+		POST /backups/places/:id POST /backups/places/:id/test POST /backups/places/:id/remove`},
+	{class{wide: true, whole: true}, `GET /import PUT /import/file PUT /import/dump POST /import/fetch POST /import/again POST /import/start POST /import/drop`},
 	{in(panel.PartStats), `GET /sites/:id/logs GET /sites/:id/stats`},
 	{class{parts: []string{panel.PartStats}, kept: true}, `GET /account/usage`},
 	{in(panel.PartFiles), `GET /files GET /files/places GET /files/tree GET /files/size GET /files/info GET /files/find GET /files/bin GET /files/peek GET /files/edit
@@ -104,7 +110,8 @@ var classes = classify([]struct {
 	{wide(panel.PartSSH), `POST /access/password POST /access/keys POST /access/keys/:id/remove`},
 
 	{wide(panel.PartCustomers), `GET /customers POST /customers GET /customers/:id POST /customers/:id POST /customers/:id/traffic
-		POST /customers/:id/pause POST /customers/:id/remove POST /customers/:id/enter`},
+		POST /customers/:id/pause POST /customers/:id/remove POST /customers/:id/enter POST /customers/:id/move POST /customers/:id/move/clear
+		GET /backups/gone/:vault POST /backups/gone/:vault/erase POST /import/give`},
 	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
 		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web POST /software/:name/remove POST /tools
 		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
@@ -133,6 +140,9 @@ func classify(all []struct {
 // open tells whether somebody may use the addresses of a class.
 func (c class) open(u *panel.User) bool {
 	if u.Mate != nil && (c.owner || c.self && u.By != nil || c.wide && u.Mate.Rights.Only) {
+		return false
+	}
+	if c.whole && !u.Everything() {
 		return false
 	}
 	if u.Mate == nil && c.kept {

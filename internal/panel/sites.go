@@ -7,9 +7,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -407,7 +404,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		return 0, err
 	}
 	// These do not change here, whatever the request says.
-	s.ID, s.Account, s.Dir, s.User, s.Server, s.Cloud = old.ID, old.Account, old.Dir, old.User, old.Server, old.Cloud
+	s.ID, s.Account, s.Dir, s.User, s.Server, s.Cloud, s.Behind, s.Sign = old.ID, old.Account, old.Dir, old.User, old.Server, old.Cloud, old.Behind, false
 	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
 	if s.Kind != old.Kind && s.Kind.App() && !t.Limits.Apps {
 		return 0, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
@@ -826,157 +823,4 @@ func (p *Panel) TryGate(ctx context.Context, u *User, id int64, v core.Visitor) 
 		out.Why = "countries"
 	}
 	return out, nil
-}
-
-// Backups
-
-func (p *Panel) backupArgs(ctx context.Context, s *Site) (map[string]any, error) {
-	t, err := p.user(ctx, p.DB, s.User)
-	if err != nil {
-		return nil, err
-	}
-	dbs, err := p.databases(ctx, "site = ?", s.ID)
-	if err != nil {
-		return nil, err
-	}
-	list := []engine.Database{}
-	for _, d := range dbs {
-		list = append(list, d.wire(t.Account))
-	}
-	keep := t.Limits.Backups
-	if keep < 0 {
-		keep = 30
-	}
-	return map[string]any{"id": s.ID, "databases": list, "keep": keep, "far": p.Far(ctx)}, nil
-}
-
-func (p *Panel) MakeBackup(ctx context.Context, u *User, id int64) (int64, error) {
-	s, err := p.Site(ctx, u, id)
-	if err != nil {
-		return 0, err
-	}
-	t, err := p.user(ctx, p.DB, s.User)
-	if err != nil {
-		return 0, err
-	}
-	if t.Limits.Backups == 0 {
-		return 0, core.Conflict(core.T("The package of this account has no backups.", "Bu hesabın paketinde yedekleme yok."))
-	}
-	p.Audit(ctx, u, "backup.make", s.Domain)
-	return p.Start(ctx, u, core.Tf("Back up %s", "%s yedekleniyor", s.Title()), siteLink(id)+"/backups", func(ctx context.Context, log func(string)) error {
-		return p.makeBackup(ctx, &s, log)
-	})
-}
-
-func (p *Panel) makeBackup(ctx context.Context, s *Site, log func(string)) error {
-	args, err := p.backupArgs(ctx, s)
-	if err != nil {
-		return err
-	}
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
-		return err
-	}
-	return c.Call(ctx, "backup.create", args, nil, log)
-}
-
-func (p *Panel) RestoreBackup(ctx context.Context, u *User, id int64, name string, files, dbs bool) (int64, error) {
-	s, err := p.Site(ctx, u, id)
-	if err != nil {
-		return 0, err
-	}
-	if !files && !dbs {
-		return 0, core.Bad("files", core.T("Choose what to bring back.", "Neyin geri geleceğini seçin."))
-	}
-	args, err := p.backupArgs(ctx, &s)
-	if err != nil {
-		return 0, err
-	}
-	args["name"], args["files"] = name, files
-	if !dbs {
-		args["databases"] = nil
-	}
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
-		return 0, err
-	}
-	p.Audit(ctx, u, "backup.restore", s.Domain+" "+name)
-	return p.Start(ctx, u, core.Tf("Restore %s", "%s geri yükleniyor", s.Title()), siteLink(id)+"/backups", func(ctx context.Context, log func(string)) error {
-		if err := c.Call(ctx, "backup.restore", args, nil, log); err != nil {
-			return err
-		}
-		p.stale(s)
-		return nil
-	})
-}
-
-func (p *Panel) BackupGet(ctx context.Context, u *User, id int64, name string) (io.ReadCloser, string, error) {
-	s, err := p.Site(ctx, u, id)
-	if err != nil {
-		return nil, "", err
-	}
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
-		return nil, "", err
-	}
-	p.Audit(ctx, u, "backup.download", s.Domain+" "+name)
-	r, _, err := c.Get(ctx, "backup.get", url.Values{"id": {strconv.FormatInt(id, 10)}, "name": {name}})
-	return r, fmt.Sprintf("%s-%s.tar", s.Domain, name), err
-}
-
-// nightly backs up every site that wants it, one after the other.
-func (p *Panel) nightly(ctx context.Context) {
-	now := p.Now()
-	day := now.Format("2006-01-02")
-	if now.Hour() != 3 || p.Setting(ctx, "nightly") == day {
-		return
-	}
-	if err := p.SetSetting(ctx, "nightly", day); err != nil {
-		return
-	}
-	root, err := p.Root(ctx)
-	if err != nil {
-		return
-	}
-	sites, err := store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE s.backup = 1 AND u.suspended = 0 ORDER BY s.server, s.id`)
-	sites = slices.DeleteFunc(sites, func(s Site) bool { // nothing is kept for them, so nothing is made
-		t, err := p.user(ctx, p.DB, s.User)
-		return err == nil && t.Limits.Backups == 0
-	})
-	if err != nil || len(sites) == 0 {
-		return
-	}
-	_, _ = p.Start(ctx, root, core.T("Backups of the night", "Gece yedekleri"), "/", func(ctx context.Context, log func(string)) error {
-		var bad error
-		failed := map[int64][]Site{}
-		for _, s := range sites {
-			log("› " + s.Domain)
-			if err := p.makeBackup(ctx, &s, log); err != nil {
-				log(core.AsError(err).Msg.EN)
-				bad = err
-				failed[s.User] = append(failed[s.User], s)
-			}
-		}
-		for user, list := range failed {
-			p.about(ctx, user, backupReport(list, day))
-		}
-		return bad
-	})
-}
-
-func backupReport(list []Site, day string) report {
-	names, sites := []string{}, []string{}
-	for _, s := range list {
-		names, sites = append(names, s.Title()), append(sites, s.Domain)
-	}
-	r := report{topic: "backup", state: "warn", letter: true, sites: sites}
-	r.Letter = Letter{Mark: "backup:" + day + ":" + itoa(list[0].User), Path: siteLink(list[0].ID) + "/backups", Button: core.T("Look at the backups", "Yedeklere bak"),
-		Subject: core.Tf("The backup of %s did not work", "%s yedeklenemedi", names[0]),
-		Lines:   []core.Text{core.T("The older backups are still there. The panel tries again next night; you can also make one now.", "Eski yedekler duruyor. Panel gelecek gece yeniden dener; isterseniz şimdi de yedek alabilirsiniz.")}}
-	if len(list) > 1 {
-		all := strings.Join(names[:min(len(names), 10)], ", ")
-		r.Subject = core.Tf("%d sites could not be backed up", "%d site yedeklenemedi", len(list))
-		r.Lines = append([]core.Text{{EN: all, TR: all}}, r.Lines...)
-	}
-	return r
 }

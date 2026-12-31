@@ -386,7 +386,15 @@ func (p *Panel) putSignpost(ctx context.Context, a Address, cert, key string) er
 			return err
 		}
 	}
-	if err := p.applyAccount(ctx, root.ID, ""); err != nil {
+	if err := p.Away(ctx, root.ID); err != nil { // it is paused, and the next try finds the certificate
+		return err
+	}
+	if root.Server != 1 { // the account has moved, and here it holds nothing but signposts
+		err = c.Call(ctx, "account.apply", core.Account{Name: root.Account, Suspended: true}, nil, nil)
+	} else {
+		err = p.applyAccount(ctx, root.ID, "")
+	}
+	if err != nil {
 		return err
 	}
 	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET signpost = ? WHERE id = ?`, root.Account, a.ID); err != nil {
@@ -396,6 +404,23 @@ func (p *Panel) putSignpost(ctx context.Context, a Address, cert, key string) er
 		return err
 	}
 	return c.Call(ctx, "cert.put", map[string]any{"id": s.ID, "cert": cert, "key": key}, nil, nil)
+}
+
+// dropPosts removes the signposts an account left on the first server when it moved. Somebody else gets them, see
+// renewAddresses.
+func (p *Panel) dropPosts(ctx context.Context, t *User, log func(string)) error {
+	var n int
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM addresses WHERE signpost = ?`, t.Account).Scan(&n); err != nil || n == 0 || t.Server == 1 {
+		return err
+	}
+	c, err := p.Engine(ctx, 1)
+	if err != nil {
+		return err
+	}
+	if err := c.Call(ctx, "account.remove", map[string]string{"name": t.Account}, nil, log); err != nil && core.AsError(err).Code != "not_found" {
+		return err
+	}
+	return nil
 }
 
 // leadsHere says in plain words what is missing when a name does not arrive at this server.

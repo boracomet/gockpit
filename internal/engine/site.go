@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"text/template"
 	"time"
 
@@ -262,7 +263,7 @@ func (e *Engine) sites() {
 
 func siteByID(id int64) (core.Site, error) { return load[core.Site]("sites", siteName(id)) }
 
-// needed is the program a site cannot run without.
+// needed is the first program that a site cannot run without and that is not there.
 func needed(s *core.Site) (name string, there bool) {
 	switch s.Kind {
 	case core.KindPHP:
@@ -317,10 +318,12 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 	}
 	want := s.Web
 	s.Web = seen(s).Web
-	if name, there := needed(&s); !there {
-		log("› " + name)
-		if err := e.install(ctx, name, log); err != nil {
-			return err
+	for range 2 { // a web server, and what runs behind it
+		if name, there := needed(&s); !there {
+			log("› " + name)
+			if err := e.install(ctx, name, log); err != nil {
+				return err
+			}
 		}
 	}
 	if lacksIonCube(&s) {
@@ -496,6 +499,24 @@ func (e *Engine) startUnit(ctx context.Context, s *core.Site, again bool, log fu
 	return nil
 }
 
+// letWebIn opens a folder that was there before its site, from a backup or made by hand, to the web server.
+func letWebIn(root *os.Root, dir string, uid, web int) error {
+	f, err := root.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil // a link, for instance: what follows says what is wrong with it
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	who, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || int(who.Uid) != uid || int(who.Gid) == web && st.Mode()&0o010 != 0 {
+		return nil
+	}
+	return errors.Join(f.Chown(-1, web), f.Chmod(st.Mode().Perm()|0o010))
+}
+
 // siteFolders makes the folders of a site. Those below the customer's own folder are made as the customer.
 func siteFolders(ctx context.Context, s *core.Site, first bool) error {
 	uid, gid, err := idsOf(s.Account)
@@ -516,6 +537,8 @@ func siteFolders(ctx context.Context, s *core.Site, first bool) error {
 			return err
 		}
 	} else if !errors.Is(err, os.ErrExist) {
+		return err
+	} else if err := letWebIn(root, s.Dir, uid, web); err != nil {
 		return err
 	}
 	for _, d := range []string{s.Dir + "/.home", s.Dir + "/" + s.Public} {
@@ -646,13 +669,16 @@ func lockedIn(account, own, see string) []string {
 	}, append(ownUsers(), hardened...)...)
 }
 
-// hardened is what every program that runs as a customer has to live with.
-var hardened = []string{
-	"ProtectSystem=strict", "PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible",
+// lockedDown is what no program needs that works for a customer.
+var lockedDown = []string{
+	"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes",
 	"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
 	"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
 	"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
 }
+
+// hardened is what every program that runs as a customer has to live with.
+var hardened = append([]string{"ProtectSystem=strict", "CapabilityBoundingSet=", "ProtectProc=invisible"}, lockedDown...)
 
 // ownUsers gives a program its own list of users. Without it /proc/PID/root of a program of another site of the same
 // customer is a way into the files of that site. A few servers have no such lists at all; there nothing would start.
@@ -952,7 +978,7 @@ func nginxText(s *core.Site) (string, error) {
 		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Quic": http3For(s), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
-		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s), "Small": copiesOf(s),
+		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s), "Old": oldOnes(s), "Known": believed(), "Small": copiesOf(s),
 	}
 	switch {
 	case s.Kind == core.KindProxy:

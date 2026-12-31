@@ -20,8 +20,8 @@ import (
 
 const pub = "sites/kahve.example/public"
 
-// send sends a request with headers of its own and gives back the whole answer.
-func (p person) send(method, path string, body io.Reader, head ...string) (*http.Response, string) {
+// call sends a request with headers of its own and gives back the whole answer.
+func (p person) call(method, path string, body io.Reader, head ...string) (*http.Response, string) {
 	p.Helper()
 	req, _ := http.NewRequest(method, site.URL+path, body)
 	for i := 0; i+1 < len(head); i += 2 {
@@ -62,7 +62,7 @@ func TestFileBorders(t *testing.T) {
 	for who, p := range map[string]person{"Kaan": kaan, "Ege": ege} {
 		for _, path := range []string{"/files?" + at, "/files/tree?" + at, "/files/size?" + at, "/files/info?" + at + "/wp-config.php", "/files/find?" + at + "&name=wp", "/files/bin?user=" + defne, "/files/peek?" + at + "/yedek.zip", "/files/edit?" + at + "/wp-config.php", "/files/get?" + at + "/wp-config.php", "/files/all?" + at, "/files/view?" + at + "/wp-content/uploads/2026/latte.png", "/files/part?user=" + defne + "&id=abcdefgh12"} {
 			for _, accept := range []string{"text/html", "application/json"} {
-				if res, body := p.send("GET", path, nil, "Accept", accept); res.StatusCode < 400 || strings.Contains(body, "DB_NAME") {
+				if res, body := p.call("GET", path, nil, "Accept", accept); res.StatusCode < 400 || strings.Contains(body, "DB_NAME") {
 					t.Errorf("%s sees %s: %d", who, path, res.StatusCode)
 				}
 			}
@@ -74,7 +74,7 @@ func TestFileBorders(t *testing.T) {
 			}
 		}
 		for _, path := range []string{"/files/put?user=" + defne + "&path=sites/x", "/files/part?user=" + defne + "&id=abcdefgh12&at=0&size=1"} {
-			if res, _ := p.send("PUT", path, strings.NewReader("x"), "Accept", "application/json"); res.StatusCode < 400 {
+			if res, _ := p.call("PUT", path, strings.NewReader("x"), "Accept", "application/json"); res.StatusCode < 400 {
 				t.Errorf("%s writes to %s: %d", who, path, res.StatusCode)
 			}
 		}
@@ -96,7 +96,7 @@ func TestFileBorders(t *testing.T) {
 		}
 	}
 	// The places name nobody else.
-	if _, body := kaan.send("GET", "/files/places", nil, "Accept", "application/json"); strings.Contains(body, "kahve") || strings.Contains(body, "panel-blog") {
+	if _, body := kaan.call("GET", "/files/places", nil, "Accept", "application/json"); strings.Contains(body, "kahve") || strings.Contains(body, "panel-blog") {
 		t.Errorf("Kaan learns of others: %s", body)
 	}
 }
@@ -106,7 +106,7 @@ func TestPreviews(t *testing.T) {
 	p := enter(t, "defne@kahve.example")
 	put := func(name, text string) {
 		t.Helper()
-		if res, body := p.send("PUT", "/files/put?exists=replace&path="+url.QueryEscape(pub+"/"+name), strings.NewReader(text), "Accept", "application/json"); res.StatusCode != 200 {
+		if res, body := p.call("PUT", "/files/put?exists=replace&path="+url.QueryEscape(pub+"/"+name), strings.NewReader(text), "Accept", "application/json"); res.StatusCode != 200 {
 			t.Fatalf("%s: %d %s", name, res.StatusCode, body)
 		}
 	}
@@ -116,7 +116,7 @@ func TestPreviews(t *testing.T) {
 	put("kotu.svg", `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>`)
 	put("KOTU.PNG.html", evil)
 	view := func(name string, head ...string) (*http.Response, string) {
-		return p.send("GET", "/files/view?path="+url.QueryEscape(pub+"/"+name), nil, head...)
+		return p.call("GET", "/files/view?path="+url.QueryEscape(pub+"/"+name), nil, head...)
 	}
 	for _, name := range []string{"kotu.html", "KOTU.PNG.html", "index.php", "wp-config.php", ".htaccess", "kotu.svg", "disari/passwd", "resimler"} {
 		if res, body := view(name); res.StatusCode < 400 {
@@ -145,13 +145,13 @@ func TestPreviews(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/files/get?path=" + pub + "/kotu.html", "/files/get?path=" + url.QueryEscape(pub+"/"+files.Show("a\nb.txt")), "/files/all?path=" + pub + "/wp-content"} {
-		res, _ := p.send("GET", path, nil)
+		res, _ := p.call("GET", path, nil)
 		h := res.Header
 		if res.StatusCode != 200 || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") || h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: %d %v", path, res.StatusCode, h)
 		}
 	}
-	if res, _ := p.send("GET", "/files/get?path="+pub+"/disari/passwd", nil); res.StatusCode < 400 {
+	if res, _ := p.call("GET", "/files/get?path="+pub+"/disari/passwd", nil); res.StatusCode < 400 {
 		t.Error("a link leads out of the home")
 	}
 	p.json("POST", "/files/remove", `{"forever":true,"paths":["`+pub+`/kotu.html","`+pub+`/kotu.png","`+pub+`/kotu.svg","`+pub+`/KOTU.PNG.html"]}`, nil)
@@ -168,7 +168,7 @@ func TestFileNames(t *testing.T) {
 		}
 		shown := pub + "/" + files.Show(strings.ReplaceAll(n, "/", "∕"))
 		paths = append(paths, shown)
-		if res, body := p.send("PUT", "/files/put?path="+url.QueryEscape(shown), strings.NewReader("aranan"), "Accept", "application/json"); res.StatusCode != 200 {
+		if res, body := p.call("PUT", "/files/put?path="+url.QueryEscape(shown), strings.NewReader("aranan"), "Accept", "application/json"); res.StatusCode != 200 {
 			t.Fatalf("%q: %d %s", n, res.StatusCode, body)
 		}
 	}
@@ -215,7 +215,7 @@ func TestUploads(t *testing.T) {
 	p := enter(t, "defne@kahve.example")
 	const id = "abcdefgh1234"
 	part := func(at, size, text string) (int, string) {
-		res, body := p.send("PUT", "/files/part?id="+id+"&at="+at+"&size="+size, strings.NewReader(text), "Accept", "application/json")
+		res, body := p.call("PUT", "/files/part?id="+id+"&at="+at+"&size="+size, strings.NewReader(text), "Accept", "application/json")
 		return res.StatusCode, body
 	}
 	if code, body := part("0", "10", "01234"); code != 200 || !strings.Contains(body, `"have":5`) {
@@ -237,11 +237,11 @@ func TestUploads(t *testing.T) {
 	if code := p.json("POST", "/files/finish", `{"name":"`+id+`","size":10,"path":"`+pub+`/teile.txt"}`, nil); code != 200 {
 		t.Errorf("finish: %d", code)
 	}
-	if _, body := p.send("GET", "/files/get?path="+pub+"/teile.txt", nil); body != "0123456789" {
+	if _, body := p.call("GET", "/files/get?path="+pub+"/teile.txt", nil); body != "0123456789" {
 		t.Errorf("the file is %q", body)
 	}
 	for _, bad := range []string{"../../x", "a/b", "short", "ABCDEFGHIJ", ""} {
-		if res, _ := p.send("PUT", "/files/part?at=0&size=1&id="+url.QueryEscape(bad), strings.NewReader("x"), "Accept", "application/json"); res.StatusCode < 400 {
+		if res, _ := p.call("PUT", "/files/part?at=0&size=1&id="+url.QueryEscape(bad), strings.NewReader("x"), "Accept", "application/json"); res.StatusCode < 400 {
 			t.Errorf("the part %q is taken", bad)
 		}
 	}
@@ -253,7 +253,7 @@ func TestUploads(t *testing.T) {
 		w, _ := m.CreateFormFile("file", name)
 		_, _ = io.WriteString(w, text)
 		_ = m.Close()
-		res, _ := p.send("POST", "/files/upload?path="+pub, &b, "Content-Type", m.FormDataContentType(), "Accept", "application/json")
+		res, _ := p.call("POST", "/files/upload?path="+pub, &b, "Content-Type", m.FormDataContentType(), "Accept", "application/json")
 		return res.StatusCode
 	}
 	for _, name := range []string{"../../../teile.txt", "teile.txt", "/etc/teile.txt"} {
@@ -269,10 +269,10 @@ func TestUploads(t *testing.T) {
 			n++
 		}
 	}
-	if _, body := p.send("GET", "/files/get?path="+pub+"/teile.txt", nil); n != 4 || body != "0123456789" {
+	if _, body := p.call("GET", "/files/get?path="+pub+"/teile.txt", nil); n != 4 || body != "0123456789" {
 		t.Errorf("%d files, the first is %q", n, body)
 	}
-	if res, _ := p.send("PUT", "/files/put?path="+pub+"/x.txt", strings.NewReader("x"), "Origin", "https://evil.example", "Sec-Fetch-Site", "cross-site"); res.StatusCode != 403 {
+	if res, _ := p.call("PUT", "/files/put?path="+pub+"/x.txt", strings.NewReader("x"), "Origin", "https://evil.example", "Sec-Fetch-Site", "cross-site"); res.StatusCode != 403 {
 		t.Errorf("another website uploads: %d", res.StatusCode)
 	}
 	p.json("POST", "/files/remove", `{"forever":true,"paths":["`+pub+`/teile.txt","`+pub+`/teile (2).txt","`+pub+`/teile (3).txt","`+pub+`/teile (4).txt"]}`, nil)
@@ -282,7 +282,7 @@ func TestUploads(t *testing.T) {
 func TestStopWork(t *testing.T) {
 	p, kaan := enter(t, "defne@kahve.example"), enter(t, "kaan@yazilim.example")
 	big := io.LimitReader(&counting{}, 600<<20)
-	if res, body := p.send("PUT", "/files/put?path="+pub+"/gross.txt", big, "Accept", "application/json"); res.StatusCode != 200 {
+	if res, body := p.call("PUT", "/files/put?path="+pub+"/gross.txt", big, "Accept", "application/json"); res.StatusCode != 200 {
 		t.Skipf("no room for this test: %s", body)
 	}
 	t.Cleanup(func() {

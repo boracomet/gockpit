@@ -295,6 +295,11 @@ func (d *Done) secret(kv ...string) *Done {
 func (s *Server) do(role, path string, f func(r *req) (*Done, error)) {
 	s.router.POST(path, s.in(role, func(r *req) error {
 		r.Request.Body = http.MaxBytesReader(r.Writer, r.Request.Body, 16<<20)
+		if r.U != nil && r.U.Role == panel.Customer {
+			if err := r.P.Away(r.Request.Context(), r.U.ID); err != nil {
+				return err
+			}
+		}
 		d, err := f(r)
 		if err != nil {
 			return err
@@ -516,6 +521,14 @@ func fill(v reflect.Value, prefix string, form url.Values) error {
 					all = append(all, n)
 				}
 				at.Set(reflect.ValueOf(all))
+			} else if list, ok := at.Addr().Interface().(*[]int64); ok {
+				for _, x := range form[name] {
+					n, err := strconv.ParseInt(x, 10, 64)
+					if err != nil {
+						return number
+					}
+					*list = append(*list, n)
+				}
 			}
 		case reflect.Map: // NAME=value lines
 			m := map[string]string{}

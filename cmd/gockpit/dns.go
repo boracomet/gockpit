@@ -258,7 +258,7 @@ func dnsImport(c *cmd) error {
 	if err != nil {
 		return err
 	}
-	var p panel.Import
+	var p panel.ZonePlan
 	if err := json.Unmarshal(d.Data, &p); err != nil {
 		return err
 	}

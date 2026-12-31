@@ -83,6 +83,10 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		_, err = io.Copy(to, res.Body)
 		return err
 	}
+	if w, ok := out.(io.Writer); ok {
+		_, err = io.Copy(w, res.Body)
+		return err
+	}
 	if out == nil {
 		return nil
 	}
@@ -129,6 +133,16 @@ func refusal(res *http.Response) error {
 		return core.ErrServer
 	}
 	return &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
+}
+
+// Fetch writes a download to w.
+func (c *Client) Fetch(ctx context.Context, path string, w io.Writer) error {
+	return c.Do(ctx, http.MethodGet, path, nil, w)
+}
+
+// Send uploads a file.
+func (c *Client) Send(ctx context.Context, path string, r io.Reader) (d Done, err error) {
+	return d, c.Do(ctx, http.MethodPut, path, r, &d)
 }
 
 func (c *Client) Get(ctx context.Context, path string, out any) error {

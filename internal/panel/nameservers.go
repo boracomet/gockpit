@@ -304,6 +304,23 @@ func (p *Panel) fresh(ctx context.Context, t *User, name string) ([]core.Record,
 	return out, dns.Fits(name, out)
 }
 
+// ownServers are the records that lead to the name servers of this panel, for a domain that brings its other records along.
+func (p *Panel) ownServers(ctx context.Context, t *User, name string) ([]core.Record, error) {
+	all, err := p.fresh(ctx, t, name)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for _, r := range all {
+		if apexNS(r) {
+			names[r.Value] = true
+		}
+	}
+	return slices.DeleteFunc(all, func(r core.Record) bool {
+		return !apexNS(r) && (r.Type != "A" && r.Type != "AAAA" || !names[r.Name+"."+name])
+	}), nil
+}
+
 // TemplateText is the template written out for a domain that is here already, for the import.
 func (p *Panel) TemplateText(ctx context.Context, u *User, id int64) (string, error) {
 	z, err := p.Zone(ctx, u, id)

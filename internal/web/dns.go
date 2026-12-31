@@ -26,11 +26,11 @@ type zonePage struct {
 }
 
 type importPage struct {
-	Zone panel.Zone          `json:"-"`
-	Plan *panel.Import       `json:"plan"`
-	Text string              `json:"-"`
-	In   panel.ImportOptions `json:"-"`
-	NS   []string            `json:"-"`
+	Zone panel.Zone        `json:"-"`
+	Plan *panel.ZonePlan   `json:"plan"`
+	Text string            `json:"-"`
+	In   panel.ZoneOptions `json:"-"`
+	NS   []string          `json:"-"`
 }
 
 type secondPage struct {
@@ -228,7 +228,7 @@ func (s *Server) dns() {
 	})
 	s.do(anyone, "/dns/:id/import", func(r *req) (*Done, error) {
 		var in struct {
-			panel.ImportOptions
+			panel.ZoneOptions
 			Text   string `json:"text"`
 			Ask    bool   `json:"ask"`    // the name servers that answer now
 			Server string `json:"server"` // or this one
@@ -255,7 +255,7 @@ func (s *Server) dns() {
 			return nil, err
 		}
 		if in.Take {
-			done, err := r.P.TakeImport(ctx, r.U, r.id(), in.Text, in.ImportOptions)
+			done, err := r.P.TakeImport(ctx, r.U, r.id(), in.Text, in.ZoneOptions)
 			if err != nil {
 				return nil, err
 			}
@@ -265,8 +265,8 @@ func (s *Server) dns() {
 		if err != nil {
 			return nil, err
 		}
-		p := importPage{Zone: z, Text: in.Text, In: in.ImportOptions}
-		if p.Plan, err = r.P.PlanImport(ctx, r.U, r.id(), in.Text, in.ImportOptions); err != nil {
+		p := importPage{Zone: z, Text: in.Text, In: in.ZoneOptions}
+		if p.Plan, err = r.P.PlanImport(ctx, r.U, r.id(), in.Text, in.ZoneOptions); err != nil {
 			return nil, err
 		}
 		p.Plan.Whole, p.Plan.From = whole, from

@@ -93,8 +93,13 @@ func (e *Engine) Handler() http.Handler {
 	for _, op := range []string{"files.put", "files.part", "files.take"} {
 		mux.HandleFunc("PUT /v1/"+op, e.fileIn(op))
 	}
-	mux.HandleFunc("GET /v1/backup.get", e.backupGet)
-	mux.HandleFunc("PUT /v1/backup.put", e.backupPut)
+	mux.HandleFunc("GET /v1/vault.get", e.vaultGet)
+	mux.HandleFunc("PUT /v1/vault.put", e.vaultPut)
+	mux.HandleFunc("PUT /v1/import.put", e.importPut)
+	mux.HandleFunc("GET /v1/move.file", e.moveGet)
+	mux.HandleFunc("PUT /v1/move.file", e.movePut)
+	mux.HandleFunc("GET /v1/move.mail", e.mailGet)
+	mux.HandleFunc("PUT /v1/move.mail", e.mailPut)
 	mux.HandleFunc("PUT /v1/db.import", e.dbImport)
 	mux.HandleFunc("GET /v1/db.export", e.dbExport)
 	mux.HandleFunc("/v1/visit/{id}/{path...}", e.serveVisit)

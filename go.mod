@@ -13,6 +13,9 @@ require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.14.1
+	github.com/jlaffaye/ftp v0.2.4
+	github.com/klauspost/compress v1.21.0
+	github.com/pkg/sftp v1.13.13
 	go.mongodb.org/mongo-driver/v2 v2.11.0
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.49.0
@@ -50,8 +53,8 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
-	github.com/klauspost/compress v1.20.3 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
+	github.com/kr/fs v0.1.0 // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.5.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

@@ -378,7 +378,7 @@ func TestMCPBorders(t *testing.T) {
 	h.not("read_page", map[string]any{"path": "//evil.example/"}, "begins with /")
 	h.not("show_site", map[string]any{}, "missing")
 	h.not("show_site", map[string]any{"site": "kahve.example", "more": 1}, "no field")
-	h.not("remove_backup", map[string]any{"site": "kahve.example", "name": "../../../remove"}, "not possible")
+	h.not("remove_backup", map[string]any{"vault": 1, "place": 1, "backup": "../../../remove"}, "not possible")
 
 	// An app password must not turn into more than it is, not even at the pages themselves.
 	call := func(path, body string) int {

@@ -98,7 +98,7 @@ func checkOff(keys []string) ([]string, error) {
 }
 
 // partOfLimit says which part a number of a package belongs to.
-var partOfLimit = map[string]string{"databases": PartDatabases, "mailboxes": PartMail, "ftp": PartFTP, "cron": PartCron, "backups": PartBackups}
+var partOfLimit = map[string]string{"databases": PartDatabases, "mailboxes": PartMail, "ftp": PartFTP, "cron": PartCron, "backups": PartBackups, "targets": PartBackups}
 
 // without takes what belongs to missing parts out of the limits.
 func without(l core.Limits, off []string) core.Limits {

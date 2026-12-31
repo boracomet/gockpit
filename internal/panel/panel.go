@@ -23,7 +23,6 @@ import (
 	"github.com/boracomet/gockpit/internal/cloudflare"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/dns"
-	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/secret"
 	"github.com/boracomet/gockpit/internal/store"
 	"github.com/boracomet/gockpit/internal/wire"
@@ -47,12 +46,16 @@ type Panel struct {
 	post      chan struct{} // a letter waits
 	away      map[int64]int // answers a server did not give
 	hosts     map[int64]known
-	looking   sync.Mutex // a round of looks at the sites
-	tending   sync.Mutex // a round of the slow work
-	passing   sync.Mutex // a round of messages
-	asking    sync.Mutex // a round of questions to the watchdogs
-	clouds    sync.Map   // the domains somebody has at Cloudflare, for a few minutes
-	terms     terms      // open terminals
+	looking   sync.Mutex    // a round of looks at the sites
+	tending   sync.Mutex    // a round of the slow work
+	passing   sync.Mutex    // a round of messages
+	asking    sync.Mutex    // a round of questions to the watchdogs
+	saving    [2]sync.Mutex // a round of backups runs: to the administrators' places, and to those of others
+	gates     sync.Map      // one for every account
+	byHand    sync.Map      // accounts somebody backs up right now
+	going     sync.Map      // accounts this program is moving right now
+	clouds    sync.Map      // the domains somebody has at Cloudflare, for a few minutes
+	terms     terms         // open terminals
 	vpn       atomic.Pointer[core.VPN]
 	came      atomic.Int64 // when an administrator last came through the VPN
 	waits     sync.Map     // sites whose copies at Cloudflare are cleared in a moment
@@ -102,6 +105,9 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	// Work that ran when the panel stopped is not running any more.
 	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())
+	if err == nil {
+		err = p.strandedImports(ctx, string(b))
+	}
 	p.recallVPN(ctx)
 	return p, err
 }
@@ -129,41 +135,6 @@ func (p *Panel) Setting(ctx context.Context, key string) string {
 func (p *Panel) SetSetting(ctx context.Context, key, value string) error {
 	_, err := p.DB.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2`, key, value)
 	return err
-}
-
-// Far is the outside storage for backups, nil when there is none.
-func (p *Panel) Far(ctx context.Context) *engine.Far {
-	raw := p.Setting(ctx, "far")
-	if raw == "" {
-		return nil
-	}
-	plain, err := p.Box.Open("settings:far", raw)
-	var f engine.Far
-	if err != nil || json.Unmarshal([]byte(plain), &f) != nil || f.Endpoint == "" {
-		return nil
-	}
-	return &f
-}
-
-func (p *Panel) SetFar(ctx context.Context, f engine.Far) error {
-	if f.Endpoint == "" {
-		return p.SetSetting(ctx, "far", "")
-	}
-	var err error
-	if f.Endpoint, err = core.Target("endpoint", f.Endpoint); err != nil {
-		return err
-	}
-	if old := p.Far(ctx); f.Secret == "" && old != nil {
-		f.Secret = old.Secret
-	}
-	if f.Bucket == "" || f.Key == "" || f.Secret == "" {
-		return core.Bad("bucket", core.T("The storage needs a bucket, a key and a secret.", "Depolama için kova, anahtar ve gizli anahtar gerekir."))
-	}
-	raw, err := json.Marshal(f)
-	if err != nil {
-		return err
-	}
-	return p.SetSetting(ctx, "far", p.Box.Seal("settings:far", string(raw)))
 }
 
 // Tasks: work that takes longer than a page may wait.
@@ -261,8 +232,8 @@ func (w *work) say(s string) {
 }
 
 // do runs f in the life of the panel, so it goes on when the person closes the page.
-func (p *Panel) work(w *work, canEnd bool, f func(ctx context.Context, log func(string)) error) <-chan error {
-	ctx, cancel := context.WithTimeout(p.life, 2*time.Hour)
+func (p *Panel) work(w *work, canEnd bool, most time.Duration, f func(ctx context.Context, log func(string)) error) <-chan error {
+	ctx, cancel := context.WithTimeout(p.life, most)
 	if canEnd {
 		w.end = cancel
 	}
@@ -347,23 +318,30 @@ var errEnded = core.Conflict(core.T("This was stopped.", "Durduruldu."))
 
 // Start runs work in the background. It goes on when the person closes the page.
 func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string, f func(ctx context.Context, log func(string)) error) (int64, error) {
+	return p.start(ctx, u, title, link, usual, f)
+}
+
+// start does so for work that may take longer, such as moving an account.
+func (p *Panel) start(ctx context.Context, u *User, title core.Text, link string, most time.Duration, f func(ctx context.Context, log func(string)) error) (int64, error) {
 	id, err := p.newTask(ctx, u, title, link)
 	if err != nil {
 		return 0, err
 	}
 	w := &work{}
-	p.follow(id, title, w, p.work(w, false, f))
+	p.follow(id, title, w, p.work(w, false, most, f))
 	return id, nil
 }
 
-// moment is how long a page may wait for work before it becomes a task.
-const moment = 1500 * time.Millisecond
+const (
+	moment = 1500 * time.Millisecond // how long a page may wait for work before it becomes a task
+	usual  = 2 * time.Hour           // and how long such work may take
+)
 
 // Soon runs work that is often over at once and sometimes takes hours. In the first case it answers like any other call
 // and leaves no trace; in the second it becomes a task that can be stopped.
 func (p *Panel) Soon(ctx context.Context, u *User, title core.Text, link string, f func(ctx context.Context, log func(string)) error) (int64, error) {
 	w := &work{}
-	done := p.work(w, true, f)
+	done := p.work(w, true, usual, f)
 	select {
 	case err := <-done:
 		return 0, err

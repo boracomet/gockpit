@@ -167,6 +167,16 @@ func (u *User) only(col string) string {
 	return " AND " + col + " IN (" + strings.Join(in, ",") + ")"
 }
 
+// Everything tells whether somebody has every part an account of a customer has. The server is not one of them.
+func (u *User) Everything() bool {
+	return u.Mate == nil || !slices.ContainsFunc(Parts, func(p Part) bool {
+		return p.Key != PartServer && p.Key != PartCustomers && !u.Mate.Rights.has(p.Key)
+	})
+}
+
+// Single tells whether somebody looks after single websites and not after the account.
+func (u *User) Single() bool { return u.only("") != "" }
+
 // sees tells whether a site is there for somebody.
 func (u *User) sees(site int64) bool {
 	return u.Mate == nil || !u.Mate.Rights.Only || slices.Contains(u.Mate.Rights.Sites, site)

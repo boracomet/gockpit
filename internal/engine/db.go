@@ -140,13 +140,9 @@ func dumpDB(ctx context.Context, d Database, w io.Writer) error {
 	return errors.Join(kindOf(d.Engine).dump(ctx, d, z), z.Close())
 }
 
-// loadDB plays a file from outside into a database. The clients can start programs and read files, so they run as the
-// customer, and as a database user that is made for this one visit and reaches nothing but this one database.
+// loadDB plays a file from outside into a database. The clients can start programs and read files, so they run where the
+// programs of the customer run, and as a database user that reaches nothing but this one database.
 func loadDB(ctx context.Context, d Database, r io.Reader, clean bool) error {
-	uid, gid, err := idsOf(d.Account)
-	if err != nil {
-		return err
-	}
 	k := kindOf(d.Engine)
 	if !k.there() {
 		return core.Conflict(core.Tf("%s is not installed on this server.", "Bu sunucuda %s kurulu değil.", k.name()))
@@ -158,7 +154,7 @@ func loadDB(ctx context.Context, d Database, r io.Reader, clean bool) error {
 	if err != nil {
 		return err
 	}
-	err = k.load(ctx, d, v, uid, gid, r)
+	err = k.load(ctx, d, v, r)
 	var te *toolError
 	if errors.As(err, &te) {
 		return &core.Error{Status: 422, Code: "sql", Msg: core.Tf("The database stopped at an error: %s", "Veritabanı bir hatada durdu: %s", te.said)}

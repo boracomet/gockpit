@@ -134,7 +134,7 @@ func TestRolesAndAddresses(t *testing.T) {
 	all, _ := here.Web.Routes()
 	const (
 		always = `^(GET /|GET /search|GET /tasks|GET /tasks/:id|POST /tasks/:id/stop|GET /activity|POST /logout|GET /account|GET /account/second|POST /account/.*|(GET|POST) /ai)$`
-		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn)|/customers/:id/(addresses|second/remove|invite|link|terminal)|POST /servers$|/servers/:id/(token|remove|hostname|terminal.*)$`
+		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn|/backups/(panel|all|standard))|/customers/:id/(addresses|second/remove|invite|link|terminal)|POST /servers$|/servers/:id/(token|remove|hostname|terminal.*)$`
 		server = `| /(servers|software|security|doctor|dns/second)|/scan/nights`
 	)
 	boss, ege, defne := "bora@panel.example", "ege@ajans.example", "defne@kahve.example"
@@ -143,17 +143,17 @@ func TestRolesAndAddresses(t *testing.T) {
 		in          panel.SaveMate
 		may, not    string
 	}{
-		{"everything", defne, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server + `|/customers|/dns/template`},
-		{"websites", defne, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights`},
-		{"one website", defne, panel.SaveMate{Role: panel.RoleSites, Only: true, Sites: []int64{x.site}}, always + `| (/sites|/files|/cron|/account/usage)`, never + `|/cloudflare|/sites/new|POST /sites$|/sites/:id/remove$`},
+		{"everything", defne, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server + `|/customers|/dns/template|/backups/gone|/import/give`},
+		{"websites", defne, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
+		{"one website", defne, panel.SaveMate{Role: panel.RoleSites, Only: true, Sites: []int64{x.site}}, always + `| (/sites|/files|/cron|/backups/of|/account/usage)|^POST /backups$`, never + `|/cloudflare|/sites/new|POST /sites$|/sites/:id/remove$`},
 		{"e-mail", defne, panel.SaveMate{Role: panel.RoleMail}, always + `| /mail`, `^$`},
 		{"databases", defne, panel.SaveMate{Role: panel.RoleDatabases}, always + `| /databases`, `^$`},
 		{"domains", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartDNS}}, always + `| /dns`, `/dns/(template|second)`},
 		{"files", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartFiles}}, always + `| (/files|/scan)|^GET /sites$|^GET /sites/:id$`, `/scan/nights`},
-		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/sites/new|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template`},
+		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/backups/gone|/sites/new|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template`},
 		{"looking at e-mail", defne, panel.SaveMate{Role: panel.RoleMail, Look: true}, always + `|^GET /mail`, `^$`},
 		{"a reseller", ege, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server},
-		{"websites of a reseller", ege, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights`},
+		{"websites of a reseller", ege, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
 		{"an administrator", boss, panel.SaveMate{Role: panel.RoleAll}, `.`, never},
 		{"customers", boss, panel.SaveMate{Role: panel.RoleCustomers}, `.`, never + server},
 		{"looking at a server", boss, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartServer}, Look: true}, always + `|^GET (/servers|/software|/security|/doctor|/dns/second)`, never},
@@ -218,7 +218,7 @@ func TestOneWebsiteOnly(t *testing.T) {
 	if err := here.Panel.SaveJob(t.Context(), d, core.Job{Site: x.report, When: "5 5 * * *", Command: "python gizli.py"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := here.Panel.MakeBackup(t.Context(), d, x.report); err != nil {
+	if _, err := here.Panel.MakeBackup(t.Context(), d, d.ID, x.report); err != nil {
 		t.Fatal(err)
 	}
 	here.Panel.Wait(10 * time.Second)

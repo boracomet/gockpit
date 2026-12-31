@@ -1,7 +1,7 @@
 Gockpit contains work of others.
 
 In the program
-  internal/auth, internal/secret and internal/s3 come from Gocker, https://github.com/boracomet/gocker, Apache License 2.0.
+  internal/auth and internal/secret come from Gocker, https://github.com/boracomet/gocker, Apache License 2.0.
   internal/web/vpn.go: the way the guides for WireGuard and Tailscale are built from steps, and some of their sentences,
   come from Gocker, too.
   The Go libraries it is built with, each under its own licence. scripts/release.sh puts their licences beside

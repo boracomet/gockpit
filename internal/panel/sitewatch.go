@@ -205,12 +205,13 @@ func (p *Panel) lookAround(ctx context.Context) {
 	p.lookAt(ctx, due)
 }
 
-// dueSites are the sites whose turn it is. A site that is paused, also because its traffic is used up, is away on purpose.
+// dueSites are the sites whose turn it is. A site that is paused is away on purpose, also when its traffic is used up or
+// its account moves to another server right now.
 func (p *Panel) dueSites(ctx context.Context) ([]watched, error) {
 	return store.Query(ctx, p.DB, func(scan func(...any) error) (x watched, err error) {
 		x.Site, err = scanSite(func(f ...any) error { return scan(append(f, x.W.fields()...)...) })
 		return x, err
-	}, `SELECT `+strings.Replace(siteCols, " FROM ", ", "+watchCols+" FROM ", 1)+` JOIN watches w ON w.site = s.id WHERE w.every > 0 AND w.due <= ? AND u.suspended = 0 AND u.over = 0 ORDER BY w.due LIMIT ?`, p.now()+20, perRound)
+	}, `SELECT `+strings.Replace(siteCols, " FROM ", ", "+watchCols+" FROM ", 1)+` JOIN watches w ON w.site = s.id WHERE w.every > 0 AND w.due <= ? AND u.suspended = 0 AND u.over = 0 AND NOT EXISTS (SELECT 1 FROM moves m WHERE m.user = s.user AND m.state = 'away') ORDER BY w.due LIMIT ?`, p.now()+20, perRound)
 }
 
 // lookAt asks for the pages, writes down what came back and tells the people concerned.
@@ -552,6 +553,9 @@ func (p *Panel) LookNow(ctx context.Context, u *User, id int64) (Watch, error) {
 	}
 	if t, err := p.user(ctx, p.DB, s.User); err != nil || t.Suspended || t.Over || s.Kind.App() && s.App.Stopped {
 		return w, errors.Join(err, core.Conflict(core.T("This site is paused.", "Bu site duraklatılmış.")))
+	}
+	if err := p.Away(ctx, s.User); err != nil {
+		return w, err
 	}
 	for n := 0; !p.looking.TryLock(); n++ {
 		if n == 50 || ctx.Err() != nil {

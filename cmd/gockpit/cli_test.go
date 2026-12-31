@@ -74,8 +74,35 @@ func TestCommands(t *testing.T) {
 		{"sites purge yeni.example", "●"},
 		{"run yeni.example php -v", "●"},
 		{"backup yeni.example", "Done."},
-		{"backups yeni.example", "20261231-030000"},
-		{"restore yeni.example 20261231-030000 --yes", "Done."},
+		{"backups yeni.example", "one site"},
+		{"restore yeni.example latest --yes", "Done."},
+		{"restore yeni.example latest --yes --settings", "Done."},
+		{"backup defne", "Done."},
+		{"backups", "defne@kahve.example"},
+		{"backups defne", "everything"},
+		{"backups files defne aaaa", "info@kahve.example"},
+		{"restore defne aaaa --yes --mailbox info@kahve.example --dns kahve.example", "Done."},
+		{"restore defne aaaa --yes", "Done."},
+		{"backups remove defne bbbb --yes", "●"},
+		{"backups when", "0 3 * * *"},
+		{"backups when 0 4 * * 1 --keep 5", "●"},
+		{"backups when --user defne", "0 4 * * 1"},
+		{"backups when 0 5 * * * --keep 3 --user defne", "●"},
+		{"backups when --user defne --standard", "●"},
+		{"backups places add s3 --endpoint https://s3.example.com --bucket yedek --user a --password b --name Uzak", "●"},
+		{"backups places", "Uzak"},
+		{"backups places test Uzak", "●"},
+		{"backups places change Uzak --when never --keep 4 --share ege@ajans.example", "●"},
+		{"backups places", "never ×4"},
+		{"backups places change Uzak --when 0_5_*_*_* --share none --off", "●"},
+		{"backups places", "off"},
+		{"backups places --as defne", "This server"},
+		{"backups places add sftp --host depo.example.com --user a --password b --name Benim --as defne", "●"},
+		{"backups places --as defne", "Benim"},
+		{"backups places remove Benim --yes --as defne", "●"},
+		{"backups places remove Uzak --yes", "●"},
+		{"backups password", "Password"},
+		{"backup panel", "Done."},
 		{"logs yeni.example", "GET /"},
 		{"sites gate yeni.example --only TR,DE", "●"},
 		{"sites gate yeni.example", "Germany"},
@@ -188,6 +215,24 @@ func TestCommands(t *testing.T) {
 		{"terminal --account defne@kahve.example", "defne@panel"},
 		{"terminal --server 1", "root@panel"},
 		{"password kaan@yazilim.example", "New password"},
+		{"accounts old", "Nothing here"},
+		{"import", "Nothing here"},
+		{"import file cli_test.go --user kaan@yazilim.example", "satis@eski.example: needs a new password"},
+		{"import database cli_test.go --user kaan@yazilim.example", "●"},
+		{"import", "ready to be taken over"},
+		{"import show --user kaan@yazilim.example", "PHP 8.3"},
+		{"import start --user kaan@yazilim.example --site eski.example", "●"},
+		{"import show --user kaan@yazilim.example", "done"},
+		{"import drop --user kaan@yazilim.example", "●"},
+		{"import file cli_test.go", "eski.example"},
+		{"import new yeni@musteri.example --name Yeni", "yeni@musteri.example"},
+		{"import show --user yeni@musteri.example", "ready to be taken over"},
+		{"import drop --user yeni@musteri.example", "●"},
+		{"import file cli_test.go", "eski.example"},
+		{"import give kaan@yazilim.example", "●"},
+		{"import show --user kaan@yazilim.example", "eski.example"},
+		{"import from sftp eski.example htdocs --domain eski.example --login a --password b --user kaan@yazilim.example", "PHP 8.3"},
+		{"import drop --user kaan@yazilim.example", "●"},
 		{"plans", "Başlangıç"},
 		{"plans add Bayi-adres --role reseller --addresses on", "●"},
 		{"plans --json", `"addresses": true`},
@@ -293,13 +338,24 @@ func TestCommands(t *testing.T) {
 		{"api GET /sites", `"kahve.example"`},
 		{"sites remove yeni.example --yes --files", "●"},
 	} {
-		got, err := run(t, strings.Fields(c.line)...)
+		got, err := run(t, words(c.line)...)
 		if err != nil {
 			t.Errorf("%s: %v", c.line, err)
 		} else if !strings.Contains(got, c.want) {
 			t.Errorf("%s: %q is missing in\n%s", c.line, c.want, got)
 		}
 	}
+}
+
+// words cuts a line at its spaces. A _ stands for a space inside a word.
+func words(line string) []string {
+	all := strings.Fields(line)
+	for i := range all {
+		if strings.HasPrefix(all[i], "0_") {
+			all[i] = strings.ReplaceAll(all[i], "_", " ")
+		}
+	}
+	return all
 }
 
 // Keys and FTP accounts go in and out by hand, and the private half of a key is refused.
@@ -418,7 +474,10 @@ func TestMistakes(t *testing.T) {
 		"terminal yok.example", "terminal --as kaan@yazilim.example", "terminal --server 1 --as kaan@yazilim.example", "accounts terminal kaan@yazilim.example", "accounts terminal kaan@yazilim.example maybe", "root-terminal maybe",
 		"dns import kahve.example", "dns import kahve.example /yok", "dns remove kahve.example yok --yes", "dns remove kahve.example www", "dns set kahve.example @ MX mail.kahve.example --prio x", "dns sign kahve.example maybe", "dns template add x A nowhere", "dns template --as defne@kahve.example", "dns second --as ege@ajans.example", "dns second add", "dns second add yok", "dns second key 99 --yes",
 		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes",
-		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
+		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long",
+		"restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "backups places add local --path /mnt/x --as defne", "backups places add s3 --endpoint https://127.0.0.1:9000 --bucket kova --user a --password b --as defne", "backups places change yok --off", "restore yok.backup",
+		"accounts move defne@kahve.example", "accounts move defne@kahve.example yok", "accounts move defne@kahve.example panel.lab", "accounts old remove defne@kahve.example --yes",
+		"import show", "import start", "import file yok.tar.gz", "import from smb a.example x --domain a.example --login a --password b", "import from sftp a.example x --login a --password b"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

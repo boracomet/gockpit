@@ -25,6 +25,9 @@ func sections() []section {
 		{title: core.T("Domains", "Alan adları"), empty: core.T("No DNS is kept here. Press n to add a domain.", "Burada tutulan DNS yok. Alan adı eklemek için n'ye basın."), load: domains},
 		{title: core.Text{EN: "Cloudflare", TR: "Cloudflare"}, empty: core.T("No account is linked. Press n to enter a token.", "Bağlı hesap yok. Anahtar girmek için n'ye basın."), load: cloudDomains},
 		{title: core.T("Schedule", "Zamanlama"), empty: core.T("No job yet.", "Henüz iş yok."), load: schedule},
+		{title: core.T("Backups", "Yedekler"), empty: core.T("No backup yet. Press n to make one.", "Henüz yedek yok. Almak için n'ye basın."), load: backups},
+		{title: core.T("Backup places", "Yedek yerleri"), empty: core.T("No place yet. Press n to add one.", "Henüz yer yok. Eklemek için n'ye basın."), load: places},
+		{title: core.T("From another panel", "Başka panelden"), empty: core.T("Bring websites over from cPanel, Plesk, CyberPanel or any other server. Press n.", "cPanel, Plesk, CyberPanel ya da başka bir sunucudan site getirin. n'ye basın."), load: imports},
 		{title: core.T("Notifications", "Bildirimler"), load: notices},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
@@ -240,7 +243,7 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				return c.Post(ctx, b+"/rules/do/"+v["do"], nil)
 			}},
 			action{title: core.T("Take over the .htaccess file", ".htaccess dosyasını aktar"), ask: core.T("The rules of the .htaccess file in this site become rules of the panel. What cannot be translated stays away.", "Bu sitedeki .htaccess dosyasının kuralları panelin kuralları olur. Çevrilemeyen satırlar aktarılmaz."), do: post(c, b+"/rules/read", map[string]any{"found": true, "take": true})},
-			action{title: core.T("Make a backup", "Yedek al"), do: post(c, b+"/backups", nil)},
+			action{title: core.T("Make a backup", "Yedek al"), do: post(c, "/backups", map[string]int64{"site": s.ID})},
 			action{title: core.T("Look whether it is up", "Açık mı diye bak"), do: post(c, b+"/watch/now", nil)},
 			action{title: core.T("How it is watched", "Nasıl izleniyor"), fields: watchForm(s, l), do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				n, _ := strconv.Atoi(v["every"])
@@ -513,6 +516,7 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	var v struct {
 		People []panel.User `json:"people"`
 		Plans  []panel.Plan `json:"plans"`
+		moving
 	}
 	if err := c.Get(ctx, "/customers", &v); err != nil {
 		return nil, nil, nil, err
@@ -553,7 +557,8 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			r.acts = append(r.acts, action{title: title, do: post(c, b+"/terminal", map[string]bool{"on": !p.Limits.Shell})})
 		}
 		r.acts = append(r.acts, action{title: core.T("Open a terminal as this person", "Bu kişi olarak terminal aç"), run: []string{"terminal", "--account", p.Email}})
-		r.acts = append(r.acts, action{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all websites, databases, mailboxes and backups.", "%s bütün siteleri, veritabanları, posta kutuları ve yedekleriyle silinir.", p.Email), do: post(c, b+"/remove", map[string]string{"confirm": p.Account})})
+		r.acts = append(r.acts, v.actions(c, &p, b)...)
+		r.acts = append(r.acts, action{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all websites, databases and mailboxes. The backups stay.", "%s bütün siteleri, veritabanları ve posta kutularıyla silinir. Yedekler kalır.", p.Email), do: post(c, b+"/remove", map[string]string{"confirm": p.Account})})
 		rows = append(rows, r)
 	}
 	var news []action

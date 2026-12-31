@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -30,7 +32,13 @@ type kind interface {
 	dump(ctx context.Context, d Database, w io.Writer) error
 	// guest makes a user that reaches nothing but this one database. clean empties the database first.
 	guest(ctx context.Context, d Database, clean bool) (visitor, error)
-	load(ctx context.Context, d Database, v visitor, uid, gid int, r io.Reader) error
+	load(ctx context.Context, d Database, v visitor, r io.Reader) error
+	// stored is the password of a user in the form the server keeps it in. With it programs find their database again
+	// after a restore. good tells whether such a form is one that revive can take, wherever it comes from.
+	stored(ctx context.Context, d Database) string
+	good(stored string) bool
+	// revive makes a database and its user when they are missing, with a stored password when there is one.
+	revive(ctx context.Context, d Database, stored string) error
 	query(ctx context.Context, d Database, v visitor, q string) ([]Result, error)
 }
 
@@ -44,10 +52,16 @@ func newVisitor() visitor { return visitor{name: "visit_" + core.Secret(5), pass
 
 var kinds = map[string]kind{
 	"mariadb": sqlKind{title: "MariaDB", server: "/usr/sbin/mariadbd", socket: "/run/mysqld/mysqld.sock", client: "mariadb", dumper: "mariadb-dump",
-		secret: func(p string) string { return "IDENTIFIED BY PASSWORD '" + nativeHash(p) + "'" }},
+		secret: func(p string) string { return "IDENTIFIED BY PASSWORD '" + nativeHash(p) + "'" },
+		ask:    "SELECT JSON_VALUE(Priv, '$.authentication_string') FROM mysql.global_priv WHERE User = '%s' AND Host = 'localhost';",
+		found:  regexp.MustCompile(`^(\*[0-9A-F]{40})\s*$`), keeps: regexp.MustCompile(`^\*[0-9A-F]{40}$`),
+		as: func(stored string) string { return "IDENTIFIED BY PASSWORD '" + stored + "'" }},
 	"mysql": sqlKind{title: "MySQL", server: ownBin("mysql", "mysqld"), socket: ownRun("mysql") + "/mysqld.sock", client: ownBin("mysql", "mysql"), dumper: ownBin("mysql", "mysqldump"),
 		admin: []string{"--defaults-file=" + ownEtc("mysql") + "/root.cnf"}, dumping: []string{"--set-gtid-purged=OFF", "--no-tablespaces"},
-		secret: func(p string) string { return "IDENTIFIED BY " + myText(p) }},
+		secret: func(p string) string { return "IDENTIFIED BY " + myText(p) },
+		ask:    "SET SESSION print_identified_with_as_hex = ON; SHOW CREATE USER '%s'@'localhost';",
+		found:  regexp.MustCompile(` IDENTIFIED WITH 'caching_sha2_password' AS (0x[0-9A-Fa-f]+) `), keeps: regexp.MustCompile(`^0x(?:[0-9A-Fa-f]{2}){40,120}$`),
+		as: func(stored string) string { return "IDENTIFIED WITH caching_sha2_password AS " + stored }},
 	"postgresql": pgKind{},
 	"mongodb":    mongoKind{},
 }
@@ -63,6 +77,9 @@ type sqlKind struct {
 	client, dumper string
 	admin, dumping []string
 	secret         func(password string) string
+	ask            string         // how to ask for the stored password of a user
+	found, keeps   *regexp.Regexp // where it stands in the answer, and what one looks like
+	as             func(stored string) string
 }
 
 func nativeHash(p string) string {
@@ -175,12 +192,38 @@ func (k sqlKind) guest(ctx context.Context, d Database, clean bool) (visitor, er
 	}}, nil
 }
 
-func (k sqlKind) load(ctx context.Context, d Database, v visitor, uid, gid int, r io.Reader) error {
+func (k sqlKind) stored(ctx context.Context, d Database) string {
+	var b bytes.Buffer
+	if k.do(ctx, fmt.Sprintf(k.ask, d.User), &b) != nil {
+		return ""
+	}
+	if m := k.found.FindStringSubmatch(b.String()); m != nil && k.good(m[1]) {
+		return m[1]
+	}
+	return ""
+}
+
+func (k sqlKind) good(stored string) bool { return k.keeps.MatchString(stored) }
+
+func (k sqlKind) revive(ctx context.Context, d Database, stored string) error {
+	q := "CREATE DATABASE IF NOT EXISTS `" + d.Name + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+	for _, host := range localHosts {
+		who := "'" + d.User + "'@'" + host + "'"
+		q += "CREATE USER IF NOT EXISTS " + who + " " + k.secret(core.Secret(20)) + " WITH MAX_USER_CONNECTIONS 60;"
+		if stored != "" {
+			q += "ALTER USER " + who + " " + k.as(stored) + ";"
+		}
+		q += "GRANT ALL PRIVILEGES ON `" + pattern(d.Name) + "`.* TO " + who + ";"
+	}
+	return k.do(ctx, q, nil)
+}
+
+func (k sqlKind) load(ctx context.Context, d Database, v visitor, r io.Reader) error {
 	pr, pw := io.Pipe()
 	go func() { pw.CloseWithError(withoutDefiner(pw, r, k.title == "MySQL")) }()
 	defer pr.Close()
 	// In binary mode only the server reads the lines: "\!" would start a program here.
-	return cmd{name: "setpriv", args: asCustomer(uid, gid, k.client, "--no-defaults", "--binary-mode", "--user="+v.name, "--socket="+k.socket, d.Name), env: []string{"MYSQL_PWD=" + v.password, "HOME=/nonexistent"}, in: pr, dir: "/"}.run(ctx)
+	return client(ctx, d.Account, "MYSQL_PWD="+v.password, pr, nil, k.client, "--no-defaults", "--binary-mode", "--user="+v.name, "--socket="+k.socket, d.Name)
 }
 
 func (k sqlKind) query(ctx context.Context, d Database, v visitor, q string) ([]Result, error) {
@@ -255,8 +298,39 @@ func (pgKind) guest(ctx context.Context, d Database, clean bool) (visitor, error
 	return v, postgres(ctx, `CREATE ROLE "`+v.name+`" LOGIN PASSWORD '`+v.password+`' IN ROLE "`+own+`";`+"\n"+`ALTER ROLE "`+v.name+`" SET role = '`+own+`';`, nil)
 }
 
-func (pgKind) load(ctx context.Context, d Database, v visitor, uid, gid int, r io.Reader) error {
-	return cmd{name: "setpriv", args: asCustomer(uid, gid, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", v.name, d.Name), env: []string{"PGPASSWORD=" + v.password, "HOME=/nonexistent"}, in: r, out: io.Discard, dir: "/"}.run(ctx)
+var reScram = regexp.MustCompile(`^SCRAM-SHA-256\$[0-9]+:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$`)
+
+func (k pgKind) stored(ctx context.Context, d Database) string {
+	var b bytes.Buffer
+	_ = postgres(ctx, "SELECT rolpassword FROM pg_authid WHERE rolname = "+literal(d.User)+";", &b)
+	if s := strings.TrimSpace(b.String()); k.good(s) {
+		return s
+	}
+	return ""
+}
+
+func (pgKind) good(stored string) bool { return reScram.MatchString(stored) }
+
+func (pgKind) revive(ctx context.Context, d Database, stored string) error {
+	var b bytes.Buffer
+	if err := postgres(ctx, "SELECT 'user' FROM pg_roles WHERE rolname = "+literal(d.User)+" UNION ALL SELECT 'db' FROM pg_database WHERE datname = "+literal(d.Name)+";", &b); err != nil {
+		return err
+	}
+	q := ""
+	if !strings.Contains(b.String(), "user") {
+		q += `CREATE ROLE "` + d.User + `" LOGIN CONNECTION LIMIT 60 PASSWORD ` + literal(core.Secret(20)) + ";\n"
+	}
+	if stored != "" {
+		q += `ALTER ROLE "` + d.User + `" PASSWORD ` + literal(stored) + ";\n"
+	}
+	if !strings.Contains(b.String(), "db") {
+		q += `CREATE DATABASE "` + d.Name + `" OWNER "` + d.User + `";` + "\n" + `REVOKE CONNECT ON DATABASE "` + d.Name + `" FROM PUBLIC;`
+	}
+	return postgres(ctx, q, nil)
+}
+
+func (pgKind) load(ctx context.Context, d Database, v visitor, r io.Reader) error {
+	return client(ctx, d.Account, "PGPASSWORD="+v.password, older(r), io.Discard, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", v.name, d.Name)
 }
 
 func (pgKind) query(ctx context.Context, d Database, v visitor, q string) ([]Result, error) {

@@ -66,7 +66,7 @@ document.addEventListener("click", e => {
 function fillForm(f, values) {
 	f.reset()
 	for (const [k, v] of Object.entries(values)) for (const i of f.querySelectorAll(`[name="${CSS.escape(k)}"]`)) {
-		if (i.type === "checkbox") i.checked = !!v
+		if (i.type === "checkbox") i.checked = Array.isArray(v) ? v.map(String).includes(i.value) : !!v
 		else if (i.type === "radio") i.checked = i.value === String(v)
 		else i.value = v ?? ""
 	}
@@ -314,7 +314,14 @@ document.addEventListener("change", async e => {
 	if (!i.dataset.put || !i.files[0]) return
 	const bar = $("#upload"), p = $("progress", bar)
 	bar.hidden = false
-	try { toast((await upload(i.dataset.put, i.files[0], x => p.value = x * 100)).message) } catch (err) { toast(err.text) }
+	try {
+			const u = new URL(i.dataset.put, location.href)
+			u.searchParams.set("name", i.files[0].name)
+			const d = await upload(u, i.files[0], x => p.value = x * 100)
+			bar.hidden = true
+			toast(d.message)
+			if (d.task) await watch(d.task)
+		} catch (err) { toast(err.text) }
 	bar.hidden = true
 	await fresh()
 })

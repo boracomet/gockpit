@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -292,6 +293,100 @@ func (mongoKind) sizes(ctx context.Context) (map[string]int64, error) {
 	})
 }
 
+// mongoWords is how MongoDB keeps the password of a user. The older of the two also depends on the name of the user.
+type mongoWords struct {
+	User string     `json:"user" bson:"-"`
+	Old  *scramWord `json:"old,omitempty" bson:"SCRAM-SHA-1,omitempty"`
+	New  *scramWord `json:"new,omitempty" bson:"SCRAM-SHA-256,omitempty"`
+}
+
+type scramWord struct {
+	Rounds int32  `json:"rounds" bson:"iterationCount"`
+	Salt   string `json:"salt" bson:"salt"`
+	Stored string `json:"stored" bson:"storedKey"`
+	Server string `json:"server" bson:"serverKey"`
+}
+
+func (w *scramWord) good() bool {
+	for _, s := range []string{w.Salt, w.Stored, w.Server} {
+		if b, err := base64.StdEncoding.DecodeString(s); err != nil || len(b) < 12 || len(b) > 64 {
+			return false
+		}
+	}
+	return w.Rounds >= 5000 && w.Rounds <= 1_000_000
+}
+
+func readMongoWords(stored string) (w mongoWords, ok bool) {
+	if len(stored) > 4<<10 || json.Unmarshal([]byte(stored), &w) != nil || w.New == nil && w.Old == nil {
+		return w, false
+	}
+	return w, (w.New == nil || w.New.good()) && (w.Old == nil || w.Old.good())
+}
+
+func (mongoKind) good(stored string) bool { _, ok := readMongoWords(stored); return ok }
+
+func (k mongoKind) stored(ctx context.Context, d Database) (stored string) {
+	_ = withMongo(ctx, func(c *mongo.Client) error {
+		var all struct {
+			Users []struct {
+				Words mongoWords `bson:"credentials"`
+			} `bson:"users"`
+		}
+		if err := c.Database(d.Name).RunCommand(ctx, bson.D{{Key: "usersInfo", Value: d.User}, {Key: "showCredentials", Value: true}}).Decode(&all); err != nil || len(all.Users) != 1 {
+			return err
+		}
+		w := all.Users[0].Words
+		w.User = d.User
+		b, err := json.Marshal(w)
+		if k.good(string(b)) {
+			stored = string(b)
+		}
+		return err
+	})
+	return stored
+}
+
+// revive does what mongorestore does with users: they go into a collection beside the real one, and MongoDB takes them
+// over from there.
+func (mongoKind) revive(ctx context.Context, d Database, stored string) error {
+	w, known := readMongoWords(stored)
+	if w.User != d.User {
+		w.Old = nil
+		known = known && w.New != nil
+	}
+	return withMongo(ctx, func(c *mongo.Client) error {
+		var there struct {
+			Users []bson.M `bson:"users"`
+		}
+		if err := c.Database(d.Name).RunCommand(ctx, bson.D{{Key: "usersInfo", Value: d.User}}).Decode(&there); err != nil {
+			return err
+		}
+		if len(there.Users) == 0 {
+			if err := addUser(ctx, c, d.Name, d.User, core.Secret(20)); err != nil {
+				return err
+			}
+		}
+		if !known {
+			return nil
+		}
+		admin := c.Database("admin")
+		var now bson.M
+		if err := admin.Collection("system.users").FindOne(ctx, bson.D{{Key: "_id", Value: d.Name + "." + d.User}}).Decode(&now); err != nil {
+			return err
+		}
+		now["credentials"] = w
+		beside := admin.Collection("tempusers")
+		defer func() { _ = beside.Drop(context.WithoutCancel(ctx)) }()
+		if err := beside.Drop(ctx); err != nil {
+			return err
+		}
+		if _, err := beside.InsertOne(ctx, now); err != nil {
+			return err
+		}
+		return admin.RunCommand(ctx, bson.D{{Key: "_mergeAuthzCollections", Value: 1}, {Key: "tempUsersCollection", Value: "admin.tempusers"}, {Key: "drop", Value: false}, {Key: "db", Value: d.Name}}).Err()
+	})
+}
+
 func (mongoKind) guest(ctx context.Context, d Database, clean bool) (visitor, error) {
 	v := newVisitor()
 	v.done = func() {
@@ -312,7 +407,11 @@ func (mongoKind) guest(ctx context.Context, d Database, clean bool) (visitor, er
 
 // tool runs mongodump or mongorestore as the customer. The password is in a file only the customer can read, because
 // everybody can read arguments.
-func (mongoKind) tool(ctx context.Context, d Database, v visitor, uid, gid int, prog string, args []string, r io.Reader, w io.Writer) error {
+func (mongoKind) tool(ctx context.Context, d Database, v visitor, prog string, args []string, r io.Reader, w io.Writer) error {
+	uid, gid, err := idsOf(d.Account)
+	if err != nil {
+		return err
+	}
 	f, err := os.CreateTemp("/run", brand.Bin+"-visit-*")
 	if err != nil {
 		return err
@@ -323,26 +422,22 @@ func (mongoKind) tool(ctx context.Context, d Database, v visitor, uid, gid int, 
 		return err
 	}
 	all := append([]string{"--config=" + f.Name(), "--host=127.0.0.1", "--port=" + strconv.Itoa(mongoPort), "--username=" + v.name, "--authenticationDatabase=" + d.Name, "--archive"}, args...)
-	return cmd{name: "setpriv", args: asCustomer(uid, gid, append([]string{ownBin("mongodb", prog)}, all...)...), env: []string{"HOME=/nonexistent"}, in: r, out: w, dir: "/"}.run(ctx)
+	return client(ctx, d.Account, "", r, w, append([]string{ownBin("mongodb", prog)}, all...)...)
 }
 
 func (k mongoKind) dump(ctx context.Context, d Database, w io.Writer) error {
-	uid, gid, err := idsOf(d.Account)
-	if err != nil {
-		return err
-	}
 	v, err := k.guest(ctx, d, false)
 	defer v.done()
 	if err != nil {
 		return err
 	}
-	return k.tool(ctx, d, v, uid, gid, "mongodump", []string{"--db=" + d.Name}, nil, w)
+	return k.tool(ctx, d, v, "mongodump", []string{"--db=" + d.Name}, nil, w)
 }
 
 // load puts everything from the file into this one database, whatever it was called where it comes from. Collections of
 // the same name are replaced, as a dump of the others does with tables.
-func (k mongoKind) load(ctx context.Context, d Database, v visitor, uid, gid int, r io.Reader) error {
-	return k.tool(ctx, d, v, uid, gid, "mongorestore", []string{"--drop", "--nsFrom=$db$.$coll$", "--nsTo=" + d.Name + ".$coll$", "--nsExclude=admin.*", "--nsExclude=config.*", "--nsExclude=local.*"}, r, io.Discard)
+func (k mongoKind) load(ctx context.Context, d Database, v visitor, r io.Reader) error {
+	return k.tool(ctx, d, v, "mongorestore", []string{"--drop", "--nsFrom=$db$.$coll$", "--nsTo=" + d.Name + ".$coll$", "--nsExclude=admin.*", "--nsExclude=config.*", "--nsExclude=local.*"}, r, io.Discard)
 }
 
 func (mongoKind) query(ctx context.Context, d Database, v visitor, q string) ([]Result, error) {

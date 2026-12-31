@@ -29,7 +29,7 @@ type tool struct {
 
 type arg struct {
 	name  string
-	kind  string // text, number, yes, list, pairs, site, person, database, mail, zone or package
+	kind  string // text, number, numbers, yes, list, pairs, site, person, database, mail, zone or package
 	about string
 	to    string // its name in the request: php.version, {site}, ?user; "-" stays here
 	need  bool
@@ -59,6 +59,8 @@ func (t *tool) schema(u *panel.User) map[string]any {
 			p["type"] = "boolean"
 		case "list":
 			p["type"], p["items"] = "array", map[string]any{"type": "string"}
+		case "numbers":
+			p["type"], p["items"] = "array", map[string]any{"type": "integer"}
 		case "pairs":
 			p["type"], p["additionalProperties"] = "object", map[string]any{"type": "string"}
 		default:
@@ -108,6 +110,20 @@ func (r *req) fits(a *arg, v any) (any, error) {
 		out := []string{}
 		for _, x := range l {
 			out = append(out, fmt.Sprint(x))
+		}
+		return out, nil
+	case "numbers":
+		l, ok := v.([]any)
+		if !ok {
+			l = []any{v}
+		}
+		out := []int64{}
+		for _, x := range l {
+			n, err := strconv.ParseInt(fmt.Sprint(x), 10, 64)
+			if err != nil {
+				return bad("Write numbers.", "Sayılar yazın.")
+			}
+			out = append(out, n)
 		}
 		return out, nil
 	case "pairs":
@@ -329,11 +345,6 @@ var tools = []tool{
 	{name: "change_place", about: "Changes what a place hears. Only the fields you send change.", method: act, path: "/notices/{id}", args: []arg{argPlace, text("name", "What to call it"), list("wants", "Kinds of messages, all of them"), argOthers}},
 	{name: "try_place", about: "Sends a message to a place to see whether it arrives.", method: act, path: "/notices/{id}/try", args: []arg{argPlace}},
 	{name: "remove_place", about: "Sends no more messages to a place and forgets its address.", method: act, path: "/notices/{id}/remove", danger: true, args: []arg{argPlace}},
-
-	{name: "list_backups", about: "The backups of a website.", method: look, path: "/sites/{site}/backups", args: []arg{argSite}, shape: extra},
-	{name: "make_backup", about: "Makes a backup of the files and databases of a website now.", method: act, path: "/sites/{site}/backups", args: []arg{argSite}},
-	{name: "restore_backup", about: "Puts a backup back. What is there now is overwritten.", method: act, path: "/sites/{site}/backups/{name}/restore", danger: true, args: []arg{argSite, need("name", "Its name from list_backups"), yes("files", "Put the files back"), yes("databases", "Put the databases back")}},
-	{name: "remove_backup", about: "Deletes a backup.", method: act, path: "/sites/{site}/backups/{name}/remove", danger: true, args: []arg{argSite, need("name", "Its name from list_backups")}},
 
 	{name: "show_address_rules", about: "What a website does with addresses and files: redirects, rewrites, headers. Also the names of the ready rules, and the same rules written as .htaccess, nginx or LiteSpeed.", method: look, path: "/sites/{site}/rules", args: []arg{argSite, one("as", "htaccess when left out", "htaccess", "nginx", "litespeed")}, shape: extra},
 	{name: "add_address_rule", about: "Sends an address somewhere else, shows another file, or refuses it.", method: act, path: "/sites/{site}/rules/move", args: []arg{argSite,

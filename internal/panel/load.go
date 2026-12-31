@@ -158,9 +158,9 @@ func (p *Panel) advice(ctx context.Context, server int64, sites []Site) (out []r
 		out = append(out, advise("name", core.T("The panel has no name of its own", "Panelin kendine ait bir adı yok"),
 			core.T("So browsers warn about its certificate, and people get used to clicking warnings away. Many mail servers also refuse its letters. Give the server a name such as panel.example.com.", "Bu yüzden tarayıcılar sertifikası için uyarır ve insanlar uyarıları geçmeye alışır. Birçok posta sunucusu da mektuplarını reddeder. Sunucuya panel.ornek.com gibi bir ad verin."), "/servers/1", ""))
 	}
-	if p.Far(ctx) == nil {
+	if !p.far(ctx) {
 		out = append(out, advise("far", core.T("Backups only lie on the same server", "Yedekler yalnızca aynı sunucuda duruyor"),
-			core.T("When its disk breaks or somebody gets in, the backups are gone too. Send a copy to another place.", "Disk bozulursa ya da biri içeri girerse yedekler de gider. Bir kopyayı başka bir yere gönderin."), "/settings", ""))
+			core.T("When its disk breaks or somebody gets in, the backups are gone too. Add a second place for them.", "Disk bozulursa ya da biri içeri girerse yedekler de gider. Onlar için ikinci bir yer ekleyin."), "/backups/places", ""))
 	}
 	return out
 }

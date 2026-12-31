@@ -173,8 +173,16 @@ func (p *Panel) order(ctx context.Context, user, server int64, names []string, l
 			if err := c.Call(ctx, "acme.put", map[string]string{"token": ch.Token, "value": value}, nil, nil); err != nil {
 				return "", "", err
 			}
+			all := []*wire.Client{c}
+			for _, id := range p.oldServers(ctx, server) { // the name may still lead there
+				if old, err := p.Engine(ctx, id); err == nil && old.Call(ctx, "acme.put", map[string]string{"token": ch.Token, "value": value}, nil, nil) == nil {
+					all = append(all, old)
+				}
+			}
 			undo = func() {
-				_ = c.Call(context.WithoutCancel(ctx), "acme.put", map[string]string{"token": ch.Token}, nil, nil)
+				for _, c := range all {
+					_ = c.Call(context.WithoutCancel(ctx), "acme.put", map[string]string{"token": ch.Token}, nil, nil)
+				}
 			}
 		}
 		_, err = a.Accept(ctx, ch)

@@ -165,10 +165,13 @@ func (e *Engine) system() {
 		defer e.mu.Unlock()
 		return nil, applyAccount(ctx, in)
 	})
-	add(e, "account.remove", func(ctx context.Context, in Named, log func(string)) (any, error) {
+	add(e, "account.remove", func(ctx context.Context, in struct {
+		Name string
+		Post bool // its signposts stay, see core.Signposts
+	}, log func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		return nil, e.removeAccount(ctx, in.Name)
+		return nil, e.removeAccount(ctx, in.Name, in.Post)
 	})
 	add(e, "account.usage", func(ctx context.Context, in struct{ Fresh bool }, _ func(string)) (any, error) {
 		meter.mu.Lock()
@@ -468,6 +471,14 @@ func applyAccount(ctx context.Context, a core.Account) error {
 			return err
 		}
 	}
+	if a.Suspended { // who is inside already would stay there: SFTP, SSH and scheduled jobs that run
+		endAll(ctx, a.Name, uid)
+		if exists("/etc/systemd/system/" + tunnelUnit(a.Name)) { // it leads to the page that says so, or to the new server
+			if err := systemctl(ctx, "start", "--no-block", tunnelUnit(a.Name)); err != nil {
+				return err
+			}
+		}
+	}
 	a.Password = ""
 	if err := save("accounts", a.Name, a); err != nil {
 		return err
@@ -568,8 +579,15 @@ func quotaOn(ctx context.Context) bool {
 	return strings.Contains(s, "is on") || strings.Contains(s, "enforced")
 }
 
-func (e *Engine) removeAccount(ctx context.Context, name string) error {
-	if _, err := owned(name); err != nil {
+// endAll ends every program of a customer.
+func endAll(ctx context.Context, name string, uid int) {
+	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
+	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
+}
+
+func (e *Engine) removeAccount(ctx context.Context, name string, post bool) error {
+	a, err := owned(name)
+	if err != nil {
 		return err
 	}
 	uid, _, err := idsOf(name)
@@ -581,7 +599,7 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 		return err
 	}
 	for _, s := range sites {
-		if s.Account == name {
+		if s.Account == name && !(post && s.ID >= core.Signposts) {
 			if err := e.removeSite(ctx, s.ID, true); err != nil {
 				return err
 			}
@@ -597,8 +615,10 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 	e.keepers.mu.Lock()
 	e.endKeeper(ctx, name)
 	e.keepers.mu.Unlock()
-	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
-	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
+	endAll(ctx, name, uid)
+	if posts, _, err := signposts(name); err != nil || len(posts) > 0 {
+		return errors.Join(err, strip(ctx, a, posts))
+	}
 	// Root never follows a link here: RemoveAll removes the links themselves.
 	if err := os.RemoveAll(home(name)); err != nil {
 		return err
@@ -629,9 +649,11 @@ func measure(ctx context.Context) {
 	work, now := map[string]effort{}, time.Now()
 	for _, a := range accounts {
 		u := Usage{Name: a.Name}
-		if s, _ := output(ctx, "nice", "-n", "15", "du", "-sk", "--one-file-system", home(a.Name)); s != "" {
-			n, _ := strconv.ParseInt(strings.Fields(s)[0], 10, 64)
-			u.Disk = n << 10
+		for _, dir := range []string{home(a.Name), filepath.Join(vaultDir, a.Name)} { // the backups on this server count too
+			if s, _ := output(ctx, "nice", "-n", "15", "du", "-sk", "--one-file-system", dir); s != "" {
+				n, _ := strconv.ParseInt(strings.Fields(s)[0], 10, 64)
+				u.Disk += n << 10
+			}
 		}
 		for db, size := range sizes {
 			if _, db, _ = strings.Cut(db, "/"); strings.HasPrefix(db, a.Name+"_") {

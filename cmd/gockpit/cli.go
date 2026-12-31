@@ -64,9 +64,6 @@ func init() {
 		{"sites remove DOMAIN --yes [--files] [--databases]", core.T("delete a site", "siteyi sil"), siteRemove},
 		{"ssl DOMAIN", core.T("get a certificate now", "şimdi sertifika al"), siteTask("certificate")},
 		{"deploy DOMAIN", core.T("bring the newest version from git", "git'ten en yeni sürümü getir"), siteTask("deploy")},
-		{"backup DOMAIN", core.T("make a backup now", "şimdi yedek al"), siteTask("backups")},
-		{"backups DOMAIN", core.T("list the backups", "yedekleri listele"), backups},
-		{"restore DOMAIN BACKUP --yes [--files] [--databases]", core.T("bring a backup back", "yedeği geri yükle"), restore},
 		{"logs DOMAIN [--which access|error|app|cron]", core.T("the last lines of a log", "günlüğün son satırları"), logs},
 		{"run DOMAIN COMMAND…", core.T("run a command inside a site", "sitenin içinde komut çalıştır"), runIn},
 		{"terminal [DOMAIN] [--account EMAIL] [--server NAME]", core.T("open a terminal: in a website, in everything of one account, or as root of another server", "terminal aç: bir sitenin içinde, bir hesabın tamamında ya da başka bir sunucuda root olarak"), openTerminal},
@@ -108,7 +105,7 @@ func init() {
 		{"accounts terminal EMAIL on|off", core.T("the terminal and SSH for this one person, whatever the package says", "bu kişi için terminal ve SSH, paketi ne derse desin"), accountTerminal},
 		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
 		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
-		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
+		{"accounts remove EMAIL --yes [--backups]", core.T("delete an account; its backups stay unless --backups is there", "hesabı sil; --backups yoksa yedekleri kalır"), accountRemove},
 		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code takes the second step, passkeys and Google away", "panel için yeni parola; --drop-code ikinci adımı, geçiş anahtarlarını ve Google bağlantısını kaldırır"), password},
 		{"addresses", core.T("names of the panel: its own and those of resellers", "panelin adresleri: kendi adı ve bayilerinki"), addresses},
 		{"addresses add NAME [--for EMAIL]", core.T("give a reseller an address of the panel; only they and their customers sign in there", "bir bayiye panel adresi ver; oradan yalnızca kendisi ve müşterileri girer"), addressAdd},
@@ -168,6 +165,8 @@ func init() {
 	commands = slices.Insert(commands, at, loadCommands...)
 }
 
+func init() { commands = slices.Concat(commands, backupCommands, moveCommands, importCommands) }
+
 func help() {
 	fmt.Printf("%s %s\n\n", brand.Name, brand.Version)
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 3, ' ', 0)
@@ -205,11 +204,12 @@ func cli(ctx context.Context, what string, f flags) error {
 	}
 	c := commands[best]
 	f.args = words[n:]
-	need := 0
+	need, before := 0, ""
 	for _, w := range strings.Fields(strings.Split(c.use, "[")[0])[n:] {
-		if !strings.HasPrefix(w, "--") {
+		if !strings.HasPrefix(w, "--") && !strings.HasPrefix(before, "--") { // the word after an option belongs to it
 			need++
 		}
+		before = w
 	}
 	if f.on("help") || len(f.args) < need {
 		fmt.Printf("%s %s\n  %s\n", brand.Bin, c.use, c.help.In(locale))
@@ -387,10 +387,13 @@ func (c *cmd) person(email string) (panel.User, error) {
 
 // server returns the number of the server named by --server, the first one without it.
 func (c *cmd) server() (int64, error) {
-	name := c.get("server")
-	if name == "" {
-		return 1, nil
+	if name := c.get("server"); name != "" {
+		return c.serverNamed(name)
 	}
+	return 1, nil
+}
+
+func (c *cmd) serverNamed(name string) (int64, error) {
 	var all []panel.Server
 	if err := c.Get(c, "/servers", &all); err != nil {
 		return 0, err
@@ -853,36 +856,6 @@ func siteRemove(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/remove", map[string]any{"confirm": s.Domain, "files": c.on("files"), "databases": c.on("databases")}))
-}
-
-func backups(c *cmd) error {
-	s, err := c.site(c.args[0])
-	if err != nil {
-		return err
-	}
-	var v struct {
-		Extra []engine.Backup
-	}
-	if err := c.Get(c, "/sites/"+id(s.ID)+"/backups", &v); err != nil {
-		return err
-	}
-	rows := [][]string{}
-	for _, b := range v.Extra {
-		rows = append(rows, []string{b.Name, when(b.At), size(b.Size), strconv.Itoa(len(b.Databases))})
-	}
-	return c.show(v.Extra, []string{tr("name", "ad"), tr("made", "tarih"), tr("size", "boyut"), tr("databases", "veritabanı")}, rows)
-}
-
-func restore(c *cmd) error {
-	s, err := c.site(c.args[0])
-	if err != nil {
-		return err
-	}
-	files, dbs := c.on("files"), c.on("databases")
-	if !files && !dbs {
-		files, dbs = true, true
-	}
-	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/backups/"+url.PathEscape(c.args[1])+"/restore", map[string]any{"files": files, "databases": dbs}))
 }
 
 func logs(c *cmd) error {
@@ -1402,27 +1375,36 @@ func accountAdd(c *cmd) error {
 	if in.Name == "" {
 		in.Name, _, _ = strings.Cut(in.Email, "@")
 	}
-	people, plans, err := c.people()
-	if err != nil {
+	var err error
+	if in.Plan, in.Parent, err = c.planAndParent(in.Role); err != nil {
 		return err
 	}
+	if in.Server, err = c.server(); err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/customers", in))
+}
+
+// planAndParent are --plan, or the first package for this role, and --parent of a new account.
+func (c *cmd) planAndParent(role string) (plan, parent int64, err error) {
+	people, plans, err := c.people()
+	if err != nil {
+		return 0, 0, err
+	}
 	for _, p := range plans {
-		if p.Role == in.Role && (c.get("plan") == "" || strings.EqualFold(p.Name, c.get("plan"))) {
-			in.Plan = p.ID
+		if p.Role == role && (c.get("plan") == "" || strings.EqualFold(p.Name, c.get("plan"))) {
+			plan = p.ID
 			break
 		}
 	}
 	if who := c.get("parent"); who != "" {
 		i := slices.IndexFunc(people, func(p panel.User) bool { return strings.EqualFold(p.Email, who) })
 		if i < 0 {
-			return none("There is no account", "Böyle bir hesap yok:", who)
+			return 0, 0, none("There is no account", "Böyle bir hesap yok:", who)
 		}
-		in.Parent = people[i].ID
+		parent = people[i].ID
 	}
-	if in.Server, err = c.server(); err != nil {
-		return err
-	}
-	return c.done(c.Post(c, "/customers", in))
+	return plan, parent, nil
 }
 
 func updates(c *cmd) error {
@@ -1625,7 +1607,7 @@ func accountRemove(c *cmd) error {
 	if err != nil {
 		return err
 	}
-	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/remove", map[string]string{"confirm": p.Account}))
+	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/remove", map[string]any{"confirm": p.Account, "backups": c.on("backups")}))
 }
 
 func password(c *cmd) error {

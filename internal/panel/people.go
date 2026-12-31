@@ -167,7 +167,7 @@ type NewPerson struct {
 	Invite   bool   `json:"invite" form:"invite"` // they choose the password themselves, with a link from a letter
 }
 
-var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true, Addresses: true}
+var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Targets: -1, Customers: -1, Apps: true, Shell: true, Addresses: true}
 
 func (p *Panel) checkPassword(password, email, name string) error {
 	if v := auth.Judge(password, email, name); !v.OK {
@@ -205,7 +205,7 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 			if i > 2 {
 				try += strconv.Itoa(i - 1)
 			}
-			if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE account = ?`, try).Scan(&taken); err != nil {
+			if err := p.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM users WHERE account = ?1) + (SELECT count(*) FROM vaults WHERE account = ?1)`, try).Scan(&taken); err != nil {
 				return n, err
 			}
 			if taken == 0 {
@@ -219,6 +219,9 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 	}
 	if reserved[in.Account] {
 		return n, core.Bad("account", core.T("The server uses this name itself. Choose another one.", "Bu adı sunucunun kendisi kullanıyor. Başka bir ad seçin."))
+	}
+	if v, err := scanVault(p.DB.QueryRowContext(ctx, vaultCols+`account = ?`, in.Account).Scan); err == nil && v.User == 0 {
+		return n, core.Bad("account", core.T("Backups of an earlier account with this name are still here. Bring it back, delete its backups, or choose another name.", "Bu adlı eski bir hesabın yedekleri hâlâ burada. Hesabı geri getirin, yedeklerini silin ya da başka bir ad seçin."))
 	}
 	if err := p.checkPassword(in.Password, in.Email, in.Name); err != nil {
 		return n, err
@@ -589,8 +592,9 @@ func (p *Panel) Suspend(ctx context.Context, u *User, id int64, on bool) (int64,
 	})
 }
 
-// RemovePerson deletes somebody with everything they have. name has to be typed as a confirmation.
-func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string) (int64, error) {
+// RemovePerson deletes somebody with everything they have. name has to be typed as a confirmation. Their backups stay
+// unless backups is set, so that the account can come back.
+func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string, backups bool) (int64, error) {
 	t, err := p.Person(ctx, u, id)
 	if err != nil {
 		return 0, err
@@ -619,6 +623,21 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 		c, err := p.Engine(ctx, t.Server)
 		if err != nil {
 			return err
+		}
+		if m, err := p.moveOf(ctx, t.ID); err == nil {
+			if m.State == "going" || m.State == "away" {
+				return core.Conflict(core.T("This account is moving right now.", "Bu hesap şu anda taşınıyor."))
+			}
+			if err := p.setMove(ctx, &m, "clearing"); err != nil {
+				return err
+			}
+			for _, server := range []int64{m.Source, m.Target} { // the copy that is not used
+				if server != t.Server {
+					if err := p.dropCopy(ctx, server, &t, &m.rest, log); err != nil {
+						return err
+					}
+				}
+			}
 		}
 		if t.Role == Reseller {
 			all, err := p.Addresses(ctx, &t)
@@ -649,6 +668,9 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 				return err
 			}
 		}
+		if err := p.dropPosts(ctx, &t, log); err != nil {
+			return err
+		}
 		names, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT name FROM mail_domains WHERE user = ?`, t.ID)
 		if err != nil {
 			return err
@@ -662,6 +684,9 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 			if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, templateKey(t.ID)); err != nil {
 				return err
 			}
+			if _, err := tx.ExecContext(ctx, `UPDATE vaults SET gone = ? WHERE user = ?`, p.now(), t.ID); err != nil {
+				return err
+			}
 			_, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, t.ID)
 			return err
 		}); err != nil {
@@ -671,7 +696,15 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 		if err == nil {
 			err = p.clearMail(ctx, t.Server, nil, names)
 		}
-		return errors.Join(err, p.pushDNS(ctx, t.Server), p.pushFTP(ctx, t.Server))
+		err = errors.Join(err, p.pushDNS(ctx, t.Server), p.pushFTP(ctx, t.Server))
+		if v, e := scanVault(p.DB.QueryRowContext(ctx, vaultCols+`account = ? AND user IS NULL`, t.Account).Scan); e == nil {
+			var snaps int
+			_ = p.DB.QueryRowContext(ctx, `SELECT count(*) FROM snaps WHERE vault = ?`, v.ID).Scan(&snaps)
+			if backups || snaps == 0 {
+				err = errors.Join(err, p.eraseVault(ctx, u, &v, log))
+			}
+		}
+		return err
 	})
 }
 
@@ -693,23 +726,33 @@ func (p *Panel) putAccount(ctx context.Context, t *User, password string) error 
 	if err != nil {
 		return err
 	}
-	keys, err := p.Keys(ctx, t)
+	a, err := p.account(ctx, t)
 	if err != nil {
 		return err
 	}
-	a := core.Account{Name: t.Account, Disk: t.Limits.Disk, RAM: t.Limits.RAM, CPU: t.Limits.CPU, Procs: t.Limits.Procs, IOPS: t.Limits.IOPS, IO: t.Limits.IO, Shell: t.Limits.Shell && t.Role != Admin, Suspended: t.Suspended, Password: password}
-	if slices.Contains(t.Off, PartSSH) {
+	if a.Password = password; slices.Contains(t.Off, PartSSH) {
 		a.Password = core.Secret(24) // nobody knows it, so the old one opens nothing any more
-	} else {
-		for _, k := range keys {
-			a.Keys = append(a.Keys, k.Key)
-		}
 	}
 	if err := c.Call(ctx, "account.apply", a, nil, nil); err != nil {
 		return err
 	}
 	_, err = p.DB.ExecContext(ctx, `UPDATE users SET ready = 1 WHERE id = ?`, t.ID)
 	return err
+}
+
+// account is what a server has to know about somebody.
+func (p *Panel) account(ctx context.Context, t *User) (core.Account, error) {
+	keys, err := p.Keys(ctx, t)
+	if err != nil {
+		return core.Account{}, err
+	}
+	a := core.Account{Name: t.Account, Disk: t.Limits.Disk, RAM: t.Limits.RAM, CPU: t.Limits.CPU, Procs: t.Limits.Procs, IOPS: t.Limits.IOPS, IO: t.Limits.IO, Shell: t.Limits.Shell && t.Role != Admin, Suspended: t.Suspended}
+	if !slices.Contains(t.Off, PartSSH) {
+		for _, k := range keys {
+			a.Keys = append(a.Keys, k.Key)
+		}
+	}
+	return a, nil
 }
 
 // Keys for SSH and SFTP

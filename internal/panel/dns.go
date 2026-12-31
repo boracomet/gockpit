@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/netip"
 	"slices"
@@ -316,12 +317,24 @@ func (p *Panel) RemoveZone(ctx context.Context, u *User, id int64, confirm strin
 // pushDNS tells a server all its zones. The second name servers hear of new and deleted ones a moment later; when one of
 // them is away, that is no reason to refuse the change.
 func (p *Panel) pushDNS(ctx context.Context, server int64) error {
+	if err := p.sendDNS(ctx, server); err != nil {
+		return err
+	}
+	for _, old := range p.oldServers(ctx, server) { // the domain may still be looked after from there
+		if err := p.sendDNS(ctx, old); err != nil {
+			slog.Warn("the old server of a moved account was not told", "server", old, "err", err)
+		}
+	}
+	return nil
+}
+
+func (p *Panel) sendDNS(ctx context.Context, server int64) error {
 	c, err := p.Engine(ctx, server)
 	if err != nil {
 		return err
 	}
 	defer p.lock(-3000 - server)() // an older list may not come after a newer one
-	all, err := store.Query(ctx, p.DB, scanZone, zoneCols+`server = ? ORDER BY name`, server)
+	all, err := store.Query(ctx, p.DB, scanZone, zoneCols+`server = ?1 OR `+movedFrom+` ORDER BY name`, server)
 	if err != nil {
 		return err
 	}
@@ -353,8 +366,8 @@ func (p *Panel) pushDNS(ctx context.Context, server int64) error {
 
 // Import
 
-// Import is what would happen with the records of a file, before it happens.
-type Import struct {
+// ZonePlan is what would happen with the records of a file, before it happens.
+type ZonePlan struct {
 	Text  string        `json:"text"` // the records to take, for the second step
 	New   []core.Record `json:"new"`
 	Gone  []core.Record `json:"gone"` // of the same name and kind, or in the way
@@ -365,14 +378,14 @@ type Import struct {
 	From  string        `json:"from,omitempty"`
 }
 
-// ImportOptions are the choices somebody has.
-type ImportOptions struct {
+// ZoneOptions are the choices somebody has.
+type ZoneOptions struct {
 	Keep  bool `json:"keep"`  // the domain itself and www go on leading where they lead now
 	Clear bool `json:"clear"` // everything the file does not have goes away
 }
 
 // PlanImport reads a zone file and compares it with what is there. Nothing changes.
-func (p *Panel) PlanImport(ctx context.Context, u *User, id int64, text string, o ImportOptions) (*Import, error) {
+func (p *Panel) PlanImport(ctx context.Context, u *User, id int64, text string, o ZoneOptions) (*ZonePlan, error) {
 	z, err := p.Zone(ctx, u, id)
 	if err != nil {
 		return nil, err
@@ -380,7 +393,7 @@ func (p *Panel) PlanImport(ctx context.Context, u *User, id int64, text string, 
 	return planImport(&z, text, o)
 }
 
-func planImport(z *Zone, text string, o ImportOptions) (*Import, error) {
+func planImport(z *Zone, text string, o ZoneOptions) (*ZonePlan, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, core.Bad("text", core.T("Paste the file first.", "Önce dosyayı yapıştırın."))
 	}
@@ -388,7 +401,7 @@ func planImport(z *Zone, text string, o ImportOptions) (*Import, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Import{New: []core.Record{}, Gone: []core.Record{}, Left: f.Left, More: f.More, Whole: true}
+	out := &ZonePlan{New: []core.Record{}, Gone: []core.Record{}, Left: f.Left, More: f.More, Whole: true}
 	var b strings.Builder
 	name := func(r core.Record) string { return r.Name + " " + r.Type }
 	sets, names, alone := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -434,7 +447,7 @@ func planImport(z *Zone, text string, o ImportOptions) (*Import, error) {
 }
 
 // TakeImport does what PlanImport showed. It looks again, because something may have changed in between.
-func (p *Panel) TakeImport(ctx context.Context, u *User, id int64, text string, o ImportOptions) (done *Import, err error) {
+func (p *Panel) TakeImport(ctx context.Context, u *User, id int64, text string, o ZoneOptions) (done *ZonePlan, err error) {
 	return done, p.changeZone(ctx, u, id, "dns.import", func(z *Zone) error {
 		if done, err = planImport(z, text, o); err != nil {
 			return err

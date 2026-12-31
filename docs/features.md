@@ -23,7 +23,12 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A Redis and a Memcached of a customer's own: behind a socket only this customer can open, inside the memory limit, known to all sites as `REDIS_URL` and `MEMCACHED_SOCKET` and to WordPress
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - DNS records of all usual kinds with a form that explains them (A, AAAA, CNAME, ALIAS, MX, TXT, SRV, CAA, NS, PTR, TLSA, SSHFP); a template for new domains, for the administrator and for each reseller; records taken over from a zone file or from the name servers that answer now, with a list before anything happens, and written out as a zone file; a second name server, one of this panel with one click or a foreign one with a key, and whether it is up to date (a foreign one has to be told about new domains by hand)
-- Backups at night and by hand, restore, copy to S3
+- Backups of whole accounts: sites and settings, databases, mail, DNS with its keys, scheduled tasks, FTP, certificates, limits; back as a whole or as one site, database, mailbox, zone, folder or file, also after the account was deleted. The link to Cloudflare and the own backup places are not in it
+- Backups on this server, S3, SFTP and WebDAV, encrypted before they leave; own times and numbers per customer; only what changed travels; a failed copy is shown and tried again
+- Own backup places for resellers and customers, as many as their package allows: S3 and what speaks S3 (Backblaze B2 too), SFTP, WebDAV, Google Cloud, Azure, with own times and numbers. A place can be shared with those below; they see its name, never its address or keys. Nobody but the administrator can name an address inside the server or its network. Google Cloud and Azure were not tried against the real services yet
+- A backup of the panel itself, locked with a password, and `gockpit restore` on a new server. Everybody signs in again there, programs need new app passwords, and its VPN is made anew. A program with an app password cannot get at this backup
+- Moving an account to another server of the same panel, with files, databases and mail; the site is away only for the last short copy, the old server passes visitors and mail on until its copy is deleted, and the customer reads what to change where the DNS is looked after elsewhere
+- Import from cPanel, Plesk and CyberPanel archives: sites, databases, mailboxes with mail and most passwords, DNS, scheduled tasks, FTP; from CloudPanel and anything else the files over SFTP or FTP and an SQL dump. It shows first what was found and what cannot come along; then it goes into an account that is there, or a new customer is made from it. Archives are read by a program of its own with little memory and no rights, so a prepared one cannot harm the server. Built after the public documentation; no archive of a real panel was tried yet
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox: it sees neither the files, settings, logs and programs of other customers nor those of the other sites of the same customer. A customer with a command line reads all their own sites, and sees the names of programs of others in the list of processes
 - A package can leave parts of the panel out (mail, domains, databases, FTP, SSH, schedule, backups, Cloudflare, Git, AI programs …): they are gone from every menu and refused at the address, for the command line and AI programs too. SSH, FTP and AI programs let nobody in from then on; mailboxes, databases and jobs that are there go on
 - More than the package for one account (5 GB, two websites, SSH …): added on top, shown where the use is shown, and it stays when the package changes. A reseller gives it out of what they have
@@ -56,14 +61,11 @@ The letters say who has it; they rest on public documentation, not on a test of 
 
 | What | Who has it | Work |
 |---|---|---|
-| Import from cPanel and Plesk, moving accounts between servers | C P Y | backup branch |
-| Backups with mail, DNS and settings; whole accounts; more places, own times, restore from there | C P Y L | backup branch |
 | Shared webmail, mail program set-up, certificate per mail domain, spam lists, queue, tracking, limits, relay | C P Y | mail branch |
 | Mailing lists, calendars and contacts | C P | mail branch |
 | Several users for one database | C P Y | next |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
-| Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Containers | P Y | later |
 | Billing with other programs (Blesta, HostBill) | C P Y | later |
 | Site builder, extensions, more languages | C P | later |

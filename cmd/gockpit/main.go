@@ -16,9 +16,11 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/bridge"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/files"
+	"github.com/boracomet/gockpit/internal/foreign"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/web"
@@ -54,12 +56,12 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "tr", "en"} // these take no value, or on and off
 
 // bare tells whether an option stands alone before the next word. --databases deletes them with a site, and with a number it
-// is the limit of a package.
+// is the limit of a package. --keep leaves records alone, and with a number it says how many backups stay.
 func bare(k, next string) bool {
-	if _, err := strconv.Atoi(next); err == nil && k == "databases" {
+	if _, err := strconv.Atoi(next); err == nil && (k == "databases" || k == "keep") {
 		return false
 	}
 	return strings.HasPrefix(next, "--") || slices.Contains(switches, k) && next != "on" && next != "off"
@@ -142,6 +144,16 @@ func main() {
 		err = join(ctx, f)
 	case "update":
 		err = update(ctx, f)
+	case "bridge":
+		err = bridge.Run(args)
+	case "unpack":
+		err = foreign.Run(ctx, "/stage", os.Stdin, os.Stdout, func(s string) { fmt.Fprintln(os.Stderr, s) })
+	case "restore":
+		if lostServer(f) {
+			err = restorePanel(ctx, f)
+		} else {
+			err = cli(ctx, what, f)
+		}
 	case "uninstall":
 		err = uninstall(ctx)
 	case "database-step":

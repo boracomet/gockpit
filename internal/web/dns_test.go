@@ -210,7 +210,7 @@ func TestTemplate(t *testing.T) {
 }
 
 type planned struct {
-	Data panel.Import `json:"data"`
+	Data panel.ZonePlan `json:"data"`
 }
 
 func TestImport(t *testing.T) {

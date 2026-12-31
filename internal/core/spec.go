@@ -75,6 +75,8 @@ type Site struct {
 	Rate       int               `json:"rate,omitempty"`       // requests a second and visitor, 0 = no limit
 	Nginx      string            `json:"nginx,omitempty"`      // extra lines, written by administrators only
 	Git        Git               `json:"git"`
+	Behind     []string          `json:"behind,omitempty"` // the old server after a move: it passes visitors on and says who they are
+	Sign       bool              `json:"sign,omitempty"`   // on that old server: nothing but a sign to the new one
 }
 
 type PHP struct {
@@ -139,7 +141,8 @@ type Limits struct {
 	Mailboxes int      `json:"mailboxes" form:"mailboxes"`
 	FTP       int      `json:"ftp" form:"ftp"`
 	Cron      int      `json:"cron" form:"cron"`
-	Backups   int      `json:"backups" form:"backups"`
+	Backups   int      `json:"backups" form:"backups"`     // kept on the server and at places somebody shares
+	Targets   int      `json:"targets" form:"targets"`     // backup places of their own
 	Customers int      `json:"customers" form:"customers"` // resellers only
 	Apps      bool     `json:"apps" form:"apps"`           // Node.js, Python and other programs
 	Shell     bool     `json:"shell" form:"shell"`         // a command line over SSH
@@ -334,6 +337,11 @@ func (s *Site) Clean() (err error) {
 		}
 	} else {
 		s.Proxy, s.Targets, s.Stick = "", nil, false
+	}
+	for i := range s.Behind {
+		if s.Behind[i], err = Net("behind", s.Behind[i]); err != nil {
+			return err
+		}
 	}
 	if !slices.Contains([]string{"self", "acme", "own"}, s.Cert) {
 		s.Cert = "self"

@@ -102,7 +102,7 @@ ALTER TABLE resellers ADD COLUMN colour TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN shell TEXT NOT NULL DEFAULT '';
 `, `
 ALTER TABLE zones ADD COLUMN soa TEXT NOT NULL DEFAULT '';
-`}
+`, backupTables, moveTables, importTables}
 
 // Open opens the file, or the PostgreSQL database behind an address, and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {

@@ -80,7 +80,7 @@ func TestPartsLeftOut(t *testing.T) {
 	if _, err := p.AddSite(ctx, x, panel.NewSite{Domain: "git.eksik.example", Kind: core.KindStatic, GitURL: "https://git.example/a.git"}); code(err) != 403 {
 		t.Errorf("a website from git: %v", err)
 	}
-	if _, err := p.MakeBackup(ctx, x, made.ID); code(err) != 409 {
+	if _, err := p.MakeBackup(ctx, x, x.ID, made.ID); code(err) != 409 {
 		t.Errorf("a backup: %v", err)
 	}
 	if _, err := p.AddFTP(ctx, x, 0, "yeni", stand.Password, "sites"); code(err) != 409 {
