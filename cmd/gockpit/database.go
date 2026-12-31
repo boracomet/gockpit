@@ -210,6 +210,7 @@ func databaseMove(c *cmd) error {
 	}
 	unit, ctx := brand.Bin+".service", context.WithoutCancel(c) // nobody stops this half way with Ctrl+C
 	start := func() error {
+		_ = sh(ctx, "systemctl", "reset-failed", unit) // a panel that ended again and again would not be started any more
 		if err := sh(ctx, "systemctl", "start", unit); err != nil {
 			return err
 		}

@@ -21,7 +21,12 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - MariaDB, MySQL 8.4, PostgreSQL and MongoDB 9 side by side, with a table view, own commands, import and export. MySQL and MongoDB come straight from their makers, checked and kept up to date; MongoDB needs a processor with AVX or ARMv8.2
 - phpMyAdmin and Adminer, chosen by the administrator: opened from the page of a database with a ticket that works once, run as the customer, see only that database, answer at port 8445 apart from the panel and behind the same door as it when the panel needs the VPN
 - A Redis and a Memcached of a customer's own: behind a socket only this customer can open, inside the memory limit, known to all sites as `REDIS_URL` and `MEMCACHED_SOCKET` and to WordPress
-- Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
+- Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC; a certificate for each mail domain; phones and programs that set themselves up (Thunderbird, Outlook, Apple); mail in the browser (Roundcube) without a second password, and a page for the owner of a mailbox without an account
+- Mail against spam: how strict, who is never and always spam, for a domain or a mailbox; filters by click; learning from what is moved into the spam folder; greylisting and block lists. Limits for mailboxes, domains and websites, stolen passwords are stopped; mail that waits; what happened to a letter
+- Mail on other ways: out through another server, for all or for one domain; mailboxes elsewhere, a spare server, a copy of all mail of a domain; bringing a mailbox over from another provider; many mailboxes from a list; emptying a mailbox
+- Mailing lists for news and for groups: joining and leaving by letter with a question back, whoever cannot be reached is paused. There is no line with a link to leave below each letter, only the entry mail programs show
+- Calendars and contacts for phones and programs (CalDAV, CardDAV) with the address and password of the mailbox. The mail in the browser does not show them, and the server sends no invitations itself
+- DNS: zones, DNSSEC, own name servers
 - DNS records of all usual kinds with a form that explains them (A, AAAA, CNAME, ALIAS, MX, TXT, SRV, CAA, NS, PTR, TLSA, SSHFP); a template for new domains, for the administrator and for each reseller; records taken over from a zone file or from the name servers that answer now, with a list before anything happens, and written out as a zone file; a second name server, one of this panel with one click or a foreign one with a key, and whether it is up to date (a foreign one has to be told about new domains by hand)
 - Backups of whole accounts: sites and settings, databases, mail, DNS with its keys, scheduled tasks, FTP, certificates, limits; back as a whole or as one site, database, mailbox, zone, folder or file, also after the account was deleted. The link to Cloudflare and the own backup places are not in it
 - Backups on this server, S3, SFTP and WebDAV, encrypted before they leave; own times and numbers per customer; only what changed travels; a failed copy is shown and tried again
@@ -61,8 +66,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 
 | What | Who has it | Work |
 |---|---|---|
-| Shared webmail, mail program set-up, certificate per mail domain, spam lists, queue, tracking, limits, relay | C P Y | mail branch |
-| Mailing lists, calendars and contacts | C P | mail branch |
 | Several users for one database | C P Y | next |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |

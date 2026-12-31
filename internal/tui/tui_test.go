@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -293,6 +294,25 @@ func TestMakeDatabase(t *testing.T) {
 	if len(here.Engine.Calls("db.create")) == 0 {
 		t.Error("the engine was not asked")
 	}
+}
+
+func TestMailboxesFromList(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "kutular.csv")
+	if err := os.WriteFile(file, []byte("liste1\nliste2,Uzun-Parola-88,200\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	do := boxesFrom(api.New("en"), "/mail/1").do
+	for _, wrong := range []string{"", "/yok.csv", filepath.Dir(file)} {
+		if _, err := do(t.Context(), map[string]string{"list": wrong}); err == nil {
+			t.Errorf("%q was taken", wrong)
+		}
+	}
+	if _, err := do(t.Context(), map[string]string{"list": file}); err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, "tr")
+	s.press("4")
+	s.wants("liste1@", "liste2@")
 }
 
 func TestQuestionBeforeDeleting(t *testing.T) {

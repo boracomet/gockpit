@@ -359,47 +359,6 @@ func databases(ctx context.Context, c *api.Client) ([]string, []row, []action, e
 	return []string{core.T("name", "ad").In(l), core.T("kind", "tür").In(l), core.T("user", "kullanıcı").In(l), core.T("size", "boyut").In(l), core.T("owner", "sahip").In(l)}, rows, news, nil
 }
 
-func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
-	l := c.Locale
-	var v struct {
-		Domains []panel.MailDomain `json:"domains"`
-	}
-	if err := c.Get(ctx, "/mail", &v); err != nil {
-		return nil, nil, nil, err
-	}
-	var rows []row
-	for _, d := range v.Domains {
-		b := "/mail/" + itoa(d.ID)
-		title := core.ShowDomain(d.Name)
-		rows = append(rows, row{cells: []string{title, fmt.Sprintf("%d %s", len(d.Boxes), core.T("mailboxes", "posta kutusu").In(l)), d.Owner}, acts: []action{
-			{title: core.T("New mailbox", "Yeni posta kutusu"), fields: []field{{key: "name", label: core.Tf("Address, before @%s", "Adres, @%s öncesi", title)}, {key: "password", label: core.T("Password", "Parola"), value: core.Password(), hint: core.T("Copy it now, or type your own", "Şimdi kopyalayın ya da kendinizinkini yazın")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-				return c.Post(ctx, b+"/boxes", panel.SaveBox{Name: v["name"], Password: v["password"], Quota: 1024})
-			}},
-			{title: core.T("New forward", "Yeni yönlendirme"), fields: []field{{key: "name", label: core.Tf("From, before @%s", "Nereden, @%s öncesi", title)}, {key: "to", label: core.T("To", "Nereye")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-				return c.Post(ctx, b+"/aliases", map[string]string{"name": v["name"], "to": v["to"]})
-			}},
-			{title: core.T("Turn mail off…", "E-postayı kapat…"), ask: core.Tf("All mailboxes of %s and their mail are deleted.", "%s adresindeki bütün posta kutuları ve postalar silinir.", title), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
-		}})
-		for _, x := range d.Boxes {
-			limit := core.T("no limit", "sınırsız").In(l)
-			if x.Quota > 0 {
-				limit = size(int64(x.Quota) << 20)
-			}
-			name, _, _ := strings.Cut(x.Address, "@")
-			rows = append(rows, row{cells: []string{"  " + x.Address, size(x.Used) + " / " + limit, ""}, acts: []action{
-				{title: core.T("New password", "Yeni parola"), fields: []field{{key: "password", label: core.T("Password", "Parola"), value: core.Password()}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-					return c.Post(ctx, b+"/boxes", panel.SaveBox{ID: x.ID, Name: name, Password: v["password"], Quota: x.Quota, Off: x.Off, Subject: x.Subject, Reply: x.Reply})
-				}},
-				{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all its mail.", "%s bütün postalarıyla silinir.", x.Address), do: post(c, b+"/boxes/"+itoa(x.ID)+"/remove", nil)},
-			}})
-		}
-		for _, x := range d.Alias {
-			rows = append(rows, row{cells: []string{"  " + x.From, "→ " + strings.Join(x.To, ", "), ""}, acts: []action{{title: core.T("Delete…", "Sil…"), ask: core.T("Delete this forward?", "Bu yönlendirme silinsin mi?"), do: post(c, b+"/aliases/"+itoa(x.ID)+"/remove", nil)}}})
-		}
-	}
-	return nil, rows, []action{domainForm(c, "/mail", core.T("Mail for a domain", "Alan adı için e-posta"))}, nil
-}
-
 func domainForm(c *api.Client, path string, title core.Text) action {
 	return action{title: title, fields: []field{{key: "domain", label: core.T("Domain", "Alan adı")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 		return c.Post(ctx, path, map[string]string{"domain": v["domain"]})
@@ -783,8 +742,16 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 				action{title: core.T("Install all updates…", "Bütün güncellemeleri kur…"), ask: core.T("Services restart for a moment.", "Servisler kısa süre yeniden başlar."), do: post(c, b+"/updates/install", map[string]bool{"safety": false})},
 				action{title: core.T("Newest version of the panel…", "Panelin en yeni sürümü…"), ask: core.T("The panel is away for a few seconds, the websites keep running.", "Panel birkaç saniye kapalı kalır, web siteleri çalışmaya devam eder."), do: post(c, b+"/updates/self", nil)})
 		}
+		var more []row
+		var m struct {
+			Settings panel.MailServer `json:"settings"`
+		}
+		if s.State.Away == "" && c.Get(ctx, b+"/mail", &m) == nil {
+			r.acts = append(r.acts, serverMail(c, b, m.Settings), sendThrough(c, b+"/out", m.Settings.Out), findLetter(c, b), whoSends(c, b), ownLimit(c, b))
+			more = stopped(ctx, c, b)
+		}
 		r.acts = append(r.acts, action{title: core.T("Restart the server…", "Sunucuyu yeniden başlat…"), ask: core.T("All sites are away for a minute or two.", "Bütün siteler bir iki dakika kapalı kalır."), do: post(c, b+"/reboot", nil)})
-		rows = append(rows, r)
+		rows = append(append(rows, r), more...)
 	}
 	return []string{core.T("name", "ad").In(l), "os", "web", core.T("processor", "işlemci").In(l), core.T("memory", "bellek").In(l)}, rows, []action{{title: core.T("Add a server", "Sunucu ekle"), fields: []field{{key: "name", label: core.T("Name", "Ad")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 		return c.Post(ctx, "/servers", map[string]string{"name": v["name"]})

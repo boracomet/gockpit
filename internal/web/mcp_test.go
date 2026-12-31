@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/web"
 )
 
@@ -211,7 +212,7 @@ func TestMCPWords(t *testing.T) {
 
 // Every tool that only looks has to work for everybody who gets it, and nobody gets one that is refused.
 func TestMCPLooking(t *testing.T) {
-	things := map[string]any{"path": "/access", "server": 1}
+	things := map[string]any{"path": "/access", "server": 1, "who": "info"}
 	for _, who := range []string{"bora@panel.example", "ege@ajans.example", "defne@kahve.example"} {
 		h := hire(t, who, "look")
 		var sites []struct{ Domain string }
@@ -247,7 +248,7 @@ func TestMCPLooking(t *testing.T) {
 					args[n] = sites[0].Domain
 				case n == "database":
 					args[n] = first("list_databases", "", "name")
-				case n == "domain" && x.Name == "show_mail":
+				case n == "domain" && (strings.Contains(x.Name, "mail") || x.Name == "find_letters"):
 					args[n] = first("list_mail", "", "name")
 				case n == "domain" && x.Name == "show_cloudflare_domain":
 					args[n] = nil // nobody has linked an account
@@ -437,6 +438,36 @@ func TestMCPWork(t *testing.T) {
 	if text := h.must("show_gate", map[string]any{"site": "yapay.example"}); !strings.Contains(text, `"lands":["TR"]`) {
 		t.Errorf("the lock is not there: %.300s", text)
 	}
+	h.must("set_mail_spam", map[string]any{"domain": "kahve.example", "strength": "strict", "block": []string{"@kotu.example"}})
+	if text := h.must("show_mail", map[string]any{"domain": "kahve.example"}); !strings.Contains(text, `"block":["@kotu.example"]`) {
+		t.Errorf("the block is not there: %.400s", text)
+	}
+	h.must("set_mail_spam", map[string]any{"domain": "kahve.example", "strength": "normal", "block": []string{}})
+	// Defne signs in with an address of this domain, so its letters may hold a link for a new password.
+	h.not("set_mail_copy", map[string]any{"domain": "kahve.example", "copy": "arsiv@posta.example"}, "signs in to this panel")
+	h.not("set_mail_place", map[string]any{"domain": "kahve.example", "where": "elsewhere"}, "signs in to this panel")
+	h.not("add_forward", map[string]any{"domain": "kahve.example", "name": "defne", "to": "arsiv@posta.example"}, "signs in to this panel")
+	h.must("add_mail_domain", map[string]any{"domain": "yapay.example"})
+	h.must("set_mail_copy", map[string]any{"domain": "yapay.example", "copy": "arsiv@posta.example"})
+	if text := h.must("show_mail", map[string]any{"domain": "yapay.example"}); !strings.Contains(text, "arsiv@posta.example") {
+		t.Errorf("the copy is not there: %.400s", text)
+	}
+	h.must("set_mail_copy", map[string]any{"domain": "yapay.example"})
+	h.must("set_mail_place", map[string]any{"domain": "yapay.example", "where": core.MailSpare})
+	h.not("set_mail_place", map[string]any{"domain": "kahve.example", "where": "nowhere"}, "")
+	h.must("set_mail_place", map[string]any{"domain": "yapay.example"})
+	h.not("send_mail_through", map[string]any{"domain": "kahve.example", "host": "smtp.example.com", "port": 587, "user": "kahve"}, "")
+	if text := h.must("add_mailboxes", map[string]any{"domain": "kahve.example", "list": "zeka1\nzeka2,Uzun-Parola-77,200"}); !strings.Contains(text, "zeka1@kahve.example") {
+		t.Errorf("the mailboxes were not made: %.400s", text)
+	}
+	h.not("empty_mailbox", map[string]any{"domain": "ajans.example", "box": 1, "what": "all"}, "")
+	h.must("make_mailing_list", map[string]any{"domain": "kahve.example", "name": "zeka", "title": "Zeka", "kind": "talk", "owners": "defne@kahve.example"})
+	if text := h.must("list_mailing_lists", map[string]any{"domain": "kahve.example"}); !strings.Contains(text, `"name":"zeka"`) {
+		t.Errorf("the list is not there: %.400s", text)
+	}
+	h.must("mailing_list_people", map[string]any{"domain": "kahve.example", "list": "zeka", "add": "ada@posta.example"})
+	h.must("show_mailing_list", map[string]any{"domain": "kahve.example", "list": "zeka"})
+	h.must("remove_mailing_list", map[string]any{"domain": "kahve.example", "list": "zeka"})
 	h.not("remove_site", map[string]any{"site": "yapay.example", "confirm": "yes"}, "")
 	h.must("remove_site", map[string]any{"site": "yapay.example", "confirm": "yapay.example", "files": true})
 	h.not("show_site", map[string]any{"site": "yapay.example"}, "There is no")

@@ -832,7 +832,7 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 			n := 0
 			err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE name = ?`, m.Domain).Scan(&n)
 			if err == nil && n == 0 {
-				err = p.clearMail(ctx, b.t.Server, nil, []string{m.Domain})
+				err = p.wipeMail(ctx, b.t.Server, nil, []string{m.Domain})
 			}
 			if !b.step(ctx, m.Domain, err) {
 				continue

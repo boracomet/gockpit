@@ -93,8 +93,15 @@ var classes = classify([]struct {
 	{wide(panel.PartDatabases), `POST /databases/cache`},
 	{in(panel.PartCron), `GET /cron POST /cron POST /cron/:id/run POST /cron/:id/remove`},
 	{in(panel.PartMail), `GET /mail GET /mail/:id POST /mail/:id/boxes POST /mail/:id/boxes/:box/remove POST /mail/:id/aliases
-		POST /mail/:id/aliases/:alias/remove POST /mail/:id/records`},
-	{wide(panel.PartMail), `POST /mail POST /mail/:id/remove`},
+		POST /mail/:id/aliases/:alias/remove POST /mail/:id/records GET /mail/:id/setup GET /mail/:id/dns POST /mail/:id/certificate
+		GET /mail/:id/spam POST /mail/:id/spam GET /mail/:id/trace GET /mail/:id/ways POST /mail/:id/import
+		GET /mail/:id/lists POST /mail/:id/lists GET /mail/:id/lists/:name POST /mail/:id/lists/:name POST /mail/:id/lists/:name/people
+		POST /mail/:id/lists/:name/remove
+		GET /mail/:id/boxes/:box POST /mail/:id/boxes/:box/size POST /mail/:id/boxes/:box/password
+		POST /mail/:id/boxes/:box/away POST /mail/:id/boxes/:box/spam POST /mail/:id/boxes/:box/filters POST /mail/:id/boxes/:box/filters/remove
+		POST /mail/:id/boxes/:box/fetch POST /mail/:id/boxes/:box/empty`},
+	{in(panel.PartMail).form(), `GET /mail/:id/boxes/:box/open`}, // whoever reads the letters can write some too
+	{wide(panel.PartMail), `POST /mail POST /mail/:id/remove POST /mail/:id/ways POST /mail/:id/copy POST /mail/:id/out`},
 	{in(panel.PartDNS), `GET /dns GET /dns/:id GET /dns/:id/file POST /dns/:id/records POST /dns/:id/records/:record/remove POST /dns/:id/dnssec
 		POST /dns/:id/times POST /dns/:id/import`},
 	{in(panel.PartDNS).form(), `GET /dns/:id/import`},
@@ -116,6 +123,8 @@ var classes = classify([]struct {
 		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web POST /software/:name/remove POST /tools
 		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
 		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels POST /servers/:id/http3
+		GET /servers/:id/mail POST /servers/:id/mail POST /servers/:id/out GET /servers/:id/sending POST /servers/:id/sending/release
+		POST /servers/:id/sending/limit GET /servers/:id/trace
 		GET /dns/second POST /dns/second POST /dns/second/:id/key POST /dns/second/:id/use POST /dns/second/:id/remove`},
 })
 

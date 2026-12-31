@@ -110,7 +110,9 @@ func (p person) walk(f func(path, body string)) int {
 		}
 		f(at, body)
 		for _, m := range link.FindAllStringSubmatch(body, -1) {
-			todo = append(todo, strings.ReplaceAll(m[1], "&amp;", "&"))
+			if !strings.HasSuffix(m[1], "/open") { // leads out, to mail in the browser
+				todo = append(todo, strings.ReplaceAll(m[1], "&amp;", "&"))
+			}
 		}
 	}
 	return len(seen)

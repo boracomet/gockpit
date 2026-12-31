@@ -268,8 +268,9 @@ func numbers(n []int) string {
 	return strings.Join(out, ", ")
 }
 
-// closedPorts: Redis, Memcached (it may listen on UDP too, but not by default) and the spam filter with its web page.
-var closedPorts = []int{6379, 11211, 11332, 11333, 11334}
+// closedPorts: Redis, Memcached (it may listen on UDP too, but not by default), the spam filter with its web page, and the
+// door of webmail, which believes what the web server in front says about its visitors.
+var closedPorts = []int{6379, doorPort, 11211, 11332, 11333, 11334}
 
 // watchCustomer brings a new customer under the rules above without writing them anew.
 func watchCustomer(ctx context.Context, uid int) error {

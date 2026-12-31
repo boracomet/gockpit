@@ -13,11 +13,12 @@
 <script src="/static/theme.js?{{.Stamp}}"></script>
 <script src="/static/app.js?{{.Stamp}}" defer></script>
 {{block "head" .}}{{end}}</head>
-{{if or .Bare (not .U)}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>{{if not .U}}<div id="words" hidden data-failed="{{t "It did not work" "Olmadı"}}" data-offline="{{t "The panel does not answer. Please try again." "Panel yanıt vermiyor. Lütfen yeniden deneyin."}}"{{template "keywords"}}></div>{{end}}
+{{if eq .Page "mailbox"}}<body><main id="main" class="alone">{{template "main" .}}</main>
+{{else if or .Bare (not .U)}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>{{if not .U}}<div id="words" hidden data-failed="{{t "It did not work" "Olmadı"}}" data-offline="{{t "The panel does not answer. Please try again." "Panel yanıt vermiyor. Lütfen yeniden deneyin."}}"{{template "keywords"}}></div>{{end}}
 {{else if eq .Skin "cpanel"}}{{template "cpanel" .}}
 {{else if eq .Skin "plesk"}}{{template "plesk" .}}
 {{else}}{{template "own" .}}{{end}}
-{{if .U}}{{template "windows" .}}{{end}}
+{{if or .U (eq .Page "mailbox")}}{{template "windows" .}}{{end}}
 </body>
 </html>
 {{end}}

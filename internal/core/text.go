@@ -76,3 +76,17 @@ func AsError(err error) *Error {
 	}
 	return ErrServer.With(err)
 }
+
+// Clip makes what somebody else said fit to be shown: one line, not too long.
+func Clip(s string, most int) string {
+	s = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(s, "?"))), " ")
+	if len(s) > most {
+		s = strings.ToValidUTF8(s[:most], "") + "…"
+	}
+	return s
+}

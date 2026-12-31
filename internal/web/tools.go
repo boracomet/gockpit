@@ -413,6 +413,22 @@ var tools = []tool{
 	{name: "save_mailbox", about: "Makes a mailbox, or changes one with its id: password, size, automatic answer.", method: act, path: "/mail/{domain}/boxes", args: []arg{argMail, num("id", "The mailbox to change"), text("name", "The part before the @"), text("password", "Its password"), num("quota", "MB"), yes("off", "No letters go in or out"), text("subject", "Subject of the automatic answer"), text("reply", "The automatic answer; empty means none")}},
 	{name: "remove_mailbox", about: "Deletes a mailbox with all its letters.", method: act, path: "/mail/{domain}/boxes/{box}/remove", danger: true, args: []arg{argMail, num("box", "Its number from show_mail").must()}},
 	{name: "add_forward", about: "Sends letters for one address on to another.", method: act, path: "/mail/{domain}/aliases", args: []arg{argMail, need("name", "The part before the @"), need("to", "The address they go to")}},
+	{name: "find_letters", about: "What happened to letters of a domain: arrived, waiting, sent back or refused, and why. The last three days, or one day.", method: look, path: "/mail/{domain}/trace", args: []arg{argMail, need("who", "Address or part of it, of the sender or the receiver").as("?who"), text("day", "A day like 2027-01-31").as("?day")}},
+	{name: "set_mail_spam", about: "How strictly spam is kept out of a domain, and who always or never gets through. What is left out stays.", method: act, path: "/mail/{domain}/spam", args: []arg{argMail, one("strength", "How strictly", "gentle", "normal", "strict", "off"), list("allow", "All addresses or @domains that always get through"), list("block", "All addresses or @domains that never do")}},
+	{name: "add_mail_filter", about: "Sorts the letters of a mailbox by themselves: into a folder, on to another address, or into the trash.", method: act, path: "/mail/{domain}/boxes/{box}/filters", args: []arg{argMail, num("box", "Its number from show_mail").must(), one("in", "Where to look", "from", "to", "subject").must(), need("has", "What stands there"), one("do", "What happens", "move", "forward", "trash").must(), text("to", "The folder or the address")}},
+	{name: "add_mailboxes", about: "Makes many mailboxes at once, all or none. The answer holds the passwords that were made up.", method: act, path: "/mail/{domain}/import", args: []arg{argMail, need("list", "A line for each: address,password,MB. The last two may be missing")}},
+	{name: "fetch_mailbox", about: "Brings the letters of a mailbox over from another provider. Nothing is deleted there and nothing comes twice. It runs in the background.", method: act, path: "/mail/{domain}/boxes/{box}/fetch", args: []arg{argMail, num("box", "Its number from show_mail").must(), need("host", "Mail server of the old provider, like imap.example.com"), num("port", "993 when left out"), need("user", "User name there"), need("password", "Password there"), yes("all", "The spam folder and the trash too")}},
+	{name: "empty_mailbox", about: "Deletes letters of a mailbox. They do not come back.", method: act, path: "/mail/{domain}/boxes/{box}/empty", danger: true, args: []arg{argMail, num("box", "Its number from show_mail").must(), one("what", "spam: the spam folder and the trash; old: older than some days; all: every letter", "spam", "old", "all").must(), num("days", "For old")}},
+	{name: "set_mail_place", about: "Says where the mailboxes of a domain are. The DNS records change with it: look at show_mail afterwards.", method: act, path: "/mail/{domain}/ways", danger: true, args: []arg{argMail, one("where", "elsewhere: at another provider; spare: letters wait here while the main server is away; on this server when left out", core.MailElse, core.MailSpare)}},
+	{name: "set_mail_copy", about: "Sends a copy of every letter from and to a domain to one address.", method: act, path: "/mail/{domain}/copy", danger: true, args: []arg{argMail, text("copy", "The address; no copies when left out")}},
+	{name: "send_mail_through", about: "Sends the letters of a domain through another mail server. The password is tried first.", method: act, path: "/mail/{domain}/out", danger: true, args: []arg{argMail, text("host", "Name of that server; the usual way when left out"), num("port", "587 or 465"), text("user", "User name there"), text("password", "Password there; the old one stays when left out")}},
+	{name: "list_mailing_lists", about: "The mailing lists of a domain: one address, and what is written to it goes to everybody on the list.", method: look, path: "/mail/{domain}/lists", args: []arg{argMail}, shape: mailingLists},
+	{name: "show_mailing_list", about: "Who is on a mailing list, and to whom letters do not arrive.", method: look, path: "/mail/{domain}/lists/{list}", args: []arg{argMail, argList}, shape: part("people")},
+	{name: "make_mailing_list", about: "Makes a mailing list. People are added with mailing_list_people.", method: act, path: "/mail/{domain}/lists", args: []arg{argMail, need("name", "The part before the @"), need("title", "What the receivers see"), one("kind", "Who writes: news for a few people, talk for everybody on it", "news", "talk").must(), text("owners", "Addresses of those who look after it and may always write, with commas").must(), text("writers", "Others who may write, for news"), yes("join", "Whether people can join by letter; yes when left out"), yes("tag", "Puts the title in front of every subject")}},
+	{name: "mailing_list_people", about: "Puts people on a mailing list or takes them off. Only add people who asked for it.", method: act, path: "/mail/{domain}/lists/{list}/people", args: []arg{argMail, argList, text("add", "Addresses, with commas"), text("remove", "Addresses, with commas")}},
+	{name: "remove_mailing_list", about: "Deletes a mailing list with the addresses on it.", method: act, path: "/mail/{domain}/lists/{list}/remove", danger: true, args: []arg{argMail, argList}},
+	{name: "mail_queue", about: "Letters that wait on a server because they could not be delivered yet, and why.", role: panel.Admin, method: look, path: "/servers/{server}/queue", args: []arg{argServer}},
+	{name: "mail_senders", about: "Which mailboxes, domains and websites of a server send how much, and who is stopped for sending too much.", role: panel.Admin, method: look, path: "/servers/{server}/sending", args: []arg{argServer}},
 	{name: "remove_forward", about: "Deletes a forward.", method: act, path: "/mail/{domain}/aliases/{forward}/remove", danger: true, args: []arg{argMail, num("forward", "Its number from show_mail").must()}},
 
 	{name: "list_domains", about: "The domains whose DNS is kept here.", method: look, path: "/dns"},
@@ -484,6 +500,7 @@ var tools = []tool{
 var (
 	argDatabase = arg{name: "database", kind: "database", about: "Its name", need: true}
 	argMail     = arg{name: "domain", kind: "mail", about: "The domain", need: true}
+	argList     = arg{name: "list", kind: "text", about: "Its name, the part before the @", need: true}
 	argZone     = arg{name: "domain", kind: "zone", about: "The domain", need: true}
 	argCloud    = arg{name: "domain", kind: "text", about: "The domain", need: true}
 	argPerson   = arg{name: "account", kind: "person", about: "E-mail address of the account", need: true}
@@ -557,6 +574,16 @@ func part(name string) func(*req, []byte, map[string]any) (any, error) {
 		err := json.Unmarshal(raw, &m)
 		return m[name], err
 	}
+}
+
+func mailingLists(_ *req, raw []byte, _ map[string]any) (any, error) {
+	var p struct {
+		Domain struct {
+			Lists []core.MailList `json:"lists"`
+		} `json:"domain"`
+	}
+	err := json.Unmarshal(raw, &p)
+	return append([]core.MailList{}, p.Domain.Lists...), err
 }
 
 func logLines(_ *req, raw []byte, _ map[string]any) (any, error) {

@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -521,9 +522,24 @@ func (p *Panel) RemoveMate(ctx context.Context, u *User, id int64) error {
 
 var errMailKey = core.Conflict(core.T("Somebody signs in to this panel with this address, so only the owner of the account can change it.", "Birisi bu panele bu adresle giriş yapıyor, bu yüzden onu yalnızca hesabın sahibi değiştirebilir."))
 
+var errMailProgram = core.Conflict(core.T("Somebody signs in to this panel with this address. A program with an app password cannot change it, do it on this page yourself.", "Birisi bu panele bu adresle giriş yapıyor. Uygulama parolasıyla bağlanan bir program onu değiştiremez, bunu panelde kendiniz yapın."))
+
+// key is what somebody hears who may not touch such an address, and whose own address is not meant: a member of a team may
+// change the one they sign in with, a program that found an app password none at all.
+func (u *User) key() (self int64, no error) {
+	switch {
+	case u.Via != "":
+		return 0, errMailProgram
+	case u.Mate != nil:
+		return u.Mate.ID, errMailKey
+	}
+	return 0, nil
+}
+
 // opens refuses changes to an address somebody else signs in with. "@domain" means what catches all others there.
 func (p *Panel) opens(ctx context.Context, u *User, address string) error {
-	if u.Mate == nil {
+	self, no := u.key()
+	if no == nil {
 		return nil
 	}
 	address = strings.ToLower(address)
@@ -531,19 +547,39 @@ func (p *Panel) opens(ctx context.Context, u *User, address string) error {
 	if strings.HasPrefix(address, "@") {
 		same = "substr(email, length(email) - " + strconv.Itoa(len(address)-1) + ")"
 	}
-	err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id <> ? AND `+same+` = ?`, u.Mate.ID, address).Scan(&n)
+	err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id <> ? AND `+same+` = ?`, self, address).Scan(&n)
 	if err == nil && n > 0 {
-		err = errMailKey
+		err = no
 	}
 	return err
 }
 
+// sendsAs refuses the same people another way for the letters of a domain that the panel itself writes from: links for a new
+// password would take it too.
+func (p *Panel) sendsAs(ctx context.Context, u *User, domain string) error {
+	_, no := u.key()
+	_, from, _ := strings.Cut(p.Post(ctx).From, "@")
+	if no == nil || !strings.EqualFold(cmp.Or(from, p.Hostname(ctx, 1)), domain) {
+		return nil
+	}
+	return no
+}
+
+// notYours is the answer to a change that signedIn found, or the error it met.
+func notYours(u *User, err error) error {
+	if _, no := u.key(); err == nil && no != nil {
+		return no
+	}
+	return cmp.Or(err, error(errMailKey))
+}
+
 // signedIn are the domains of a zone in which somebody else has the address they sign in with.
 func (p *Panel) signedIn(ctx context.Context, u *User, zone string) ([]string, error) {
-	if u.Mate == nil {
+	self, no := u.key()
+	if no == nil {
 		return nil, nil
 	}
-	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT email FROM users WHERE id <> ? AND email LIKE '%' || ?`, u.Mate.ID, zone)
+	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT email FROM users WHERE id <> ? AND email LIKE '%' || ?`, self, zone)
 	out := []string{}
 	for _, a := range all {
 		if _, d, _ := strings.Cut(a, "@"); (d == zone || strings.HasSuffix(d, "."+zone)) && !slices.Contains(out, d) {

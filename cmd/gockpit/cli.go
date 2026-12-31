@@ -83,10 +83,31 @@ func init() {
 		{"mail", core.T("domains with mail and their mailboxes", "e-postalı alan adları ve kutuları"), mailList},
 		{"mail add DOMAIN", core.T("turn mail on for a domain", "alan adında e-postayı aç"), mailAdd},
 		{"mail box ADDRESS [--password P] [--quota MB]", core.T("make or change a mailbox", "posta kutusu oluştur ya da değiştir"), mailBox},
+		{"mail open ADDRESS", core.T("a link that opens this mailbox in the browser, once and within a minute", "bu posta kutusunu tarayıcıda açan bağlantı; bir kez ve bir dakika içinde çalışır"), mailOpen},
+		{"mail away ADDRESS [--text TEXT] [--subject S] [--from 2026-12-31] [--until 2027-01-05] [--off]", core.T("the automatic answer while somebody is away", "biri yokken gidecek otomatik yanıt"), mailAway},
+		{"mail spam ADDRESS|DOMAIN [--strength gentle|normal|strict|off] [--allow a.com,b@c.com] [--block a.com] [--forget a.com]", core.T("what goes into the spam folder", "spam klasörüne ne gider"), mailSpam},
+		{"mail filter ADDRESS [--in from|to|subject --has TEXT] [--folder NAME|--forward ADDRESS|--trash] [--remove NUMBER]", core.T("sort mail by itself; without more it lists the filters", "postaları kendiliğinden ayır; tek başına süzgeçleri listeler"), mailFilter},
+		{"mail server [--lists on|off] [--grey on|off] [--per-box N] [--per-domain N] [--per-site N] [--per-list N] [--server NAME]", core.T("the mail settings of a server: block lists of the internet, making strangers try again, receivers within an hour", "sunucunun e-posta ayarları: internetteki engel listeleri, yabancıları yeniden denetme, bir saatte alıcı sayısı"), mailServer},
+		{"mail trace ADDRESS [--day 2026-12-31] [--server NAME]", core.T("what happened to the letters from or to an address", "bir adresten giden ya da o adrese gelen postalara ne oldu"), mailTrace},
+		{"mail sending [--server NAME]", core.T("who sends how much, and who was stopped", "kim ne kadar gönderiyor, kim durduruldu"), mailSending},
+		{"mail release ADDRESS|WEBSITE [--server NAME]", core.T("let a stopped sender go on", "durdurulan göndericiyi yeniden aç"), mailRelease},
+		{"mail limit ADDRESS|DOMAIN N [--site] [--server NAME]", core.T("receivers within an hour for one mailbox, one mail domain or with --site one website; 0 the usual number, -1 no limit", "tek bir kutu, alan adı ya da --site ile web sitesi için saatte alıcı sayısı; 0 olağan sayı, -1 sınırsız"), mailLimit},
 		{"mail forward FROM TO", core.T("send mail on to another address", "postayı başka adrese yönlendir"), mailForward},
 		{"mail remove ADDRESS --yes", core.T("delete a mailbox with its mail, or a forward", "posta kutusunu postalarıyla ya da bir yönlendirmeyi sil"), mailRemove},
 		{"mail queue [send|empty] [--server NAME]", core.T("mail that could not be delivered yet; send tries again, empty deletes it", "henüz teslim edilemeyen postalar; send yeniden dener, empty siler"), mailQueue},
+		{"mail where DOMAIN here|elsewhere|spare [--main NAME]", core.T("where the mailboxes of a domain are: here, at another provider, or here only while the main server is away", "alan adının kutuları nerede: burada, başka bir sağlayıcıda ya da yalnızca asıl sunucu kapalıyken burada"), mailWhere},
+		{"mail copy DOMAIN ADDRESS|off", core.T("a copy of all mail of a domain for one address", "alan adının bütün postalarının bir kopyası tek bir adrese"), mailCopy},
+		{"mail out [DOMAIN] [--host NAME --user U --password P] [--port 587] [--straight] [--off] [--server NAME]", core.T("send through another server: all mail, or that of one domain; tried before it is saved", "başka bir sunucudan gönder: bütün postalar ya da tek bir alan adı; kaydetmeden önce denenir"), mailOut},
+		{"mail import DOMAIN FILE", core.T("make many mailboxes from lines like name;password;MB, - reads what comes in", "ad;parola;MB gibi satırlardan çok kutu oluştur, - gelen metni okur"), mailImport},
+		{"mail fetch ADDRESS --host NAME --password P [--user U] [--port 993|143] [--all] [--any-cert]", core.T("bring the mail of a mailbox over from another provider; may be done again", "bir kutunun postalarını başka bir sağlayıcıdan getir; yinelenebilir"), mailFetch},
+		{"mail empty ADDRESS --yes [--older DAYS|--all]", core.T("delete the spam folder and the trash of a mailbox, letters older than some days, or all", "bir kutunun spam klasörünü ve çöpünü, belirli bir günden eski postaları ya da hepsini sil"), mailEmpty},
+		{"mail lists DOMAIN", core.T("mailing lists: one letter to an address goes to many", "posta listeleri: bir adrese yazılan e-posta çok kişiye gider"), mailLists},
+		{"mail list ADDRESS [--title TEXT] [--owners a@b.com] [--news|--talk] [--writers c@d.com] [--join on|off] [--tag on|off]", core.T("make or change a mailing list; --news lets only owners and writers send, --talk everybody on it", "posta listesi oluştur ya da değiştir; --news ile yalnızca sahipler ve yazarlar, --talk ile listedeki herkes yazar"), mailListSave},
+		{"mail people ADDRESS [--add a@b.com,c@d.com] [--file LIST] [--remove a@b.com]", core.T("who is on a mailing list; add or remove people", "posta listesinde kimler var; kişi ekle ya da çıkar"), mailListPeople},
+		{"mail unlist ADDRESS --yes", core.T("delete a mailing list", "posta listesini sil"), mailListRemove},
 		{"mail records DOMAIN", core.T("the DNS records mail needs", "e-postanın gerektirdiği DNS kayıtları"), mailRecords},
+		{"mail setup ADDRESS", core.T("what phones and mail programs need to know", "telefon ve posta programlarının bilmesi gerekenler"), mailSetup},
+		{"mail cert DOMAIN", core.T("get the certificate for the mail of a domain now", "alan adının e-posta sertifikasını şimdi al"), mailCert},
 		{"cron", core.T("scheduled jobs", "zamanlanmış işler"), cron},
 		{"cron add DOMAIN WHEN COMMAND", core.T(`for instance "0 3 * * *" "php artisan backup"`, `örneğin "0 3 * * *" "php artisan backup"`), cronAdd},
 		{"accounts", core.T("resellers and customers", "bayiler ve müşteriler"), accounts},
@@ -205,12 +226,14 @@ func cli(ctx context.Context, what string, f flags) error {
 	}
 	c := commands[best]
 	f.args = words[n:]
-	need, before := 0, ""
+	need, before, value := 0, "", false // what stands behind an --option belongs to it
 	for _, w := range strings.Fields(strings.Split(c.use, "[")[0])[n:] {
-		if !strings.HasPrefix(w, "--") && !strings.HasPrefix(before, "--") { // the word after an option belongs to it
+		option := strings.HasPrefix(w, "--")
+		if !option && !value && !strings.HasPrefix(before, "--") { // the word after an option belongs to it
 			need++
 		}
 		before = w
+		value = option
 	}
 	if f.on("help") || len(f.args) < need {
 		fmt.Printf("%s %s\n  %s\n", brand.Bin, c.use, c.help.In(locale))
@@ -1150,149 +1173,6 @@ func databaseQuery(c *cmd) error {
 	return nil
 }
 
-func (c *cmd) mailDomains() ([]panel.MailDomain, error) {
-	var v struct {
-		Domains []panel.MailDomain `json:"domains"`
-	}
-	err := c.Get(c, "/mail", &v)
-	return v.Domains, err
-}
-
-func (c *cmd) mailDomain(name string) (panel.MailDomain, error) {
-	all, err := c.mailDomains()
-	if err != nil {
-		return panel.MailDomain{}, err
-	}
-	d, err := core.Domain("domain", name)
-	if err != nil {
-		return panel.MailDomain{}, err
-	}
-	for _, m := range all {
-		if m.Name == d {
-			return m, nil
-		}
-	}
-	return panel.MailDomain{}, none("This domain has no mail here:", "Bu alan adının burada e-postası yok:", name)
-}
-
-func mailList(c *cmd) error {
-	all, err := c.mailDomains()
-	if err != nil {
-		return err
-	}
-	rows := [][]string{}
-	for _, d := range all {
-		for _, b := range d.Boxes {
-			limit := tr("no limit", "sınırsız")
-			if b.Quota > 0 {
-				limit = size(int64(b.Quota) << 20)
-			}
-			rows = append(rows, []string{b.Address, size(b.Used) + " / " + limit})
-		}
-		for _, a := range d.Alias {
-			rows = append(rows, []string{a.From, "→ " + strings.Join(a.To, ", ")})
-		}
-		if len(d.Boxes)+len(d.Alias) == 0 {
-			rows = append(rows, []string{core.ShowDomain(d.Name), "-"})
-		}
-	}
-	return c.show(all, nil, rows)
-}
-
-func mailAdd(c *cmd) error {
-	return c.done(c.Post(c, "/mail", map[string]string{"domain": c.args[0]}))
-}
-
-func mailBox(c *cmd) error {
-	name, domain, ok := strings.Cut(c.args[0], "@")
-	if !ok {
-		return say("Write the whole address.", "Adresin tamamını yazın.")
-	}
-	d, err := c.mailDomain(domain)
-	if err != nil {
-		return err
-	}
-	in := panel.SaveBox{Name: name, Password: c.get("password"), Quota: 1024}
-	for _, b := range d.Boxes {
-		if b.Address == strings.ToLower(c.args[0]) {
-			in = panel.SaveBox{ID: b.ID, Name: name, Password: c.get("password"), Quota: b.Quota, Off: b.Off, Subject: b.Subject, Reply: b.Reply}
-		}
-	}
-	if in.ID == 0 && in.Password == "" {
-		in.Password = core.Password()
-		defer func() { fmt.Printf("  %s: %s\n", tr("Password", "Parola"), in.Password) }()
-	}
-	if q := c.get("quota"); q != "" {
-		if in.Quota, err = strconv.Atoi(q); err != nil {
-			return say("--quota is a number of megabytes.", "--quota megabayt cinsinden bir sayıdır.")
-		}
-	}
-	return c.done(c.Post(c, "/mail/"+id(d.ID)+"/boxes", in))
-}
-
-func mailForward(c *cmd) error {
-	name, domain, _ := strings.Cut(c.args[0], "@")
-	d, err := c.mailDomain(domain)
-	if err != nil {
-		return err
-	}
-	return c.done(c.Post(c, "/mail/"+id(d.ID)+"/aliases", map[string]string{"name": name, "to": strings.Join(c.args[1:], "\n")}))
-}
-
-func mailRemove(c *cmd) error {
-	address := strings.ToLower(c.args[0])
-	_, domain, _ := strings.Cut(address, "@")
-	d, err := c.mailDomain(domain)
-	if err != nil {
-		return err
-	}
-	for _, b := range d.Boxes {
-		if b.Address == address {
-			return c.done(c.Post(c, "/mail/"+id(d.ID)+"/boxes/"+id(b.ID)+"/remove", nil))
-		}
-	}
-	for _, a := range d.Alias {
-		if a.From == address {
-			return c.done(c.Post(c, "/mail/"+id(d.ID)+"/aliases/"+id(a.ID)+"/remove", nil))
-		}
-	}
-	return none("There is no mailbox or forward:", "Böyle bir posta kutusu ya da yönlendirme yok:", c.args[0])
-}
-
-func mailQueue(c *cmd) error {
-	s, err := c.server()
-	if err != nil {
-		return err
-	}
-	at := "/servers/" + id(s) + "/queue"
-	if len(c.args) > 0 {
-		if !slices.Contains([]string{"send", "empty"}, c.args[0]) {
-			return say("Write send or empty.", "send ya da empty yazın.")
-		}
-		return c.done(c.Post(c, at+"/"+c.args[0], map[string]string{}))
-	}
-	var in struct {
-		Queue struct {
-			List []engine.Waiting `json:"list"`
-			All  int              `json:"all"`
-		} `json:"queue"`
-	}
-	if err := c.Get(c, at, &in); err != nil {
-		return err
-	}
-	rows := [][]string{}
-	for _, w := range in.Queue.List {
-		for _, t := range w.To {
-			rows = append(rows, []string{w.From, t.Address, t.Why})
-		}
-	}
-	if len(rows) == 0 && !c.on("json") {
-		fmt.Println(tr("No mail waits.", "Bekleyen posta yok."))
-		return nil
-	}
-	return c.show(in.Queue, []string{tr("from", "gönderen"), tr("to", "alıcı"), tr("why it waits", "neden bekliyor")}, rows)
-}
-
 func records(c *cmd, all []core.Record) error {
 	rows := [][]string{}
 	for _, r := range all {
@@ -1303,20 +1183,6 @@ func records(c *cmd, all []core.Record) error {
 		rows = append(rows, []string{r.Name, r.Type, v})
 	}
 	return c.show(all, []string{tr("name", "ad"), tr("kind", "tür"), tr("value", "değer")}, rows)
-}
-
-func mailRecords(c *cmd) error {
-	d, err := c.mailDomain(c.args[0])
-	if err != nil {
-		return err
-	}
-	var v struct {
-		Records []core.Record `json:"records"`
-	}
-	if err := c.Get(c, "/mail/"+id(d.ID), &v); err != nil {
-		return err
-	}
-	return records(c, v.Records)
 }
 
 func (c *cmd) zones() ([]panel.Zone, error) {

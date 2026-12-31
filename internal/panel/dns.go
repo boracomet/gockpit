@@ -143,7 +143,7 @@ func (p *Panel) AddZone(ctx context.Context, u *User, user int64, name string) (
 		return 0, err
 	}
 	if in, err := p.signedIn(ctx, u, name); err != nil || len(in) > 0 {
-		return 0, errors.Join(err, errMailKey)
+		return 0, notYours(u, err)
 	}
 	recs, err := p.fresh(ctx, &t, name)
 	if err != nil {
@@ -195,7 +195,7 @@ func (p *Panel) changeZone(ctx context.Context, u *User, id int64, action string
 		return err
 	}
 	if in, err := p.signedIn(ctx, u, z.Name); err != nil || len(in) > 0 && (z.DNSSEC != old.DNSSEC || mailMoves(z.Name, in, old.Records, z.Records)) {
-		return errors.Join(err, errMailKey)
+		return notYours(u, err)
 	}
 	if len(z.Records) > dns.MostRecords {
 		return core.Conflict(core.T("A domain can have at most 2000 records.", "Bir alan adının en fazla 2000 kaydı olabilir."))
@@ -305,7 +305,7 @@ func (p *Panel) RemoveZone(ctx context.Context, u *User, id int64, confirm strin
 		return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", z.Name))
 	}
 	if in, err := p.signedIn(ctx, u, z.Name); err != nil || len(in) > 0 || u.only("") != "" {
-		return errors.Join(err, errMailKey)
+		return notYours(u, err)
 	}
 	if _, err := p.DB.ExecContext(ctx, `DELETE FROM zones WHERE id = ?`, id); err != nil {
 		return err

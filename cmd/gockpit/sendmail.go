@@ -17,7 +17,7 @@ import (
 // sendmail stands in for the program of the same name inside a site. It passes the message to the mail server of this
 // machine over SMTP, because the real one needs rights a site does not have.
 func sendmail(args []string) error {
-	from, fromHeader := "", false
+	from, fromHeader, site := "", false, ""
 	var to []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -30,6 +30,8 @@ func sendmail(args []string) error {
 			}
 		case strings.HasPrefix(a, "-f") || strings.HasPrefix(a, "-r"):
 			from = a[2:]
+		case strings.HasPrefix(a, "--site="): // the site that runs the program, see internal/engine/limit.go
+			site = "site-" + strings.TrimPrefix(a, "--site=") + "."
 		case strings.HasPrefix(a, "-"): // -i, -oi and others change nothing here
 		default:
 			to = append(to, a)
@@ -88,7 +90,7 @@ func sendmail(args []string) error {
 		return err
 	}
 	defer c.Close()
-	if err := c.Hello(host); err != nil {
+	if err := c.Hello(site + host); err != nil {
 		return err
 	}
 	if err := c.Mail(from); err != nil {

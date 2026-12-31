@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -20,5 +22,29 @@ nonsense
 `)
 	if all != 2 || len(list) != 2 || list[0].To[0].Why == "" || list[0].To[1].Address != "b@far.example" || list[1].Queue != "active" || list[1].From != "" {
 		t.Errorf("got %d %+v", all, list)
+	}
+}
+
+// What the lists take for a note of this server, Postfix has to take out of letters from outside.
+func TestOwnNotes(t *testing.T) {
+	re, _, _ := strings.Cut(strings.TrimPrefix(ownNotes("mail.kahve.example"), "/"), "/ IGNORE")
+	p := regexp.MustCompile("(?i)" + re)
+	for s, want := range map[string]bool{
+		"Authentication-Results: mail.kahve.example; dmarc=pass":     true,
+		"authentication-results:\n\tMAIL.kahve.example ; dmarc=pass": true,
+		"Authentication-Results: mx.google.com; dmarc=pass":          false,
+		"Authentication-Results: mailxkahve.example; dmarc=pass":     false,
+	} {
+		if p.MatchString(s) != want {
+			t.Errorf("%q: want %v", s, want)
+		}
+	}
+}
+
+func TestServiceWhy(t *testing.T) {
+	for _, s := range serviceNames {
+		if unit := s[0] + ".service"; (unit == doorPHP || unit == doorWeb) != strings.Contains(serviceWhy(s[0]).EN, "in the browser") {
+			t.Errorf("%s: %s", s[0], serviceWhy(s[0]).EN)
+		}
 	}
 }

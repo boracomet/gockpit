@@ -62,7 +62,7 @@ func TestPackagesWithoutAPart(t *testing.T) {
 				}
 				if !want.MatchString(r) || r == "POST /scan/nights" {
 					if method == "GET" && !regexp.MustCompile(`^/(servers|vpn|software|security|settings|doctor|team/|signin)`).MatchString(route) {
-						if code, body := p.get(x.fill(route)); code == 403 {
+						if code, body := p.visit(x.fill(route)); code == 403 {
 							t.Errorf("%s is closed: %.300s", r, body)
 						}
 					}
