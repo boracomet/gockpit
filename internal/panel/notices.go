@@ -177,6 +177,7 @@ func (p *Panel) watch(ctx context.Context) {
 	for _, s := range must(p.Servers(ctx)) {
 		if s.Joined && ctx.Err() == nil {
 			p.watchServer(ctx, s)
+			p.WatchScans(ctx, s)
 		}
 	}
 }

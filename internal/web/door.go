@@ -48,15 +48,15 @@ func (s *Server) pass(c *gin.Context, role string, u *panel.User) error {
 		}
 		return nil
 	}
-	if boss && s.P.VPN().Holds(from(c)) {
+	if boss && s.P.VPN().Holds(vpnFrom(c)) {
 		s.P.Came()
 	}
 	return nil
 }
 
-// from is where a request comes from, nothing for the command line. Only the connection itself counts: what a request says
+// vpnFrom is where a request comes from, nothing for the command line. Only the connection itself counts: what a request says
 // about its way here, such as X-Forwarded-For, can be made up.
-func from(c *gin.Context) netip.Addr {
+func vpnFrom(c *gin.Context) netip.Addr {
 	if c.Request.Context().Value(rootKey{}) != nil {
 		return netip.Addr{}
 	}

@@ -123,7 +123,7 @@ func (s *Server) vpn() {
 		}
 		d := vpnPage{VPNState: st, Now: r.P.Door(), Inner: r.P.InnerURL(ctx), At: r.P.VPNAt(ctx, r.Request.Host), Own: r.P.Setting(ctx, "vpn_at"), Git: r.P.GitSites(ctx), Off: brand.Bin + " vpn off", Tail: tailGuide(), Mine: r.U.Via == ""}
 		d.Guides = deviceGuides(d.Inner)
-		if at := from(r.Context); at.IsValid() {
+		if at := vpnFrom(r.Context); at.IsValid() {
 			d.From, d.Inside = at.String(), st.Holds(at)
 		}
 		if st.Trial != "" {
@@ -136,7 +136,7 @@ func (s *Server) vpn() {
 		return said("The VPN is being made.", "VPN kuruluyor.").to("/vpn").task(id), err
 	})
 	s.do(admin, "/vpn/drop", func(r *req) (*Done, error) {
-		return said("The VPN is gone, with all its devices.", "VPN bütün cihazlarıyla birlikte kaldırıldı."), r.P.DropVPN(r.Request.Context(), r.U, from(r.Context))
+		return said("The VPN is gone, with all its devices.", "VPN bütün cihazlarıyla birlikte kaldırıldı."), r.P.DropVPN(r.Request.Context(), r.U, vpnFrom(r.Context))
 	})
 	s.do(admin, "/vpn/devices", func(r *req) (*Done, error) {
 		var in struct {
@@ -179,7 +179,7 @@ func (s *Server) vpn() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		return said("Removed. Its key opens nothing any more.", "Çıkarıldı. Anahtarı artık hiçbir şey açmaz."), r.P.RemoveDevice(r.Request.Context(), r.U, in.Name, from(r.Context))
+		return said("Removed. Its key opens nothing any more.", "Çıkarıldı. Anahtarı artık hiçbir şey açmaz."), r.P.RemoveDevice(r.Request.Context(), r.U, in.Name, vpnFrom(r.Context))
 	})
 	s.do(admin, "/vpn/own", func(r *req) (*Done, error) {
 		var in struct {
@@ -189,7 +189,7 @@ func (s *Server) vpn() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		return said("Saved.", "Kaydedildi."), r.P.OwnVPN(r.Request.Context(), r.U, in.Face, in.Nets, from(r.Context))
+		return said("Saved.", "Kaydedildi."), r.P.OwnVPN(r.Request.Context(), r.U, in.Face, in.Nets, vpnFrom(r.Context))
 	})
 	s.do(admin, "/vpn/at", func(r *req) (*Done, error) {
 		var in struct {
@@ -207,10 +207,10 @@ func (s *Server) vpn() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		return said("Closed on trial for one minute. Press Keep over the VPN, or the panel opens again by itself.", "Bir dakikalığına denemede kapatıldı. VPN üzerinden “Kalsın” düğmesine basın, yoksa panel kendiliğinden yeniden açılır."), r.P.CloseDoor(r.Request.Context(), r.U, in.Door, from(r.Context))
+		return said("Closed on trial for one minute. Press Keep over the VPN, or the panel opens again by itself.", "Bir dakikalığına denemede kapatıldı. VPN üzerinden “Kalsın” düğmesine basın, yoksa panel kendiliğinden yeniden açılır."), r.P.CloseDoor(r.Request.Context(), r.U, in.Door, vpnFrom(r.Context))
 	})
 	s.do(admin, "/vpn/keep", func(r *req) (*Done, error) {
-		return said("The panel stays closed to the outside.", "Panel dışarıya kapalı kalıyor."), r.P.KeepDoor(r.Request.Context(), r.U, from(r.Context))
+		return said("The panel stays closed to the outside.", "Panel dışarıya kapalı kalıyor."), r.P.KeepDoor(r.Request.Context(), r.U, vpnFrom(r.Context))
 	})
 	s.do(admin, "/vpn/open", func(r *req) (*Done, error) {
 		return said("The panel opens from everywhere again.", "Panel yeniden her yerden açılır."), r.P.OpenDoor(r.Request.Context(), r.U)

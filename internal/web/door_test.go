@@ -121,7 +121,7 @@ func TestDoorForAdministrators(t *testing.T) {
 	token.want(200, "POST", "/mcp", tools)
 
 	shut(t, core.DoorAdmins)
-	for _, path := range []string{"/", "/sites", "/servers", "/servers/1", "/settings", "/security", "/software", "/vpn", "/account", "/search", "/files", "/no-such-page"} {
+	for _, path := range []string{"/", "/sites", "/servers", "/servers/1", "/settings", "/security", "/software", "/vpn", "/scan", "/account", "/search", "/files", "/no-such-page"} {
 		for name, c := range map[string]caller{"session": boss, "app password": token} {
 			if path == "/no-such-page" {
 				continue

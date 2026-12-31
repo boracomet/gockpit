@@ -33,6 +33,7 @@ func (s *Server) routes() {
 	s.sites()
 	s.cloudflare()
 	s.data()
+	s.scan()
 	s.staff()
 	s.server()
 	s.ai()

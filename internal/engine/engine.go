@@ -18,6 +18,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
@@ -34,7 +35,9 @@ type Engine struct {
 	door    *time.Timer // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
 	known   knownSelf
-	since   time.Time
+
+	scanning atomic.Bool
+	since    time.Time
 }
 
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
@@ -47,6 +50,7 @@ func New() *Engine {
 	e.web()
 	e.databases()
 	e.files()
+	e.scans()
 	e.services()
 	e.visitors()
 	e.tunnels()
