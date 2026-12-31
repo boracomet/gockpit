@@ -71,6 +71,7 @@ type ServiceState struct {
 	Title  string `json:"title"`
 	Active bool   `json:"active"`
 	State  string `json:"state"`
+	Off    bool   `json:"off,omitempty"` // somebody stopped it on purpose
 }
 
 var serviceNames = [][2]string{
@@ -107,7 +108,7 @@ func (e *Engine) system() {
 			state, _ := output(ctx, "systemctl", "show", s[0]+".service", "-p", "LoadState,ActiveState", "--value")
 			f := strings.Fields(state)
 			if len(f) == 2 && f[0] == "loaded" && (f[1] != "inactive" || i > 2 || s[0]+".service" == webUnit(front())) {
-				out = append(out, ServiceState{Name: s[0], Title: s[1], Active: f[1] == "active", State: f[1]})
+				out = append(out, ServiceState{Name: s[0], Title: s[1], Active: f[1] == "active", State: f[1], Off: f[1] != "active" && isStopped(s[0])})
 			}
 		}
 		return out, nil
@@ -119,7 +120,20 @@ func (e *Engine) system() {
 		if in.Name == "ssh" && in.Do == "stop" {
 			return nil, core.Conflict(core.T("SSH stays on, or nobody could repair this server any more.", "SSH açık kalır, yoksa bu sunucuyu onarmanın yolu kalmaz."))
 		}
-		return nil, systemctl(ctx, in.Do, in.Name+".service")
+		unit := in.Name + ".service"
+		if err := setStopped(in.Name, in.Do == "stop"); err != nil {
+			return nil, err
+		}
+		if in.Name == "ssh" { // some systems start it by a socket, and that has to stay so
+			return nil, systemctl(ctx, in.Do, unit)
+		}
+		if in.Do == "stop" { // it also stays off when the server starts anew
+			_ = systemctl(ctx, "disable", unit)
+		} else {
+			_ = systemctl(ctx, "enable", unit)
+			_ = systemctl(ctx, "reset-failed", unit)
+		}
+		return nil, systemctl(ctx, in.Do, unit)
 	})
 	add(e, "sys.reboot", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
 		return nil, run(ctx, "shutdown", "-r", "+1", brand.Name)
@@ -263,12 +277,21 @@ func (m *meters) sample(before counters) counters {
 	return now
 }
 
-// Watch measures the machine until ctx ends.
+// Watch measures the machine and looks after its services until ctx ends.
 func (e *Engine) Watch(ctx context.Context) {
 	before := readCounters()
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
-	for {
+	d := e.newDog()
+	busy := make(chan struct{}, 1)
+	for n := 0; ; n++ {
+		if n%int(dogEvery/(10*time.Second)) == 0 {
+			select {
+			case busy <- struct{}{}:
+				go func() { e.guard(ctx, d, n%60 == 0); <-busy }()
+			default: // a service that hangs takes its time
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return

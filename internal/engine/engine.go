@@ -26,12 +26,13 @@ import (
 )
 
 type Engine struct {
-	mu    sync.Mutex // one change to the machine at a time
-	apt   sync.Mutex
-	ops   map[string]op
-	jobs  scheduler
-	wall  wall
-	since time.Time
+	mu     sync.Mutex // one change to the machine at a time
+	apt    sync.Mutex
+	ops    map[string]op
+	jobs   scheduler
+	wall   wall
+	kennel kennel
+	since  time.Time
 }
 
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
@@ -39,6 +40,8 @@ type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, e
 func New() *Engine {
 	e := &Engine{ops: map[string]op{}, since: time.Now()}
 	e.system()
+	e.watchdog()
+	e.doctor()
 	e.sites()
 	e.gates()
 	e.web()

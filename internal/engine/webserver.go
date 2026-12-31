@@ -148,6 +148,9 @@ func testWeb(ctx context.Context) error {
 // reloadWeb lets the web servers read their settings again.
 func (e *Engine) reloadWeb(ctx context.Context) error {
 	f := front()
+	if isStopped(strings.TrimSuffix(webUnit(f), ".service")) { // somebody wanted it off, and it reads its settings when it starts
+		return nil
+	}
 	if err := systemctl(ctx, "reload-or-restart", webUnit(f)); err != nil {
 		return err
 	}
@@ -189,7 +192,7 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 	if err != nil {
 		return err
 	}
-	if err := save("web", "front", frontState{name}); err != nil {
+	if err := errors.Join(save("web", "front", frontState{name}), setStopped(strings.TrimSuffix(webUnit(name), ".service"), false)); err != nil {
 		return err
 	}
 	st := &steps{changed: map[string]bool{}}
