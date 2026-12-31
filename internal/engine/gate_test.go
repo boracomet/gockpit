@@ -16,6 +16,16 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 )
 
+// built keeps patterns: the same few stand in thousands of rules, and building one takes longer than using it.
+var built = map[string]*regexp.Regexp{}
+
+func builtOf(p string) *regexp.Regexp {
+	if built[p] == nil {
+		built[p] = regexp.MustCompile(p)
+	}
+	return built[p]
+}
+
 // All web servers have to decide as core.Gate.Judge does. Their rules are played through here with many visitors.
 
 func TestGateEverywhere(t *testing.T) {
@@ -100,7 +110,7 @@ func playNginx(t *testing.T, w gate, v core.Visitor) bool {
 	}
 	subject += " " + v.Method + "\n" + v.Agent + "\n" + v.Path
 	for _, l := range w.Lines {
-		if regexp.MustCompile(l.Match).MatchString(subject) {
+		if builtOf(l.Match).MatchString(subject) {
 			return !l.Stop
 		}
 	}
@@ -146,9 +156,9 @@ func playApache(t *testing.T, w gate, v core.Visitor) bool {
 		case f[1] == "method":
 			return f[2] == v.Method || f[2] == "GET" && v.Method == "HEAD"
 		case strings.HasPrefix(l, `Require expr "%{REQUEST_URI} =~ m#`):
-			return regexp.MustCompile(strings.TrimSuffix(strings.TrimPrefix(l, `Require expr "%{REQUEST_URI} =~ m#`), `#"`)).MatchString(v.Path)
+			return builtOf(strings.TrimSuffix(strings.TrimPrefix(l, `Require expr "%{REQUEST_URI} =~ m#`), `#"`)).MatchString(v.Path)
 		case strings.HasPrefix(l, `Require expr "%{HTTP_USER_AGENT} =~ m#`):
-			return regexp.MustCompile("(?i)" + strings.TrimSuffix(strings.TrimPrefix(l, `Require expr "%{HTTP_USER_AGENT} =~ m#`), `#i"`)).MatchString(v.Agent)
+			return builtOf("(?i)" + strings.TrimSuffix(strings.TrimPrefix(l, `Require expr "%{HTTP_USER_AGENT} =~ m#`), `#i"`)).MatchString(v.Agent)
 		}
 		t.Fatal(l)
 		return false
@@ -175,7 +185,7 @@ func playLiteSpeed(t *testing.T, w gate, v core.Visitor) bool {
 			if no {
 				p = "(?i)" + p
 			}
-			yes := regexp.MustCompile("(?s)"+p).MatchString(s) != not
+			yes := builtOf("(?s)"+p).MatchString(s) != not
 			if open {
 				fits = fits || yes
 			} else {

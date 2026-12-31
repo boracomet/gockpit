@@ -1,3 +1,15 @@
-Parts of Gockpit come from Gocker, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
+Gockpit contains work of others.
 
-- internal/web/vpn.go: the way the guides for WireGuard and Tailscale are built from steps, and some of their sentences
+In the program
+  internal/auth, internal/secret and internal/s3 come from Gocker, https://github.com/boracomet/gocker, Apache License 2.0.
+  internal/web/vpn.go: the way the guides for WireGuard and Tailscale are built from steps, and some of their sentences,
+  come from Gocker, too.
+  The Go libraries it is built with, each under its own licence. scripts/release.sh puts their licences beside
+  every release, in LICENSES.txt.
+
+On the page in site/
+  The typeface Gabarito, SIL Open Font License 1.1, see site/fonts/OFL.txt.
+  three.js, https://threejs.org, MIT License.
+
+What the panel installs on a server (nginx, PHP, MariaDB and so on) comes from the makers of those programs under their
+own licences and is not part of Gockpit.

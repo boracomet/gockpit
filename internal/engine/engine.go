@@ -33,6 +33,7 @@ type Engine struct {
 	wall    wall
 	door    *time.Timer // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
+	known   knownSelf
 	since   time.Time
 }
 

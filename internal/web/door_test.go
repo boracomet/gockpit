@@ -135,6 +135,10 @@ func TestDoorForAdministrators(t *testing.T) {
 	as.want(403, "GET", "/sites", "")
 	as.at(device).want(200, "GET", "/sites", "")
 	token.want(403, "POST", "/mcp", tools)
+	token.want(403, "POST", "/api/list_servers", "{}")
+	token.want(403, "GET", "/api", "")
+	token.at(device).want(200, "POST", "/api/list_servers", "{}")
+	theirs.want(200, "POST", "/api/list_sites", "{}")
 	token.at(device).want(200, "POST", "/mcp", tools)
 	before := len(here.Engine.Calls("sys.reboot"))
 	boss.want(403, "POST", "/servers/1/reboot", "{}")
@@ -220,6 +224,7 @@ func TestDoorForEverybody(t *testing.T) {
 		}
 		c.want(403, "POST", "/login", `{"email":"defne@kahve.example","password":"`+stand.Password+`"}`)
 		c.want(403, "POST", "/mcp", `{}`)
+		c.want(403, "POST", "/api/list_sites", `{}`)
 	}
 	boss.at(device).want(200, "GET", "/", "")
 	defne.at(device).want(200, "GET", "/", "")

@@ -53,6 +53,8 @@ func (s *Server) ai() {
 			return nil, err
 		}
 		out := gin.H{"programs": tokens, "address": s.aiAddress(r), "trusted": s.trusted(r.Request.Host), "kinds": aiKinds, "mine": r.U.Via == "" && r.U.By == nil}
+		api := strings.TrimSuffix(s.aiAddress(r), "/mcp") + "/api"
+		out["api"], out["sample"] = api, "curl -H 'Authorization: Bearer gp_…' -d '{}' "+api+"/list_sites"
 		if r.U.Role == panel.Admin {
 			host, _, err := net.SplitHostPort(s.outer(r.Context))
 			if err != nil {
