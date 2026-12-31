@@ -267,7 +267,7 @@ func againFile(unit string) string {
 
 // comeBack makes systemd start the services again that would otherwise stay down after a crash. Settings of a package that
 // already does this stay as they are.
-func comeBack(ctx context.Context, units map[string]unitState) error {
+func comeBack(ctx context.Context, units map[string]unitState, first bool) error {
 	changed := false
 	for name, u := range units {
 		if u.Type == "oneshot" || u.Restart != "no" && u.Restart != "on-abnormal" && u.Restart != "on-abort" {
@@ -277,7 +277,7 @@ func comeBack(ctx context.Context, units map[string]unitState) error {
 		if err != nil {
 			return err
 		}
-		changed = changed || c
+		changed = changed || c || first // it may stand there since a round that did not come to its end
 	}
 	if changed {
 		return systemctl(ctx, "daemon-reload")
@@ -362,7 +362,8 @@ func (e *Engine) newDog() *dog {
 	}}
 }
 
-// guard is one round of the watchdog. first also looks whether systemd knows what to do after a crash.
+// guard is one round of the watchdog. Each one also tells systemd what to do after a crash, because services are
+// installed at any time.
 func (e *Engine) guard(ctx context.Context, d *dog, first bool) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
@@ -370,10 +371,8 @@ func (e *Engine) guard(ctx context.Context, d *dog, first bool) {
 	if err != nil {
 		return
 	}
-	if first {
-		if err := comeBack(ctx, units); err != nil {
-			slog.Error("services will not come back after a crash", "err", err)
-		}
+	if err := comeBack(ctx, units, first); err != nil && ctx.Err() == nil {
+		slog.Error("services will not come back after a crash", "err", err)
 	}
 	for name, u := range units {
 		if u.Active == "active" && isStopped(name) { // somebody started it on the command line

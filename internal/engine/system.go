@@ -288,7 +288,7 @@ func (e *Engine) Watch(ctx context.Context) {
 		if n%int(dogEvery/(10*time.Second)) == 0 {
 			select {
 			case busy <- struct{}{}:
-				go func() { e.guard(ctx, d, n%60 == 0); <-busy }()
+				go func() { e.guard(ctx, d, n == 0); <-busy }()
 			default: // a service that hangs takes its time
 			}
 		}

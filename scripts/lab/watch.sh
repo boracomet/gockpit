@@ -103,6 +103,7 @@ C=/etc/nginx/conf.d/gockpit.conf; cp $C /root/keep; echo 'kaputt {' >> $C
 ok "broken settings" "settings of the web server are broken" g doctor; ok "the sites go on" 200 code php.lab.test /
 one "repair" g doctor --only web; ok "they are in order" "in order" g doctor; ok "as they were" "" cmp $C /root/keep; one "nginx takes them" nginx -t
 echo 'kaputt;' > /etc/nginx/conf.d/zz-other.conf; bad "a mistake of somebody else" g doctor --only web; ok "its file is named" "zz-other.conf" g doctor; ok "it stays" "kaputt" cat /etc/nginx/conf.d/zz-other.conf; ok "the sites still go on" 200 code php.lab.test /; rm /etc/nginx/conf.d/zz-other.conf
+long "systemd knows what to do after a crash" "Restart=on-failure" 60 systemctl show -p Restart nginx
 A=$(heard '^/boss signed'); systemctl kill -s KILL nginx; long "killed, it comes back" active 30 systemctl is-active nginx; late "and answers" burada page php.lab.test
 long "the administrator hears of it" yes 150 eval "[ \$(grep -c '^/boss' got) -gt $A ] && grep '^/boss' got | tail -1 | grep -q '\"kind\":\"service\"' && echo yes"
 ok "the customer does not" 0 heard '^/ali.*"kind":"service"'
