@@ -3,7 +3,7 @@
 # panel, SECOND joins it. This runs on your computer, not in a container.
 #   scripts/lab/up.sh gklab1 debian:12; scripts/lab/up.sh gklab2 debian:13 --hostname iki.lab
 #   scripts/lab/move.sh gklab1 gklab2
-one=$1; two=$2; fails=$(mktemp); . "$(dirname "$0")/lib.sh"; T=$(date +%s)
+one=$1; two=$2; FAILS=$(mktemp); . "$(dirname "$0")/lib.sh"; T=$(date +%s)
 part() { echo "== $1 ($(( $(date +%s) - T )) s)"; }
 A() { docker exec -i "$one" "$@"; }
 B() { docker exec -i "$two" "$@"; }
