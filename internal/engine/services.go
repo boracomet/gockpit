@@ -101,8 +101,9 @@ func (e *Engine) afterMariaDB(ctx context.Context, log func(string)) error {
 	return mariadb(ctx, "DELETE FROM mysql.global_priv WHERE User=''; DROP DATABASE IF EXISTS test; DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%'; FLUSH PRIVILEGES;", nil)
 }
 
-func (e *Engine) afterWAF(ctx context.Context, log func(string)) error {
-	_, err := write(brand.Etc+"/modsecurity.conf", `SecRuleEngine On
+// wafRules is what ModSecurity reads. The OWASP rules know nothing newer than HTTP/2 and would refuse every visit over
+// HTTP/3. There nginx also has the name of the site only from the address, so a missing Host header says nothing.
+const wafRules = `SecRuleEngine On
 SecRequestBodyAccess On
 SecRequestBodyLimit 1073741824
 SecRequestBodyNoFilesLimit 1048576
@@ -119,11 +120,15 @@ SecAuditLogParts AHZ
 SecAuditLogType Serial
 SecAuditLog /var/log/modsec_audit.log
 Include /etc/modsecurity/crs/crs-setup.conf
+SecAction "id:10443,phase:1,pass,nolog,t:none,setvar:'tx.allowed_http_versions=HTTP/1.0 HTTP/1.1 HTTP/2 HTTP/2.0 HTTP/3 HTTP/3.0'"
+SecRule REQUEST_PROTOCOL "@beginsWith HTTP/3" "id:10444,phase:1,pass,nolog,t:none,ctl:ruleRemoveById=920280"
 Include /etc/modsecurity/crs/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
 Include /usr/share/modsecurity-crs/rules/*.conf
 Include /etc/modsecurity/crs/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
-`, 0o644)
-	if err != nil {
+`
+
+func (e *Engine) afterWAF(ctx context.Context, log func(string)) error {
+	if _, err := write(brand.Etc+"/modsecurity.conf", wafRules, 0o644); err != nil {
 		return err
 	}
 	if err := run(ctx, "nginx", "-t"); err != nil || front() != "nginx" {

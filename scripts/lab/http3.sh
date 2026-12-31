@@ -65,6 +65,11 @@ for w in "$@"; do
 		ok "$w a name nobody has" 1 eval "three yok.lab.test / | head -1 | grep -c '404\|none'"
 		ok "$w password" "401 HTTP/3.0" three $S /gizli/; ok "$w with the password" "200 HTTP/3.0" three -u nil:Klasor-Parola-2026 $S /gizli/
 		ok "$w a file nobody gets" 1 eval "three $S /.env | head -1 | grep -c '403\|404'"
+		if [ $f = nginx ] && apt-cache show libnginx-mod-http-modsecurity >/dev/null 2>&1; then # the filter against attacks lets people in and attacks out
+			one "$w filter" g software install waf; one "$w filter" g sites set $P --waf on; late "$w an attack" "403 HTTP/3.0" three $P "/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--"
+			ok "$w people pass the filter" "sayfa $P" three $P / 'User-Agent: Mozilla/5.0 (X11; Linux x86_64) Chrome/143.0.0.0 Safari/537.36' 'Accept: text/html,*/*;q=0.8'; ok "$w a form passes it" "x=1" three -d x=1 $P / 'User-Agent: Mozilla/5.0' 'Accept: text/html' 'Content-Type: application/x-www-form-urlencoded'
+			one "$w filter off" g sites set $P --waf off; late "$w filter off" "sayfa $P" three $P /
+		fi
 		one "$w countries" g sites gate $S --only TR; late "$w China stays out" "403 HTTP/3.0" from $CN $S /; ok "$w Turkey" "200 HTTP/3.0" from $TR $S /; ok "$w China, IPv6" "403 HTTP/3.0" from $CN6 $S /; ok "$w Turkey, IPv6" "200 HTTP/3.0" from $TR6 $S /
 		one "$w rule" g sites rule $S block --from $TR/32 --path /alt; late "$w a rule for an address" "403 HTTP/3.0" from $TR $S /alt/degisen.jpg; ok "$w the rest is open" "200 HTTP/3.0" from $TR $S /
 		one "$w rule" g sites rule $S remove 1; one "$w open" g sites gate $S --open; late "$w China again" "200 HTTP/3.0" from $CN $S /
