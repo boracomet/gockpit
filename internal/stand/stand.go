@@ -126,7 +126,7 @@ func (e *Engine) samples() {
 	}
 	e.Say("site.stats", engine.Stats{Days: days, Pages: []engine.Count{{Name: "/", N: 9120}, {Name: "/menu", N: 4210}, {Name: "/iletisim", N: 1100}}, From: []engine.Count{{Name: "google.com", N: 3100}, {Name: "instagram.com", N: 940}}, Codes: []engine.Count{{Name: "200", N: 28100}, {Name: "404", N: 312}}})
 	e.Say("backup.list", []engine.Backup{{Name: "20261231-030000", At: now - 11*3600, Size: 184 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}, {Name: "20261230-030000", At: now - 35*3600, Size: 183 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}})
-	e.Say("db.sizes", map[string]int64{"defne_wp": 38 << 20, "defne_stok": 4 << 20})
+	e.Say("db.sizes", map[string]int64{"mariadb/defne_wp": 38 << 20, "postgresql/defne_stok": 4 << 20, "mongodb/defne_sepet": 9 << 20})
 	e.Say("db.query", []engine.Result{{Columns: []string{"ID", "post_title", "post_status"}, Rows: [][]*string{{ptr("1"), ptr("Merhaba dünya"), ptr("publish")}, {ptr("2"), ptr("Menü"), ptr("publish")}, {ptr("3"), ptr("Taslak"), nil}}, Affected: 3}})
 	e.Say("account.usage", []engine.Usage{{Name: "yonetici", Disk: 5 << 30, Memory: 310 << 20, CPU: 4, Procs: 14, IOPS: 60, IO: 3e6}, {Name: "defne", Disk: 2400 << 20, Memory: 420 << 20, CPU: 11, Procs: 21, IOPS: 240, IO: 9e6}})
 	e.Say("mail.queue", json.RawMessage(`{"all":2,"list":[{"id":"4cXyZ12abcz1Fq","queue":"deferred","at":`+strconv.FormatInt(time.Now().Unix()-5400, 10)+`,"size":41200,"from":"info@kahve.example","to":[{"address":"satis@tedarik.example","why":"connect to tedarik.example[192.0.2.14]:25: Connection timed out"}]},{"id":"4cXyZ22abcz1Fr","queue":"active","at":`+strconv.FormatInt(time.Now().Unix()-20, 10)+`,"size":2100,"from":"info@kahve.example","to":[{"address":"ayse@posta.example","why":""}]}]}`))
@@ -216,8 +216,10 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: "wp", Engine: "mariadb", Site: first}); err != nil {
 		return err
 	}
-	if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: "stok", Engine: "postgresql"}); err != nil {
-		return err
+	for _, x := range [][2]string{{"stok", "postgresql"}, {"sepet", "mongodb"}} {
+		if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: x[0], Engine: x[1]}); err != nil {
+			return err
+		}
 	}
 	if err := p.SaveJob(ctx, d, core.Job{Site: first, When: "*/5 * * * *", Command: "php wp-cron.php"}); err != nil {
 		return err

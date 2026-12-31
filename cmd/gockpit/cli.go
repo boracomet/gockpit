@@ -68,10 +68,12 @@ func init() {
 		{"logs DOMAIN [--which access|error|app|cron]", core.T("the last lines of a log", "günlüğün son satırları"), logs},
 		{"run DOMAIN COMMAND…", core.T("run a command inside a site", "sitenin içinde komut çalıştır"), runIn},
 		{"databases", core.T("all databases", "bütün veritabanları"), databases},
-		{"databases add NAME [--engine postgresql] [--site DOMAIN] [--password P]", core.T("make a database", "veritabanı oluştur"), databaseAdd},
+		{"databases add NAME [--engine mysql|postgresql|mongodb] [--site DOMAIN] [--user EMAIL] [--password P]", core.T("make a database", "veritabanı oluştur"), databaseAdd},
 		{"databases password NAME", core.T("give it a new password", "yeni parola ver"), databasePassword},
 		{"databases remove NAME --yes", core.T("delete a database", "veritabanını sil"), databaseRemove},
-		{"databases query NAME SQL", core.T("run SQL", "SQL çalıştır"), databaseQuery},
+		{"databases export NAME FILE", core.T("write it into a file, - for the output", "bir dosyaya yaz, çıktı için -"), databaseExport},
+		{"databases import NAME FILE", core.T("play a file into it, - for the input", "bir dosyayı içine aktar, girdi için -"), databaseImport},
+		{"databases query NAME SQL", core.T("run SQL, for MongoDB a line such as db.people.find({})", "SQL çalıştır, MongoDB için db.kisiler.find({}) gibi bir satır"), databaseQuery},
 		{"mail", core.T("domains with mail and their mailboxes", "e-postalı alan adları ve kutuları"), mailList},
 		{"mail add DOMAIN", core.T("turn mail on for a domain", "alan adında e-postayı aç"), mailAdd},
 		{"mail box ADDRESS [--password P] [--quota MB]", core.T("make or change a mailbox", "posta kutusu oluştur ya da değiştir"), mailBox},
@@ -100,7 +102,8 @@ func init() {
 		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
 		{"web [nginx|apache|openlitespeed|litespeed] [--key LICENCE] [--server NAME]", core.T("which web server answers", "hangi web sunucusu yanıt verir"), webServer},
 		{"software [--server NAME]", core.T("what is installed", "kurulu programlar"), software},
-		{"software install NAME [--server NAME]", core.T("for instance php-8.4, node-24, mail, dns, ftp", "örneğin php-8.4, node-24, mail, dns, ftp"), softwareInstall},
+		{"software install NAME [--server NAME]", core.T("for instance php-8.4, node-24, mysql, mongodb, mail, dns, ftp", "örneğin php-8.4, node-24, mysql, mongodb, mail, dns, ftp"), softwareInstall},
+		{"software remove NAME --yes [--server NAME]", core.T("take a program away: mysql, mongodb", "bir programı kaldır: mysql, mongodb"), softwareRemove},
 		{"updates [look] [--server NAME]", core.T("programs with a newer version", "yeni sürümü olan programlar"), updates},
 		{"updates install [--safety] [--server NAME]", core.T("install them; --safety only takes the ones that close holes", "güncellemeleri kur; --safety yalnızca açık kapatanları alır"), updatesInstall},
 		{"updates auto [on|off] [--server NAME]", core.T("security updates every night by themselves", "güvenlik güncellemeleri her gece kendiliğinden"), updatesAuto},
@@ -868,6 +871,12 @@ func databaseAdd(c *cmd) error {
 			return err
 		}
 		in.Site, in.User = s.ID, s.User
+	} else if who := c.get("user"); who != "" {
+		p, err := c.person(who)
+		if err != nil {
+			return err
+		}
+		in.User = p.ID
 	}
 	return c.done(c.Post(c, "/databases", in))
 }
@@ -886,6 +895,43 @@ func databaseRemove(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/remove", map[string]string{"confirm": d.Name}))
+}
+
+func databaseExport(c *cmd) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	if c.args[1] == "-" {
+		return c.Do(c, http.MethodGet, "/databases/"+id(d.ID)+"/export", nil, os.Stdout)
+	}
+	f, err := os.OpenFile(c.args[1], os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(c.Do(c, http.MethodGet, "/databases/"+id(d.ID)+"/export", nil, f), f.Close()); err != nil {
+		_ = os.Remove(c.args[1])
+		return err
+	}
+	fmt.Println("● " + c.args[1])
+	return nil
+}
+
+func databaseImport(c *cmd) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	in := os.Stdin
+	if c.args[1] != "-" {
+		if in, err = os.Open(c.args[1]); err != nil {
+			return err
+		}
+		defer in.Close()
+	}
+	var a api.Done
+	err = c.Do(c, http.MethodPut, "/databases/"+id(d.ID)+"/import", in, &a)
+	return c.done(a, err)
 }
 
 func databaseQuery(c *cmd) error {
@@ -1531,8 +1577,11 @@ func software(c *cmd) error {
 			if p.IonCube {
 				extra = "ionCube"
 			}
-			if p.Missing {
-				extra = tr("not on this version of the system", "sistemin bu sürümünde yok")
+			if p.Version != "" {
+				extra = p.Version
+			}
+			if !p.Installed && p.Why.EN != "" {
+				mark, extra = "✕", p.Why.In(locale)
 			}
 			rows = append(rows, []string{mark, p.Name, p.Title, extra})
 		}
@@ -1546,6 +1595,14 @@ func softwareInstall(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/software/"+url.PathEscape(c.args[0])+"?server="+id(n), nil))
+}
+
+func softwareRemove(c *cmd) error {
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/software/"+url.PathEscape(c.args[0])+"/remove?server="+id(n), nil))
 }
 
 func firewall(c *cmd) error {

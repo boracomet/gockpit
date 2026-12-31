@@ -407,6 +407,19 @@ func (s *Server) sitePage(r *req, tab string, extra any) (any, error) {
 	return p, nil
 }
 
+// dbKinds are the kinds of databases a server has, all of them when it does not say.
+func dbKinds(programs []engine.Software) (out []core.DBKind) {
+	for _, k := range core.DBKinds {
+		if slices.ContainsFunc(programs, func(p engine.Software) bool { return p.Name == k.Name && p.Installed }) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
+		return core.DBKinds
+	}
+	return out
+}
+
 func (s *Server) versions(ctx context.Context, server int64) map[string][]engine.Software {
 	out := map[string][]engine.Software{}
 	var list []engine.Software
@@ -749,7 +762,8 @@ func (s *Server) data() {
 			return nil, err
 		}
 		sites, err := r.P.Sites(ctx, r.U, 0)
-		return gin.H{"databases": dbs, "sites": sites, "programs": s.versions(ctx, r.U.Server)["database"]}, err
+		programs := s.versions(ctx, r.U.Server)["database"]
+		return gin.H{"databases": dbs, "sites": sites, "programs": programs, "kinds": dbKinds(programs)}, err
 	})
 	s.do(anyone, "/databases", func(r *req) (*Done, error) {
 		var in panel.NewDatabase
@@ -762,7 +776,7 @@ func (s *Server) data() {
 		}
 		l := r.U.Locale
 		return said("The database is ready. Copy the password now, it is not shown again.", "Veritabanı hazır. Parolayı şimdi kopyalayın, bir daha gösterilmez.").
-			secret(core.T("Server", "Sunucu").In(l), a.Host+":"+strconv.Itoa(a.Port), core.T("Database", "Veritabanı").In(l), a.Name, core.T("User", "Kullanıcı").In(l), a.Login, core.T("Password", "Parola").In(l), a.Password).with(a).to("/databases"), nil
+			secret(core.T("Server", "Sunucu").In(l), a.Host+":"+strconv.Itoa(a.Port), core.T("Database", "Veritabanı").In(l), a.Name, core.T("User", "Kullanıcı").In(l), a.Login, core.T("Password", "Parola").In(l), a.Password, core.T("All in one line", "Hepsi tek satırda").In(l), a.URL).with(a).to("/databases"), nil
 	})
 	s.do(anyone, "/databases/:id/password", func(r *req) (*Done, error) {
 		var in struct {
@@ -1406,6 +1420,9 @@ func (s *Server) server() {
 	s.do(admin, "/software/:name", func(r *req) (*Done, error) {
 		id, err := r.P.Install(r.Request.Context(), r.U, r.server(), r.Param("name"))
 		return said("The program is being installed.", "Program kuruluyor.").task(id), err
+	})
+	s.do(admin, "/software/:name/remove", func(r *req) (*Done, error) {
+		return said("The program is gone.", "Program kaldırıldı.").to("/software?server=" + strconv.FormatInt(r.server(), 10)), r.P.Uninstall(r.Request.Context(), r.U, r.server(), r.Param("name"))
 	})
 	s.get(admin, "/security", "security", func(r *req) (any, error) {
 		var w struct {

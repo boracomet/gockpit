@@ -74,7 +74,7 @@ type ServiceState struct {
 }
 
 var serviceNames = [][2]string{
-	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
+	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {ownUser("mysql"), "MySQL"}, {ownUser("mongodb"), "MongoDB"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
 	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"},
 }
 
@@ -126,6 +126,9 @@ func (e *Engine) system() {
 	})
 	add(e, "sys.setup", func(ctx context.Context, _ struct{}, log func(string)) (any, error) { return nil, e.setup(ctx, log) })
 	add(e, "software.list", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) { return software(ctx), nil })
+	add(e, "software.remove", func(ctx context.Context, in Named, _ func(string)) (any, error) {
+		return nil, takeAway(ctx, in.Name)
+	})
 	add(e, "software.install", func(ctx context.Context, in Named, log func(string)) (any, error) {
 		return nil, e.install(ctx, in.Name, log)
 	})
@@ -559,7 +562,7 @@ func measure(ctx context.Context) {
 			u.Disk = n << 10
 		}
 		for db, size := range sizes {
-			if strings.HasPrefix(db, a.Name+"_") {
+			if _, db, _ = strings.Cut(db, "/"); strings.HasPrefix(db, a.Name+"_") {
 				u.Disk += size
 			}
 		}

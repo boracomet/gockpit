@@ -74,6 +74,8 @@ func TestCommands(t *testing.T) {
 		{"databases password yonetici_cli", "Password"},
 		{"databases query yonetici_cli select * from x", "Merhaba"},
 		{"databases remove yonetici_cli --yes", "●"},
+		{"databases add kedi --engine mongodb --user kaan@yazilim.example", "mongodb://kaan_kedi:"},
+		{"databases add fil --engine mysql --user kaan@yazilim.example", "127.0.0.1:3307"},
 		{"mail", "info@kahve.example"},
 		{"mail add yeni.example", "●"},
 		{"mail box bora@yeni.example", "Password"},
@@ -97,6 +99,9 @@ func TestCommands(t *testing.T) {
 		{"web", "openlitespeed"},
 		{"software", "ionCube"},
 		{"software install php-8.1", "Done."},
+		{"software", "8.4.13.1"},
+		{"databases remove kaan_fil --yes", "●"},
+		{"software remove mysql --yes", "●"},
 		{"firewall", "80/tcp"},
 		{"firewall ban 203.0.113.9", "●"},
 		{"ai add My laptop --for claude", "claude mcp add"},
@@ -117,7 +122,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "software remove mongodb --yes", "databases export defne_wp"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

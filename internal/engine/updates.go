@@ -37,10 +37,14 @@ func (e *Engine) updates() {
 			if err := e.aptGet(ctx, nil, "update"); err != nil {
 				return nil, err
 			}
+			e.lookForNews(ctx)
 		}
 		return waiting(ctx)
 	})
 	add(e, "updates.install", func(ctx context.Context, in struct{ Safety bool }, log func(string)) (any, error) {
+		if err := e.installOwnUpdates(ctx, log); err != nil {
+			return nil, err
+		}
 		if err := e.aptGet(ctx, nil, "update"); err != nil {
 			return nil, err
 		}
@@ -97,7 +101,7 @@ func waiting(ctx context.Context) (u Updates, err error) {
 	if err != nil {
 		return u, err
 	}
-	u.List = readUpdates(s)
+	u.List = append(ownUpdates(), readUpdates(s)...)
 	for _, f := range []string{"/var/lib/apt/periodic/update-success-stamp", "/var/cache/apt/pkgcache.bin"} {
 		if st, err := os.Stat(f); err == nil {
 			u.Looked = max(u.Looked, st.ModTime().Unix())
