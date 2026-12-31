@@ -47,6 +47,7 @@ func New() *Engine {
 	e.system()
 	e.watchdog()
 	e.doctor()
+	e.history()
 	e.sites()
 	e.gates()
 	e.web()

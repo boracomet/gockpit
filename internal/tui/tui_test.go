@@ -114,8 +114,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "panel-blog.example/", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "items", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "panel-blog.example/", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.ajans.example", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "items", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "not ready", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -323,6 +323,33 @@ func TestLogOfWork(t *testing.T) {
 	s.wants("Bitti", "● Tamam.")
 	s.press("esc", "1")
 	s.wants("terminal.example")
+}
+
+func TestSignIn(t *testing.T) {
+	s := open(t, "en")
+	s.press("3") // behind the files, where tab goes to the other window
+	for range slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Sign-in" }) - 2 {
+		s.press("tab")
+	}
+	s.wants("panel.ajans.example", "not ready", "everybody")
+	s.press("n")
+	s.wants("New address for a reseller", "Who needs a second step")
+	s.press("enter")
+	for _, r := range "tui.ajans.example" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter")
+	s.wants("tui.ajans.example")
+	s.press("n", "down", "enter")
+	s.wants("everybody decides alone")
+	s.press("right", "enter")
+	s.press("n", "down", "enter")
+	s.wants("‹ administrators and resellers ›")
+	s.press("right", "right", "enter")
+	s.press("/", "t", "u", "i", ".", "enter", "enter", "down", "enter")
+	s.wants("Client ID", "Client secret")
+	s.press("1", "enter", "s", "enter")
+	s.wants("•", "A client ID ends in")
 }
 
 // The door of the panel: a device gets its settings once, and only somebody in the VPN could close the outside.
