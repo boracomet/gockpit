@@ -247,15 +247,6 @@ func (e *Engine) webAils(ctx context.Context) []ail {
 	return []ail{a}
 }
 
-// nginxMain writes the file of nginx that holds for all sites.
-func nginxMain(st *steps) error {
-	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
-	if err != nil {
-		return err
-	}
-	return st.put("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644)
-}
-
 // rewriteWeb writes everything the panel tells the web server again. Files of others are never touched.
 func (e *Engine) rewriteWeb(ctx context.Context, log func(string)) error {
 	e.mu.Lock()
@@ -658,6 +649,16 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 			})
 			put(a)
 		}
+	}
+	if lacksIonCube(s) {
+		a := ill(siteID(s.ID, "ioncube"), core.Warn, core.Tf("%s: ionCube is missing", "%s: ionCube eksik", name), core.T("Files that are encrypted with it do not run.", "Onunla şifrelenmiş dosyalar çalışmaz."))
+		a.repair(core.T("Downloads it from its maker again.", "Yayıncısından yeniden indirir."), func(ctx context.Context, log func(string)) error {
+			if err := installIonCube(ctx, s.PHP.Version); err != nil {
+				return err
+			}
+			return e.restartSite(ctx, s, log)
+		})
+		put(a)
 	}
 	if s.Suspended {
 		put(well(siteID(s.ID, "paused"), core.Tf("%s is paused", "%s duraklatılmış", name)))

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -684,6 +685,55 @@ func TestOnlyTheOwnerLeadsTheTeam(t *testing.T) {
 	for _, x := range list.Result.Tools {
 		if strings.Contains(x.Name, "team") && !x.Notes.Look {
 			t.Errorf("%s changes the team", x.Name)
+		}
+	}
+}
+
+// Somebody is paused and goes on a moment later, while the server is still busy with the pause. What was said last counts.
+func TestPauseAndResume(t *testing.T) {
+	p, ctx := here.Panel, t.Context()
+	boss, d := somebody(t, "bora@panel.example"), somebody(t, "defne@kahve.example")
+	old := here.Engine.Answers["site.apply"]
+	defer here.Engine.On("site.apply", old)
+	var mu sync.Mutex
+	last := map[string]bool{}
+	begun, busy := make(chan struct{}), sync.Once{}
+	here.Engine.On("site.apply", func(in json.RawMessage) (any, error) {
+		var s core.Site
+		if err := json.Unmarshal(in, &s); err != nil {
+			t.Error(err)
+		}
+		if s.Suspended {
+			busy.Do(func() { close(begun) })
+			time.Sleep(50 * time.Millisecond)
+		}
+		mu.Lock()
+		last[s.Domain] = s.Suspended
+		mu.Unlock()
+		if old == nil {
+			return nil, nil
+		}
+		return old(in)
+	})
+	if _, err := p.Suspend(ctx, boss, d.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-begun:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no site was paused")
+	}
+	if _, err := p.Suspend(ctx, boss, d.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	p.Wait(10 * time.Second)
+	sites, err := p.Sites(ctx, d, 0)
+	if err != nil || len(sites) == 0 || len(last) != len(sites) {
+		t.Fatalf("%d sites, %d sent, %v", len(sites), len(last), err)
+	}
+	for _, s := range sites {
+		if s.Suspended || last[s.Domain] {
+			t.Errorf("%s stays paused", s.Domain)
 		}
 	}
 }

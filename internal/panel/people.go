@@ -635,6 +635,7 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 
 // applyAccount tells the server about somebody's limits. It does nothing until they have their first site.
 func (p *Panel) applyAccount(ctx context.Context, id int64, password string) error {
+	defer p.inTurn(id)()
 	t, err := p.user(ctx, p.DB, id)
 	if err != nil {
 		return err

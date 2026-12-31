@@ -345,3 +345,11 @@ func (p *Panel) lock(server int64) func() {
 	m.(*sync.Mutex).Lock()
 	return m.(*sync.Mutex).Unlock
 }
+
+// inTurn makes what is sent to the server about one account wait for each other. Each of them reads the account when its
+// turn comes, so whoever is last sends how things are now. Otherwise a pause could come in after the resume that followed it.
+func (p *Panel) inTurn(user int64) func() {
+	m, _ := p.locks.LoadOrStore("account:"+itoa(user), &sync.Mutex{})
+	m.(*sync.Mutex).Lock()
+	return m.(*sync.Mutex).Unlock
+}

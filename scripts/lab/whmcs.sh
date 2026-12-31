@@ -11,10 +11,10 @@ ok "a strange certificate" '"success":false' env PIN= $P $HERE/whmcs.php $M Test
 ok "a wrong fingerprint" '"success":false' env PIN=sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= $P $HERE/whmcs.php $M TestConnection
 ok "a wrong password" '"success":false' env APP=gp_no $P $HERE/whmcs.php $M TestConnection
 ok "a package nobody has" "There is no" w CreateAccount '{"configoption1":"Gold"}'
-ok "an order" success w CreateAccount; ok "the account is there" shop@lab.test g accounts; late "with its website" 200 code shop.lab.test /
+ok "an order" success w CreateAccount; ok "the account is there" shop@lab.test g accounts; late "with its website" 200 code shop.test /
 ok "a second order of the same client" success w CreateAccount '{"username":"Shop-2","domain":"","configoption3":""}'; ok "has an address of its own" shop+shop2@lab.test g accounts
-ok "an unpaid invoice" success w SuspendAccount; late "the website is paused" 503 code shop.lab.test /
-ok "it is paid" success w UnsuspendAccount; late "the website is back" 200 code shop.lab.test /
+ok "an unpaid invoice" success w SuspendAccount; late "the website is paused" 503 code shop.test /
+ok "it is paid" success w UnsuspendAccount; late "the website is back" 200 code shop.test /
 g plans add whbig --disk 2G --ram 512M --domains 9 >/dev/null; ok "a larger package" success w ChangePackage '{"configoption1":"whbig"}'; ok "it holds" '"disk":2048' sh -c 'gockpit api GET /customers | grep -o "\"shop@lab.test\".\{260\}"'
 ok "a new password" success w ChangePassword '{"password":"Yeni-Fincan-92"}'; ok "a weak one says why" "" sh -c "! $P $HERE/whmcs.php $M ChangePassword '{\"password\":\"12345678\"}' | grep -q success"
 to=$(w ServiceSingleSignOn | $P -r 'echo json_decode(fgets(STDIN), true)["redirectTo"] ?? "";'); ok "one click from the shop" "/login/link?word=" echo "$to"; here="https://127.0.0.1:8443/login/link?${to#*\?}"; jar=$(mktemp)

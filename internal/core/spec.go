@@ -69,6 +69,8 @@ type Site struct {
 	Pages      map[string]string `json:"pages,omitempty"` // 404 → /404.html
 	WAF        bool              `json:"waf,omitempty"`
 	Cache      bool              `json:"cache,omitempty"`
+	NoHTTP3    bool              `json:"no_http3,omitempty"`   // the site stays with the older ways, whatever the server can
+	Pictures   bool              `json:"pictures,omitempty"`   // browsers that know WebP and AVIF get smaller copies of the pictures
 	OnlyCloud  bool              `json:"only_cloud,omitempty"` // whoever does not come through Cloudflare stays outside
 	Rate       int               `json:"rate,omitempty"`       // requests a second and visitor, 0 = no limit
 	Nginx      string            `json:"nginx,omitempty"`      // extra lines, written by administrators only
@@ -379,6 +381,7 @@ func (s *Site) Clean() (err error) {
 		return err
 	}
 	s.Rate = min(max(s.Rate, 0), 10_000)
+	s.Pictures = s.Pictures && s.OpensFiles()
 	if s.Git.URL != "" {
 		if err := s.Git.clean(); err != nil {
 			return err
@@ -386,6 +389,9 @@ func (s *Site) Clean() (err error) {
 	}
 	return nil
 }
+
+// OpensFiles tells whether the web server opens the files of a site itself, instead of asking a program for them.
+func (s Site) OpensFiles() bool { return s.Kind == KindPHP || s.Kind == KindStatic }
 
 func within(v *int, or, low, high int) {
 	if *v == 0 {

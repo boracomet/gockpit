@@ -100,7 +100,7 @@ var classes = classify([]struct {
 	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
 		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web
 		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
-		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels`},
+		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels POST /servers/:id/http3`},
 })
 
 func classify(all []struct {
