@@ -642,7 +642,7 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 		state, _ := output(ctx, "systemctl", "show", s.Unit(), "-p", "ActiveState", "--value")
 		if state != "active" && state != "activating" && state != "reloading" {
 			a := ill(siteID(s.ID, "program"), core.Sick, core.Tf("%s: its program does not run", "%s: programı çalışmıyor", name), core.T("Visitors see an error page.", "Ziyaretçiler hata sayfası görür."))
-			a.Detail = short(strings.Join(lastLines(siteLog(s.ID)+"/app.log", 5), "\n"))
+			a.Detail = short(strings.Join(plainLog(lastLines(siteLog(s.ID)+"/app.log", 5)), "\n"))
 			a.Link = "/sites/" + siteName(s.ID) + "/logs"
 			a.repair(core.T("Writes its settings anew and starts it.", "Ayarlarını yeniden yazar ve başlatır."), func(ctx context.Context, log func(string)) error {
 				return e.restartSite(ctx, s, log)
@@ -705,11 +705,14 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 
 func title(program string) string {
 	kind, version, _ := strings.Cut(program, "-")
-	name := map[string]string{"php": "PHP", "node": "Node.js", "python": "Python", "apache": "Apache", "openlitespeed": "OpenLiteSpeed", "litespeed": "LiteSpeed"}[kind]
+	name := map[string]string{"php": "PHP", "node": "Node.js", "python": "Python", "apache": "Apache", "openlitespeed": "OpenLiteSpeed", "litespeed": "LiteSpeed", "podman": "Podman"}[kind]
 	return strings.TrimSpace(name + " " + version)
 }
 
 func (e *Engine) restartSite(ctx context.Context, s *core.Site, log func(string)) error {
+	if s.Kind == core.KindContainer {
+		return e.reviveContainer(ctx, s.ID, log)
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now, err := siteByID(s.ID)

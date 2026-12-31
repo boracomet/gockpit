@@ -30,6 +30,7 @@ type Backup struct {
 	Size      int64      `json:"size"`
 	At        int64      `json:"at"`
 	Databases []Database `json:"databases"`
+	Image     string     `json:"image,omitempty"` // the version of the image a container ran; the image itself is not in it
 }
 
 // Far is a storage outside this server that speaks S3.
@@ -104,12 +105,15 @@ func (e *Engine) backups() {
 		if err != nil {
 			return nil, err
 		}
+		if s.Kind == core.KindContainer {
+			return nil, e.restoreContainer(ctx, &s, in, log)
+		}
 		return nil, e.restore(ctx, &s, in, log)
 	})
 }
 
 func makeBackup(ctx context.Context, s *core.Site, dbs []Database, log func(string)) (*Backup, error) {
-	b := &Backup{Name: time.Now().UTC().Format("20060102-150405"), Site: s.ID, At: time.Now().Unix(), Databases: []Database{}}
+	b := &Backup{Name: time.Now().UTC().Format("20060102-150405"), Site: s.ID, At: time.Now().Unix(), Databases: []Database{}, Image: imageAt(s)}
 	dir := backupDir(s.Account, s.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -130,7 +134,7 @@ func makeBackup(ctx context.Context, s *core.Site, dbs []Database, log func(stri
 	log("› " + s.Dir)
 	// The customer packs the own files, so a link in them cannot bring in anything else.
 	if err := into("files.tar.gz", func(w io.Writer) error {
-		return runAs(ctx, s, "tar --warning=no-file-changed -czf - --exclude=./.home/.cache --exclude=./.home/.npm --exclude=./"+pictures.Folder+" . || [ $? -eq 1 ]", nil, w, log)
+		return packAs(ctx, s, "tar --warning=no-file-changed -czf - --exclude=./.home/.cache --exclude=./.home/.npm --exclude=./"+pictures.Folder+" . || [ $? -eq 1 ]", nil, w, log)
 	}); err != nil {
 		return nil, err
 	}
@@ -237,7 +241,7 @@ func (e *Engine) restore(ctx context.Context, s *core.Site, in backupArgs, log f
 				return err
 			}
 		}
-		if err := runAs(ctx, s, "find . -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf {} + && tar -xzf - --exclude=./"+pictures.Folder, f, nil, log); err != nil {
+		if err := packAs(ctx, s, "find . -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf {} + && tar -xzf - --exclude=./"+pictures.Folder, f, nil, log); err != nil {
 			return err
 		}
 	}

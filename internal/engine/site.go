@@ -114,6 +114,9 @@ func (s *steps) back() {
 
 func (e *Engine) sites() {
 	add(e, "site.apply", func(ctx context.Context, in core.Site, log func(string)) (any, error) {
+		if crated(&in) {
+			return nil, e.applyContainer(ctx, in, log)
+		}
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		return nil, e.applySite(ctx, in, log)
@@ -148,7 +151,8 @@ func (e *Engine) sites() {
 			Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
 			Test   *Test          `json:"test,omitempty"`
 			Small  *Pictures      `json:"pictures,omitempty"`
-		}{Cert: certInfo(in.ID), Rules: e.follows.trouble(in.ID), Test: testOf(in.ID), Small: e.picturesNow(&s)}
+			Image  *core.Running  `json:"image,omitempty"`
+		}{Image: running(&s), Cert: certInfo(in.ID), Rules: e.follows.trouble(in.ID), Test: testOf(in.ID), Small: e.picturesNow(&s)}
 		if s.Kind == core.KindPHP || s.Kind.App() {
 			out.State, _ = output(ctx, "systemctl", "show", s.Unit(), "-p", "ActiveState", "--value")
 			m, _ := output(ctx, "systemctl", "show", s.Unit(), "-p", "MemoryCurrent", "--value")
@@ -224,7 +228,7 @@ func (e *Engine) sites() {
 		if !slices.Contains([]string{"access", "error", "app", "cron"}, in.Which) {
 			return nil, core.ErrNotFound
 		}
-		return lastLines(siteLog(in.ID)+"/"+in.Which+".log", min(max(in.Lines, 1), 2000)), nil
+		return plainLog(lastLines(siteLog(in.ID)+"/"+in.Which+".log", min(max(in.Lines, 1), 2000))), nil
 	})
 	add(e, "site.stats", func(ctx context.Context, in struct{ ID int64 }, _ func(string)) (any, error) {
 		if _, err := siteByID(in.ID); err != nil {
@@ -277,6 +281,8 @@ func needed(s *core.Site) (name string, there bool) {
 		return "node-" + s.App.Version, exists(nodeDir(s.App.Version))
 	case core.KindPython:
 		return "python-" + s.App.Version, pythonBin(s.App.Version) != ""
+	case core.KindContainer:
+		return "podman", exists(podman) && exists("/usr/bin/slirp4netns")
 	}
 	return "", true
 }
@@ -763,6 +769,10 @@ func siteFiles(st *steps, s *core.Site) error {
 		}
 		unit["Type"], unit["Reload"], unit["Sessions"] = "notify", true, siteDir(s)+sessions
 		unit["Start"] = bin + " --nodaemonize --fpm-config " + etc + "/fpm.conf"
+	case s.Kind == core.KindContainer:
+		if err := containerFiles(st, s); err != nil {
+			return err
+		}
 	case s.Kind.App():
 		start := s.App.Start
 		if start == "" {

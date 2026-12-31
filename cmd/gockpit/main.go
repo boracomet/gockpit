@@ -17,6 +17,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/crate"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/pictures"
@@ -117,6 +118,8 @@ func main() {
 	case "relay":
 		staySmall()
 		err = engine.Relay(ctx, os.Args[2:])
+	case "crate":
+		err = crate.Run(os.Args[2:])
 	case pictures.Command:
 		debug.SetGCPercent(50)
 		err = pictures.Main(ctx, os.Args[2:])

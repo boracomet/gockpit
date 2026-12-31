@@ -54,6 +54,7 @@ func New() *Engine {
 	e.doctor()
 	e.history()
 	e.sites()
+	e.containers()
 	e.gates()
 	e.web()
 	e.databases()
