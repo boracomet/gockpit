@@ -425,7 +425,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		}
 		return nil
 	}
-	slow := s.Kind != old.Kind || s.PHP.Version != old.PHP.Version || s.App.Version != old.App.Version || s.Web != old.Web || s.Cert == "acme" && (old.Cert != "acme" || named)
+	slow := s.Pictures && !old.Pictures || s.Kind != old.Kind || s.PHP.Version != old.PHP.Version || s.App.Version != old.App.Version || s.Web != old.Web || s.Cert == "acme" && (old.Cert != "acme" || named)
 	if slow {
 		return p.Start(ctx, u, core.Tf("Change %s", "%s değiştiriliyor", s.Title()), siteLink(id), work)
 	}
@@ -520,6 +520,8 @@ type State struct {
 	Cert   *core.CertInfo `json:"cert"`
 	Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
 	Test   *engine.Test   `json:"test,omitempty"`  // an address for a while, see TestAddress
+
+	Small *engine.Pictures `json:"pictures,omitempty"` // what the smaller copies of its pictures bring
 }
 
 // RunCommand runs one line as the customer, inside the sandbox of the site.

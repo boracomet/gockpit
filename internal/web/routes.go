@@ -474,7 +474,14 @@ func (s *Server) sites() {
 		}
 		return s.sitePage(r, "settings", gin.H{"versions": s.versions(r.Request.Context(), x.Server), "webs": s.webs(r.Request.Context(), x.Server)})
 	})
-	for _, tab := range []string{"domains", "ssl", "security", "speed", "terminal", "remove"} {
+	s.get(anyone, "/sites/:id/speed", "site-speed", func(r *req) (any, error) {
+		x, err := r.P.Site(r.Request.Context(), r.U, r.id())
+		if err != nil {
+			return nil, err
+		}
+		return s.sitePage(r, "speed", gin.H{"web": s.webs(r.Request.Context(), x.Server)})
+	})
+	for _, tab := range []string{"domains", "ssl", "security", "terminal", "remove"} {
 		s.get(anyone, "/sites/:id/"+tab, "site-"+tab, func(r *req) (any, error) { return s.sitePage(r, tab, nil) })
 	}
 	// Every form on the pages of a site ends here. It sends only the fields it shows.
@@ -1462,6 +1469,15 @@ func (s *Server) server() {
 		}
 		id, err := r.P.SetWeb(r.Request.Context(), r.U, r.id(), in.Front, in.Key)
 		return said("The web server is changing.", "Web sunucusu değişiyor.").task(id), err
+	})
+	s.do(admin, "/servers/:id/http3", func(r *req) (*Done, error) {
+		var in struct {
+			On bool `json:"on"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("Saved.", "Kaydedildi."), r.P.SetHTTP3(r.Request.Context(), r.U, r.id(), in.On)
 	})
 	s.get(admin, "/software", "software", func(r *req) (any, error) {
 		servers, err := r.P.Servers(r.Request.Context())

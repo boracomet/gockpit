@@ -23,6 +23,7 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
+	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/wire"
 )
 
@@ -169,7 +170,8 @@ func (e *Engine) samples() {
 		Found:  []engine.Finding{{Path: "sites/kahve.example/public/wp-content/uploads/2026/12/x.php", Name: "Php.Webshell.Generic-9"}},
 		Locked: []engine.Finding{{Path: "sites/kahve.example/public/wp-content/plugins/slider/cache.php", Name: "Php.Trojan.Agent-37", File: "SAMPLE", At: now - 9*86400}}})
 	e.Say("scan.news", []engine.Scan{})
-	e.Say("site.state", panel.State{State: "active", Memory: 48 << 20, Cert: &core.CertInfo{Issuer: "Let's Encrypt", Until: time.Now().AddDate(0, 0, 71), Names: []string{"kahve.example", "www.kahve.example"}}})
+	e.Say("site.state", panel.State{State: "active", Memory: 48 << 20, Cert: &core.CertInfo{Issuer: "Let's Encrypt", Until: time.Now().AddDate(0, 0, 71), Names: []string{"kahve.example", "www.kahve.example"}},
+		Small: &engine.Pictures{Result: pictures.Result{Count: 412, Copies: 388, Before: 96 << 20, After: 14 << 20, Used: 37 << 20, Left: 18}, At: now - 40, Busy: true}})
 	e.Say("tunnel.test", engine.Test{Address: "https://sample-words-stand-here.trycloudflare.com", Until: now + 3600})
 	e.Say("tunnel.state", engine.Tunnel{There: true, Up: true})
 	e.Say("site.key", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsampleSampleSampleSampleSampleSampleSample kahve")
@@ -297,6 +299,9 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 			{Do: "allow", From: []string{"203.0.113.7"}, Path: "/wp-login.php", Note: "Ofis"}, {Do: "block", Path: "/wp-login.php"}, {Do: "block", Agents: []string{"GPTBot", "CCBot"}, Off: true}}}
 		return nil
 	}); err != nil {
+		return err
+	}
+	if _, err := p.EditSite(ctx, u, first, func(x *panel.Site) error { x.Pictures = true; return nil }); err != nil {
 		return err
 	}
 	p.Wait(10 * time.Second)

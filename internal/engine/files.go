@@ -292,6 +292,9 @@ func (b *box) zip(paths []string, to string, most int64) error {
 			}
 			rel := strings.TrimPrefix(strings.TrimPrefix(name, base), "/")
 			if d.IsDir() {
+				if name != p && isCopies(name) {
+					return fs.SkipDir // they can be made again at any time
+				}
 				_, err := z.Create(rel + "/")
 				return err
 			}

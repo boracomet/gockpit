@@ -34,6 +34,7 @@ type Engine struct {
 	wall    wall
 	door    *time.Timer // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
+	albums  albums
 	kennel  kennel
 	known   knownSelf
 
@@ -45,6 +46,7 @@ type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, e
 
 func New() *Engine {
 	e := &Engine{ops: map[string]op{}, since: time.Now()}
+	e.albums.wake = make(chan struct{}, 1)
 	e.system()
 	e.watchdog()
 	e.doctor()

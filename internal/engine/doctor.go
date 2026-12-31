@@ -247,15 +247,6 @@ func (e *Engine) webAils(ctx context.Context) []ail {
 	return []ail{a}
 }
 
-// nginxMain writes the file of nginx that holds for all sites.
-func nginxMain(st *steps) error {
-	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
-	if err != nil {
-		return err
-	}
-	return st.put("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644)
-}
-
 // rewriteWeb writes everything the panel tells the web server again. Files of others are never touched.
 func (e *Engine) rewriteWeb(ctx context.Context, log func(string)) error {
 	e.mu.Lock()
