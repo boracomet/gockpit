@@ -764,7 +764,20 @@ func readMoves(files, base, mark string) (out []core.Move) {
 		}
 		for _, g := range t.Gate { // "deny from all", perhaps with a few addresses that may
 			if g.Do == "block" && len(g.From) == 0 && g.Method == "" && len(g.Agents) == 0 && !g.Off && strings.HasPrefix(g.Path, base+"/") {
-				shut = append(shut, g.Path)
+				if len(t.Open) == 0 {
+					shut = append(shut, g.Path)
+					continue
+				}
+				// Only what a page needs may be fetched: pictures, styles, scripts.
+				in, err := core.PathPattern("begins", g.Path+"/")
+				if err != nil {
+					continue
+				}
+				m := core.Move{Match: in, Code: 403, Note: mark}
+				for _, f := range t.Open {
+					m.If = append(m.If, core.Cond{What: "path", Is: "like", Text: f, Not: true})
+				}
+				rest = append(rest, m)
 			}
 		}
 		for _, m := range t.Rules.Moves {

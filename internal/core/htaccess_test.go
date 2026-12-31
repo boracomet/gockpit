@@ -26,6 +26,8 @@ func TestHtaccess(t *testing.T) {
 		{"no .php, whole address", "", "RewriteEngine on\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteCond %{REQUEST_URI} !/$\nRewriteRule .* %{REQUEST_URI}/ [L,R=301]", "RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-d\nRewriteCond %{REQUEST_URI} !/$\nRewriteRule ^/.* %{REQUEST_URI}/ [R=301,L]", 0},
 		{"question", "", "RewriteEngine on\nRewriteRule ^urun/([0-9]+)/?$ urun.php?id=$1 [L,QSA,NC]", "RewriteRule ^/urun/([0-9]+)/?$ /urun.php?id=$1 [NC,QSA,L]", 0},
 		{"below a folder", "/blog", "RewriteEngine on\nRewriteBase /blog/\nRewriteRule ^yazi/(.*)$ oku.php?y=$1 [L]", "RewriteRule ^/blog/yazi/(.*)$ /blog/oku.php?y=$1 [L]", 0},
+		{"files whatever their letters", "/blog", "<FilesMatch \"(?i)^.*\\.(sql|log)$\">\nRequire all denied\n</FilesMatch>", "RewriteRule (?i)^/blog/(?:.*/)?.*\\.(sql|log)$ - [F,L]", 0},
+		{"the folder with a slash", "/shop", "RewriteRule . - [E=REWRITEBASE:/shop/]\nRewriteRule ^api$ %{ENV:REWRITEBASE}web.php [L]", "RewriteRule ^/shop/api$ /shop/web.php [L]", 0},
 		{"RedirectMatch below a folder", "/blog", "RedirectMatch 403 \\.yaml$\nRedirectMatch 404 .*\nRedirectMatch 301 ^/blog/a$ /b", "RewriteCond %{REQUEST_URI} ^/blog/\nRewriteRule \\.yaml$ - [F,L]\nRewriteRule ^/blog/ - [R=404,L]\nRewriteRule ^/blog/a$ /b [R=301,L]", 0},
 		{"CodeIgniter", "", "RewriteEngine on\nRewriteCond $1 !^(index\\.php|images|robots\\.txt)\nRewriteRule ^(.*)$ /index.php/$1 [L]", "RewriteCond %{REQUEST_URI} !^/(index\\.php|images|robots\\.txt)\nRewriteRule ^/(.*)$ /index.php/$1 [L]", 0},
 		{"www", "", "RewriteEngine on\nRewriteCond %{HTTP_HOST} ^www\\.(.+)$ [NC]\nRewriteRule ^(.*)$ https://%1/$1 [R=301,L]", "RewriteCond %{HTTP_HOST} ^www\\.(.+)$ [NC]\nRewriteRule ^/(.*)$ https://%1/$1 [R=301,L]", 0},

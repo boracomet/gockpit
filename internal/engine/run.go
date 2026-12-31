@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -27,8 +28,10 @@ func runAs(ctx context.Context, s *core.Site, line string, in io.Reader, out io.
 			args = append(args, "-p", p)
 		}
 	}
-	// systemd would fill in ${…} itself before the shell sees it; "$$" is how it is told not to.
-	err := cmd{name: "systemd-run", args: append(args, "/bin/sh", "-c", strings.ReplaceAll(line, "$", "$$")), in: in, out: out, log: log}.run(ctx)
+	// systemd fills in ${…} itself before the shell sees it. And when another site is made at that very moment, systemd reads its
+	// units anew and garbles ";", "$" and "%" of a command that is just starting. So the command travels in letters it leaves alone.
+	line = "eval \"`echo " + base64.StdEncoding.EncodeToString([]byte(line)) + " | base64 -d`\""
+	err := cmd{name: "systemd-run", args: append(args, "/bin/sh", "-c", line), in: in, out: out, log: log}.run(ctx)
 	var te *toolError
 	if errors.As(err, &te) {
 		var end interface{ ExitCode() int }

@@ -111,7 +111,8 @@ func (a *AppAt) unpack(ctx context.Context, s *core.Site, r io.Reader, log func(
 
 func (a *AppAt) clear() string {
 	_, find := a.not()
-	return "mkdir -p '" + a.Dir + "' && cd '" + a.Dir + "' && find . -mindepth 1 " + find + "! -type d -exec rm -f {} + && find . -mindepth 1 -depth -type d -empty -not -path './.home/*' -delete"
+	// Some programs, Drupal for one, take the right to write away from a folder of theirs.
+	return "mkdir -p '" + a.Dir + "' && cd '" + a.Dir + "' && find . -mindepth 1 " + find + "-type d ! -perm -u=wx -exec chmod u+wx {} \\; && find . -mindepth 1 " + find + "! -type d -exec rm -f {} + && find . -mindepth 1 -depth -type d -empty -not -path './.home/*' -delete"
 }
 
 // still stops a program while its files are read or written, because it may keep a database among them.
@@ -329,7 +330,7 @@ func (e *Engine) apps() {
 		if err != nil {
 			return nil, err
 		}
-		if in.Script == "" || len(in.Script) > 128<<10 {
+		if in.Script == "" || len(in.Script) > 90<<10 {
 			return nil, core.ErrDenied
 		}
 		if in.Fresh {

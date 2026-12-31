@@ -123,7 +123,7 @@ var Catalog = []App{
 		Note: core.T("A light writing program for articles and journals.", "Yazı ve dergiler için hafif bir yazı programı.")},
 	{Name: "serendipity", Title: "Serendipity", Group: "site", Kind: core.KindPHP, Home: "https://docs.s9y.org", DB: "mariadb", From: "8.2", Login: true, Folder: true, Door: "/serendipity_admin.php", from: github("s9y/Serendipity", `serendipity-{v}\.zip`),
 		Note: core.T("A blog with many plugins that installs itself quickly.", "Çok eklentili, hızlı kurulan bir blog.")},
-	{Name: "ghost", Title: "Ghost", Group: "site", Kind: core.KindNode, Home: "https://ghost.org", DB: "mariadb", From: "22", To: "24", Memory: 512, Login: true, Mail: true, Door: "/ghost/", from: npm("ghost"), start: "NODE_ENV=production node current/index.js",
+	{Name: "ghost", Title: "Ghost", Group: "site", Kind: core.KindNode, Home: "https://ghost.org", DB: "mariadb", From: "22", To: "24", Memory: 512, Login: true, Mail: true, Door: "/ghost/", from: npm("ghost"), start: "NODE_ENV=production node -r ./addresses.js current/index.js",
 		Note: core.T("Writing with newsletters and paying readers.", "Bülten ve ücretli okuyucu özellikli yazı sitesi.")},
 	{Name: "writefreely", Title: "WriteFreely", Group: "site", Kind: core.KindOther, Home: "https://writefreely.org", Login: true, Door: "/login", from: github("writefreely/writefreely", `writefreely_{v}_linux_{arch}\.tar\.gz`), arch: true, start: "./app/writefreely -c config.ini serve",
 		Note: core.T("A quiet place to write, without anything around the text.", "Metnin çevresinde hiçbir şey olmayan, sakin bir yazı yeri.")},
