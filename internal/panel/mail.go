@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -15,13 +16,14 @@ import (
 )
 
 type MailDomain struct {
-	ID     int64       `json:"id"`
-	User   int64       `json:"user"`
-	Owner  string      `json:"owner"`
-	Server int64       `json:"server"`
-	Name   string      `json:"name"`
-	Boxes  []Mailbox   `json:"boxes"`
-	Alias  []MailAlias `json:"aliases"`
+	ID     int64          `json:"id"`
+	User   int64          `json:"user"`
+	Owner  string         `json:"owner"`
+	Server int64          `json:"server"`
+	Name   string         `json:"name"`
+	Spam   core.SpamRules `json:"spam"` // for mailboxes that say nothing themselves
+	Boxes  []Mailbox      `json:"boxes"`
+	Alias  []MailAlias    `json:"aliases"`
 	// The certificate for mail.example.com and the other names of its mail
 	CertUntil int64      `json:"cert_until,omitempty"`
 	CertError *core.Text `json:"cert_error,omitempty"`
@@ -54,6 +56,11 @@ type MailAlias struct {
 	domain int64
 }
 
+// domainSettings are what the database keeps about a domain as one text.
+type domainSettings struct {
+	Spam core.SpamRules `json:"spam,omitzero"`
+}
+
 func scanBox(scan func(...any) error) (b Mailbox, err error) {
 	var rules string
 	if err = scan(&b.ID, &b.domain, &b.Address, &b.hash, &b.Quota, &b.Off, &b.Reply, &b.Subject, &rules); err == nil {
@@ -81,11 +88,15 @@ func (p *Panel) MailDomains(ctx context.Context, u *User) ([]MailDomain, error) 
 
 func (p *Panel) mailDomains(ctx context.Context, where string, args ...any) ([]MailDomain, error) {
 	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (d MailDomain, err error) {
-		var bad, names string
-		err = scan(&d.ID, &d.User, &d.Owner, &d.Server, &d.Name, &d.CertUntil, &bad, &names)
+		var bad, names, settings string
+		if err = scan(&d.ID, &d.User, &d.Owner, &d.Server, &d.Name, &d.CertUntil, &bad, &names, &settings); err == nil {
+			var s domainSettings
+			err = json.Unmarshal([]byte(settings), &s)
+			d.Spam = s.Spam
+		}
 		d.CertError, d.certNames = decodeText(bad), strings.Fields(names)
 		return d, err
-	}, `SELECT id, user, (SELECT email FROM users WHERE id = mail_domains.user), server, name, cert_until, cert_error, cert_names FROM mail_domains WHERE `+where+` ORDER BY name`, args...)
+	}, `SELECT id, user, (SELECT email FROM users WHERE id = mail_domains.user), server, name, cert_until, cert_error, cert_names, settings FROM mail_domains WHERE `+where+` ORDER BY name`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -410,18 +421,27 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		return err
 	}
 	st := core.MailState{Hostname: p.Hostname(ctx, server), Server: server, Panel: "https://" + p.Home(ctx), Domains: []core.MailDomain{}, Boxes: []core.Mailbox{}, Aliases: []core.MailAlias{}}
+	if err := json.Unmarshal([]byte(cmp.Or(p.Setting(ctx, mailSwitches(server)), "{}")), &st.Filter); err != nil {
+		return err
+	}
 	type line struct {
 		id     int64
 		name   string
 		paused bool
+		set    domainSettings
 	}
-	all, err := store.Query(ctx, db, func(scan func(...any) error) (l line, err error) { return l, scan(&l.id, &l.name, &l.paused) },
-		`SELECT d.id, d.name, u.suspended FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
+	all, err := store.Query(ctx, db, func(scan func(...any) error) (l line, err error) {
+		var set string
+		if err = scan(&l.id, &l.name, &l.paused, &set); err == nil {
+			err = json.Unmarshal([]byte(set), &l.set)
+		}
+		return l, err
+	}, `SELECT d.id, d.name, u.suspended, d.settings FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
 	if err != nil {
 		return err
 	}
 	for _, d := range all {
-		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name})
+		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Spam: d.set.Spam})
 		boxes, err := store.Query(ctx, db, scanBox, boxCols+`domain = ?`, d.id)
 		if err != nil {
 			return err

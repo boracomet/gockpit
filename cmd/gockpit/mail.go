@@ -136,6 +136,103 @@ func mailAway(c *cmd) error {
 	return c.done(c.Post(c, at+"/away", panel.Away{On: !c.on("off"), Subject: cmp.Or(c.get("subject"), b.Subject), Text: cmp.Or(c.get("text"), b.Reply, b.Kept), From: c.get("from"), Until: c.get("until")}))
 }
 
+func mailSpam(c *cmd) error {
+	var now core.SpamRules
+	at := ""
+	if strings.Contains(c.args[0], "@") {
+		b, path, err := c.mailAt(c.args[0])
+		if err != nil {
+			return err
+		}
+		now, at = b.Spam, path+"/spam"
+	} else {
+		d, err := c.mailDomain(c.args[0])
+		if err != nil {
+			return err
+		}
+		now, at = d.Spam, "/mail/"+id(d.ID)+"/spam"
+	}
+	if !c.on("strength") && !c.on("allow") && !c.on("block") && !c.on("forget") {
+		return c.show(now, nil, [][]string{{tr("how strict", "ne kadar sıkı"), cmp.Or(now.Strength, "-")}, {tr("never spam", "asla spam değil"), strings.Join(now.Allow, ", ")}, {tr("always spam", "her zaman spam"), strings.Join(now.Block, ", ")}})
+	}
+	if c.on("strength") {
+		now.Strength = c.get("strength")
+	}
+	gone := core.SpamRules{Allow: names(c.get("forget"))}
+	if err := gone.Check(); err != nil {
+		return err
+	}
+	without := func(l []string) []string {
+		return slices.DeleteFunc(l, func(s string) bool { return slices.Contains(gone.Allow, s) })
+	}
+	now.Allow, now.Block = append(without(now.Allow), names(c.get("allow"))...), append(without(now.Block), names(c.get("block"))...)
+	return c.done(c.Post(c, at, map[string]any{"strength": now.Strength, "allow": now.Allow, "block": now.Block}))
+}
+
+// names cuts a list with commas.
+func names(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
+}
+
+func mailFilter(c *cmd) error {
+	b, at, err := c.mailAt(c.args[0])
+	if err != nil {
+		return err
+	}
+	if n := c.get("remove"); n != "" || c.on("remove") {
+		if n == "" && len(c.args) > 1 {
+			n = c.args[1]
+		}
+		k, err := strconv.Atoi(n)
+		if err != nil || k < 1 || k > len(b.Filters) {
+			return say("Write the number of the filter from the list.", "Listedeki süzgecin numarasını yazın.")
+		}
+		return c.done(c.Post(c, at+"/filters/remove", map[string]any{"n": k - 1, "has": b.Filters[k-1].Has}))
+	}
+	if !c.on("has") {
+		rows := [][]string{}
+		for i, f := range b.Filters {
+			rows = append(rows, []string{strconv.Itoa(i + 1), f.In, f.Has, f.Do, f.To})
+		}
+		return c.show(b.Filters, []string{"", tr("look at", "bakılan"), tr("contains", "içeren"), tr("then", "o zaman"), ""}, rows)
+	}
+	f := core.MailFilter{In: cmp.Or(c.get("in"), "from"), Has: c.get("has"), Do: "trash"}
+	switch {
+	case c.on("folder"):
+		f.Do, f.To = "move", c.get("folder")
+	case c.on("forward"):
+		f.Do, f.To = "forward", c.get("forward")
+	case !c.on("trash"):
+		return say("Say what to do with it: --folder, --forward or --trash.", "Ne yapılacağını yazın: --folder, --forward ya da --trash.")
+	}
+	return c.done(c.Post(c, at+"/filters", f))
+}
+
+func mailServer(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	at := "/servers/" + id(s) + "/mail"
+	in := map[string]any{}
+	for _, k := range []string{"lists", "grey"} {
+		if c.on(k) {
+			in[k] = c.get(k) != "off"
+		}
+	}
+	if len(in) > 0 {
+		return c.done(c.Post(c, at, in))
+	}
+	var v struct {
+		Switches core.MailSwitches `json:"switches"`
+	}
+	if err := c.Get(c, at, &v); err != nil {
+		return err
+	}
+	word := map[bool]string{true: tr("on", "açık"), false: tr("off", "kapalı")}
+	return c.show(v.Switches, nil, [][]string{{"lists", word[!v.Switches.NoLists]}, {"grey", word[!v.Switches.NoGrey]}})
+}
+
 func mailForward(c *cmd) error {
 	name, domain, _ := strings.Cut(c.args[0], "@")
 	d, err := c.mailDomain(domain)

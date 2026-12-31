@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
@@ -39,12 +40,42 @@ type Software struct {
 // notEverywhere are programs that some versions of the supported systems do not have.
 var notEverywhere = map[string]string{"waf": "libnginx-mod-http-modsecurity"}
 
+// asked are answers of apt-cache. Each takes half a second, so they are kept until the lists or the programs change.
+var asked struct {
+	sync.Mutex
+	when string
+	said map[string]string
+}
+
+func aptCache(ctx context.Context, args ...string) (string, error) {
+	when := ""
+	for _, f := range []string{"/var/lib/apt/lists", "/var/lib/dpkg/status", "/etc/apt/sources.list.d", "/etc/apt/preferences.d"} {
+		if st, err := os.Stat(f); err == nil {
+			when += st.ModTime().String()
+		}
+	}
+	asked.Lock()
+	defer asked.Unlock()
+	if asked.when != when {
+		asked.when, asked.said = when, map[string]string{}
+	}
+	key := strings.Join(args, " ")
+	if s, ok := asked.said[key]; ok {
+		return s, nil
+	}
+	s, err := output(ctx, "env", append([]string{"LC_ALL=C", "apt-cache"}, args...)...)
+	if err == nil {
+		asked.said[key] = s
+	}
+	return s, err
+}
+
 func missing(ctx context.Context, name string) bool {
 	p, ok := notEverywhere[name]
 	if !ok {
 		return false
 	}
-	s, err := output(ctx, "env", "LC_ALL=C", "apt-cache", "policy", p)
+	s, err := aptCache(ctx, "policy", p)
 	return err == nil && (!strings.Contains(s, "Candidate: ") || strings.Contains(s, "Candidate: (none)"))
 }
 
@@ -92,7 +123,7 @@ var rePHP = regexp.MustCompile(`^php([0-9]+\.[0-9]+)-fpm`)
 func software(ctx context.Context) []Software {
 	out := []Software{}
 	seen := []string{}
-	list, _ := output(ctx, "apt-cache", "search", "--names-only", `^php[0-9]+\.[0-9]+-fpm$`)
+	list, _ := aptCache(ctx, "search", "--names-only", `^php[0-9]+\.[0-9]+-fpm$`)
 	for l := range strings.Lines(list) {
 		if m := rePHP.FindStringSubmatch(l); m != nil && !slices.Contains(seen, m[1]) {
 			seen = append(seen, m[1])

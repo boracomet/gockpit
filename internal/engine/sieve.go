@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -29,12 +31,53 @@ func sieveList(all []string) string {
 	return "[" + strings.Join(out, ", ") + "]"
 }
 
+// senders is a test that fits when a letter comes from one of these addresses or @domains, or from below such a domain.
+func senders(all []string) string {
+	var names, domains, below []string
+	for _, a := range all {
+		if d, ok := strings.CutPrefix(a, "@"); ok {
+			domains, below = append(domains, d), append(below, "*."+d)
+		} else {
+			names = append(names, a)
+		}
+	}
+	var out []string
+	if len(names) > 0 {
+		out = append(out, `address :is "from" `+sieveList(names))
+	}
+	if len(domains) > 0 {
+		out = append(out, `address :domain :is "from" `+sieveList(domains), `address :domain :matches "from" `+sieveList(below))
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "anyof(" + strings.Join(out, ", ") + ")"
+}
+
 // sieveScript puts it together. also are all addresses under which people write to this mailbox.
-func sieveScript(b core.Mailbox, also []string) (string, error) {
-	if err := b.Rules.Check(); err != nil {
+func sieveScript(b core.Mailbox, domain core.SpamRules, also []string) (string, error) {
+	if err := errors.Join(b.Rules.Check(), domain.Check()); err != nil {
 		return "", err
 	}
+	const junk = "{ fileinto :create \"Junk\"; stop; }\n"
 	var s strings.Builder
+	s.WriteString("# Written by the panel. Changes in this file are lost.\nrequire [\"fileinto\", \"mailbox\", \"copy\", \"vacation\", \"date\", \"relational\"];\n")
+	// What the owner says comes before what the domain says, and both before the points of the filter. A sender that is
+	// allowed but proved to be forged is none of them.
+	word := "if "
+	for _, r := range []core.SpamRules{b.Rules.Spam, domain} {
+		if t := senders(r.Block); t != "" {
+			s.WriteString(word + t + " " + junk)
+			word = "elsif "
+		}
+		if t := senders(r.Allow); t != "" {
+			s.WriteString(word + "allof(" + t + ", not header :contains \"Authentication-Results\" \"dmarc=fail\") {}\n")
+			word = "elsif "
+		}
+	}
+	if n := core.SpamPoints[cmp.Or(b.Rules.Spam.Strength, domain.Strength, "normal")]; n > 0 {
+		s.WriteString(word + `header :contains "X-Spam-Level" "` + strings.Repeat("*", n) + `" ` + junk)
+	}
 	if b.Reply != "" {
 		if len(b.Reply) > 8000 {
 			return "", core.Bad("reply", core.T("This text is too long.", "Bu metin çok uzun."))
@@ -60,10 +103,21 @@ func sieveScript(b core.Mailbox, also []string) (string, error) {
 		}
 		s.WriteString(answer + "\n")
 	}
-	if s.Len() == 0 {
-		return "", nil
+	for _, f := range b.Rules.Filters {
+		in := sieveText(f.In)
+		if f.In == "to" {
+			in = `["to", "cc"]`
+		}
+		do := `fileinto :create "Trash"; stop;`
+		switch f.Do {
+		case "move":
+			do = "fileinto :create " + sieveText(f.To) + "; stop;"
+		case "forward":
+			do = "redirect :copy " + sieveText(f.To) + ";"
+		}
+		fmt.Fprintf(&s, "if header :contains %s %s { %s }\n", in, sieveText(f.Has), do)
 	}
-	return "# Written by the panel. Changes in this file are lost.\nrequire [\"vacation\", \"date\", \"relational\"];\n" + s.String(), nil
+	return s.String(), nil
 }
 
 // sieves writes the scripts of all mailboxes and removes those nobody needs any more.
@@ -75,6 +129,10 @@ func sieves(ctx context.Context, m core.MailState) error {
 				also[to] = append(also[to], al.From)
 			}
 		}
+	}
+	spam := map[string]core.SpamRules{}
+	for _, d := range m.Domains {
+		spam[d.Name] = d.Spam
 	}
 	keep, fresh := map[string]bool{}, []string{}
 	group := groupOf("vmail")
@@ -92,12 +150,9 @@ func sieves(ctx context.Context, m core.MailState) error {
 		if core.MailLocal(local) != nil {
 			return core.ErrNotFound
 		}
-		text, err := sieveScript(b, append([]string{b.Address}, slices.Sorted(slices.Values(also[b.Address]))...))
+		text, err := sieveScript(b, spam[domain], append([]string{b.Address}, slices.Sorted(slices.Values(also[b.Address]))...))
 		if err != nil {
 			return err
-		}
-		if text == "" {
-			continue
 		}
 		dir := sieveDir + "/" + domain
 		if !keep[dir] {

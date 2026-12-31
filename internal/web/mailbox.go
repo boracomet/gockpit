@@ -44,6 +44,30 @@ var boxActs = map[string]func(r *req, b *panel.Box) (*Done, error){
 		}
 		return d, r.P.BoxAway(r.Request.Context(), b, in)
 	},
+	"spam": func(r *req, b *panel.Box) (*Done, error) {
+		in := b.Spam
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("Saved. It counts for mail that comes from now on.", "Kaydedildi. Bundan sonra gelen postalar için geçerli."), r.P.BoxSpam(r.Request.Context(), b, in)
+	},
+	"filters": func(r *req, b *panel.Box) (*Done, error) {
+		var in core.MailFilter
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("The filter is on for mail that comes from now on.", "Süzgeç bundan sonra gelen postalar için açık."), r.P.AddFilter(r.Request.Context(), b, in)
+	},
+	"filters/remove": func(r *req, b *panel.Box) (*Done, error) {
+		var in struct {
+			N   int    `json:"n"`
+			Has string `json:"has"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("The filter is gone.", "Süzgeç silindi."), r.P.RemoveFilter(r.Request.Context(), b, in.N, in.Has)
+	},
 }
 
 // boxPage is what both pages show.

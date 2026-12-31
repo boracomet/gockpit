@@ -63,6 +63,21 @@ func (s *Server) mail() {
 		}
 		return out, err
 	})
+	s.get(anyone, "/mail/:id/spam", "mail-spam", func(r *req) (any, error) {
+		d, err := r.P.MailDomain(r.Request.Context(), r.U, r.id())
+		return gin.H{"domain": d, "tab": "spam"}, err
+	})
+	s.do(anyone, "/mail/:id/spam", func(r *req) (*Done, error) {
+		d, err := r.P.MailDomain(r.Request.Context(), r.U, r.id())
+		if err != nil {
+			return nil, err
+		}
+		in := d.Spam
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("Saved. It counts for mail that comes from now on.", "Kaydedildi. Bundan sonra gelen postalar için geçerli."), r.P.DomainSpam(r.Request.Context(), r.U, d.ID, in)
+	})
 	s.do(anyone, "/mail/:id/certificate", func(r *req) (*Done, error) {
 		id, err := r.P.CertifyMail(r.Request.Context(), r.U, r.id())
 		return said("The certificate is on its way.", "Sertifika alınıyor.").task(id), err

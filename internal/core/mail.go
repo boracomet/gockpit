@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -8,6 +9,7 @@ import (
 // MailState is everything the mail server of one machine has to know. The panel owns it, the engine makes it true.
 type MailState struct {
 	Hostname string       `json:"hostname"`
+	Filter   MailSwitches `json:"filter,omitzero"`
 	Server   int64        `json:"server,omitempty"` // the number of this server in the panel
 	Panel    string       `json:"panel,omitempty"`  // https://…:8443, where the owner of a mailbox finds the small page of the panel
 	Domains  []MailDomain `json:"domains"`
@@ -16,8 +18,15 @@ type MailState struct {
 }
 
 type MailDomain struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID   int64     `json:"id"`
+	Name string    `json:"name"`
+	Spam SpamRules `json:"spam,omitzero"` // for mailboxes that say nothing themselves
+}
+
+// MailSwitches are for the whole server.
+type MailSwitches struct {
+	NoGrey  bool `json:"no_grey,omitempty"`  // do not make doubtful strangers send a second time
+	NoLists bool `json:"no_lists,omitempty"` // do not ask the block lists of the internet
 }
 
 type Mailbox struct {
@@ -32,8 +41,91 @@ type Mailbox struct {
 
 // MailRules is what the owner of a mailbox decides about the mail that comes in.
 type MailRules struct {
-	From  string `json:"from,omitempty"` // the first and the last day of the automatic answer, 2026-12-31
-	Until string `json:"until,omitempty"`
+	From    string       `json:"from,omitempty"` // the first and the last day of the automatic answer, 2026-12-31
+	Until   string       `json:"until,omitempty"`
+	Spam    SpamRules    `json:"spam,omitzero"`
+	Filters []MailFilter `json:"filters,omitempty"`
+}
+
+// SpamRules say what goes into the spam folder. The lists hold addresses and @domains.
+type SpamRules struct {
+	Strength string   `json:"strength,omitempty"` // one of SpamStrengths, "" like the domain
+	Allow    []string `json:"allow,omitempty"`
+	Block    []string `json:"block,omitempty"`
+}
+
+// SpamPoints tells from how many points on a letter goes into the spam folder. The filter refuses it from 15 on.
+var SpamPoints = map[string]int{"gentle": 10, "normal": 6, "strict": 3, "off": 0}
+
+func (s *SpamRules) Check() error {
+	if _, ok := SpamPoints[s.Strength]; !ok && s.Strength != "" {
+		return Bad("strength", T("Choose one from the list.", "Listeden birini seçin."))
+	}
+	for _, l := range []struct {
+		field string
+		v     *[]string
+	}{{"allow", &s.Allow}, {"block", &s.Block}} {
+		var out []string
+		for _, a := range *l.v {
+			if a = strings.ToLower(strings.TrimSpace(a)); a == "" {
+				continue
+			}
+			var err error
+			if local, domain, ok := strings.Cut(a, "@"); ok && local != "" {
+				a, err = Email(l.field, a)
+			} else {
+				if !ok {
+					domain = local
+				}
+				domain, err = Domain(l.field, strings.TrimPrefix(domain, "*."))
+				a = "@" + domain
+			}
+			if err != nil {
+				return Bad(l.field, Tf("%q is neither an address nor a domain.", "%q ne bir adres ne de bir alan adı.", a))
+			}
+			if !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+		if len(out) > 500 {
+			return Bad(l.field, T("500 lines are the most.", "En çok 500 satır olabilir."))
+		}
+		*l.v = out
+	}
+	return nil
+}
+
+// MailFilter does something with the letters that hold a text in one place.
+type MailFilter struct {
+	In  string `json:"in"` // from, to or subject
+	Has string `json:"has"`
+	Do  string `json:"do"`           // move, forward or trash
+	To  string `json:"to,omitempty"` // the folder or the address
+}
+
+func (f *MailFilter) Check() (err error) {
+	if !slices.Contains([]string{"from", "to", "subject"}, f.In) {
+		return Bad("in", T("Choose one from the list.", "Listeden birini seçin."))
+	}
+	if f.Has, err = Line("has", f.Has, 200); err != nil {
+		return err
+	}
+	if f.Has == "" {
+		return Bad("has", T("Write what to look for.", "Ne aranacağını yazın."))
+	}
+	switch f.Do {
+	case "trash":
+		f.To = ""
+	case "forward":
+		f.To, err = Email("to", f.To)
+	case "move":
+		if f.To, err = Line("to", f.To, 100); err == nil && (f.To == "" || strings.ContainsAny(f.To, `.\*%~`) || strings.HasPrefix(f.To, "/") || strings.HasSuffix(f.To, "/") || strings.Contains(f.To, "//")) {
+			err = Bad("to", T("Write the name of a folder, without dots.", "Bir klasör adı yazın, noktasız."))
+		}
+	default:
+		err = Bad("do", T("Choose one from the list.", "Listeden birini seçin."))
+	}
+	return err
 }
 
 // Check looks at everything a person may have typed.
@@ -50,7 +142,15 @@ func (r *MailRules) Check() error {
 	if r.From != "" && r.Until != "" && r.Until < r.From {
 		return Bad("until", T("The last day is before the first one.", "Son gün ilk günden önce."))
 	}
-	return nil
+	if len(r.Filters) > 100 {
+		return Bad("has", T("100 filters are the most.", "En çok 100 süzgeç olabilir."))
+	}
+	for i := range r.Filters {
+		if err := r.Filters[i].Check(); err != nil {
+			return err
+		}
+	}
+	return r.Spam.Check()
 }
 
 type MailAlias struct {

@@ -1,0 +1,4 @@
+{{define "title"}}Spam · {{domain .D.domain.Name}}{{end}}
+{{define "main"}}{{template "mailhead" .}}
+<section class="card"><header><div><h2>{{t "Spam folder" "Spam klasörü"}}</h2><p>{{t "For all mailboxes of this domain. A mailbox can have its own settings." "Bu alan adının bütün posta kutuları için. Bir kutunun kendi ayarı da olabilir."}}</p></div></header>{{template "spamform" (dict "at" (printf "/mail/%d/spam" .D.domain.ID) "now" .D.domain.Spam "all" (list "normal" "gentle" "strict" "off"))}}</section>
+<div class="note">{{icon "info"}}<p>{{t "The filter learns by itself: move a letter into the spam folder, or out of it, and it remembers. After about ten of each kind it knows your mail." "Süzgeç kendiliğinden öğrenir: bir postayı Spam klasörüne taşıyın ya da oradan çıkarın, aklında tutar. Her türden on kadar posta sonra sizinkileri tanır."}}</p></div>{{end}}

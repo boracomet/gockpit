@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"os/user"
 	"regexp"
@@ -93,6 +94,7 @@ func (e *Engine) afterMail(ctx context.Context, log func(string)) error {
 		return err
 	}
 	e.mu.Lock()
+	e.staleMail("rspamd", "dovecot", "postfix")
 	err = e.applyMail(ctx, st)
 	e.mu.Unlock()
 	if err != nil {
@@ -122,6 +124,7 @@ func (e *Engine) refreshMail(ctx context.Context) {
 		return
 	}
 	if changed {
+		e.staleMail("rspamd", "dovecot", "postfix")
 		// Without a saved state the panel sends everything soon.
 		if st, err := mailState(); err == nil {
 			if err := e.applyMail(ctx, st); err != nil {
@@ -143,16 +146,16 @@ func mailFiles(dovecot string) map[string]string {
 	if newer(dovecot, "2.4") >= 0 {
 		conf = dovecot24
 	}
-	return map[string]string{
+	files := map[string]string{
 		"/etc/rspamd/local.d/dkim_signing.conf":     "path = \"" + dkimDir + "/$domain.key\";\nselector = \"panel\";\nallow_username_mismatch = true;\nuse_domain = \"header\";\nallow_hdrfrom_mismatch_sign_networks = true;\n",
-		"/etc/rspamd/local.d/milter_headers.conf":   "use = [\"x-spamd-bar\", \"authentication-results\", \"spam-header\"];\n",
 		"/etc/rspamd/local.d/redis.conf":            "servers = \"127.0.0.1\";\n",
 		"/etc/rspamd/local.d/worker-proxy.inc":      "bind_socket = \"127.0.0.1:11332\";\nmilter = yes;\ntimeout = 120s;\nupstream \"local\" { default = yes; self_scan = yes; }\n",
 		"/etc/rspamd/local.d/worker-normal.inc":     "enabled = false;\n",
 		"/etc/rspamd/local.d/worker-controller.inc": "bind_socket = \"127.0.0.1:11334\";\n",
-		"/etc/dovecot/sieve/spam.sieve":             "require [\"fileinto\", \"mailbox\"];\nif header :contains \"X-Spam\" \"yes\" { fileinto :create \"Junk\"; stop; }\n",
 		"/etc/dovecot/dovecot.conf":                 strings.NewReplacer("{cert}", cert, "{key}", key).Replace(conf),
 	}
+	maps.Copy(files, spamFiles())
+	return files
 }
 
 func postfixSettings() []string {
@@ -185,7 +188,11 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 		return false, nil
 	}
 	for path, text := range files {
-		if _, err := write(path, text, 0o644); err != nil {
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(text, "#!") {
+			mode = 0o755
+		}
+		if _, err := write(path, text, mode); err != nil {
 			return false, err
 		}
 	}
@@ -196,8 +203,10 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 			}
 		}
 	}
-	if err := run(ctx, "sievec", "/etc/dovecot/sieve/spam.sieve"); err != nil {
-		return false, err
+	for _, f := range []string{"spam", "ham"} {
+		if err := run(ctx, "sievec", "-P", "sieve_imapsieve", "-P", "sieve_extprograms", "-x", "+vnd.dovecot.pipe +vnd.dovecot.environment", sieveCommon+"/learn-"+f+".sieve"); err != nil {
+			return false, err
+		}
 	}
 	if err := run(ctx, "postconf", append([]string{"-e"}, set...)...); err != nil {
 		return false, err
@@ -215,6 +224,27 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 		}
 	}
 	return true, save("mail", "base", sum)
+}
+
+// staleMail notes that these programs have to read their settings again, freshMail lets them do it. Postfix takes a second or
+// two for that, so it is only asked when it has to.
+func (e *Engine) staleMail(names ...string) {
+	for _, n := range names {
+		e.stale[n] = true
+	}
+}
+
+func (e *Engine) freshMail(ctx context.Context) error {
+	for _, n := range []string{"rspamd", "dovecot", "postfix"} {
+		if !e.stale[n] {
+			continue
+		}
+		if err := systemctl(ctx, "reload-or-restart", n+".service"); err != nil {
+			return err
+		}
+		delete(e.stale, n)
+	}
+	return nil
 }
 
 func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
@@ -291,13 +321,19 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 		}
 	}
 	for name, text := range map[string]string{"domains": domains.String(), "boxes": boxes.String(), "aliases": aliases.String(), "senders": senders.String()} {
-		if _, err := write(postfixDir+"/"+name, text, 0o644); err != nil {
+		changed, err := write(postfixDir+"/"+name, text, 0o644)
+		if err != nil {
 			return err
+		}
+		if changed {
+			e.staleMail("postfix")
 		}
 	}
 	before, _ := os.ReadFile(mailUsers)
-	if _, err := write(mailUsers, users.String(), 0o640); err != nil {
+	if changed, err := write(mailUsers, users.String(), 0o640); err != nil {
 		return err
+	} else if changed {
+		e.staleMail("dovecot") // it would miss a second change within the same second
 	}
 	if g, err := user.LookupGroup("dovecot"); err == nil {
 		gid, _ := strconv.Atoi(g.Gid)
@@ -305,22 +341,27 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 			return err
 		}
 	}
-	if err := sieves(ctx, m); err != nil {
+	if err := errors.Join(sieves(ctx, m), e.applySpam(ctx, m)); err != nil {
 		return err
 	}
-	if err := run(ctx, "postconf", "-e", "myhostname = "+host); err != nil {
-		return err
+	if now, err := output(ctx, "postconf", "-h", "myhostname"); err != nil || strings.TrimSpace(now) != host {
+		if err := run(ctx, "postconf", "-e", "myhostname = "+host); err != nil {
+			return err
+		}
+		e.staleMail("postfix")
 	}
 	if err := errors.Join(save("mail", "dkim", keys), save("mail", "state", m)); err != nil {
 		return err
 	}
-	if _, err := mailNames(m); err != nil {
+	if changed, err := mailNames(m); err != nil {
 		return err
+	} else if changed {
+		e.staleMail("dovecot", "postfix")
 	}
 	if err := e.moveDoors(ctx); err != nil {
 		return err
 	}
-	if err := errors.Join(systemctl(ctx, "reload-or-restart", "dovecot.service"), systemctl(ctx, "reload-or-restart", "postfix.service")); err != nil {
+	if err := e.freshMail(ctx); err != nil {
 		return err
 	}
 	// Whoever is signed in stays so until they leave. A mailbox that is gone, off or has a new password must not wait for that.
@@ -497,14 +538,25 @@ userdb {
 plugin {
   quota = maildir:User quota
   sieve = file:~/sieve;active=~/.dovecot.sieve
-  sieve_before = /etc/dovecot/sieve/spam.sieve
-  sieve_before2 = file:/etc/dovecot/panel/%d/%n.sieve
+  sieve_before = file:/etc/dovecot/panel/%d/%n.sieve
+  sieve_max_redirects = 20
+  sieve_redirect_envelope_from = recipient
+  sieve_plugins = sieve_imapsieve sieve_extprograms
+  sieve_pipe_bin_dir = /etc/dovecot/sieve/bin
+  sieve_global_extensions = +vnd.dovecot.pipe +vnd.dovecot.environment
+  imapsieve_mailbox1_name = Junk
+  imapsieve_mailbox1_causes = COPY
+  imapsieve_mailbox1_before = file:/etc/dovecot/sieve/learn-spam.sieve
+  imapsieve_mailbox2_name = *
+  imapsieve_mailbox2_from = Junk
+  imapsieve_mailbox2_causes = COPY
+  imapsieve_mailbox2_before = file:/etc/dovecot/sieve/learn-ham.sieve
 }
 protocol lmtp {
   mail_plugins = quota sieve
 }
 protocol imap {
-  mail_plugins = quota imap_quota
+  mail_plugins = quota imap_quota imap_sieve
 }
 !include_try ` + mailCerts + "\n" + mailFolders
 
@@ -544,15 +596,37 @@ sieve_script personal {
   path = ~/sieve
   active_path = ~/.dovecot.sieve
 }
-sieve_script spam {
-  type = before
-  driver = file
-  path = /etc/dovecot/sieve/spam.sieve
-}
 sieve_script rules {
   type = before
   driver = file
   path = /etc/dovecot/panel/%{user | domain}/%{user | username}.sieve
+}
+sieve_max_redirects = 20
+sieve_redirect_envelope_from = recipient
+sieve_plugins {
+  sieve_imapsieve = yes
+  sieve_extprograms = yes
+}
+sieve_pipe_bin_dir = /etc/dovecot/sieve/bin
+sieve_global_extensions {
+  vnd.dovecot.pipe = yes
+  vnd.dovecot.environment = yes
+}
+mailbox Junk {
+  sieve_script learn-spam {
+    type = before
+    cause = copy
+    driver = file
+    path = /etc/dovecot/sieve/learn-spam.sieve
+  }
+}
+imapsieve_from Junk {
+  sieve_script learn-ham {
+    type = before
+    cause = copy
+    driver = file
+    path = /etc/dovecot/sieve/learn-ham.sieve
+  }
 }
 protocol lmtp {
   mail_plugins {
@@ -562,6 +636,7 @@ protocol lmtp {
 protocol imap {
   mail_plugins {
     imap_quota = yes
+    imap_sieve = yes
   }
 }
 !include_try ` + mailCerts + "\n" + mailFolders

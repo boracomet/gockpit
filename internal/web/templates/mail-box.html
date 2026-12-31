@@ -2,6 +2,8 @@
 {{define "main"}}{{$b := .D.box}}<div class="head"><div><a class="up" href="/mail/{{.D.domain.ID}}">{{icon "right"}}{{domain .D.domain.Name}}</a><h1>{{$b.Address}}</h1><p>{{bytes $b.Used}} / {{if $b.Quota}}{{mb $b.Quota}}{{else}}{{t "no limit" "sınırsız"}}{{end}} · {{if $b.Off}}<span class="state">{{t "Off" "Kapalı"}}</span>{{else}}<span class="state on">{{t "On" "Açık"}}</span>{{end}}</p></div>{{if not $b.Off}}<div class="acts"><a class="btn main" href="{{.D.at}}/open" target="_blank" rel="noopener">{{icon "out"}}{{t "Open mail" "Postayı aç"}}</a></div>{{end}}</div>
 {{template "boxpassword" .D}}
 {{template "away" .D}}
+{{template "filters" .D}}
+{{template "boxspam" .D}}
 <section class="card"><header><div><h2>{{t "Size" "Boyut"}}</h2></div></header><form method="post" action="{{.D.at}}/size" class="body fields">{{template "field" (dict "name" "quota" "type" "number" "after" "MB" "value" $b.Quota "label" (t "Largest size" "En büyük boyut") "hint" (t "1024 MB are 1 GB." "1024 MB, 1 GB eder."))}}{{template "check" (dict "name" "off" "on" $b.Off "label" (t "Off: nobody can sign in" "Kapalı: kimse giremez"))}}<div class="acts"><button class="main">{{t "Save" "Kaydet"}}</button></div></form></section>
 {{template "boxsetup" .D}}
 <section class="card"><header><div><h2>{{t "Page for the owner" "Kutu sahibinin sayfası"}}</h2><p>{{t "Whoever uses this mailbox changes the password and the answer here, without an account of the panel." "Bu kutuyu kullanan kişi parolasını ve yanıtını burada değiştirir, panelde hesabı olması gerekmez."}}</p></div></header><div class="body">{{template "copy" (printf "https://%s/mailbox" .Host)}}</div></section>

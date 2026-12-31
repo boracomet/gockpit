@@ -28,3 +28,18 @@ for _ in $(seq 40); do curl -sk -o /dev/null https://127.0.0.1:8443/ && break; s
 gockpit dns add "$d" --en
 gockpit dns set "$d" panel A "$(hostname -I | tr ' ' '\n' | grep -v : | head -1)" --en
 gockpit mail add "$d" --en
+
+# Both servers stand in a private network. Rspamd shall treat them like strangers all the same, and give points by name.
+mkdir -p /etc/rspamd/override.d; echo 'local_addrs = ["127.0.0.0/8", "::1"];' > /etc/rspamd/override.d/options.inc
+cat > /etc/rspamd/rspamd.local.lua <<'E'
+for _, n in ipairs({4, 8, 12, 30}) do
+  rspamd_config['LAB_POINTS_' .. n] = {
+    callback = function(task)
+      local s = task:get_subject()
+      return not task:get_user() and s ~= nil and s:find('points' .. n .. '$') ~= nil
+    end,
+    score = n,
+  }
+end
+E
+rspamadm configtest -q && systemctl restart rspamd
