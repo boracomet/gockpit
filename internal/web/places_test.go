@@ -11,9 +11,9 @@ import (
 	"github.com/boracomet/gockpit/internal/stand"
 )
 
-type placesPage struct{ Places, Others []panel.Place }
+type placesPage struct{ Places, Others []panel.Depot }
 
-func (p person) place(name string) panel.Place {
+func (p person) place(name string) panel.Depot {
 	p.Helper()
 	var all placesPage
 	p.json("GET", "/backups/places", "", &all)
@@ -23,7 +23,7 @@ func (p person) place(name string) panel.Place {
 		}
 	}
 	p.Fatalf("there is no place %q: %+v", name, all)
-	return panel.Place{}
+	return panel.Depot{}
 }
 
 // at is the address of the newest own backup at a place.

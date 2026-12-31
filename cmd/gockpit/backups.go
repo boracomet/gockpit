@@ -35,7 +35,7 @@ type backupPage struct {
 	Backups []panel.Snap     `json:"backups"`
 	Copies  []panel.Copy     `json:"copies"`
 	Plan    panel.BackupPlan `json:"plan"`
-	Places  []panel.Place    `json:"places"`
+	Places  []panel.Depot    `json:"places"`
 	All     []panel.VaultRow `json:"all"`
 }
 
@@ -293,8 +293,8 @@ func backupWhen(c *cmd) error {
 }
 
 type placesPage struct {
-	Places []panel.Place      `json:"places"`
-	Others []panel.Place      `json:"others"`
+	Places []panel.Depot      `json:"places"`
+	Others []panel.Depot      `json:"others"`
 	Below  []panel.User       `json:"below"`
 	Copies []panel.Copy       `json:"copies"`
 	Panel  *panel.PanelBackup `json:"panel"`
@@ -341,7 +341,7 @@ func backupPlaces(c *cmd) error {
 }
 
 // placeOf finds one of the own places by its name or number.
-func (c *cmd) placeOf(name string) (p panel.Place, all placesPage, err error) {
+func (c *cmd) placeOf(name string) (p panel.Depot, all placesPage, err error) {
 	if all, err = c.places(); err != nil {
 		return p, all, err
 	}
@@ -354,7 +354,7 @@ func (c *cmd) placeOf(name string) (p panel.Place, all placesPage, err error) {
 }
 
 // fill puts what was written at the command line into a place and leaves the rest as it is.
-func (f flags) fill(p *panel.Place) error {
+func (f flags) fill(p *panel.Depot) error {
 	for name, at := range map[string]*string{"name": &p.Name, "endpoint": &p.Endpoint, "bucket": &p.Bucket, "region": &p.Region, "host": &p.Host, "path": &p.Path, "user": &p.User, "password": &p.Password, "when": &p.When} {
 		if f.on(name) {
 			*at = f.get(name)
@@ -380,7 +380,7 @@ func (f flags) fill(p *panel.Place) error {
 	return nil
 }
 
-func (f flags) place(kind string) (p panel.Place, err error) {
+func (f flags) place(kind string) (p panel.Depot, err error) {
 	p.Kind, p.Place.Kind = kind, kind
 	if err := f.fill(&p); err != nil {
 		return p, err
@@ -392,7 +392,7 @@ func (f flags) place(kind string) (p panel.Place, err error) {
 }
 
 // share reads all, none or some e-mail addresses.
-func (c *cmd) share(p *panel.Place, below []panel.User) error {
+func (c *cmd) share(p *panel.Depot, below []panel.User) error {
 	if !c.on("share") {
 		return nil
 	}

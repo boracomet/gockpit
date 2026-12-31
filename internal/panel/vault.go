@@ -106,13 +106,13 @@ func (p *Panel) Vaults(ctx context.Context, u *User) ([]VaultRow, error) {
 		}
 		return r, err
 	}, `SELECT v.id, v.account, COALESCE(v.user, 0), v.server, v.email, v.name, v.last, v.gone, COALESCE((SELECT max(at) FROM snaps WHERE vault = v.id), 0),
-		COALESCE((SELECT size FROM snaps WHERE vault = v.id AND tag NOT LIKE '%-%' ORDER BY at DESC LIMIT 1), 0), COALESCE((SELECT error FROM copies c JOIN places l ON l.id = c.place WHERE c.vault = v.id AND l.off = 0 AND error <> '' LIMIT 1), '')
+		COALESCE((SELECT size FROM snaps WHERE vault = v.id AND tag NOT LIKE '%-%' ORDER BY at DESC LIMIT 1), 0), COALESCE((SELECT error FROM copies c JOIN depots l ON l.id = c.place WHERE c.vault = v.id AND l.off = 0 AND error <> '' LIMIT 1), '')
 		FROM vaults v WHERE `+where+` ORDER BY v.gone > 0, v.account`, args...)
 }
 
 // repo is what the engine needs to know about the backups of an account at a place. The folder there is always named by
 // the account. u reads what the engine says about it.
-func (p *Panel) repo(u *User, v *Vault, pl *Place) (engine.Repo, error) {
+func (p *Panel) repo(u *User, v *Vault, pl *Depot) (engine.Repo, error) {
 	secret, err := p.Box.Open("vault:"+v.Account, v.secret)
 	r := engine.Repo{Place: pl.Place, Name: v.Account, Secret: secret}
 	r.Place.Quiet = !pl.belongsTo(u)
@@ -157,7 +157,7 @@ func (p *Panel) Snaps(ctx context.Context, u *User, v *Vault, site int64) ([]Sna
 	}
 	all, err := store.Query(ctx, p.DB, scanSnap, snapCols+where+` ORDER BY at DESC, place`, args...)
 	return slices.DeleteFunc(all, func(s Snap) bool {
-		return !slices.ContainsFunc(places, func(pl Place) bool { return pl.ID == s.Place })
+		return !slices.ContainsFunc(places, func(pl Depot) bool { return pl.ID == s.Place })
 	}), err
 }
 
@@ -180,7 +180,7 @@ func (p *Panel) Copies(ctx context.Context, u *User, v *Vault) ([]Copy, error) {
 	if err != nil {
 		return nil, err
 	}
-	places, err := p.placesOf(ctx, &t)
+	places, err := p.depotsOf(ctx, &t)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +206,7 @@ func (p *Panel) Copies(ctx context.Context, u *User, v *Vault) ([]Copy, error) {
 // again says how long to wait after each failed try.
 var again = []time.Duration{10 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour}
 
-func (p *Panel) noteCopy(ctx context.Context, v *Vault, pl *Place, err error) {
+func (p *Panel) noteCopy(ctx context.Context, v *Vault, pl *Depot, err error) {
 	ctx = context.WithoutCancel(ctx)
 	if err == nil {
 		_, _ = p.DB.ExecContext(ctx, `INSERT INTO copies (vault, place, ok, tried) VALUES (?1,?2,?3,?3) ON CONFLICT DO UPDATE SET ok = ?3, tried = ?3, tries = 0, next = 0, error = ''`, v.ID, pl.ID, p.now())
@@ -233,7 +233,7 @@ func (p *Panel) noteCopy(ctx context.Context, v *Vault, pl *Place, err error) {
 }
 
 // later puts a planned backup off for a moment, because something else is going on with the account or the place.
-func (p *Panel) later(ctx context.Context, v *Vault, places ...Place) {
+func (p *Panel) later(ctx context.Context, v *Vault, places ...Depot) {
 	for _, pl := range places {
 		_, _ = p.DB.ExecContext(context.WithoutCancel(ctx), `INSERT INTO copies (vault, place, next) VALUES (?1,?2,?3) ON CONFLICT DO UPDATE SET next = ?3`, v.ID, pl.ID, p.now()+600)
 	}
@@ -273,7 +273,7 @@ func (p *Panel) copyLock(vault, place int64) *sync.Mutex {
 func (p *Panel) lockVault(id int64) func() { return p.lock(-2_000_000_000 - id) }
 
 // save makes a backup of an account at every place given. site 0 means everything. u reads the log.
-func (p *Panel) save(ctx context.Context, u *User, user, site int64, kind string, places []Place, log func(string)) error {
+func (p *Panel) save(ctx context.Context, u *User, user, site int64, kind string, places []Depot, log func(string)) error {
 	g := p.gate(user)
 	if kind != "plan" {
 		g.RLock()
@@ -320,7 +320,7 @@ func (p *Panel) save(ctx context.Context, u *User, user, site int64, kind string
 			leave = append(leave, "sites/"+s.Dir)
 		}
 	}
-	one := func(pl *Place) (put bool, err error) {
+	one := func(pl *Depot) (put bool, err error) {
 		m := p.copyLock(v.ID, pl.ID)
 		if kind != "plan" {
 			m.Lock()
@@ -386,7 +386,7 @@ func size(n int64) string {
 }
 
 // lookAgain asks a place which backups are really there.
-func (p *Panel) lookAgain(ctx context.Context, u *User, v *Vault, pl *Place) error {
+func (p *Panel) lookAgain(ctx context.Context, u *User, v *Vault, pl *Depot) error {
 	c, err := p.Engine(ctx, v.Server)
 	if err != nil {
 		return err
@@ -455,11 +455,11 @@ func (p *Panel) MakeBackup(ctx context.Context, u *User, user, site int64) (int6
 			link += "?user=" + itoa(t.ID)
 		}
 	}
-	places, err := p.placesOf(ctx, &t)
+	places, err := p.depotsOf(ctx, &t)
 	if err != nil {
 		return 0, err
 	}
-	if places = slices.DeleteFunc(places, func(pl Place) bool { return !pl.takes(&t) }); len(places) == 0 {
+	if places = slices.DeleteFunc(places, func(pl Depot) bool { return !pl.takes(&t) }); len(places) == 0 {
 		return 0, errNoBackups
 	}
 	if _, busy := p.byHand.LoadOrStore(t.ID, true); busy {
@@ -485,7 +485,7 @@ func (p *Panel) source(ctx context.Context, u *User, vault, place int64, id stri
 	if err != nil {
 		return
 	}
-	i := slices.IndexFunc(places, func(pl Place) bool { return pl.ID == place })
+	i := slices.IndexFunc(places, func(pl Depot) bool { return pl.ID == place })
 	if i < 0 {
 		err = core.ErrNotFound
 		return
@@ -649,7 +649,7 @@ func (p *Panel) nightly(ctx context.Context) {
 	p.savePanel(ctx)
 	type due struct {
 		t      User
-		places []Place
+		places []Depot
 	}
 	const own = 1
 	var open [2]bool
@@ -677,7 +677,7 @@ func (p *Panel) nightly(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		places, err := p.placesOf(ctx, &t)
+		places, err := p.depotsOf(ctx, &t)
 		if err != nil {
 			continue
 		}

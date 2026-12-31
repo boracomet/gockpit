@@ -846,7 +846,7 @@ func (p *Panel) followCloud(ctx context.Context, m *Moving) error {
 }
 
 // tidy leaves one backup of the move. Without a place on the servers themselves, none stays.
-func (x *mover) tidy(ctx context.Context, disks []Place, kept bool) error {
+func (x *mover) tidy(ctx context.Context, disks []Depot, kept bool) error {
 	// Backups on other disks of the old server do not come along.
 	for _, pl := range disks[1:] {
 		if _, err := x.DB.ExecContext(ctx, `DELETE FROM snaps WHERE vault = ? AND place = ?`, x.v.ID, pl.ID); err != nil {
@@ -963,9 +963,9 @@ func (p *Panel) dropCopy(ctx context.Context, server int64, t *User, r *rest, lo
 }
 
 // disks are the places that every server has for itself, the usual folder first.
-func (p *Panel) disks(ctx context.Context) ([]Place, error) {
-	all, err := p.places(ctx, &User{Role: Admin})
-	all = slices.DeleteFunc(all, func(l Place) bool { return l.Kind != "local" })
+func (p *Panel) disks(ctx context.Context) ([]Depot, error) {
+	all, err := p.depots(ctx, &User{Role: Admin})
+	all = slices.DeleteFunc(all, func(l Depot) bool { return l.Kind != "local" })
 	if err == nil && len(all) == 0 {
 		err = core.ErrNotFound
 	}

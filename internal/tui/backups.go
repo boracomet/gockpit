@@ -16,7 +16,7 @@ func backups(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 	type page struct {
 		Vault   panel.Vault      `json:"vault"`
 		Backups []panel.Snap     `json:"backups"`
-		Places  []panel.Place    `json:"places"`
+		Places  []panel.Depot    `json:"places"`
 		All     []panel.VaultRow `json:"all"`
 	}
 	var own page
