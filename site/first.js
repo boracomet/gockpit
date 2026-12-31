@@ -1,0 +1,1 @@
+const root=document.documentElement,kept=e=>{try{return localStorage.getItem("gockpit-"+e)}catch{return null}};root.lang=kept("lang")||((navigator.languages||[navigator.language]).find(e=>/^(tr|en)\b/i.test(e))||"en").slice(0,2).toLowerCase(),root.dataset.theme=kept("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");

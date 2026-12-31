@@ -1,0 +1,14 @@
+{
+  "name": "gockpit-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "stills": "node stills.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "^1.57.0",
+    "three": "0.188.0"
+  }
+}
