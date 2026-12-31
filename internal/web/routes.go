@@ -467,11 +467,18 @@ func (s *Server) sites() {
 	// Every form on the pages of a site ends here. It sends only the fields it shows.
 	s.do(anyone, "/sites/:id", func(r *req) (*Done, error) {
 		task, err := r.P.EditSite(r.Request.Context(), r.U, r.id(), func(x *panel.Site) error {
-			env := x.App.Env
-			x.App.Env = nil // JSON would mix the new variables into the old ones
+			// JSON would mix new lines into the old ones, so each list is empty first and comes back when nobody sent it.
+			lists := []*map[string]string{&x.App.Env, &x.PHP.Ini, &x.Pages}
+			var old []map[string]string
+			for _, m := range lists {
+				old = append(old, *m)
+				*m = nil
+			}
 			err := r.read(x)
-			if x.App.Env == nil {
-				x.App.Env = env
+			for i, m := range lists {
+				if *m == nil {
+					*m = old[i]
+				}
 			}
 			return err
 		})
@@ -482,15 +489,16 @@ func (s *Server) sites() {
 			From   string `json:"from"`
 			To     string `json:"to"`
 			Code   int    `json:"code"`
+			Name   string `json:"name"`
 			Remove bool   `json:"remove"`
 		}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
 		_, err := r.P.EditSite(r.Request.Context(), r.U, r.id(), func(x *panel.Site) error {
-			x.Redirects = slices.DeleteFunc(x.Redirects, func(o core.Redirect) bool { return o.From == in.From })
+			x.Redirects = slices.DeleteFunc(x.Redirects, func(o core.Redirect) bool { return o.From == in.From && o.Name == in.Name })
 			if !in.Remove {
-				x.Redirects = append(x.Redirects, core.Redirect{From: in.From, To: in.To, Code: in.Code})
+				x.Redirects = append(x.Redirects, core.Redirect{From: in.From, To: in.To, Code: in.Code, Name: in.Name})
 			}
 			return nil
 		})
@@ -511,6 +519,23 @@ func (s *Server) sites() {
 			return nil, core.Bad("password", core.T("Use at least 8 characters.", "En az 8 karakter kullanın."))
 		}
 		return said("Saved.", "Kaydedildi."), r.P.SetLogin(r.Request.Context(), r.U, r.id(), in.Name, in.Password)
+	})
+	s.do(anyone, "/sites/:id/folders", func(r *req) (*Done, error) {
+		var in struct {
+			Path     string `json:"path"`
+			Name     string `json:"name"`
+			Password string `json:"password"`
+			Remove   bool   `json:"remove"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		if in.Remove {
+			in.Password = ""
+		} else if len(in.Password) < 8 {
+			return nil, core.Bad("password", core.T("Use at least 8 characters.", "En az 8 karakter kullanın."))
+		}
+		return said("Saved.", "Kaydedildi."), r.P.SetFolder(r.Request.Context(), r.U, r.id(), in.Path, in.Name, in.Password)
 	})
 	s.do(anyone, "/sites/:id/do/:what", func(r *req) (*Done, error) {
 		d := said("Restarted.", "Yeniden başlatıldı.")
@@ -1028,7 +1053,7 @@ func (s *Server) staff() {
 		return gin.H{"plans": plans, "fields": panel.Fields}, err
 	})
 	save := func(r *req) (*Done, error) {
-		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
+		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
 		if strings.HasPrefix(r.ContentType(), "application/json") {
 			if err := r.read(&pl); err != nil {
 				return nil, err

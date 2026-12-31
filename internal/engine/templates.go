@@ -47,6 +47,31 @@ limit_req_zone $binary_remote_addr zone=rate{{.S.ID}}:5m rate={{.S.Rate}}r/s;
 {{- if and .S.Cache .S.PHP.Version (eq .S.Web "nginx")}}
 fastcgi_cache_path {{.Cache}}/{{.S.ID}} levels=1:2 keys_zone=cache{{.S.ID}}:10m max_size=512m inactive=60m use_temp_path=off;
 {{- end}}
+{{- if .S.Folders}}
+map $uri $panel_door{{.S.ID}} {
+	default {{if .S.Lock}}"{{.S.Domain}}"{{else}}off{{end}};
+	{{- range .X.Folders}}
+	"~^{{.Match}}" "{{.Path}}";
+	{{- end}}
+}
+map $uri $panel_list{{.S.ID}} {
+	default {{.Etc}}/logins;
+	{{- range .X.Folders}}
+	"~^{{.Match}}" {{.File}};
+	{{- end}}
+}
+{{- end}}
+{{- define "headers"}}
+	add_header X-Content-Type-Options nosniff always;
+	add_header X-Frame-Options SAMEORIGIN always;
+	add_header Referrer-Policy strict-origin-when-cross-origin always;
+	{{- if .S.HSTS}}
+	add_header Strict-Transport-Security "max-age=31536000" always;
+	{{- end}}
+	{{- if .S.NoRobots}}
+	add_header X-Robots-Tag "noindex, nofollow" always;
+	{{- end}}
+{{- end}}
 {{- define "acme"}}
 	location ^~ /.well-known/acme-challenge/ { root {{.Acme}}; default_type text/plain; auth_basic off; }
 {{- end}}
@@ -97,12 +122,7 @@ server {
 	ssl_session_cache shared:panel:10m;
 	ssl_session_tickets off;
 
-	add_header X-Content-Type-Options nosniff always;
-	add_header X-Frame-Options SAMEORIGIN always;
-	add_header Referrer-Policy strict-origin-when-cross-origin always;
-	{{- if .S.HSTS}}
-	add_header Strict-Transport-Security "max-age=31536000" always;
-	{{- end}}
+	{{- template "headers" .}}
 
 	# A link of one customer never leads to the files of another one.
 	disable_symlinks if_not_owner from={{.Root}};
@@ -117,7 +137,10 @@ server {
 	{{- range .S.Block}}
 	deny {{.}};
 	{{- end}}
-	{{- if .S.Lock}}
+	{{- if .S.Folders}}
+	auth_basic $panel_door{{.S.ID}};
+	auth_basic_user_file $panel_list{{.S.ID}};
+	{{- else if .S.Lock}}
 	auth_basic "{{.S.Domain}}";
 	auth_basic_user_file {{.Etc}}/logins;
 	{{- end}}
@@ -134,8 +157,19 @@ server {
 	gzip_proxied any;
 	gzip_min_length 1024;
 	gzip_types text/plain text/css text/xml application/json application/javascript application/xml application/rss+xml image/svg+xml;
-	{{- range .S.Redirects}}
-	location = {{.From}} { return {{.Code}} {{.To}}; }
+	{{- if .X.Moves}}
+	set $panel_at $host$request_uri;
+	{{- range .X.Moves}}
+	if ($panel_at ~ "^{{or .Host "[^/]*"}}{{.Path}}{{.Tail}}$") { return {{.Code}} "{{.To}}{{if .Rest}}$1{{end}}"; }
+	{{- end}}
+	{{- end}}
+	{{- if .S.Hotlink}}
+	valid_referers none blocked server_names{{range .S.Friends}} {{.}}{{end}};
+	set $panel_foreign $invalid_referer$uri;
+	if ($panel_foreign ~* "^1.*\.({{.X.Media}})$") { return 403; }
+	{{- end}}
+	{{- range $code, $page := .S.Pages}}
+	error_page {{$code}} {{$page}};
 	{{- end}}
 	{{- if .S.Nginx}}
 
@@ -161,7 +195,9 @@ server {
 		proxy_buffers 8 16k;
 	}
 	{{- if not .S.PHP.Version}}
-	error_page 502 504 /.panel/down.html;
+	{{- range $code := .X.Down}}
+	error_page {{$code}} /.panel/down.html;
+	{{- end}}
 	{{- end}}
 	{{- else if .S.PHP.Version}}
 	index index.php index.html index.htm;
@@ -188,6 +224,7 @@ server {
 		fastcgi_no_cache $skip;
 		fastcgi_cache_use_stale error timeout updating http_500;
 		fastcgi_cache_lock on;
+		{{- template "headers" .}}
 		add_header X-Cache $upstream_cache_status always;
 		{{- end}}
 	}
@@ -299,6 +336,9 @@ SetEnvIf X-Forwarded-Proto https HTTPS=on
 	AllowOverride All
 	Require all granted
 </Directory>
+{{- range $code, $page := .S.Pages}}
+ErrorDocument {{$code}} {{$page}}
+{{- end}}
 <FilesMatch "^\.ht">
 	Require all denied
 </FilesMatch>

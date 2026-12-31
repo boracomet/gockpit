@@ -32,7 +32,20 @@ type Software struct {
 	Note      core.Text `json:"note"`
 	Installed bool      `json:"installed"`
 	IonCube   bool      `json:"ioncube,omitempty"`
-	Old       bool      `json:"old,omitempty"` // gets no security updates from its makers
+	Old       bool      `json:"old,omitempty"`     // gets no security updates from its makers
+	Missing   bool      `json:"missing,omitempty"` // this version of the system does not have it
+}
+
+// notEverywhere are programs that some versions of the supported systems do not have.
+var notEverywhere = map[string]string{"waf": "libnginx-mod-http-modsecurity"}
+
+func missing(ctx context.Context, name string) bool {
+	p, ok := notEverywhere[name]
+	if !ok {
+		return false
+	}
+	s, err := output(ctx, "env", "LC_ALL=C", "apt-cache", "policy", p)
+	return err == nil && (!strings.Contains(s, "Candidate: ") || strings.Contains(s, "Candidate: (none)"))
 }
 
 type packet struct {
@@ -102,7 +115,9 @@ func software(ctx context.Context) []Software {
 		out = append(out, Software{Name: "python-" + v, Group: "python", Title: "Python " + v, Installed: pythonBin(v) != "", Old: newer(v, "3.11") < 0})
 	}
 	for _, p := range packets {
-		out = append(out, Software{Name: p.name, Group: p.group, Title: p.title, Note: p.note, Installed: exists(p.program)})
+		x := Software{Name: p.name, Group: p.group, Title: p.title, Note: p.note, Installed: exists(p.program)}
+		x.Missing = !x.Installed && missing(ctx, p.name)
+		out = append(out, x)
 	}
 	return out
 }
@@ -296,6 +311,9 @@ func (e *Engine) install(ctx context.Context, name string, log func(string)) err
 		return core.ErrNotFound
 	}
 	p := packets[i]
+	if missing(ctx, name) {
+		return core.Conflict(core.Tf("%s has no package for this. A newer version of the system has it.", "%s bunun için paket sunmuyor. Sistemin daha yeni bir sürümünde var.", osRelease()["PRETTY_NAME"]))
+	}
 	if name == "openlitespeed" {
 		if err := liteSpeedSource(ctx); err != nil {
 			return err

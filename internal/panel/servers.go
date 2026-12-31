@@ -238,8 +238,8 @@ func (p *Panel) measureServer(ctx context.Context, id int64, fresh bool) error {
 		if p.DB.QueryRowContext(ctx, `SELECT id FROM users WHERE account = ? AND server = ?`, x.Name, id).Scan(&user) != nil {
 			continue
 		}
-		if _, err := p.DB.ExecContext(ctx, `INSERT INTO usage (user, disk, memory, cpu, procs, at) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT (user) DO UPDATE SET disk = ?2, memory = ?3, cpu = ?4, procs = ?5, at = ?6`,
-			user, x.Disk+boxes[user], x.Memory, x.CPU, x.Procs, p.now()); err != nil {
+		if _, err := p.DB.ExecContext(ctx, `INSERT INTO usage (user, disk, memory, cpu, procs, at, iops, io) VALUES (?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT (user) DO UPDATE SET disk = ?2, memory = ?3, cpu = ?4, procs = ?5, at = ?6, iops = ?7, io = ?8`,
+			user, x.Disk+boxes[user], x.Memory, x.CPU, x.Procs, p.now(), x.IOPS, x.IO); err != nil {
 			return err
 		}
 	}

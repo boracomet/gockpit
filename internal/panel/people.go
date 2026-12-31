@@ -59,7 +59,7 @@ func scanUser(scan func(...any) error) (u User, err error) {
 		}
 		return u, err
 	}
-	return u, json.Unmarshal([]byte(limits), &u.Limits)
+	return u, readLimits(limits, &u.Limits)
 }
 
 type querier interface {
@@ -115,7 +115,7 @@ type NewPerson struct {
 	Invite   bool   `json:"invite" form:"invite"` // they choose the password themselves, with a link from a letter
 }
 
-var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true}
+var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true}
 
 func (p *Panel) checkPassword(password, email, name string) error {
 	if v := auth.Judge(password, email, name); !v.OK {
@@ -295,6 +295,12 @@ func (p *Panel) promise(ctx context.Context, q querier, parent, except int64, ad
 		}
 		most := f.Of(r.Limits)
 		if most < 0 {
+			continue
+		}
+		if f.Key == "iops" || f.Key == "io" { // nobody uses all of it all the time, so these are not added up
+			if n := f.Of(add); n < 0 || n > most {
+				return core.Conflict(core.Text{EN: f.Title.EN + ": the reseller has " + f.Show(most, "en") + ", so a customer cannot get more.", TR: f.Title.TR + ": bayinin sınırı " + f.Show(most, "tr") + ", müşteriye bundan fazlası verilemez."})
+			}
 			continue
 		}
 		sum := f.Of(add)
@@ -510,7 +516,7 @@ func (p *Panel) applyAccount(ctx context.Context, id int64, password string) err
 	if err != nil {
 		return err
 	}
-	a := core.Account{Name: t.Account, Disk: t.Limits.Disk, RAM: t.Limits.RAM, CPU: t.Limits.CPU, Procs: t.Limits.Procs, Shell: t.Limits.Shell && t.Role != Admin, Suspended: t.Suspended, Password: password}
+	a := core.Account{Name: t.Account, Disk: t.Limits.Disk, RAM: t.Limits.RAM, CPU: t.Limits.CPU, Procs: t.Limits.Procs, IOPS: t.Limits.IOPS, IO: t.Limits.IO, Shell: t.Limits.Shell && t.Role != Admin, Suspended: t.Suspended, Password: password}
 	for _, k := range keys {
 		a.Keys = append(a.Keys, k.Key)
 	}

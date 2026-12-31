@@ -43,17 +43,23 @@ type Site struct {
 	App   App    `json:"app"`
 	Proxy string `json:"proxy,omitempty"`
 
-	Cert       string     `json:"cert"` // self, acme or own
-	ForceHTTPS bool       `json:"force_https"`
-	HSTS       bool       `json:"hsts,omitempty"`
-	Redirects  []Redirect `json:"redirects,omitempty"`
-	Lock       []Login    `json:"lock,omitempty"` // a password in front of the whole site
-	Block      []string   `json:"block,omitempty"`
-	WAF        bool       `json:"waf,omitempty"`
-	Cache      bool       `json:"cache,omitempty"`
-	Rate       int        `json:"rate,omitempty"`  // requests a second and visitor, 0 = no limit
-	Nginx      string     `json:"nginx,omitempty"` // extra lines, written by administrators only
-	Git        Git        `json:"git"`
+	Cert       string            `json:"cert"` // self, acme or own
+	ForceHTTPS bool              `json:"force_https"`
+	HSTS       bool              `json:"hsts,omitempty"`
+	Redirects  []Redirect        `json:"redirects,omitempty"`
+	Lock       []Login           `json:"lock,omitempty"`    // a password in front of the whole site
+	Folders    []Folder          `json:"folders,omitempty"` // a password in front of single folders
+	Block      []string          `json:"block,omitempty"`
+	Main       string            `json:"main,omitempty"`    // www or bare: everybody is sent to this form of the domain
+	Hotlink    bool              `json:"hotlink,omitempty"` // other websites may not show the pictures and files of this one
+	Friends    []string          `json:"friends,omitempty"` // …apart from these
+	NoRobots   bool              `json:"no_robots,omitempty"`
+	Pages      map[string]string `json:"pages,omitempty"` // 404 → /404.html
+	WAF        bool              `json:"waf,omitempty"`
+	Cache      bool              `json:"cache,omitempty"`
+	Rate       int               `json:"rate,omitempty"`  // requests a second and visitor, 0 = no limit
+	Nginx      string            `json:"nginx,omitempty"` // extra lines, written by administrators only
+	Git        Git               `json:"git"`
 }
 
 type PHP struct {
@@ -66,6 +72,9 @@ type PHP struct {
 	IonCube  bool   `json:"ioncube,omitempty"`
 	Exec     bool   `json:"exec,omitempty"` // may start other programs
 	Errors   bool   `json:"errors,omitempty"`
+
+	Ini     map[string]string `json:"ini,omitempty"`     // any other setting of PHP
+	Without []string          `json:"without,omitempty"` // extensions that stay off
 }
 
 type App struct {
@@ -77,10 +86,18 @@ type App struct {
 	Stopped bool              `json:"stopped,omitempty"`
 }
 
+// Redirect sends visitors on. With a * at the end From means everything below it; a * at the end of To takes the rest of
+// the address along.
 type Redirect struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	Code int    `json:"code"`
+	Name string `json:"name,omitempty"` // only for this name of the site
+}
+
+type Folder struct {
+	Path   string  `json:"path"`
+	Logins []Login `json:"logins"`
 }
 
 type Login struct {
@@ -100,6 +117,8 @@ type Limits struct {
 	RAM       int  `json:"ram" form:"ram"`   // MB
 	CPU       int  `json:"cpu" form:"cpu"`   // percent of one core
 	Procs     int  `json:"procs" form:"procs"`
+	IOPS      int  `json:"iops" form:"iops"` // reads a second, and as many writes
+	IO        int  `json:"io" form:"io"`     // MB a second read, and as many written
 	Databases int  `json:"databases" form:"databases"`
 	Mailboxes int  `json:"mailboxes" form:"mailboxes"`
 	FTP       int  `json:"ftp" form:"ftp"`
@@ -118,6 +137,8 @@ type Account struct {
 	RAM       int      `json:"ram"`
 	CPU       int      `json:"cpu"`
 	Procs     int      `json:"procs"`
+	IOPS      int      `json:"iops"`
+	IO        int      `json:"io"` // MB a second
 	Shell     bool     `json:"shell"`
 	Password  string   `json:"password,omitempty"` // only when it changes
 	Keys      []string `json:"keys,omitempty"`
@@ -178,7 +199,7 @@ type CertInfo struct {
 }
 
 // Names are all the names a site answers to.
-func (s *Site) Names() []string { return append([]string{s.Domain}, s.Aliases...) }
+func (s Site) Names() []string { return append([]string{s.Domain}, s.Aliases...) }
 
 // Apache tells whether the site has an Apache of its own.
 func (s *Site) Apache() bool { return s.Kind == KindPHP && s.Web == "apache" }
@@ -256,8 +277,21 @@ func (s *Site) Clean() (err error) {
 	if !slices.Contains([]string{"self", "acme", "own"}, s.Cert) {
 		s.Cert = "self"
 	}
+	if len(s.Redirects) > 500 {
+		return Bad("redirects", T("A site can have at most 500 redirects.", "Bir sitenin en fazla 500 yönlendirmesi olabilir."))
+	}
 	for i, r := range s.Redirects {
-		if !strings.HasPrefix(r.From, "/") || strings.ContainsAny(r.From, " \"'`;{}$\\<>*") || len(r.From) > 500 {
+		if r.Name != "" && !slices.Contains(s.Names(), r.Name) {
+			return Bad("name", Tf("%s is not a name of this site.", "%s bu sitenin bir adı değil.", r.Name))
+		}
+		r.From, r.To = strings.TrimSpace(r.From), strings.TrimSpace(r.To)
+		from, below := strings.CutSuffix(r.From, "*")
+		to, rest := strings.CutSuffix(r.To, "*")
+		if below && !strings.HasSuffix(from, "/") || rest && (!below || !strings.HasSuffix(to, "/")) {
+			return Bad("redirects", T("The * stands at the end after a /, as in /old/* to /new/*.", "* en sonda, bir / işaretinden sonra durur; /eski/* → /yeni/* gibi."))
+		}
+		r.From, r.To = from, to
+		if !strings.HasPrefix(r.From, "/") || strings.HasPrefix(r.From, "//") || strings.ContainsAny(r.From, " \"'`;{}$\\<>*") || len(r.From) > 500 {
 			return Bad("redirects", Tf("%q must start with / and have no spaces.", "%q / ile başlamalı ve boşluk içermemeli.", r.From))
 		}
 		if strings.HasPrefix(r.To, "/") {
@@ -267,18 +301,22 @@ func (s *Site) Clean() (err error) {
 		} else if r.To, err = Target("redirects", r.To); err != nil {
 			return err
 		}
+		if below {
+			r.From += "*"
+		}
+		if rest {
+			r.To += "*"
+		}
 		if r.Code != 302 {
 			r.Code = 301
 		}
 		s.Redirects[i] = r
 	}
-	for _, l := range s.Lock {
-		if err := LoginName("lock", l.Name); err != nil {
-			return err
-		}
-		if !strings.HasPrefix(l.Hash, "$") || strings.ContainsAny(l.Hash, ":\n\r ") {
-			return Bad("lock", T("This password cannot be used.", "Bu parola kullanılamaz."))
-		}
+	if err := logins(s.Lock); err != nil {
+		return err
+	}
+	if err := s.extras(); err != nil {
+		return err
 	}
 	for i, n := range s.Block {
 		if s.Block[i], err = Net("block", n); err != nil {
@@ -303,6 +341,9 @@ func within(v *int, or, low, high int) {
 
 func (p *PHP) clean() error {
 	if err := VersionNumber(p.Version); err != nil {
+		return err
+	}
+	if err := p.extras(); err != nil {
 		return err
 	}
 	within(&p.Memory, 256, 32, 8192)

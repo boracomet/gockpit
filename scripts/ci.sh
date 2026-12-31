@@ -11,7 +11,7 @@ if [ "$1" != real ]; then
 	GOOS=linux go vet ./... & b=$!
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./... & c=$!
 	go test -race -timeout 10m ./... & d=$!
-	for p in $a $b $c $d; do wait $p; done
+	bad=0; for p in $a $b $c $d; do wait $p || bad=1; done; [ $bad = 0 ] # all of them get to finish, so that one run shows everything
 	for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o dist/gockpit-linux-$arch ./cmd/gockpit; done
 	echo "all good"
 	exit
@@ -20,8 +20,22 @@ shift
 bad=0
 for system in "$@"; do
 	name=gkci-$(echo "$system" | tr -cd 'a-z0-9')
-	docker rm -f "$name" >/dev/null 2>&1 || true
+	docker rm -f "$name" "$name-more" >/dev/null 2>&1 || true
+	docker volume rm "$name-home" >/dev/null 2>&1 || true
+	# Two servers beside each other: one gets everything, the other the disk limits and the settings behind each web server.
 	scripts/lab/up.sh "$name" "$system"
-	if docker exec "$name" bash /root/lab/check.sh >"dist/$name.log" 2>&1; then echo "$system: all good"; docker rm -f "$name" >/dev/null; else bad=1; echo "$system: see dist/$name.log"; grep '^BAD' "dist/$name.log" | cut -c1-300; fi
+	scripts/lab/up.sh "$name-more" "$system" -v "$name-home:/home"
+	docker exec "$name" bash /root/lab/check.sh >"dist/$name.log" 2>&1 & a=$!
+	docker exec "$name-more" bash -c 'bash /root/lab/disk.sh; a=$?; bash /root/lab/visitors.sh nginx apache openlitespeed && exit $a' >"dist/$name-more.log" 2>&1 & b=$!
+	for x in "$name $a" "$name-more $b"; do
+		n=${x% *}
+		if wait "${x#* }"; then
+			echo "$system: all good, $(grep -c '^ok' "dist/$n.log") checks"
+			docker rm -f "$n" >/dev/null
+			[ "$n" = "$name" ] || docker volume rm "$name-home" >/dev/null
+		else
+			bad=1; echo "$system: see dist/$n.log"; grep '^BAD' "dist/$n.log" | cut -c1-300
+		fi
+	done
 done
 exit $bad

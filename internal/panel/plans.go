@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/store"
@@ -27,6 +29,8 @@ var Fields = []Field{
 	{"ram", core.T("Memory", "Bellek (RAM)"), core.T("All programs of the customer together", "Müşterinin bütün programları toplamı"), "MB", 1024, func(l *core.Limits) *int { return &l.RAM }},
 	{"cpu", core.T("Processor", "İşlemci"), core.T("100 is one whole core", "100, tam bir çekirdektir"), "%", 100, func(l *core.Limits) *int { return &l.CPU }},
 	{"procs", core.T("Processes", "Süreç"), core.T("Programs running at once", "Aynı anda çalışan program"), "", 200, func(l *core.Limits) *int { return &l.Procs }},
+	{"iops", core.T("Disk operations", "Disk işlemi"), core.T("Reads and writes a second. 1000 is enough for most sites", "Saniyede okuma ve yazma sayısı. Çoğu siteye 1000 yeter"), "IOPS", 1000, func(l *core.Limits) *int { return &l.IOPS }},
+	{"io", core.T("Disk speed", "Disk hızı"), core.T("Own programs and files. The shared database server does not count", "Kendi programları ve dosyaları. Ortak veritabanı sunucusu buna girmez"), "MB/s", 50, func(l *core.Limits) *int { return &l.IO }},
 	{"databases", core.T("Databases", "Veritabanı"), core.Text{}, "", 10, func(l *core.Limits) *int { return &l.Databases }},
 	{"mailboxes", core.T("Mailboxes", "E-posta kutusu"), core.Text{}, "", 20, func(l *core.Limits) *int { return &l.Mailboxes }},
 	{"ftp", core.T("FTP accounts", "FTP hesabı"), core.Text{}, "", 5, func(l *core.Limits) *int { return &l.FTP }},
@@ -36,6 +40,29 @@ var Fields = []Field{
 }
 
 func (f Field) Of(l core.Limits) int { return *f.at(&l) }
+
+func (f Field) Set(l *core.Limits, n int) { *f.at(l) = n }
+
+// Read understands what people type at a command line: 500, 10G, 512M, off.
+func (f Field) Read(s string) (int, error) {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	if s == "" || s == "OFF" || s == "-1" {
+		return -1, nil
+	}
+	times := 1.0
+	if f.Unit == "MB" {
+		s = strings.TrimSuffix(s, "B")
+		if v, ok := strings.CutSuffix(s, "G"); ok {
+			s, times = v, 1024
+		}
+		s = strings.TrimSuffix(s, "M")
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || n < 0 || n > 1e8 {
+		return 0, core.Bad(f.Key, core.T("Write a number, 10G or 512M for sizes, or off for no limit.", "Bir sayı yazın. Boyutlar için 10G ya da 512M, sınırsız için off."))
+	}
+	return int(n * times), nil
+}
 
 // Show writes a number the way people read it.
 func (f Field) Show(n int, locale string) string {
@@ -68,7 +95,13 @@ func scanPlan(scan func(...any) error) (pl Plan, err error) {
 		}
 		return pl, err
 	}
-	return pl, json.Unmarshal([]byte(l), &pl.Limits)
+	return pl, readLimits(l, &pl.Limits)
+}
+
+// readLimits reads what the database kept. Limits that did not exist yet when it was written are open.
+func readLimits(raw string, l *core.Limits) error {
+	l.IOPS, l.IO = -1, -1
+	return json.Unmarshal([]byte(raw), l)
 }
 
 const planCols = `id, owner, role, name, limits, (SELECT count(*) FROM users WHERE plan = plans.id)`
@@ -126,6 +159,12 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	}
 	if n := pl.Limits.Procs; n >= 0 && n < 20 {
 		return 0, core.Bad("procs", core.T("A site needs at least 20 processes.", "Bir site en az 20 sürece ihtiyaç duyar."))
+	}
+	if n := pl.Limits.IOPS; n >= 0 && n < 50 {
+		return 0, core.Bad("iops", core.T("Give at least 50 operations a second. With fewer, pages hardly open.", "Saniyede en az 50 işlem verin. Daha azında sayfalar zor açılır."))
+	}
+	if pl.Limits.IO == 0 {
+		return 0, core.Bad("io", core.T("Give at least 1 MB/s.", "En az 1 MB/s verin."))
 	}
 	raw, err := json.Marshal(pl.Limits)
 	if err != nil {
@@ -221,14 +260,14 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 	var domains, dbs, boxes, ftp, cron, customers int
 	var disk, memory int64
 	var cpu float64
-	var procs int
+	var procs, iops, io int
 	err := p.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sites WHERE user `+who+`), (SELECT count(*) FROM databases WHERE user `+who+`), (SELECT count(*) FROM mailboxes WHERE user `+who+`), (SELECT count(*) FROM ftp WHERE user `+who+`),
 		(SELECT count(*) FROM jobs WHERE user `+who+`), (SELECT count(*) FROM users WHERE parent = ?1), (SELECT COALESCE(sum(disk),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(memory),0) FROM usage WHERE user `+who+`),
-		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`)`, u.ID).Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs)
+		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`)`, u.ID).Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io)
 	if err != nil {
 		return nil, err
 	}
-	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs}
+	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6}
 	out := []Share{}
 	for _, f := range Fields {
 		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller {

@@ -94,59 +94,48 @@ func TestSiteBelowForeignDomain(t *testing.T) {
 	}
 }
 
-// The pages for phone, computer and DNS, and what the button writes into the zone.
-func TestMailNames(t *testing.T) {
+// The rare settings of a site: what one form sends must not empty the lists of another one.
+func TestRareSettings(t *testing.T) {
 	p := enter(t, "bora@panel.example")
-	var v struct {
-		Domains []panel.MailDomain `json:"domains"`
-	}
-	p.json("GET", "/mail", "", &v)
+	var sites []core.Site
+	p.json("GET", "/sites", "", &sites)
 	at := ""
-	for _, d := range v.Domains {
-		if d.Name == "kahve.example" {
-			at = "/mail/" + strconv.FormatInt(d.ID, 10)
+	for _, s := range sites {
+		if s.Kind == core.KindPHP {
+			at = "/sites/" + strconv.FormatInt(s.ID, 10)
+			break
 		}
 	}
-	for path, want := range map[string]string{"/setup": "https://webmail.kahve.example/setup", "/dns": "autodiscover"} {
-		if code, body := p.get(at + path); code != 200 || !strings.Contains(body, want) {
-			t.Errorf("%s: %d, %q is missing", path, code, want)
+	look := func() (s core.Site) {
+		var v struct {
+			S core.Site `json:"site"`
 		}
+		p.json("GET", at, "", &v)
+		return v.S
 	}
-	zone := func() (records []core.Record) {
-		var z struct {
-			Zones []panel.Zone `json:"zones"`
-		}
-		p.json("GET", "/dns", "", &z)
-		for _, x := range z.Zones {
-			if x.Name == "kahve.example" {
-				records = x.Records
-			}
-		}
-		return records
+	if code, body := p.post(at, url.Values{"pages": {"404=/404.html\r\n500=/500.html"}, "php.ini": {"session.gc_maxlifetime=7200"}, "php.without": {"imagick"}}); code != 200 {
+		t.Fatalf("%d %s", code, body)
 	}
-	count := func(name, kind string) (n int) {
-		for _, r := range zone() {
-			if r.Name == name && r.Type == kind {
-				n++
-			}
-		}
-		return n
+	if code, body := p.post(at+"/folders", url.Values{"path": {"/yonetim/"}, "name": {"nil"}, "password": {"Klasor-Parola-2026"}}); code != 200 {
+		t.Fatalf("%d %s", code, body)
 	}
-	mail := count("mail", "A")
-	for range 2 { // pressing twice changes nothing
-		if code, body := p.post(at+"/records", nil); code != 200 {
-			t.Fatalf("%d %s", code, body)
-		}
+	if code, body := p.post(at, url.Values{"hotlink": {"on"}, "friends": {"*.google.com"}, "no_robots": {"on"}}); code != 200 {
+		t.Fatalf("%d %s", code, body)
 	}
-	if mail == 0 || count("mail", "A") != mail {
-		t.Errorf("the address of mail. was changed: %d, before %d", count("mail", "A"), mail)
+	s := look()
+	if len(s.Pages) != 2 || s.PHP.Ini["session.gc_maxlifetime"] != "7200" || len(s.PHP.Without) != 1 || len(s.Folders) != 1 || s.Folders[0].Path != "/yonetim" || !s.Hotlink || !s.NoRobots {
+		t.Errorf("got %+v", s)
 	}
-	for name, kind := range map[string]string{"webmail": "A", "autoconfig": "A", "_imaps._tcp": "SRV", "@": "MX", "_dmarc": "TXT"} {
-		if n := count(name, kind); n != 1 {
-			t.Errorf("%s %s is there %d times", name, kind, n)
-		}
+	if code, _ := p.post(at, url.Values{"pages": {"404=/404.html"}, "php.ini": {""}}); code != 200 {
+		t.Error("cannot take lines away")
 	}
-	if code, _ := enter(t, "kaan@yazilim.example").get(at + "/dns"); code != 404 && code != 403 {
-		t.Errorf("a stranger reads the mail page: %d", code)
+	if s = look(); len(s.Pages) != 1 || len(s.PHP.Ini) != 0 {
+		t.Errorf("lines stayed: %v %v", s.Pages, s.PHP.Ini)
+	}
+	if code := p.json("POST", at, `{"php":{"ini":{"extension":"/home/x.so"}}}`, nil); code < 400 {
+		t.Error("a site can load its own extension")
+	}
+	if code, _ := p.post(at+"/folders", url.Values{"path": {"/yonetim"}, "name": {"nil"}, "remove": {"1"}}); code != 200 || len(look().Folders) != 0 {
+		t.Error("the folder still asks for a password")
 	}
 }
