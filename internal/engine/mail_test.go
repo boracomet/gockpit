@@ -40,3 +40,11 @@ func TestOwnNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceWhy(t *testing.T) {
+	for _, s := range serviceNames {
+		if unit := s[0] + ".service"; (unit == doorPHP || unit == doorWeb) != strings.Contains(serviceWhy(s[0]).EN, "in the browser") {
+			t.Errorf("%s: %s", s[0], serviceWhy(s[0]).EN)
+		}
+	}
+}
