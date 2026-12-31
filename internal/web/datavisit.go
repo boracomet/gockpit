@@ -31,8 +31,8 @@ const (
 	visitLife   = 12 * time.Hour
 )
 
-type visit struct {
-	panel.Visit
+type dataVisit struct {
+	panel.DataVisit
 	path   string // stands in the address, opens nothing
 	key    string // the hash of the cookie, "" while the ticket waits
 	user   int64
@@ -40,14 +40,14 @@ type visit struct {
 	opened time.Time
 }
 
-type visits struct {
+type dataVisits struct {
 	sync.Mutex
-	open    map[string]*visit // by path
-	tickets map[string]*visit // by the hash of the ticket
+	open    map[string]*dataVisit // by path
+	tickets map[string]*dataVisit // by the hash of the ticket
 }
 
 // addVisit remembers a visit and returns its ticket.
-func (s *Server) addVisit(v *visit) string {
+func (s *Server) addVisit(v *dataVisit) string {
 	ticket := core.Secret(32)
 	s.visits.Lock()
 	defer s.visits.Unlock()
@@ -75,7 +75,7 @@ func (s *Server) openVisit(r *req) error {
 	if err != nil {
 		return err
 	}
-	v := &visit{Visit: o, path: core.Secret(24), user: r.U.ID, local: ctx.Value(rootKey{}) != nil, opened: time.Now()}
+	v := &dataVisit{DataVisit: o, path: core.Secret(24), user: r.U.ID, local: ctx.Value(rootKey{}) != nil, opened: time.Now()}
 	host := s.address(r.Context)
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -126,7 +126,7 @@ func (s *Server) Tools(port int) http.Handler {
 }
 
 // visitor tells whether the person who opened a visit is still signed in.
-func (s *Server) visitor(c *gin.Context, v *visit) bool {
+func (s *Server) visitor(c *gin.Context, v *dataVisit) bool {
 	if v.local {
 		return true
 	}
@@ -221,13 +221,13 @@ func toolHeaders(h http.Header, base string) {
 	}
 }
 
-func (s *Server) endVisit(ctx context.Context, v *visit) {
+func (s *Server) endVisit(ctx context.Context, v *dataVisit) {
 	s.visits.Lock()
 	_, there := s.visits.open[v.path]
 	delete(s.visits.open, v.path)
 	s.visits.Unlock()
 	if there {
-		s.P.CloseVisit(ctx, v.Visit)
+		s.P.CloseVisit(ctx, v.DataVisit)
 	}
 }
 

@@ -16,7 +16,7 @@ import (
 )
 
 // Programs to look into a database: phpMyAdmin and Adminer. They lie on the disk and do nothing until somebody opens a
-// database with one of them (see visit.go).
+// database with one of them (see datavisit.go).
 
 //go:embed tools/adminer.php
 var adminerStart string
@@ -164,7 +164,7 @@ func unpackAdminer(ctx context.Context, files []string, dir string) error {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, 1<<20))
-	return errors.Join(err, os.WriteFile(dir+"/mongo.php", b, 0o644), copyFile(files[0], dir+"/adminer.php"), writeStart("adminer", dir))
+	return errors.Join(err, os.WriteFile(dir+"/mongo.php", b, 0o644), copyTool(files[0], dir+"/adminer.php"), writeStart("adminer", dir))
 }
 
 // unzipTo unpacks plain files and nothing else.
@@ -205,7 +205,7 @@ func unzipTo(file, dir string) error {
 	return nil
 }
 
-func copyFile(a, b string) error {
+func copyTool(a, b string) error {
 	raw, err := os.ReadFile(a)
 	if err != nil {
 		return err

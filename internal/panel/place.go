@@ -24,8 +24,8 @@ const (
 	fileUndo  = "database.old"
 )
 
-// Place is where the panel in this folder keeps its data: the address of a PostgreSQL database, or "" for the file.
-func Place(dir string) (string, error) {
+// DataPlace is where the panel in this folder keeps its data: the address of a PostgreSQL database, or "" for the file.
+func DataPlace(dir string) (string, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, filePlace))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
@@ -85,7 +85,7 @@ var errUsed = core.Conflict(core.T("This database already holds a panel. Use an 
 
 // ChoosePlace sets the database of a panel that was never started.
 func ChoosePlace(ctx context.Context, dir, place string) error {
-	now, err := Place(dir)
+	now, err := DataPlace(dir)
 	if err != nil || now == place {
 		return err
 	}
@@ -105,7 +105,7 @@ func away(err error) error {
 // Move brings the data of a panel that does not run into another database and lets the panel use that one. Nothing is
 // deleted: the return value is the file with the copy that was made first. FinishMove or UndoMove comes afterwards.
 func Move(ctx context.Context, dir, to string, replace bool, now time.Time) (copied string, err error) {
-	from, err := Place(dir)
+	from, err := DataPlace(dir)
 	if err != nil {
 		return "", err
 	}
@@ -172,7 +172,7 @@ func moveOver(ctx context.Context, old *sql.DB, dir, to string, replace bool, be
 
 // FinishMove clears up after the panel has started from its new database. The dated copy stays.
 func FinishMove(dir string) error {
-	place, err := Place(dir)
+	place, err := DataPlace(dir)
 	if err != nil {
 		return err
 	}
@@ -210,7 +210,7 @@ const fileAside = "update.old.db"
 
 // KeepAside copies the data in PostgreSQL into a file before a new version of the program changes it.
 func KeepAside(ctx context.Context, dir string) error {
-	place, err := Place(dir)
+	place, err := DataPlace(dir)
 	if err != nil || place == "" {
 		return err
 	}
@@ -228,7 +228,7 @@ func KeepAside(ctx context.Context, dir string) error {
 // BringBack puts that copy into PostgreSQL again. The tables start from nothing, because a newer version may have
 // changed them.
 func BringBack(ctx context.Context, dir string) error {
-	place, err := Place(dir)
+	place, err := DataPlace(dir)
 	if err != nil || place == "" {
 		return err
 	}

@@ -909,8 +909,8 @@ func databaseRemove(c *cmd) error {
 	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/remove", map[string]string{"confirm": d.Name}))
 }
 
-// forWhom is the number of the person named with --user, 0 for oneself.
-func (c *cmd) forWhom() (int64, error) {
+// dataFor is the number of the person named with --user, 0 for oneself.
+func (c *cmd) dataFor() (int64, error) {
 	if who := c.get("user"); who != "" {
 		p, err := c.person(who)
 		return p.ID, err
@@ -919,7 +919,7 @@ func (c *cmd) forWhom() (int64, error) {
 }
 
 func cache(c *cmd) error {
-	who, err := c.forWhom()
+	who, err := c.dataFor()
 	if err != nil {
 		return err
 	}
@@ -963,7 +963,7 @@ func cacheOn(c *cmd) error {
 func cacheOff(c *cmd) error { return setCache(c, 0) }
 
 func setCache(c *cmd, mb int) error {
-	who, err := c.forWhom()
+	who, err := c.dataFor()
 	if err != nil {
 		return err
 	}

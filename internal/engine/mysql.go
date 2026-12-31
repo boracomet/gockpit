@@ -131,7 +131,7 @@ max_connections = 200
 `, 0o644); err != nil {
 		return err
 	}
-	bin, as := ownBin(name, "mysqld"), []string{"-u", ownUser(name), "--"}
+	bin, as := ownBin(name, "mysqld"), []string{"-u", dbUser(name), "--"}
 	if err := (cmd{name: "runuser", args: append(as, bin, "--defaults-file="+conf, "--initialize-insecure"), dir: "/"}).run(ctx); err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ max_connections = 200
 	client := func(q string) error {
 		return cmd{name: ownBin(name, "mysql"), args: []string{"--no-defaults", "--user=root", "--socket=" + sock}, in: strings.NewReader(q)}.run(ctx)
 	}
-	if err := aside(ctx, ownUser(name), []string{bin, "--defaults-file=" + conf, "--skip-networking", "--socket=" + sock, "--pid-file=" + ownData(name) + "/first.pid"},
+	if err := aside(ctx, dbUser(name), []string{bin, "--defaults-file=" + conf, "--skip-networking", "--socket=" + sock, "--pid-file=" + ownData(name) + "/first.pid"},
 		func() error { return client("SELECT 1;") },
 		func() error { return client("ALTER USER 'root'@'localhost' IDENTIFIED BY '" + pw + "';") }); err != nil {
 		return err
@@ -159,8 +159,8 @@ Description=`+title+`
 After=network.target
 
 [Service]
-User=`+ownUser(name)+`
-Group=`+ownUser(name)+`
+User=`+dbUser(name)+`
+Group=`+dbUser(name)+`
 ExecStart=`+start+`
 Restart=on-failure
 RestartSec=2

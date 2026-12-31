@@ -58,7 +58,7 @@ var makers = map[string]maker{}
 func ownDir(name string) string       { return brand.Opt + "/" + name }
 func ownBin(name, prog string) string { return ownDir(name) + "/current/bin/" + prog }
 func ownUnit(name string) string      { return brand.Bin + "-" + name + ".service" }
-func ownUser(name string) string      { return brand.Bin + "-" + name }
+func dbUser(name string) string       { return brand.Bin + "-" + name }
 func ownData(name string) string      { return "/var/lib/" + brand.Bin + "-" + name }
 func ownRun(name string) string       { return "/run/" + brand.Bin + "-" + name }
 func ownEtc(name string) string       { return brand.Etc + "/" + name }
@@ -78,7 +78,7 @@ func (m maker) install(e *Engine, ctx context.Context, log func(string)) error {
 		return core.Conflict(t)
 	}
 	first := ownVersion(m.name) == ""
-	if first && m.port != 0 && listens(m.port) {
+	if first && m.port != 0 && dbListens(m.port) {
 		return core.Conflict(core.Tf("Another program already uses port %d on this server.", "Bu sunucuda %d portunu zaten başka bir program kullanıyor.", m.port))
 	}
 	f, err := m.find(ctx)
@@ -131,12 +131,12 @@ func (m maker) install(e *Engine, ctx context.Context, log func(string)) error {
 
 func (m maker) first(ctx context.Context, version string, log func(string)) error {
 	log("› " + m.title + " " + version)
-	if _, err := user.Lookup(ownUser(m.name)); err != nil {
-		if err := run(ctx, "useradd", "--system", "--user-group", "--home-dir", ownData(m.name), "--no-create-home", "--shell", "/usr/sbin/nologin", ownUser(m.name)); err != nil {
+	if _, err := user.Lookup(dbUser(m.name)); err != nil {
+		if err := run(ctx, "useradd", "--system", "--user-group", "--home-dir", ownData(m.name), "--no-create-home", "--shell", "/usr/sbin/nologin", dbUser(m.name)); err != nil {
 			return err
 		}
 	}
-	if err := run(ctx, "install", "-d", "-o", ownUser(m.name), "-g", ownUser(m.name), "-m", "0700", ownData(m.name)); err != nil {
+	if err := run(ctx, "install", "-d", "-o", dbUser(m.name), "-g", dbUser(m.name), "-m", "0700", ownData(m.name)); err != nil {
 		return err
 	}
 	if err := link(ownDir(m.name)+"/current", version); err != nil {
@@ -216,7 +216,7 @@ func (m maker) remove(ctx context.Context) error {
 	return systemctl(ctx, "daemon-reload")
 }
 
-func listens(port int) bool {
+func dbListens(port int) bool {
 	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), time.Second)
 	if err != nil {
 		return false

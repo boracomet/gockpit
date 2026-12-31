@@ -36,7 +36,7 @@ type toolVisit struct {
 	params        map[string]string
 }
 
-var visits = struct {
+var dataVisits = struct {
 	sync.Mutex
 	in map[string]*toolVisit
 }{in: map[string]*toolVisit{}}
@@ -57,7 +57,7 @@ type openVisit struct {
 	Locale string `json:"locale"`
 }
 
-func (e *Engine) visits() {
+func (e *Engine) dataVisits() {
 	add(e, "visit.open", func(ctx context.Context, in openVisit, _ func(string)) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
@@ -91,14 +91,14 @@ func beginVisit(ctx context.Context, in openVisit) (*toolVisit, error) {
 	}
 	v := &toolVisit{id: core.Secret(24), tool: in.Tool, dir: ownDir(in.Tool) + "/" + ownVersion(in.Tool), db: in.Database, uid: uid, began: time.Now(), used: time.Now()}
 	oldest := func() (id string) {
-		visits.Lock()
-		defer visits.Unlock()
+		dataVisits.Lock()
+		defer dataVisits.Unlock()
 		n := 0
-		for _, o := range visits.in {
+		for _, o := range dataVisits.in {
 			if o.db.Account != in.Account {
 				continue
 			}
-			if n++; id == "" || o.used.Before(visits.in[id].used) {
+			if n++; id == "" || o.used.Before(dataVisits.in[id].used) {
 				id = o.id
 			}
 		}
@@ -125,9 +125,9 @@ func beginVisit(ctx context.Context, in openVisit) (*toolVisit, error) {
 		v.end(ctx)
 		return nil, err
 	}
-	visits.Lock()
-	visits.in[v.id] = v
-	visits.Unlock()
+	dataVisits.Lock()
+	dataVisits.in[v.id] = v
+	dataVisits.Unlock()
 	return v, nil
 }
 
@@ -196,14 +196,14 @@ func (v *toolVisit) end(ctx context.Context) {
 // endVisits ends the visits that which picks.
 func endVisits(ctx context.Context, which func(*toolVisit) bool) {
 	var over []*toolVisit
-	visits.Lock()
-	for id, v := range visits.in {
+	dataVisits.Lock()
+	for id, v := range dataVisits.in {
 		if which(v) {
 			over = append(over, v)
-			delete(visits.in, id)
+			delete(dataVisits.in, id)
 		}
 	}
-	visits.Unlock()
+	dataVisits.Unlock()
 	for _, v := range over {
 		v.end(ctx)
 	}
@@ -238,12 +238,12 @@ var (
 
 // serveVisit answers a request the panel passed on. X-Base is the address of the visit at the panel.
 func (e *Engine) serveVisit(w http.ResponseWriter, r *http.Request) {
-	visits.Lock()
-	v := visits.in[r.PathValue("id")]
+	dataVisits.Lock()
+	v := dataVisits.in[r.PathValue("id")]
 	if v != nil {
 		v.used = time.Now()
 	}
-	visits.Unlock()
+	dataVisits.Unlock()
 	base := r.Header.Get("X-Base")
 	if v == nil {
 		fail(w, visitOver)

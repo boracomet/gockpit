@@ -187,7 +187,7 @@ setParameter:
 	// which nobody else can enter.
 	sock, pw := ownData(name)+"/first.sock", core.Secret(30)
 	at := options.Client().ApplyURI("mongodb://" + url.PathEscape(sock)).SetDirect(true)
-	if err := aside(ctx, ownUser(name), []string{bin, "--dbpath", ownData(name), "--bind_ip", sock, "--port", "27018", "--setParameter", "diagnosticDataCollectionEnabled=false"},
+	if err := aside(ctx, dbUser(name), []string{bin, "--dbpath", ownData(name), "--bind_ip", sock, "--port", "27018", "--setParameter", "diagnosticDataCollectionEnabled=false"},
 		func() error { return mongoDo(ctx, at, func(*mongo.Client) error { return nil }) },
 		func() error {
 			return mongoDo(ctx, at, func(c *mongo.Client) error {

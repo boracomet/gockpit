@@ -15,7 +15,7 @@ import (
 var side *httptest.Server // where the tools answer
 
 // at leads an address of a tool to the test server, whatever host and port stand in it.
-func at(t *testing.T, to string) string {
+func dataAt(t *testing.T, to string) string {
 	t.Helper()
 	u, err := url.Parse(to)
 	if err != nil || u.Scheme != "https" || u.Port() != strconv.Itoa(core.ToolPort(8443)) {
@@ -33,7 +33,7 @@ func (p person) ticket(id int64) string {
 	if code := p.json("POST", "/databases/"+strconv.FormatInt(id, 10)+"/open", "", &d); code != 200 || !d.OK {
 		p.Fatalf("cannot open database %d: %d", id, code)
 	}
-	return at(p.T, d.Data.URL)
+	return dataAt(p.T, d.Data.URL)
 }
 
 // look asks without following.

@@ -74,7 +74,7 @@ type ServiceState struct {
 }
 
 var serviceNames = [][2]string{
-	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {ownUser("mysql"), "MySQL"}, {ownUser("mongodb"), "MongoDB"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
+	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {dbUser("mysql"), "MySQL"}, {dbUser("mongodb"), "MongoDB"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
 	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"},
 }
 

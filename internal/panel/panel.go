@@ -53,7 +53,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	place, err := Place(dir)
+	place, err := DataPlace(dir)
 	if err != nil {
 		return nil, err
 	}

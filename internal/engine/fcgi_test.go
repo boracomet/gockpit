@@ -37,7 +37,7 @@ func TestFCGI(t *testing.T) {
 	}
 	defer c.Close()
 	w := httptest.NewRecorder()
-	if err := post(c, long, w); err != nil {
+	if err := dbPost(c, long, w); err != nil {
 		t.Fatal(err)
 	}
 	if w.Code != http.StatusTeapot || w.Body.String() != long || w.Header().Get("X-Seen") != "POST /v/a/index.php?x=1 yes" || len(w.Header()["Set-Cookie"]) != 2 || w.Header().Get("Status") != "" {
@@ -45,7 +45,7 @@ func TestFCGI(t *testing.T) {
 	}
 }
 
-func post(c net.Conn, body string, w http.ResponseWriter) error {
+func dbPost(c net.Conn, body string, w http.ResponseWriter) error {
 	return fcgiCall(c, map[string]string{"REQUEST_METHOD": "POST", "SERVER_PROTOCOL": "HTTP/1.1", "REQUEST_URI": "/v/a/index.php?x=1", "HTTP_HOST": "x", "HTTP_X_ONE": "yes", "CONTENT_LENGTH": strconv.Itoa(len(body)), "LONG": strings.Repeat("x", 70_000)}, strings.NewReader(body), w)
 }
 

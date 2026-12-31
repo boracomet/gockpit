@@ -59,8 +59,8 @@ func (p *Panel) SetTools(ctx context.Context, u *User, in map[string]string) err
 	return nil
 }
 
-// Visit is a database that is open in a tool.
-type Visit struct {
+// DataVisit is a database that is open in a tool.
+type DataVisit struct {
 	ID     string // at the engine
 	Server int64
 	DB     Database
@@ -68,7 +68,7 @@ type Visit struct {
 }
 
 // OpenVisit opens a database in the tool the administrator chose.
-func (p *Panel) OpenVisit(ctx context.Context, u *User, id int64) (v Visit, err error) {
+func (p *Panel) OpenVisit(ctx context.Context, u *User, id int64) (v DataVisit, err error) {
 	d, account, err := p.Database(ctx, u, id)
 	if err != nil {
 		return v, err
@@ -81,7 +81,7 @@ func (p *Panel) OpenVisit(ctx context.Context, u *User, id int64) (v Visit, err 
 	if err := c.Call(ctx, "software.list", struct{}{}, &programs, nil); err != nil {
 		return v, err
 	}
-	v = Visit{Server: d.Server, DB: d, Tool: p.ToolFor(ctx, d.Engine, programs)}
+	v = DataVisit{Server: d.Server, DB: d, Tool: p.ToolFor(ctx, d.Engine, programs)}
 	if v.Tool == "" {
 		return v, core.Conflict(core.Tf("No tool for %s is installed. The administrator finds them under Programs.", "%s için bir araç kurulu değil. Yönetici bunları Programlar altında bulur.", d.Kind()))
 	}
@@ -95,7 +95,7 @@ func (p *Panel) OpenVisit(ctx context.Context, u *User, id int64) (v Visit, err 
 	return v, nil
 }
 
-func (p *Panel) CloseVisit(ctx context.Context, v Visit) {
+func (p *Panel) CloseVisit(ctx context.Context, v DataVisit) {
 	if c, err := p.Engine(ctx, v.Server); err == nil {
 		_ = c.Call(ctx, "visit.close", map[string]string{"id": v.ID}, nil, nil)
 	}

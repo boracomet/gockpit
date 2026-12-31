@@ -78,7 +78,7 @@ func databaseStep(ctx context.Context, f flags) error {
 	place := strings.TrimSpace(string(raw))
 	switch f.args[0] {
 	case "show":
-		if place, err = panel.Place(brand.Lib); err == nil {
+		if place, err = panel.DataPlace(brand.Lib); err == nil {
 			fmt.Println(panel.PlaceText(place))
 		}
 		return err
