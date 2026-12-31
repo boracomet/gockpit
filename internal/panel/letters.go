@@ -43,7 +43,10 @@ func (p *Panel) Post(ctx context.Context) (o Post) {
 	return o
 }
 
-func (p *Panel) SetPost(ctx context.Context, o Post) (err error) {
+func (p *Panel) SetPost(ctx context.Context, u *User, o Post) (err error) {
+	if err := byHand(u); err != nil {
+		return err
+	}
 	if o.Host = strings.TrimSpace(o.Host); o.Host != "" {
 		if net.ParseIP(o.Host) == nil {
 			if o.Host, err = core.Domain("host", o.Host); err != nil {
