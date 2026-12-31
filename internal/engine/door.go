@@ -375,6 +375,10 @@ func places(m core.MailState) map[string]core.MailPlace {
 		if p.Web == "" && open[host] && trusted(0, host) {
 			p.Web = "https://" + host
 		}
+		if p.Web != "" && hasDav() {
+			p.Dav = p.Web + "/dav/"
+		}
+		p.Lang = d.Lang
 		if i := certInfo(-d.ID); i != nil && !i.Self {
 			p.Names, p.Until = i.Names, i.Until.Unix()
 		}
@@ -466,6 +470,17 @@ http {
 			fastcgi_param HTTPS $door_https if_not_empty;
 			fastcgi_param HTTP_HOST $host;
 			fastcgi_param SCRIPT_FILENAME {{.Dir}}/setup.php;
+			fastcgi_pass unix:{{.PHP}}/php.sock;
+		}
+		location ~ ^/\.well-known/(caldav|carddav)/?$ { return 301 https://$host/dav/; }
+		location ~ ^/dav(/.*)?$ {
+			if ($host ~ ^auto(config|discover)\.) { return 404; }
+			include /etc/nginx/fastcgi_params;
+			fastcgi_param HTTPS $door_https if_not_empty;
+			fastcgi_param HTTP_HOST $host;
+			fastcgi_param SCRIPT_NAME /dav.php;
+			fastcgi_param SCRIPT_FILENAME {{.Dir}}/dav.php;
+			fastcgi_param HTTP_PROXY "";
 			fastcgi_pass unix:{{.PHP}}/php.sock;
 		}
 		location = /setup.css { expires 1h; }
@@ -597,7 +612,14 @@ func (e *Engine) openDoor(ctx context.Context, log func(string)) error {
 	if err != nil {
 		return err
 	}
-	return e.freshCube(ctx, log)
+	if err := e.freshCube(ctx, log); err != nil {
+		return err
+	}
+	if err := e.freshDav(ctx, log); err != nil { // mail works without; it is tried again every day
+		log("▲ sabre/dav: " + err.Error())
+		slog.Warn("calendars not fetched", "err", err)
+	}
+	return nil
 }
 
 // startDoor writes the settings of the door and starts it, again when something changed.
@@ -607,7 +629,7 @@ func (e *Engine) startDoor(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := run(ctx, "install", "-d", "-o", doorUser, "-g", doorUser, "-m", "0700", doorHome, doorHome+"/temp", doorHome+"/sessions", doorHome+"/used", doorHome+"/back"); err != nil {
+	if err := run(ctx, "install", "-d", "-o", doorUser, "-g", doorUser, "-m", "0700", doorHome, doorHome+"/temp", doorHome+"/sessions", doorHome+"/used", doorHome+"/back", davHome, davHome+"/tries"); err != nil {
 		return err
 	}
 	changed, err := doorBase()
@@ -649,7 +671,7 @@ func doorBase() (changed bool, err error) {
 			continue
 		}
 		if raw, e := doorFiles.ReadFile("door/" + f.Name()); e == nil {
-			put(doorDir+"/"+f.Name(), strings.ReplaceAll(string(raw), "{{etc}}", doorEtc), 0o644)
+			put(doorDir+"/"+f.Name(), strings.NewReplacer("{{etc}}", doorEtc, "{{home}}", doorHome, "{{dav}}", davDir).Replace(string(raw)), 0o644)
 		}
 	}
 	for path, t := range map[string]*template.Template{doorEtc + "/nginx.conf": doorNginx, doorEtc + "/fpm.conf": tmpl("door-fpm", doorFPM), "/etc/systemd/system/" + doorPHP: doorUnits[doorPHP], "/etc/systemd/system/" + doorWeb: doorUnits[doorWeb]} {
@@ -670,7 +692,7 @@ func doorBase() (changed bool, err error) {
 		}
 	}
 	ini += "opcache.memory_consumption = 48\nopcache.interned_strings_buffer = 8\nmemory_limit = 192M\nupload_max_filesize = 40M\npost_max_size = 45M\nmax_execution_time = 120\nexpose_php = Off\ndisplay_errors = Off\nlog_errors = On\ndate.timezone = " + zone() + "\n" +
-		"session.save_path = " + doorHome + "/sessions\nsession.gc_probability = 1\nsession.gc_divisor = 200\nsession.gc_maxlifetime = 7200\nopen_basedir = " + strings.Join([]string{doorDir, doorEtc, doorHome, "/tmp", "/etc/mime.types", brand.Opt + "/webmail"}, ":") + "\n" +
+		"session.save_path = " + doorHome + "/sessions\nsession.gc_probability = 1\nsession.gc_divisor = 200\nsession.gc_maxlifetime = 7200\nopen_basedir = " + strings.Join([]string{doorDir, doorEtc, doorHome, "/tmp", "/etc/mime.types", brand.Opt + "/webmail", davDir}, ":") + "\n" +
 		"disable_functions = exec,passthru,shell_exec,system,proc_open,popen,pcntl_exec,dl\n"
 	put(doorEtc+"/php.d/door.ini", ini, 0o644)
 	if err != nil {

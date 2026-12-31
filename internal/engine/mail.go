@@ -487,6 +487,9 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 			return err
 		}
 		forgetCube(ctx, a)
+		if err := forgetDav(domain, local); err != nil {
+			return err
+		}
 	}
 	for _, d := range domains {
 		d, err := core.Domain("domain", d)
@@ -496,7 +499,7 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 		if here[d] {
 			return used
 		}
-		if err := errors.Join(root.RemoveAll(d), drop(dkimDir+"/"+d+".key", dkimDir+"/"+d+".txt")); err != nil {
+		if err := errors.Join(root.RemoveAll(d), forgetDav(d, ""), drop(dkimDir+"/"+d+".key", dkimDir+"/"+d+".txt")); err != nil {
 			return err
 		}
 	}

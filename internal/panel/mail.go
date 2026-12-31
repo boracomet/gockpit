@@ -436,15 +436,16 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		name   string
 		user   string
 		paused bool
+		lang   string
 		set    domainSettings
 	}
 	all, err := store.Query(ctx, db, func(scan func(...any) error) (l line, err error) {
 		var set string
-		if err = scan(&l.id, &l.name, &l.user, &l.paused, &set); err == nil {
+		if err = scan(&l.id, &l.name, &l.user, &l.paused, &l.lang, &set); err == nil {
 			err = json.Unmarshal([]byte(set), &l.set)
 		}
 		return l, err
-	}, `SELECT d.id, d.name, u.account, u.suspended, d.settings FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
+	}, `SELECT d.id, d.name, u.account, u.suspended, u.locale, d.settings FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
 	if err != nil {
 		return err
 	}
@@ -452,7 +453,7 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		if d.set.Ways.Out, err = p.openOut(outScope(server, d.id), d.set.Ways.Out); err != nil {
 			return err
 		}
-		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Account: d.user, Spam: d.set.Spam, Ways: d.set.Ways})
+		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Account: d.user, Spam: d.set.Spam, Ways: d.set.Ways, Lang: d.lang})
 		boxes, err := store.Query(ctx, db, scanBox, boxCols+`domain = ?`, d.id)
 		if err != nil {
 			return err

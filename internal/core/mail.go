@@ -28,6 +28,7 @@ type MailDomain struct {
 	Account string    `json:"account,omitempty"` // the user of the system it belongs to
 	Spam    SpamRules `json:"spam,omitzero"`     // for mailboxes that say nothing themselves
 	Ways    MailWays  `json:"ways,omitzero"`
+	Lang    string    `json:"lang,omitempty"` // of its owner, for what the server writes by itself
 }
 
 // MailSwitches are for the whole server.
@@ -239,4 +240,6 @@ type MailPlace struct {
 	Open  []string `json:"open,omitempty"`  // the names this server answers to; a website may have taken one of them
 	Names []string `json:"names,omitempty"` // what the certificate of the domain covers
 	Until int64    `json:"until,omitempty"`
+	Dav   string   `json:"dav,omitempty"` // calendars and contacts
+	Lang  string   `json:"lang,omitempty"`
 }

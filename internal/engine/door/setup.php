@@ -32,6 +32,7 @@ if (strlen($address) > 254 || !filter_var($address, FILTER_VALIDATE_EMAIL)) {
 $address = strtolower($address);
 $domain = $address !== '' ? substr($address, strrpos($address, '@') + 1) : preg_replace('~^(webmail|mail|autoconfig|autodiscover)\.~', '', $host);
 $place = $facts['domains'][$domain] ?? null;
+$dav = (string) parse_url((string) ($place['dav'] ?? ''), PHP_URL_HOST); // calendars and contacts, '' when there are none
 
 function missing(): never
 {
@@ -95,9 +96,18 @@ if ($path === '/apple.mobileconfig') {
         }
         return $out;
     };
-    echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>PayloadContent</key>\n  <array>\n    <dict>\n",
-        $plist($rows, '      '), "    </dict>\n  </array>\n",
-        $plist(['PayloadType' => 'Configuration', 'PayloadVersion' => 1, 'PayloadIdentifier' => $id, 'PayloadUUID' => $uuid('profile'), 'PayloadDisplayName' => $t('Mail of ', 'E-posta: ') . $address, 'PayloadDescription' => $t('Adds this mailbox to Mail. You type the password yourself.', 'Bu posta kutusunu Mail uygulamasına ekler. Parolayı siz yazarsınız.')], '  '),
+    $parts = [$rows];
+    if ($dav !== '') {
+        foreach (['CalDAV' => ['caldav', $t('Calendar', 'Takvim')], 'CardDAV' => ['carddav', $t('Contacts', 'Kişiler')]] as $k => [$kind, $name]) {
+            $parts[] = [
+                "{$k}AccountDescription" => "$name, $address", "{$k}HostName" => $dav, "{$k}Port" => 443, "{$k}UseSSL" => true, "{$k}Username" => $address, "{$k}PrincipalURL" => "/dav/principals/$address/",
+                'PayloadType' => "com.apple.$kind.account", 'PayloadVersion' => 1, 'PayloadIdentifier' => "$id.$kind", 'PayloadUUID' => $uuid($kind), 'PayloadDisplayName' => "$name, $address",
+            ];
+        }
+    }
+    echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>PayloadContent</key>\n  <array>\n",
+        implode('', array_map(fn (array $rows) => "    <dict>\n" . $plist($rows, '      ') . "    </dict>\n", $parts)), "  </array>\n",
+        $plist(['PayloadType' => 'Configuration', 'PayloadVersion' => 1, 'PayloadIdentifier' => $id, 'PayloadUUID' => $uuid('profile'), 'PayloadDisplayName' => $t('Mail of ', 'E-posta: ') . $address, 'PayloadDescription' => $dav !== '' ? $t('Adds this mailbox with its calendar and contacts. You type the password yourself.', 'Bu posta kutusunu takvimi ve kişileriyle ekler. Parolayı siz yazarsınız.') : $t('Adds this mailbox to Mail. You type the password yourself.', 'Bu posta kutusunu Mail uygulamasına ekler. Parolayı siz yazarsınız.')], '  '),
         "</dict>\n</plist>\n";
     exit;
 }
@@ -158,6 +168,16 @@ $who = $address !== '' ? $address : $t('your whole mail address', 'e-posta adres
 </table>
 </details>
 </section>
+<?php if ($dav !== ''): ?>
+<section>
+<h2><?= $h($t('Calendar and contacts', 'Takvim ve kişiler')) ?></h2>
+<p><?= $h($t('They come with the settings above on iPhone, iPad and Mac. In Thunderbird add a calendar from the network and type your address. Android needs a small program for it, for example DAVx⁵.', 'iPhone, iPad ve Mac’te yukarıdaki ayarlarla birlikte gelir. Thunderbird’de ağdan bir takvim ekleyip adresinizi yazın. Android için küçük bir program gerekir, örneğin DAVx⁵.')) ?></p>
+<table>
+<tr><th><?= $h($t('Address', 'Adres')) ?></th><td><code><?= $h($place['dav']) ?></code></td></tr>
+<tr><th><?= $h($t('Name and password', 'Ad ve parola')) ?></th><td><?= $h($t('the same as for mail', 'postayla aynı')) ?></td></tr>
+</table>
+</section>
+<?php endif ?>
 <?php endif ?>
 </main>
 </body>

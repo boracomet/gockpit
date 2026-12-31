@@ -95,6 +95,11 @@ func (p *Panel) MailRecords(ctx context.Context, d MailDomain) (need, more []cor
 	}{{"_imaps", 993}, {"_submissions", 465}, {"_submission", 587}, {"_pop3s", 995}} {
 		more = append(more, core.Record{Name: s.name + "._tcp", Type: "SRV", Value: "1 " + strconv.Itoa(s.port) + " " + host})
 	}
+	if web, ok := strings.CutPrefix(strings.TrimSuffix(at.Dav, "/dav/"), "https://"); ok {
+		for _, s := range []string{"_caldavs", "_carddavs"} {
+			more = append(more, core.Record{Name: s + "._tcp", Type: "SRV", Value: "1 443 " + web}, core.Record{Name: s + "._tcp", Type: "TXT", Value: "path=/dav/"})
+		}
+	}
 	return need, more, nil
 }
 

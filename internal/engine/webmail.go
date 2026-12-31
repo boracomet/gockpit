@@ -48,9 +48,9 @@ func cubeVersion() string {
 
 var reCube = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?$`)
 
-// newestCube asks GitHub, which also tells the SHA-256 of the archive.
-func newestCube(ctx context.Context) (version, url, sum string, err error) {
-	raw, err := fetch(ctx, cubeRelease, 2<<20)
+// newestOf asks GitHub for the last version of something, which also tells the SHA-256 of its archive.
+func newestOf(ctx context.Context, api, from string, file func(tag string) string) (version, url, sum string, err error) {
+	raw, err := fetch(ctx, api, 2<<20)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -65,18 +65,17 @@ func newestCube(ctx context.Context) (version, url, sum string, err error) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return "", "", "", err
 	}
-	want := "roundcubemail-" + r.Tag + "-complete.tar.gz"
 	for _, a := range r.Assets {
-		if s, ok := strings.CutPrefix(a.Digest, "sha256:"); ok && a.Name == want && reCube.MatchString(r.Tag) && strings.HasPrefix(a.URL, "https://github.com/roundcube/") {
+		if s, ok := strings.CutPrefix(a.Digest, "sha256:"); ok && reCube.MatchString(r.Tag) && a.Name == file(r.Tag) && strings.HasPrefix(a.URL, from) {
 			return r.Tag, a.URL, s, nil
 		}
 	}
-	return "", "", "", away(cubeRelease, errors.New("no archive with a checksum"))
+	return "", "", "", away(api, errors.New("no archive with a checksum"))
 }
 
 // freshCube brings Roundcube to its newest version. When that one does not answer, the old one comes back.
 func (e *Engine) freshCube(ctx context.Context, log func(string)) error {
-	version, url, sum, err := newestCube(ctx)
+	version, url, sum, err := newestOf(ctx, cubeRelease, "https://github.com/roundcube/", func(tag string) string { return "roundcubemail-" + tag + "-complete.tar.gz" })
 	if err != nil {
 		return err
 	}
@@ -467,6 +466,10 @@ func (e *Engine) keepCube(ctx context.Context) {
 			if err := e.freshCube(ctx, func(string) {}); err != nil {
 				slog.Warn("webmail not updated", "err", err)
 			}
+			if err := e.freshDav(ctx, func(string) {}); err != nil {
+				slog.Warn("calendars not updated", "err", err)
+			}
+			davTidy()
 		}
 	}
 }

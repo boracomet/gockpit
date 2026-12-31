@@ -446,6 +446,9 @@ func mailSetup(c *cmd) error {
 	if v.Place.Web != "" {
 		rows = append(rows, []string{tr("page for everybody", "herkes için sayfa"), v.Place.Web + "/setup"})
 	}
+	if v.Place.Dav != "" {
+		rows = append(rows, []string{tr("calendar and contacts", "takvim ve kişiler"), v.Place.Dav})
+	}
 	return c.show(v.Place, nil, rows)
 }
 
