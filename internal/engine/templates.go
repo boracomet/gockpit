@@ -298,6 +298,9 @@ StartLimitBurst=10
 
 [Service]
 Type={{.Type}}
+{{- if .Sessions}}
+ExecStartPre=-/bin/mkdir -p -m 0700 {{.Sessions}}
+{{- end}}
 ExecStart={{.Start}}
 {{- if .S.Apache}}
 ExecStartPost=/usr/sbin/apache2 -f {{.Etc}}/apache.conf -k start
