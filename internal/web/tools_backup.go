@@ -42,6 +42,8 @@ func init() {
 		tool{name: "change_backup_place", about: "Changes a storage for backups. Only the fields you send change. With another address the password or key has to be sent again.", method: act, path: "/backups/places/{id}", danger: true, args: placeArgs(argNumber)},
 		tool{name: "test_backup_place", about: "Sends a small backup to a storage and back.", method: act, path: "/backups/places/{id}/test", args: []arg{argNumber}},
 		tool{name: "remove_backup_place", about: "Takes a storage out of the panel. What lies there stays there.", method: act, path: "/backups/places/{id}/remove", danger: true, args: []arg{argNumber}},
+		tool{name: "move_account", about: "Moves an account with everything it has to another server of this panel. Its websites keep running and are away only for the last round. The old copy stays and passes visitors on. show_account tells how far it is and what is left to do.", role: panel.Admin, method: act, path: "/customers/{account}/move", danger: true, args: []arg{argPerson, num("server", "The number of the new server from list_servers").must()}},
+		tool{name: "remove_old_copy", about: "Deletes what a moved account left on its old server. It is refused while names still lead there.", role: panel.Admin, method: act, path: "/customers/{account}/move/clear", danger: true, args: []arg{argPerson, yes("anyway", "Even if names still lead there")}},
 		tool{name: "backup_panel", about: "Makes a backup of the panel itself: its accounts, settings and keys, encrypted with the password from the page of the backup places.", role: panel.Admin, method: act, path: "/backups/panel"},
 	)
 }

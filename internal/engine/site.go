@@ -814,7 +814,7 @@ func nginxText(s *core.Site) (string, error) {
 		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
-		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s),
+		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s), "Old": oldOnes(s), "Known": believed(),
 	}
 	switch {
 	case s.Kind == core.KindProxy:

@@ -34,6 +34,7 @@ func (s *Server) routes() {
 	s.cloudflare()
 	s.data()
 	s.staff()
+	s.moves()
 	s.server()
 	s.backups()
 	s.ai()
@@ -1010,10 +1011,16 @@ func (s *Server) staff() {
 			return nil, err
 		}
 		servers, err := r.P.Servers(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var moves []panel.Moving
 		if r.U.Role != panel.Admin {
 			servers = nil
+		} else if moves, err = r.P.Moves(ctx, r.U); err != nil {
+			return nil, err
 		}
-		return gin.H{"people": people, "plans": plans, "servers": servers, "post": r.P.CanPost(ctx)}, err
+		return gin.H{"people": people, "plans": plans, "servers": servers, "moves": moves, "post": r.P.CanPost(ctx)}, nil
 	})
 	s.do(staff, "/customers", func(r *req) (*Done, error) {
 		var in panel.NewPerson
@@ -1054,7 +1061,11 @@ func (s *Server) staff() {
 			return nil, err
 		}
 		traffic, err := r.P.Traffic(ctx, &x)
-		return gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic}, err
+		if err != nil {
+			return nil, err
+		}
+		move, servers, err := r.moving(x.ID)
+		return gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic, "move": move, "servers": servers}, err
 	})
 	s.do(staff, "/customers/:id/traffic", func(r *req) (*Done, error) {
 		return said("The websites open again and stay open until the end of the month.", "Web siteleri yeniden açılıyor ve ay sonuna kadar açık kalıyor."), r.P.OpenTraffic(r.Request.Context(), r.U, r.id())

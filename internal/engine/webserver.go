@@ -374,6 +374,10 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	ErrorLog {{.Log}}/error.log
 {{- end}}
 {{- define "body"}}
+	{{- if .S.Behind}}
+	RemoteIPHeader X-Forwarded-For
+	RemoteIPInternalProxy{{range .S.Behind}} {{.}}{{end}}{{range .Known}} {{.}}{{end}}
+	{{- end}}
 	RewriteEngine On
 {{.W.ApacheHeads}}
 	{{- if .S.Suspended}}
@@ -382,6 +386,9 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	{{- else}}
 	{{- if .S.OnlyCloud}}
 	RewriteCond %{ENV:panel_through} !=1
+	{{- range .Old}}
+	RewriteCond %{CONN_REMOTE_ADDR} !={{.}}
+	{{- end}}
 	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [F,L]
 	{{- end}}
 	{{- range .X.Moves}}
@@ -459,6 +466,13 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	RequestHeader unset X-Forwarded-For early
 	RequestHeader set X-Real-IP "%{REMOTE_ADDR}s"
 	RequestHeader set X-Forwarded-Proto "%{REQUEST_SCHEME}s"
+	{{- if .TLS}}
+	SSLProxyEngine on
+	SSLProxyVerify none
+	SSLProxyCheckPeerName off
+	SSLProxyCheckPeerCN off
+	SSLProxyCheckPeerExpire off
+	{{- end}}
 	ProxyPass "/.well-known/acme-challenge/" "!"
 	ProxyPass "/.panel/" "!"
 	{{- if .Backs}}
@@ -554,6 +568,8 @@ func apacheVhost(st *steps, s *core.Site) error {
 	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
 	d["X"], d["G"], d["W"] = extrasOf(s), gateOf(s), rulesOf(s)
 	d["Backs"] = backsOf(s)
+	d["TLS"] = strings.HasPrefix(backTo(s), "https://")
+	d["Old"], d["Known"] = oldOnes(s), believed()
 	text, err := render(apacheSite, d)
 	if err != nil {
 		return err
@@ -987,6 +1003,28 @@ func (d lsData) Workers() string {
 	return strings.Join(w, ", ")
 }
 
+// behind lists the old servers that still pass visitors on to some of the sites. What they say about a visitor is true.
+func behind(sites []lsData) (out []string) {
+	for _, d := range sites {
+		for _, ip := range d.S.Behind {
+			if ip, _, _ = strings.Cut(ip, "/"); !strings.Contains(ip, ":") && !slices.Contains(out, ip) {
+				out = append(out, ip)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// oldOnes are the bare addresses of the old servers that stand in front of a site after a move.
+func oldOnes(s *core.Site) (out []string) {
+	for _, ip := range s.Behind {
+		ip, _, _ = strings.Cut(ip, "/")
+		out = append(out, ip)
+	}
+	return out
+}
+
 // liteSpeedFiles writes the settings of LiteSpeed for all its sites. s is the one that changes just now.
 func liteSpeedFiles(st *steps, s *core.Site) error {
 	paid := hasWeb("litespeed")
@@ -1020,7 +1058,7 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 		sites = append(sites, d)
 	}
 	host, _ := os.Hostname()
-	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Trust": believed()}
+	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Trust": slices.Concat(believed(), behind(sites))}
 	if tls := []lsListener{{"https", "*"}, {"https6", "[ANY]"}}; v6() {
 		main["TLS"] = tls
 	} else {
@@ -1074,7 +1112,7 @@ RewriteRule .* - [R=404,L]
 		return err
 	}
 	if paid {
-		return st.put(lsRoot+"/conf/httpd_config.xml", lsXMLMain(host, alone, believed(), sites), 0o644)
+		return st.put(lsRoot+"/conf/httpd_config.xml", lsXMLMain(host, alone, slices.Concat(believed(), behind(sites)), sites), 0o644)
 	}
 	return st.put(lsRoot+"/conf/httpd_config.conf", text, 0o640)
 }

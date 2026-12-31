@@ -203,7 +203,7 @@ func TestBorders(t *testing.T) {
 	}
 	before := len(here.Engine.Calls(""))
 	for path, in := range map[string]string{
-		own + "/test": `{}`, own + "/remove": `{}`, lies + "/restore": `{"all":true}`, lies + "/remove": `{}`, "/backups/places": `{"id":` + jsonID(place.ID) + `,"kind":"s3","name":"x","endpoint":"https://evil.example","bucket":"kova"}`,
+		"/customers/3/move": `{"server":2}`, "/customers/3/move/clear": `{"anyway":true}`, own: `{"endpoint":"https://evil.example","password":"x"}`, own + "/test": `{}`, own + "/remove": `{}`, lies + "/restore": `{"all":true}`, lies + "/remove": `{}`, "/backups/places": `{"id":` + jsonID(place.ID) + `,"kind":"s3","name":"x","endpoint":"https://evil.example","bucket":"kova"}`,
 		"/backups": `{"user":3}`, "/backups/plan": `{"user":3,"when":"0 1 * * *","keep":1}`, "/backups/look": `{"vault":1}`, backup + "/restore": `{"all":true}`, backup + "/remove": `{}`, "/backups/gone/1/erase": `{"confirm":"defne"}`, "/backups/places/1/test": `{}`, "/backups/places/1/remove": `{}`, "/backups/standard": `{"when":"","keep":1}`, "/backups/panel/password": `{}`, "/backups/panel": `{}`, "/backups/all": `{}`,
 		foreign: `{"php":{"version":"8.2"}}`, foreign + "/remove": `{"confirm":"kahve.example"}`, foreign + "/run": `{"command":"id"}`, foreign + "/do/restart": `{}`, foreign + "/certificate": `{}`, foreign + "/gate": `{"mode":""}`, foreign + "/gate/rules": `{"do":"allow"}`, foreign + "/gate/ready": `{"name":"ai"}`, foreign + "/gate/do/remove": `{"at":1}`, foreign + "/rules/move": `{"path":"/x","code":403}`, foreign + "/rules/header": `{"name":"X-A","value":"b"}`, foreign + "/rules/keep": `{"files":"all"}`, foreign + "/rules/files": `{}`, foreign + "/rules/ready": `{"name":"shield"}`, foreign + "/rules/do/clear": `{}`, foreign + "/rules/read": `{"text":"RewriteEngine On"}`,
 		foreign + "/cloudflare": `{"only":true}`, foreign + "/cloudflare/point": `{}`, foreign + "/test": `{"minutes":60}`, foreign + "/test/end": `{}`,
@@ -231,7 +231,7 @@ func TestBorders(t *testing.T) {
 			t.Errorf("a reseller sees %s", path)
 		}
 	}
-	for _, path := range []string{own + "/test", own + "/remove", lies + "/remove", lies + "/restore"} {
+	for _, path := range []string{own, own + "/test", own + "/remove", lies + "/remove", lies + "/restore", "/customers/3/move", "/customers/3/move/clear"} {
 		if code := ege.json("POST", path, `{"all":true}`, nil); code < 400 {
 			t.Errorf("a reseller changes %s", path)
 		}

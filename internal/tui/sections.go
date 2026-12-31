@@ -375,6 +375,7 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	var v struct {
 		People []panel.User `json:"people"`
 		Plans  []panel.Plan `json:"plans"`
+		moving
 	}
 	if err := c.Get(ctx, "/customers", &v); err != nil {
 		return nil, nil, nil, err
@@ -398,6 +399,7 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		} else {
 			r.acts = append(r.acts, action{title: core.T("Pause", "Duraklat"), ask: core.Tf("The sites of %s show a notice. Nothing is deleted.", "%s hesabının siteleri bir bildirim gösterir. Hiçbir şey silinmez.", p.Email), do: post(c, b+"/pause", map[string]bool{"on": true})})
 		}
+		r.acts = append(r.acts, v.actions(c, &p, b)...)
 		r.acts = append(r.acts, action{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all websites, databases and mailboxes. The backups stay.", "%s bütün siteleri, veritabanları ve posta kutularıyla silinir. Yedekler kalır.", p.Email), do: post(c, b+"/remove", map[string]string{"confirm": p.Account})})
 		rows = append(rows, r)
 	}

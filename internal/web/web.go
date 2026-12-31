@@ -257,6 +257,11 @@ func (d *Done) secret(kv ...string) *Done {
 func (s *Server) do(role, path string, f func(r *req) (*Done, error)) {
 	s.router.POST(path, s.in(role, func(r *req) error {
 		r.Request.Body = http.MaxBytesReader(r.Writer, r.Request.Body, 16<<20)
+		if r.U != nil && r.U.Role == panel.Customer {
+			if err := r.P.Away(r.Request.Context(), r.U.ID); err != nil {
+				return err
+			}
+		}
 		d, err := f(r)
 		if err != nil {
 			return err

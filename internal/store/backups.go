@@ -17,3 +17,10 @@ CREATE TABLE copies (vault INTEGER NOT NULL REFERENCES vaults(id) ON DELETE CASC
 	tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (vault, place));
 CREATE TABLE backup_plans (user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, whenever TEXT NOT NULL, keep INTEGER NOT NULL);
 `
+
+// moveTables remember an account that moves to another server, and afterwards the old copy until somebody deletes it.
+// state is going, away (the sites are paused for the last round), moved, clearing or failed.
+const moveTables = `
+CREATE TABLE moves (user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, source INTEGER NOT NULL REFERENCES servers(id), target INTEGER NOT NULL REFERENCES servers(id), at INTEGER NOT NULL,
+	state TEXT NOT NULL, synced INTEGER NOT NULL DEFAULT 0, rest TEXT NOT NULL DEFAULT '{}');
+`

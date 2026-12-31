@@ -144,6 +144,15 @@ server {
 	ssl_session_tickets off;
 
 	{{- template "headers" .}}
+	{{- if .S.Behind}}
+	{{- range .S.Behind}}
+	set_real_ip_from {{.}};
+	{{- end}}
+	{{- range .Known}}
+	set_real_ip_from {{.}};
+	{{- end}}
+	real_ip_header X-Forwarded-For;
+	{{- end}}
 
 	# A link of one customer never leads to the files of another one.
 	disable_symlinks if_not_owner from={{.Root}};
@@ -157,6 +166,9 @@ server {
 	{{- else}}
 	{{- if .S.OnlyCloud}}
 	set $panel_direct $panel_through$uri;
+	{{- range .Old}}
+	if ($realip_remote_addr = "{{.}}") { set $panel_direct 1; }
+	{{- end}}
 	if ($panel_direct ~ "^0(?!/\.well-known/acme-challenge/)") { return 403; }
 	{{- end}}
 	{{- if or .G.On .W.N.Inside}}

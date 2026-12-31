@@ -44,6 +44,7 @@ type Panel struct {
 	byHand  sync.Map      // accounts somebody backs up right now
 	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
 	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
+	going   sync.Map      // accounts this program is moving right now
 	Port    int           // where the panel answers
 	API     string        // where the API of Cloudflare answers
 	Now     func() time.Time

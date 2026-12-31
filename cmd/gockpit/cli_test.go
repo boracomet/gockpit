@@ -142,6 +142,7 @@ func TestCommands(t *testing.T) {
 		{"accounts resume ali@ornek.example", "●"},
 		{"accounts remove ali@ornek.example --yes", "●"},
 		{"password kaan@yazilim.example", "New password"},
+		{"accounts old", "Nothing here"},
 		{"plans", "Başlangıç"},
 		{"servers", "panel.lab"},
 		{"servers add iki", "join"},
@@ -181,7 +182,8 @@ func words(line string) []string {
 func TestMistakes(t *testing.T) {
 	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long",
-		"restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "backups places add local --path /mnt/x --as defne", "backups places add s3 --endpoint https://127.0.0.1:9000 --bucket kova --user a --password b --as defne", "backups places change yok --off", "restore yok.backup"} {
+		"restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "backups places add local --path /mnt/x --as defne", "backups places add s3 --endpoint https://127.0.0.1:9000 --bucket kova --user a --password b --as defne", "backups places change yok --off", "restore yok.backup",
+		"accounts move defne@kahve.example", "accounts move defne@kahve.example yok", "accounts move defne@kahve.example panel.lab", "accounts old remove defne@kahve.example --yes"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}
