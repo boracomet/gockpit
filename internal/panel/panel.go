@@ -27,6 +27,7 @@ type Panel struct {
 	Dir string
 	Box *secret.Box
 
+	place   string // the address of a PostgreSQL database, "" for the file in Dir
 	hasher  *auth.Hasher
 	limit   *auth.Limiter
 	own     tls.Certificate // shown to engines on other servers
@@ -46,7 +47,11 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := store.Open(ctx, filepath.Join(dir, "panel.db"))
+	place, err := Place(dir)
+	if err != nil {
+		return nil, err
+	}
+	db, err := openAt(ctx, dir, place)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +59,11 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now}
+	p := &Panel{DB: db, Dir: dir, Box: box, place: place, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now}
+	if err := p.ownKey(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	// Work that ran when the panel stopped is not running any more.
 	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())

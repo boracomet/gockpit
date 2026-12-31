@@ -76,6 +76,8 @@ ok sql "" g databases query ali_dene "create table t(a int, b text); insert into
 ok pg Password g databases add pdene --engine postgresql --site php.lab.test; ok pg-select armut g databases query ali_pdene "select 'armut' as x"
 ok db-password Password g databases password ali_dene; ok db-remove "" g databases remove ali_pdene --yes
 
+. "$(dirname "$0")/databases.sh"
+
 part "backup and restore"
 ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
 rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test

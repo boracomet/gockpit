@@ -46,7 +46,7 @@ WantedBy=multi-user.target
 func panelUnit(port int) string {
 	return `[Unit]
 Description=` + brand.Name + `
-After=network-online.target ` + brand.Bin + `-engine.service
+After=network-online.target ` + brand.Bin + `-engine.service postgresql.service
 Wants=network-online.target
 
 [Service]
@@ -187,8 +187,19 @@ func setup(ctx context.Context, f flags) error {
 	if err := errors.Join(os.MkdirAll(brand.Etc, 0o755), os.WriteFile(engine.PortFile, []byte(strconv.Itoa(port)), 0o644)); err != nil {
 		return err
 	}
+	own := f.get("database")
+	if own != "" && own != "postgres" { // a wrong address shows before anything else is done
+		if err := chooseDatabase(ctx, own); err != nil {
+			return err
+		}
+	}
 	if err := startEngine(ctx); err != nil {
 		return err
+	}
+	if own == "postgres" {
+		if err := chooseDatabase(ctx, own); err != nil {
+			return err
+		}
 	}
 	unit := "/etc/systemd/system/" + brand.Bin + ".service"
 	if err := os.WriteFile(unit, []byte(panelUnit(port)), 0o644); err != nil {

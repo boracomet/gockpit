@@ -1,4 +1,4 @@
-// Package store opens the database of the panel, one SQLite file.
+// Package store opens the database of the panel: one SQLite file, or PostgreSQL when somebody asks for it.
 package store
 
 import (
@@ -10,7 +10,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// steps are the versions of the schema. Old ones never change; a new version adds one at the end.
+// steps are the versions of the schema. Old ones never change; a new version adds one at the end. They are written for
+// SQLite; pgSchema turns them into what PostgreSQL wants, so keep to plain CREATE TABLE, CREATE INDEX, ALTER TABLE and INSERT.
 var steps = []string{`
 CREATE TABLE users (
 	id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('admin','reseller','customer')), parent INTEGER REFERENCES users(id),
@@ -55,8 +56,11 @@ ALTER TABLE usage ADD COLUMN iops INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE usage ADD COLUMN io INTEGER NOT NULL DEFAULT 0;
 `}
 
-// Open opens the file and brings its schema up to date.
+// Open opens the file, or the PostgreSQL database behind an address, and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	if IsPostgres(path) {
+		return openPostgres(ctx, path)
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err

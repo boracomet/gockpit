@@ -108,6 +108,8 @@ func init() {
 		{"firewall ban IP", core.T("lock an address out", "bir adresi engelle"), firewallIP("ban")},
 		{"firewall unban IP", core.T("let it in again", "yeniden izin ver"), firewallIP("unban")},
 		{"post [--host NAME] [--port 587] [--user U] [--password P] [--from ADDRESS]", core.T("how the panel itself sends e-mail; saves and sends a test", "panelin kendisi nasıl e-posta gönderir; kaydeder ve dener"), post},
+		{"database", core.T("where the panel keeps its own data", "panelin kendi verilerini tuttuğu yer"), ownDatabase},
+		{"database move ADDRESS [--replace]", databaseHelp, databaseMove},
 		{"ai", core.T("AI programs that may use the panel", "paneli kullanabilen yapay zekâ programları"), aiList},
 		{"ai add [NAME] [--for claude|codex|gemini|cursor|vscode] [--change]", core.T("connect an AI program with an app password of its own; without --change it may only look", "bir yapay zekâ programını kendine ait uygulama parolasıyla bağla; --change olmadan yalnızca bakar"), aiAdd},
 		{"ai remove NUMBER", core.T("take its app password away", "uygulama parolasını geri al"), aiRemove},

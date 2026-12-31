@@ -12,6 +12,14 @@ if [ "$1" != real ]; then
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./... & c=$!
 	go test -race -timeout 10m ./... & d=$!
 	bad=0; for p in $a $b $c $d; do wait $p || bad=1; done; [ $bad = 0 ] # all of them get to finish, so that one run shows everything
+	# The panel's own database can be PostgreSQL too. GOCKPIT_TEST_DATABASE names a server for the tests, else Docker brings one.
+	if [ -z "$GOCKPIT_TEST_DATABASE" ] && command -v docker >/dev/null; then
+		box=$(docker run -d --rm -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 postgres:17-alpine)
+		trap 'docker stop -t 1 "$box" >/dev/null' EXIT
+		until docker exec "$box" pg_isready -qh 127.0.0.1; do sleep 0.5; done
+		export GOCKPIT_TEST_DATABASE="postgres://postgres:postgres@$(docker port "$box" 5432 | head -1)/postgres"
+	fi
+	if [ -n "$GOCKPIT_TEST_DATABASE" ]; then go test -count=1 -timeout 10m $(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...); else echo "no PostgreSQL here, so nothing was tested with it"; fi
 	for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o dist/gockpit-linux-$arch ./cmd/gockpit; done
 	echo "all good"
 	exit

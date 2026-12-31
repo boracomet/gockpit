@@ -11,6 +11,7 @@ import (
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
+	"github.com/boracomet/gockpit/internal/stand/pgtest"
 	"github.com/boracomet/gockpit/internal/web"
 )
 
@@ -32,6 +33,15 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	at, drop, err := pgtest.New()
+	if err != nil {
+		return nil, err
+	}
+	if at != "" {
+		if err := panel.ChoosePlace(ctx, dir, at); err != nil {
+			return nil, err
+		}
+	}
 	p, err := panel.Open(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -51,5 +61,5 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	local := &http.Server{Handler: s.Local()}
 	go func() { _ = local.Serve(l) }()
 	go p.Deliver(ctx)
-	return &Live{e, p, s, func() { _ = local.Close(); stop(); _ = os.RemoveAll(dir) }}, nil
+	return &Live{e, p, s, func() { _ = local.Close(); stop(); drop(); _ = os.RemoveAll(dir) }}, nil
 }

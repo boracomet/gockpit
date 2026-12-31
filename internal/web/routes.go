@@ -1482,7 +1482,7 @@ func (s *Server) server() {
 		if err != nil {
 			return nil, err
 		}
-		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "post": post, "can_post": r.P.CanPost(ctx), "letters": letters}, nil
+		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "database": r.P.Kept(), "post": post, "can_post": r.P.CanPost(ctx), "letters": letters}, nil
 	})
 	s.do(admin, "/settings", func(r *req) (*Done, error) {
 		var in struct {
