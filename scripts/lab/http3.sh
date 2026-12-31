@@ -2,7 +2,7 @@
 # http3.sh [WEB SERVER…]: HTTP/3 and the smaller copies of pictures behind each web server, for instance nginx nginx+apache
 # apache openlitespeed; behind the + stands the one that runs the PHP site. HTTP/3 may be no way around a password, the
 # countries or "only through Cloudflare", and a copy no way around the rules for its original.
-. "$(dirname "$0")/lib.sh"; L=/tmp/http3.log; A=quic@lab.test; P=foto.lab.test; S=dosya.lab.test; H=/home/quic/sites
+. "$(dirname "$0")/lib.sh"; L=/tmp/http3.log; A=quic@lab.test; P=foto.quic.test; S=dosya.quic.test; H=/home/quic/sites
 [ $# = 0 ] && set -- nginx
 one() { local n=$1; shift; "$@" >$L 2>&1 || no "$n: $(tail -c 300 $L)"; }
 ready
@@ -90,7 +90,7 @@ for w in "$@"; do
 
 	# Smaller pictures
 	[ $back = apache ] && printf 'Require all denied\n' > $H/$P/public/kapali/.htaccess
-	[ $back = openlitespeed ] && printf 'RewriteEngine On\nRewriteCond %%{HTTP_REFERER} !^$\nRewriteCond %%{HTTP_REFERER} !foto.lab.test\nRewriteRule \\.jpg$ - [F]\n' > $H/$P/public/kapali/.htaccess
+	[ $back = openlitespeed ] && printf 'RewriteEngine On\nRewriteCond %%{HTTP_REFERER} !^$\nRewriteCond %%{HTTP_REFERER} !foto.quic.test\nRewriteRule \\.jpg$ - [F]\n' > $H/$P/public/kapali/.htaccess
 	printf 'RewriteEngine On\nRewriteCond %%{REQUEST_FILENAME} !-f\nRewriteCond %%{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n' > $H/$P/public/.htaccess; chown -R quic: $H/$P/public
 	for h in $P $S; do one "$w $h pictures" g sites set $h --pictures on; done
 	CHROME='Accept: image/avif,image/webp,image/apng,*/*;q=0.8'
