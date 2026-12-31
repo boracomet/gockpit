@@ -471,6 +471,7 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 				return err
 			}
 		}
+		p.leaveAll(ctx, t.ID)
 		if t.ready {
 			if err := c.Call(ctx, "account.remove", map[string]string{"name": t.Account}, nil, log); err != nil && core.AsError(err).Code != "not_found" {
 				return err
