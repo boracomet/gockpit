@@ -35,14 +35,14 @@ func TestContainerSandbox(t *testing.T) {
 		}
 	}
 	slices.Sort(gone)
-	want := []string{"CapabilityBoundingSet", "Group", "PrivateUsers", "ProtectHostname", "ProtectKernelLogs", "ProtectKernelTunables", "RemoveIPC", "RestrictAddressFamilies", "RestrictNamespaces", "RestrictSUIDSGID", "SystemCallFilter", "User"}
+	want := []string{"CapabilityBoundingSet", "Group", "PrivateUsers", "ProtectHostname", "ProtectKernelLogs", "ProtectKernelTunables", "RemoveIPC", "RestrictNamespaces", "RestrictSUIDSGID", "SystemCallFilter", "User"}
 	if len(ownUsers()) == 0 {
 		want = slices.DeleteFunc(want, func(s string) bool { return s == "PrivateUsers" })
 	}
 	if !slices.Equal(gone, want) {
 		t.Errorf("not in the sandbox of a container any more: %q", gone)
 	}
-	if len(more) != 6 || !slices.Contains(more, "CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN") {
+	if len(more) != 5 || !slices.Contains(more, "CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SYS_ADMIN") {
 		t.Errorf("new in the sandbox of a container: %q", more)
 	}
 	for _, l := range []string{"NoNewPrivileges=yes", "PrivateDevices=yes", "ProtectSystem=strict", "ProtectHome=tmpfs", "ProtectProc=invisible", "ProtectControlGroups=yes", "Slice=" + slice("ali")} {

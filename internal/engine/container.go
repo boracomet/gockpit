@@ -199,7 +199,7 @@ func rangeOf(ctx context.Context, account string) (int, error) {
 //   - ProtectKernelTunables, ProtectKernelLogs, ProtectHostname: they lay something over parts of /proc, and then the
 //     kernel lets nobody mount a fresh one. Only the real root could write what they protect.
 //   - SystemCallFilter: mounts, the name of the container, its own filter, and pidfd_getfd for the line at its door.
-//   - AF_NETLINK sets up the network inside, and /dev/net/tun is that network. No other device is there.
+//   - AF_NETLINK, which other programs have too, sets up the network inside, and /dev/net/tun is that network. No other device is there.
 func openSandbox(s *core.Site) []string {
 	gone := []string{"User", "Group", "CapabilityBoundingSet", "RestrictNamespaces", "PrivateUsers", "RestrictSUIDSGID", "ProtectKernelTunables", "ProtectKernelLogs", "ProtectHostname", "SystemCallFilter", "RestrictAddressFamilies", "RemoveIPC"}
 	out := slices.DeleteFunc(sandbox(s), func(l string) bool {

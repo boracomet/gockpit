@@ -292,7 +292,7 @@ func (e *Engine) pictureTurn(ctx context.Context, id int64, long time.Duration) 
 	}
 	r, err := runPictures(ctx, &s, long)
 	switch {
-	case ctx.Err() != nil:
+	case ctx.Err() != nil, !a.has(id): // the engine ends, or the copies are taken away just now
 		return
 	case !exists(pictures.Encoders["webp"]):
 		st.Trouble = "program"

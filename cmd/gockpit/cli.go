@@ -179,6 +179,8 @@ func init() {
 	commands = slices.Insert(commands, at, slices.Concat(dnsCommands(), accessCommands, scanCommands(), cloudCommands())...)
 	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "databases" })
 	commands = slices.Insert(commands, at, fileCommands()...)
+	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "databases" })
+	commands = slices.Insert(commands, at, appCommands()...)
 	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "firewall unban IP" })
 	commands = slices.Insert(commands, at+1, vpnCommands()...)
 	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })

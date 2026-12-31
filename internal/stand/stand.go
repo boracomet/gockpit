@@ -55,6 +55,7 @@ func Start(dir string) (*Engine, func(), error) {
 		e.Say(n, json.RawMessage(raw))
 	}
 	e.samples()
+	e.apps()
 	e.vpn()
 	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, Self: engine.Self{Now: brand.Version, New: "0.2.0", Date: "2026-12-31", Safety: true, Notes: core.T("Traffic a month as a limit, and a repair tool.", "Aylık trafik sınırı ve onarma aracı.")}, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
 	e.homes.dir = filepath.Join(dir, "home")
@@ -356,6 +357,9 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 		if _, err := p.AddDatabase(ctx, d, panel.NewDatabase{Name: x[0], Engine: x[1]}); err != nil {
 			return err
 		}
+	}
+	if err := programs(ctx, p, d, first); err != nil {
+		return err
 	}
 	if err := p.SaveJob(ctx, d, core.Job{Site: first, When: "*/5 * * * *", Command: "php wp-cron.php"}); err != nil {
 		return err

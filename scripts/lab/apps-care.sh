@@ -1,0 +1,37 @@
+#!/bin/bash
+# apps-care.sh NAME…: everything the panel can do with programs other than WordPress. Each one is installed in the release before the newest
+# one, updated, gets a new password, a copy at another address, a backup that comes back, and goes away again without a trace.
+# The rows of the releases come from  go run ./scripts/lab/releases -old arm64  and  -sql arm64  as /root/old.sql and /root/new.sql.
+# OLD_name=1.2.3 names the older release of a program whose maker keeps no list.
+. "$(dirname "$0")/lib.sh"; DB=/var/lib/gockpit/panel.db; H=/home/ali/sites; SHOP=$(g apps shop --json)
+can() { python3 -c 'import json,sys; a=[a for a in json.load(sys.stdin) if a["name"]==sys.argv[1]][0]; sys.exit(not a.get(sys.argv[2]))' "$1" "$2" <<<"$SHOP"; }
+known() { grep "'$1[/']" /root/$2.sql | sqlite3 $DB; }
+opens() { for i in $(seq 40); do c=$(curl -sk -m 25 -o /tmp/care-$1 -w '%{http_code}' -L --resolve $1:443:127.0.0.1 https://$1/); [ "$c" = 200 ] && return; sleep 1; done; false; }
+say() { echo "ok   $n: $1"; }
+for n; do
+	t=$(date +%s); d=care-$n.magaza.test; k=kopya-$n.magaza.test; v=OLD_$n; run=(timeout 900 gockpit apps)
+	for x in $d $k; do g sites remove $x --yes --files --databases >/dev/null 2>&1; done
+	rel=()
+	if [ -n "${!v}" ]; then rel=(--release "${!v}"); elif grep -q "'$n[/']" /root/old.sql; then known $n old; else known $n new; echo "     $n: no older release"; fi
+	o=$("${run[@]}" add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com "${rel[@]}" --en 2>&1) || { no "$n: old release: $(tail -c 500 <<<"$o")"; known $n new; continue; }
+	known $n new; opens $d && say "installed: $(g apps show $d | sed -n "s/^program *//p")" || { no "$n: old release answers $c"; continue; }
+	if ! can $n fixed && ! can $n itself; then
+		o=$("${run[@]}" update $d --en 2>&1) && say "update: $(grep '→' <<<"$o" | tail -1)" || no "$n: update: $(tail -c 500 <<<"$o")"
+		opens $d || no "$n: answers $c after the update"
+	fi
+	if can $n reset; then o=$("${run[@]}" password $d --password Yeni-parola-123x --en 2>&1) && say password || no "$n: password: $(tail -c 400 <<<"$o")"; fi
+	if can $n enter; then o=$("${run[@]}" open $d --en 2>&1) && grep -q "^https://$d" <<<"$o" && say "sign-in" || no "$n: sign-in: $(tail -c 400 <<<"$o")"; fi
+	if can $n copies; then
+		if o=$("${run[@]}" copy $d $k --en 2>&1); then opens $k && say copy || no "$n: the copy answers $c"; grep -q "//$d" /tmp/care-$k && no "$n: the copy still leads to the first one"; else no "$n: copy: $(tail -c 500 <<<"$o")"; fi
+	fi
+	o=$("${run[@]}" backup $d --en 2>&1) || no "$n: backup: $(tail -c 300 <<<"$o")"
+	b=$(g apps show $d | awk '$1=="backup"{print $2; exit}')
+	o=$("${run[@]}" restore $d "$b" --yes --en 2>&1) && opens $d && say "backup and restore" || no "$n: restore: $c $(tail -c 300 <<<"$o")"
+	names=$(sqlite3 $DB "select d.name from apps a join sites s on s.id=a.site join databases d on d.id=a.db where s.domain in ('$d','$k')")
+	can $n copies && g apps remove $k --yes >/dev/null 2>&1
+	o=$("${run[@]}" remove $d --yes --en 2>&1) || no "$n: remove: $(tail -c 300 <<<"$o")"
+	left=$(find $H/$d $H/$k -mindepth 1 ! -path '*/.home*' ! -path '*/.venv*' ! -type d 2>/dev/null | head -3); [ -z "$left" ] || no "$n: files are left: $left"
+	for x in $names; do g databases | grep -qw "$x" && no "$n: the database $x is left"; done
+	for x in $d $k; do g sites remove $x --yes --files --databases >/dev/null 2>&1; done
+	echo "     $n: $(( $(date +%s) - t )) s"
+done

@@ -31,6 +31,7 @@ func (s *Server) routes() {
 	s.account()
 	s.sites()
 	s.takeover()
+	s.apps()
 	s.watching()
 	s.cloudflare()
 	s.files()
@@ -408,10 +409,11 @@ func (s *Server) account() {
 // Sites
 
 type sitePage struct {
-	S     panel.Site  `json:"site"`
-	State panel.State `json:"state"`
-	Tab   string      `json:"-"`
-	Extra any         `json:"extra,omitempty"`
+	S     panel.Site        `json:"site"`
+	State panel.State       `json:"state"`
+	Tab   string            `json:"-"`
+	Extra any               `json:"extra,omitempty"`
+	Apps  []panel.Installed `json:"apps,omitempty"`
 }
 
 func (s *Server) sitePage(r *req, tab string, extra any) (any, error) {
@@ -494,7 +496,16 @@ func (s *Server) sites() {
 				return nil, err
 			}
 		}
-		return s.sitePage(r, "", dbs)
+		apps, err := r.P.Apps(r.Request.Context(), r.U, r.id())
+		if err != nil {
+			return nil, err
+		}
+		v, err := s.sitePage(r, "", dbs)
+		if p, ok := v.(sitePage); ok {
+			p.Apps = apps
+			v = p
+		}
+		return v, err
 	})
 	s.get(anyone, "/sites/:id/settings", "site-settings", func(r *req) (any, error) {
 		x, err := r.P.Site(r.Request.Context(), r.U, r.id())

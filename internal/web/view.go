@@ -89,6 +89,7 @@ func menu(u *panel.User, at string) []group {
 	out := []group{{Items: []item{
 		{core.T("Home", "Ana sayfa"), core.Text{}, "home", "/", false},
 		{core.T("Websites", "Web siteleri"), core.Text{}, "globe", "/sites", false},
+		{appsTitle(), core.Text{}, "grid", "/apps", false},
 		{core.T("Files", "Dosyalar"), core.Text{}, "folder", "/files", false},
 		{core.T("Databases", "Veritabanları"), core.Text{}, "database", "/databases", false},
 		{core.T("E-mail", "E-posta"), core.Text{}, "mail", "/mail", false},
@@ -116,7 +117,7 @@ func menu(u *panel.User, at string) []group {
 	if u.Role == panel.Admin {
 		out = append(out, group{core.T("Server", "Sunucu"), []item{
 			{core.T("Servers", "Sunucular"), core.Text{}, "server", "/servers", false},
-			{core.T("Programs", "Programlar"), core.Text{}, "grid", "/software", false},
+			{core.T("Programs", "Programlar"), core.Text{}, "box", "/software", false},
 			{core.T("Security", "Güvenlik"), core.Text{}, "shield", "/security", false},
 			{core.T("Doctor", "Doktor"), core.Text{}, "heal", "/doctor", false},
 			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
@@ -206,6 +207,8 @@ func helpers(locale string) template.FuncMap {
 		"brand":    func() string { return brand.Name },
 		"version":  func() string { return brand.Version },
 		"icon":     icon,
+		"mark":     appMark,
+		"appicon":  func(group string) string { return appIcons[group] },
 		"logo":     func() template.HTML { return template.HTML(logoSVG) },
 		"domain":   core.ShowDomain,
 		"bytes":    func(n any) string { return size(toFloat(n)) },
@@ -655,6 +658,9 @@ var actions = map[string]core.Text{
 	"watch.set": core.T("Changed how a site is watched", "Bir sitenin izlenmesini değiştirdi"), "place.add": core.T("Added a place for messages", "İletiler için yer ekledi"), "place.set": core.T("Changed a place for messages", "İletiler için bir yeri değiştirdi"), "place.remove": core.T("Removed a place for messages", "İletiler için bir yeri kaldırdı"), "place.secret": core.T("Made a new secret for messages", "İletiler için yeni gizli anahtar oluşturdu"),
 	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "doctor.aside": core.T("Put a piece of advice aside", "Bir öneriyi kenara koydu"), "doctor.mind": core.T("Took a piece of advice back", "Bir öneriyi geri aldı"), "server.levels": core.T("Changed when a server warns", "Sunucunun ne zaman uyaracağını değiştirdi"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
+	"app.add": core.T("Installed a program", "Program kurdu"), "app.update": core.T("Updated a program", "Programı güncelledi"), "app.auto": core.T("Chose which updates come by themselves", "Kendiliğinden güncellemeyi ayarladı"), "app.password": core.T("New password in a program", "Programda yeni parola"), "app.login": core.T("Signed in to a program", "Programa giriş yaptı"),
+	"app.copy": core.T("Copied a program", "Programı kopyaladı"), "app.live": core.T("Put a test copy live", "Deneme kopyasını canlıya aldı"), "app.save": core.T("Backed up a program", "Programı yedekledi"), "app.back": core.T("Restored a program", "Programı yedekten geri yükledi"), "app.forget": core.T("Deleted a backup of a program", "Program yedeğini sildi"), "app.remove": core.T("Removed a program", "Programı kaldırdı"), "app.find": core.T("Found programs", "Kurulu programları buldu"),
+	"app.part": core.T("Changed a plugin or theme", "Eklenti ya da temayı değiştirdi"), "app.fix": core.T("Put a weak place right", "Güvenlik açığını düzeltti"), "app.mode": core.T("Changed a mode of WordPress", "WordPress modunu değiştirdi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"), "takeover": core.T("Took over sites of another server", "Başka sunucunun sitelerini aktardı"),
 	"files.move": core.T("Moved files", "Dosyaları taşıdı"), "files.copy": core.T("Copied files to another account", "Dosyaları başka hesaba kopyaladı"), "files.remove": core.T("Deleted files", "Dosyaları sildi"), "files.empty": core.T("Emptied the bin", "Çöp kutusunu boşalttı"), "files.unpack": core.T("Unpacked an archive", "Arşiv açtı"), "files.fetch": core.T("Loaded a file from an address", "Adresten dosya indirdi"), "files.own": core.T("Repaired the owner of files", "Dosyaların sahibini onardı"),
 	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.open": core.T("Opened a database in a tool", "Bir veritabanını araçla açtı"), "db.tool": core.T("Chose the tool for databases", "Veritabanı aracını seçti"), "cache.on": core.T("Switched fast memory on", "Hızlı belleği açtı"), "cache.off": core.T("Switched fast memory off", "Hızlı belleği kapattı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),

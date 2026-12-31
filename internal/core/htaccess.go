@@ -1156,6 +1156,13 @@ func (r *reader) redirect(at int, name string, a []string) {
 		if code < 400 {
 			m.To = a[1]
 		}
+		if in := "^" + regexp.QuoteMeta(r.folder) + "/"; r.folder != "" && !strings.HasPrefix(from, in) { // it only counts below its folder
+			if code >= 400 && everything(from) {
+				m.Match = in
+			} else {
+				m.If = []Cond{{What: "path", Is: "like", Text: in}}
+			}
+		}
 	} else {
 		if !strings.HasPrefix(from, "/") {
 			r.say(at, left, noteLeft)

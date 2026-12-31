@@ -124,8 +124,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "panel-blog.example/", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "açık", "CyberPanel", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "items", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "This server", "CyberPanel", "address", "reseller", "50 MB/s", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "panel-blog.example/", "7.1.4 → 7.2.0", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "açık", "CyberPanel", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "items", "kahve.example/forum", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "This server", "CyberPanel", "address", "reseller", "50 MB/s", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -283,7 +283,7 @@ func TestFiles(t *testing.T) {
 
 func TestMakeDatabase(t *testing.T) {
 	s := open(t, "tr")
-	s.press("3", "n")
+	s.press("4", "n")
 	s.wants("Yeni veritabanı", "MariaDB")
 	s.press("d", "e", "n", "e", "m", "e", "enter", "right", "right")
 	s.wants("‹ PostgreSQL ›")
@@ -311,7 +311,7 @@ func TestMailboxesFromList(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := open(t, "tr")
-	s.press("4")
+	s.press("5")
 	s.wants("liste1@", "liste2@")
 }
 
@@ -464,7 +464,7 @@ func TestCloudflare(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = c.Post(context.Background(), "/cloudflare/remove", nil) })
 	s := open(t, "en")
-	s.press("6")
+	s.press("7")
 	s.wants("kahve.example", "flexible", "not encrypted", "straight")
 	s.press("enter")
 	s.wants("New record", "Attack mode on or off")
@@ -650,4 +650,19 @@ func TestGiving(t *testing.T) {
 	if a := giving(c, 1, i, nil, nil); len(a) != 0 {
 		t.Errorf("without a package and customers: %+v", a)
 	}
+}
+
+// The programs that are installed: what can be done to a WordPress, and a new one.
+func TestApps(t *testing.T) {
+	s := open(t, "en")
+	s.press("3")
+	s.wants("WordPress", "kahve.example/forum", "7.1.4 → 7.2.0")
+	s.press("enter")
+	s.wants("Sign in", "Update", "New password", "Copy it", "Check its safety", "Remove…")
+	s.press("down", "enter")
+	s.wants("A backup is made first")
+	s.press("esc")
+	s.press("esc")
+	s.press("n")
+	s.wants("Install a program", "Find WordPress")
 }

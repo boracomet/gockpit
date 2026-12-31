@@ -60,6 +60,8 @@ type Panel struct {
 	came      atomic.Int64 // when an administrator last came through the VPN
 	waits     sync.Map     // sites whose copies at Cloudflare are cleared in a moment
 	reading   sync.Mutex   // one archive of another server at a time
+	busy      sync.Map     // sites in which a program is being installed, updated or copied
+	Makers    asker        // asks the makers of programs for their newest version
 	Port      int          // where the panel answers
 	API       string       // where the API of Cloudflare answers
 	Names     *dns.Asker   // how other name servers are asked, for tests
@@ -92,7 +94,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Panel{DB: db, Dir: dir, Box: box, dataPlace: place, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now, API: cmp.Or(os.Getenv("GOCKPIT_CLOUDFLARE_API"), cloudflare.Address),
+	p := &Panel{DB: db, Dir: dir, Box: box, dataPlace: place, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now, Makers: askMaker, API: cmp.Or(os.Getenv("GOCKPIT_CLOUDFLARE_API"), cloudflare.Address),
 		Scheme: "https", Google: auth.NewGoogle(time.Now), questions: map[string]question{}, reach: reaches,
 		Lookup: func(ctx context.Context, name string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", name)
