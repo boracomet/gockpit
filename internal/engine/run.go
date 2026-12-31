@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/visit"
 )
 
 // runAs runs a command line of the customer as the customer, locked into the site like its own programs.
@@ -390,8 +391,8 @@ func siteStats(id int64) (*Stats, error) {
 				if len(rest) < 27 || rest[:10] < since {
 					continue
 				}
-				part := strings.SplitN(rest, `"`, 7) // date], request, status bytes, referer, "", agent
-				if len(part) < 6 {
+				part := strings.SplitN(rest, `"`, 7)         // date], request, status bytes, referer, "", agent
+				if len(part) < 6 || part[5] == visit.Agent { // the panel itself is no visitor
 					continue
 				}
 				date := rest[:10]

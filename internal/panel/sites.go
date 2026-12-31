@@ -872,13 +872,35 @@ func (p *Panel) nightly(ctx context.Context) {
 	}
 	_, _ = p.Start(ctx, root, core.T("Backups of the night", "Gece yedekleri"), "/", func(ctx context.Context, log func(string)) error {
 		var bad error
+		failed := map[int64][]Site{}
 		for _, s := range sites {
 			log("› " + s.Domain)
 			if err := p.makeBackup(ctx, &s, log); err != nil {
 				log(core.AsError(err).Msg.EN)
 				bad = err
+				failed[s.User] = append(failed[s.User], s)
 			}
+		}
+		for user, list := range failed {
+			p.about(ctx, user, backupReport(list, day))
 		}
 		return bad
 	})
+}
+
+func backupReport(list []Site, day string) report {
+	names, sites := []string{}, []string{}
+	for _, s := range list {
+		names, sites = append(names, s.Title()), append(sites, s.Domain)
+	}
+	r := report{topic: "backup", state: "warn", letter: true, sites: sites}
+	r.Letter = Letter{Mark: "backup:" + day + ":" + itoa(list[0].User), Path: siteLink(list[0].ID) + "/backups", Button: core.T("Look at the backups", "Yedeklere bak"),
+		Subject: core.Tf("The backup of %s did not work", "%s yedeklenemedi", names[0]),
+		Lines:   []core.Text{core.T("The older backups are still there. The panel tries again next night; you can also make one now.", "Eski yedekler duruyor. Panel gelecek gece yeniden dener; isterseniz şimdi de yedek alabilirsiniz.")}}
+	if len(list) > 1 {
+		all := strings.Join(names[:min(len(names), 10)], ", ")
+		r.Subject = core.Tf("%d sites could not be backed up", "%d site yedeklenemedi", len(list))
+		r.Lines = append([]core.Text{{EN: all, TR: all}}, r.Lines...)
+	}
+	return r
 }
