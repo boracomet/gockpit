@@ -37,6 +37,7 @@ func (s *Server) routes() {
 	s.server()
 	s.ai()
 	s.mcp()
+	s.api()
 }
 
 // Signing in, the own account and the first page

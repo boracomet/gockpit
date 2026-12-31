@@ -436,9 +436,6 @@ func siteAdd(c *cmd) error {
 	if a, ok := panel.AppByName(in.App); ok && !c.on("php") && !c.on("node") && !c.on("python") {
 		in.Kind = a.Kind
 	}
-	if in.Kind == core.KindPHP && in.Version == "" {
-		in.Version = "8.4"
-	}
 	if who := c.get("user"); who != "" {
 		p, err := c.person(who)
 		if err != nil {

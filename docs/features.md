@@ -27,6 +27,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - The real address of visitors behind Cloudflare in nginx, Apache and OpenLiteSpeed, and sites that open only through Cloudflare
 - A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
+- An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS (tried with a stand-in for WHMCS)
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet
@@ -52,5 +53,5 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |
 | Virus scan | C P Y | later |
-| API description, billing (WHMCS) | C P Y | later |
+| Billing with other programs (Blesta, HostBill), one-click sign-in from WHMCS | C P Y | later |
 | Site builder, extensions, more languages | C P | later |
