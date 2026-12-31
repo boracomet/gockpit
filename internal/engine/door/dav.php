@@ -229,6 +229,11 @@ $known = new class('principals/' . $who) implements Sabre\DAV\Auth\Backend\Backe
     {
     }
 };
+$facts = json_decode((string) @file_get_contents('{{etc}}/mail.json'), true) ?: [];
+if (!empty($facts['domains'][substr($who, strpos($who, '@') + 1)]['away'])) {
+    header('Retry-After: 60');
+    leave(503, 'The calendars and contacts of this mailbox are on another server');
+}
 $person = new Person($who);
 try {
     $db = store($who);

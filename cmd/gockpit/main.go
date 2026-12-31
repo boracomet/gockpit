@@ -142,6 +142,8 @@ func main() {
 		os.Exit(listLetter(os.Args[2:]))
 	case "list-people":
 		err = listPeople()
+	case "mailbox-notes":
+		err = mailboxNotes(ctx, os.Args[2:])
 	case "setup":
 		err = setup(ctx, f)
 	case "join":

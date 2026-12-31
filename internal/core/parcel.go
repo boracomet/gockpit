@@ -63,6 +63,16 @@ type ParcelMail struct {
 	Domain  string      `json:"domain"`
 	Boxes   []Mailbox   `json:"boxes"`
 	Aliases []MailAlias `json:"aliases"`
+	// Backups of older versions and imports do not say anything about it, and nothing about the rules of the mailboxes.
+	Settings *ParcelMailSettings `json:"settings,omitempty"`
+}
+
+// ParcelMailSettings are those of a mail domain. The password for another mail server is sealed: only the panel that wrote
+// it can read it.
+type ParcelMailSettings struct {
+	Spam  SpamRules  `json:"spam,omitzero"`
+	Ways  MailWays   `json:"ways,omitzero"`
+	Lists []MailList `json:"lists,omitempty"`
 }
 
 type ParcelKey struct {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -92,7 +93,15 @@ func doors() []core.Site {
 	var out []core.Site
 	for _, d := range m.Domains {
 		if names := free(core.MailNames(d.Name)); d.ID > 0 && len(names) > 0 {
-			out = append(out, doorSite(-d.ID, names))
+			s := doorSite(-d.ID, names)
+			switch s.Behind = d.Behind; d.Door {
+			case "":
+			case core.DoorShut:
+				s.Suspended = true
+			default:
+				s.Proxy, s.Sign = d.Door, true
+			}
+			out = append(out, s)
 		}
 	}
 	// The server itself, for the time before the name of a domain leads here.
@@ -113,6 +122,21 @@ func doors() []core.Site {
 		out = append(out, doorSite(0, own))
 	}
 	return out
+}
+
+// doorAway checks what a move says about the door of a domain: another server is named by its address and by nothing else.
+func doorAway(d core.MailDomain) error {
+	if ip, ok := strings.CutPrefix(d.Door, "https://"); ok || d.Door != "" && d.Door != core.DoorShut {
+		if a, err := netip.ParseAddr(strings.Trim(ip, "[]")); err != nil || a.Zone() != "" {
+			return core.ErrDenied
+		}
+	}
+	for _, ip := range d.Behind {
+		if n, err := core.Net("behind", ip); err != nil || n != ip {
+			return core.ErrDenied
+		}
+	}
+	return nil
 }
 
 // doorVhosts tells the web server in front about the doors and takes away those that are no longer there.
@@ -376,7 +400,7 @@ func places(m core.MailState) map[string]core.MailPlace {
 		if p.Web != "" && hasDav() {
 			p.Dav = p.Web + "/dav/"
 		}
-		p.Lang = d.Lang
+		p.Lang, p.Away = d.Lang, d.Door != ""
 		if i := certInfo(-d.ID); i != nil && !i.Self {
 			p.Names, p.Until = i.Names, i.Until.Unix()
 		}

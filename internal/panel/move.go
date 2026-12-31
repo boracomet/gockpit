@@ -53,6 +53,8 @@ type Lead struct {
 type rest struct {
 	Databases []engine.Database
 	Domains   []string // of mail
+	Was, Is   []string // the addresses of the old and the new server, for mail in the browser
+	Turned    int64    // when the account began to live on the new one
 	Loose     bool     // something is left to do after the move
 }
 
@@ -395,9 +397,23 @@ func same(a, b *core.Parcel) bool {
 	x, y := *a, *b
 	x.Made, y.Made = 0, 0
 	x.Owner.Private, y.Owner.Private = "", "" // sealed anew each time
+	x.Mail, y.Mail = unsealed(x.Mail), unsealed(y.Mail)
 	one, err1 := json.Marshal(x)
 	two, err2 := json.Marshal(y)
 	return err1 == nil && err2 == nil && string(one) == string(two)
+}
+
+// unsealed leaves out the passwords for other mail servers. The panel keeps them itself during a move.
+func unsealed(all []core.ParcelMail) []core.ParcelMail {
+	all = slices.Clone(all)
+	for i := range all {
+		if s := all[i].Settings; s != nil {
+			c := *s
+			c.Ways.Out.Password = ""
+			all[i].Settings = &c
+		}
+	}
+	return all
 }
 
 // address picks the one that visitors are passed on to.
@@ -444,8 +460,13 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 		}
 		x.m.rest.Databases = append(x.m.rest.Databases, engine.Database{Engine: d.Engine, Account: x.t.Account, Name: d.Name, User: login})
 	}
+	var boxes, lists []string
 	for _, m := range a.Mail {
 		mail = append(mail, m.Domain)
+	}
+	doors, err := p.mailIDs(ctx, x.t.ID)
+	if err != nil {
+		return nil, err
 	}
 	x.m.rest.Domains = mail
 	if len(mail) > 0 {
@@ -487,7 +508,7 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 	for _, s := range a.Sites {
 		ids[itoa(s.ID)] = s.ID
 	}
-	if err := call("vault.meta", map[string]any{"account": x.t.Account, "shadow": true, "sites": ids, "mail": mail, "zones": zones}); err != nil {
+	if err := call("vault.meta", map[string]any{"account": x.t.Account, "shadow": true, "sites": ids, "mail": mail, "zones": zones, "doors": doors}); err != nil {
 		return nil, err
 	}
 
@@ -537,6 +558,15 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 			if err := call("vault.mail", map[string]any{"from": b.Address, "to": b.Address}); err != nil {
 				return nil, err
 			}
+			boxes = append(boxes, b.Address)
+		}
+		for _, l := range m.Settings.Lists {
+			lists = append(lists, l.Name+"@"+m.Domain)
+		}
+	}
+	if len(boxes)+len(lists) > 0 {
+		if err := call("vault.notes", map[string]any{"boxes": boxes, "lists": lists}); err != nil {
+			return nil, err
 		}
 	}
 	if last {
@@ -688,6 +718,9 @@ func (x *mover) pause(ctx context.Context) error {
 	if err := x.pushFTP(ctx, x.m.Source); err != nil {
 		return err
 	}
+	if err := x.doors(ctx, x.m.Source); err != nil { // calendars and contacts
+		return err
+	}
 	sites, err := store.Query(ctx, x.DB, scanSite, `SELECT `+siteCols+` WHERE s.user = ?`, x.t.ID)
 	if err != nil {
 		return err
@@ -733,6 +766,7 @@ func (x *mover) turn(ctx context.Context) error {
 		defer p.lock(-1000 - id)()
 	}
 	x.m.State, x.m.rest.Loose = "moved", true
+	x.m.rest.Was, x.m.rest.Is, x.m.rest.Turned = x.was.IPs, x.is.IPs, x.m.synced
 	raw, err := json.Marshal(x.m.rest)
 	if err != nil {
 		return err
@@ -924,7 +958,7 @@ func (p *Panel) backOut(ctx context.Context, m *Moving, started bool, log func(s
 		return err
 	}
 	if away {
-		err = errors.Join(p.applyAccount(ctx, t.ID, ""), p.applyAll(ctx, t.ID, log), p.pushJobs(ctx, &t), p.pushFTP(ctx, m.Source))
+		err = errors.Join(p.applyAccount(ctx, t.ID, ""), p.applyAll(ctx, t.ID, log), p.pushJobs(ctx, &t), p.pushFTP(ctx, m.Source), p.doors(ctx, m.Source))
 	}
 	if started {
 		err = errors.Join(err, p.dropCopy(ctx, m.Target, &t, &m.rest, log))
@@ -1078,7 +1112,7 @@ func (p *Panel) clearMove(ctx context.Context, user int64, log func(string)) err
 	}); err != nil {
 		return err
 	}
-	return p.applyAll(ctx, user, log)
+	return errors.Join(p.applyAll(ctx, user, log), p.doors(ctx, m.Target))
 }
 
 // StillOld lists the names of a moved account that lead to its old server.
@@ -1148,7 +1182,7 @@ func (p *Panel) StillOld(ctx context.Context, m *Moving) []string {
 // followMail brings mail that reached the old server after the move.
 func (p *Panel) followMail(ctx context.Context, m *Moving) error {
 	boxes := must(store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT address FROM mailboxes WHERE user = ? ORDER BY address`, m.User))
-	if len(boxes) == 0 || len(m.rest.Domains) == 0 {
+	if len(m.rest.Domains) == 0 {
 		return nil
 	}
 	from, err := p.Engine(ctx, m.Source)
@@ -1177,6 +1211,9 @@ func (p *Panel) followMail(ctx context.Context, m *Moving) error {
 		}(); err != nil {
 			return fmt.Errorf("%s: %w", b, err)
 		}
+	}
+	if err := p.followLists(ctx, m, from, to); err != nil {
+		return err
 	}
 	m.synced = look.Now
 	_, err = p.DB.ExecContext(ctx, `UPDATE moves SET synced = ? WHERE user = ? AND state = 'moved'`, m.synced, m.User)

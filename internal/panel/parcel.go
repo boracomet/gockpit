@@ -111,8 +111,11 @@ func (p *Panel) parcel(ctx context.Context, t *User, site int64, planned bool) (
 	}
 	for _, d := range mail {
 		m := core.ParcelMail{Domain: d.Name, Boxes: []core.Mailbox{}, Aliases: []core.MailAlias{}}
+		if m.Settings, err = p.packWays(ctx, &d); err != nil {
+			return nil, err
+		}
 		for _, b := range d.Boxes {
-			m.Boxes = append(m.Boxes, core.Mailbox{Address: b.Address, Hash: b.hash, Quota: b.Quota, Off: b.Off, Reply: b.Reply, Subject: b.Subject})
+			m.Boxes = append(m.Boxes, core.Mailbox{Address: b.Address, Hash: b.hash, Quota: b.Quota, Off: b.Off, Reply: b.Reply, Subject: b.Subject, Rules: b.MailRules, Kept: b.Kept})
 		}
 		for _, a := range d.Alias {
 			m.Aliases = append(m.Aliases, core.MailAlias{From: a.From, To: a.To})
@@ -801,7 +804,7 @@ func newAddresses(old, now []string) func(string) string {
 }
 
 func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) error {
-	var boxes []string
+	var boxes, lists []string
 	if b.fresh {
 		// A mailbox whose password nobody knows gets one nobody can guess, until its owner sets a new one.
 		for n := range mail {
@@ -818,6 +821,8 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 	err := func() error {
 		defer p.lock(-b.t.Server)()
 		for _, m := range mail {
+			m = p.mayBringMail(ctx, b, m)
+			all, out := p.opens(ctx, b.u, "@"+m.Domain), p.sendsAs(ctx, b.u, m.Domain)
 			// Nothing of an earlier owner of the domain may be left, or it would lie in the new mailboxes.
 			n := 0
 			err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE name = ?`, m.Domain).Scan(&n)
@@ -840,7 +845,7 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 					if err := p.reclaim(ctx, tx, b, -1, []string{"mail-check." + m.Domain}); err != nil {
 						return err
 					}
-					res, err := tx.ExecContext(ctx, `INSERT INTO mail_domains (user, server, name) VALUES (?,?,?)`, b.t.ID, b.t.Server, m.Domain)
+					res, err := tx.ExecContext(ctx, `INSERT INTO mail_domains (user, server, name, created) VALUES (?,?,?,?)`, b.t.ID, b.t.Server, m.Domain, p.now())
 					if err != nil {
 						return err
 					}
@@ -848,6 +853,17 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 						return err
 					}
 				}
+				var now domainSettings
+				if err := p.readSettings(ctx, tx, id, &now); err != nil {
+					return err
+				}
+				lists := taken(m.Domain, now.Lists)
+				for _, a := range m.Boxes {
+					if lists[a.Address] {
+						return core.Bad("name", core.Tf("The address %s is a mailing list now. Delete it first.", "%s adresi artık bir e-posta listesi. Önce onu silin.", a.Address))
+					}
+				}
+				m.Aliases = slices.DeleteFunc(m.Aliases, func(a core.MailAlias) bool { return lists[a.From] })
 				for _, x := range m.Boxes {
 					if !strings.HasSuffix(x.Address, "@"+m.Domain) {
 						return core.ErrDenied
@@ -859,6 +875,20 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 						ON CONFLICT (address) DO UPDATE SET hash = ?4, quota = ?5, off = ?6, reply = ?7, subject = ?8`, b.t.ID, id, x.Address, x.Hash, x.Quota, x.Off, x.Reply, x.Subject); err != nil {
 						return err
 					}
+					if m.Settings == nil {
+						continue // the backup does not say anything about rules
+					}
+					rules := BoxRules{MailRules: x.Rules, Kept: x.Kept}
+					if err := rules.Check(); err != nil {
+						return err
+					}
+					raw, err := json.Marshal(rules)
+					if err != nil {
+						return err
+					}
+					if _, err := tx.ExecContext(ctx, `UPDATE mailboxes SET settings = ? WHERE address = ?`, string(raw), x.Address); err != nil {
+						return err
+					}
 				}
 				for _, x := range m.Aliases {
 					if !strings.HasSuffix(x.From, "@"+m.Domain) {
@@ -868,6 +898,9 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 						return err
 					}
 				}
+				if m.Settings != nil && b.pick.All {
+					return p.backWays(ctx, tx, b, id, &m, all, out)
+				}
 				return nil
 			})
 			if !b.step(ctx, m.Domain, err) {
@@ -875,6 +908,11 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 			}
 			for _, x := range m.Boxes {
 				boxes = append(boxes, x.Address)
+			}
+			if m.Settings != nil && b.pick.All {
+				for _, l := range m.Settings.Lists {
+					lists = append(lists, l.Name+"@"+m.Domain)
+				}
 			}
 		}
 		return p.pushMail(ctx, b.t.Server)
@@ -885,6 +923,11 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 	for _, a := range boxes {
 		b.log("› " + a)
 		b.step(ctx, a, b.call(ctx, "vault.mail", map[string]any{"from": a, "to": a}))
+	}
+	if !b.fresh && len(boxes)+len(lists) > 0 {
+		what := core.T("Mailing lists, calendars, contacts and settings of webmail", "E-posta listeleri, takvimler, kişiler ve web posta ayarları").In(b.u.Locale)
+		b.log("› " + what)
+		b.step(ctx, what, b.call(ctx, "vault.notes", map[string]any{"boxes": boxes, "lists": lists}))
 	}
 	return nil
 }

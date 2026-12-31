@@ -36,6 +36,8 @@ import (
 //	databases/     one dump for each
 //	sites/ID/      certificate and deploy key
 //	dkim/ dnssec/  the keys that sign mail and DNS
+//
+// and what belongs to mail beside the letters: see notes.go.
 
 type secrets struct {
 	Shadow string            `json:"shadow,omitempty"`
@@ -135,6 +137,9 @@ func (e *Engine) vault() {
 	})
 	add(e, "vault.mail", func(ctx context.Context, in mailArgs, log func(string)) (any, error) {
 		return nil, restoreMail(ctx, in)
+	})
+	add(e, "vault.notes", func(ctx context.Context, in notesArgs, log func(string)) (any, error) {
+		return nil, e.restoreNotes(ctx, in, log)
 	})
 	add(e, "vault.open", func(ctx context.Context, in pass, _ func(string)) (any, error) {
 		if err := in.check(); err != nil {
@@ -333,6 +338,9 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 			}
 		}
 	}
+	if err := packNotes(ctx, dir, p, log); err != nil {
+		return err
+	}
 	for _, z := range p.Zones {
 		name, err := core.Domain("domain", z.Name)
 		if err != nil || name != z.Name {
@@ -471,6 +479,7 @@ type metaArgs struct {
 	Sites   map[string]int64 // the number of a site in the backup and here
 	Mail    []string         // domains
 	Zones   []string
+	Doors   map[string]int64 // mail domains with their number here, whose certificates come too
 }
 
 // restoreMeta puts keys and certificates in place. It runs before the sites, mail and DNS are told about them.
@@ -481,7 +490,7 @@ func restoreMeta(ctx context.Context, in metaArgs) error {
 	if _, err := owned(in.Account); err != nil {
 		return err
 	}
-	dir, done, err := in.meta(ctx, "secrets.json", "sites", "dkim", "dnssec")
+	dir, done, err := in.meta(ctx, "secrets.json", "sites", "dkim", "dnssec", "doors")
 	if err != nil {
 		return err
 	}
@@ -529,6 +538,9 @@ func restoreMeta(ctx context.Context, in metaArgs) error {
 				}
 			}
 		}
+	}
+	if err := restoreDoors(root, in.Doors); err != nil {
+		return err
 	}
 	for _, d := range in.Mail {
 		if name, err := core.Domain("domain", d); err != nil || name != d {
