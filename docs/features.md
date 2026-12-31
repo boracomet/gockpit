@@ -16,6 +16,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - MariaDB and PostgreSQL with a table view, SQL, import and export
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC; a certificate for each mail domain; phones and programs that set themselves up (Thunderbird, Outlook, Apple); mail in the browser (Roundcube) without a second password, and a page for the owner of a mailbox without an account
 - Mail against spam: how strict, who is never and always spam, for a domain or a mailbox; filters by click; learning from what is moved into the spam folder; greylisting and block lists. Limits for mailboxes, domains and websites, stolen passwords are stopped; mail that waits; what happened to a letter
+- Mail on other ways: out through another server, for all or for one domain; mailboxes elsewhere, a spare server, a copy of all mail of a domain; bringing a mailbox over from another provider; many mailboxes from a list; emptying a mailbox
+- Mailing lists for news and for groups: joining and leaving by letter with a question back, whoever cannot be reached is paused. There is no line with a link to leave below each letter, only the entry mail programs show
+- Calendars and contacts for phones and programs (CalDAV, CardDAV) with the address and password of the mailbox. The mail in the browser does not show them, and the server sends no invitations itself
 - DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
@@ -31,8 +34,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 |---|---|---|
 | Import from cPanel and Plesk, moving accounts between servers | C P Y | backup branch |
 | Backups with mail, DNS and settings; whole accounts; more places, own times, restore from there | C P Y L | backup branch |
-| Mail: sending through another server, backup server, archive, taking mailboxes over from elsewhere, lists of mailboxes from a file | C P | mail branch |
-| Mailing lists, calendars and contacts | C P | mail branch |
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |

@@ -246,7 +246,7 @@ func TestMCPLooking(t *testing.T) {
 					args[n] = sites[0].Domain
 				case n == "database":
 					args[n] = first("list_databases", "", "name")
-				case n == "domain" && (x.Name == "show_mail" || x.Name == "find_letters"):
+				case n == "domain" && (strings.Contains(x.Name, "mail") || x.Name == "find_letters"):
 					args[n] = first("list_mail", "", "name")
 				case n == "domain":
 					args[n] = first("list_domains", "zones", "name")
@@ -389,6 +389,13 @@ func TestMCPWork(t *testing.T) {
 		t.Errorf("the block is not there: %.400s", text)
 	}
 	h.must("set_mail_spam", map[string]any{"domain": "kahve.example", "strength": "normal", "block": []string{}})
+	h.must("make_mailing_list", map[string]any{"domain": "kahve.example", "name": "zeka", "title": "Zeka", "kind": "talk", "owners": "defne@kahve.example"})
+	if text := h.must("list_mailing_lists", map[string]any{"domain": "kahve.example"}); !strings.Contains(text, `"name":"zeka"`) {
+		t.Errorf("the list is not there: %.400s", text)
+	}
+	h.must("mailing_list_people", map[string]any{"domain": "kahve.example", "list": "zeka", "add": "ada@posta.example"})
+	h.must("show_mailing_list", map[string]any{"domain": "kahve.example", "list": "zeka"})
+	h.must("remove_mailing_list", map[string]any{"domain": "kahve.example", "list": "zeka"})
 	h.not("remove_site", map[string]any{"site": "yapay.example", "confirm": "yes"}, "")
 	h.must("remove_site", map[string]any{"site": "yapay.example", "confirm": "yapay.example", "files": true})
 	h.not("show_site", map[string]any{"site": "yapay.example"}, "There is no")

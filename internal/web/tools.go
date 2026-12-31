@@ -350,6 +350,11 @@ var tools = []tool{
 	{name: "find_letters", about: "What happened to letters of a domain: arrived, waiting, sent back or refused, and why. The last three days, or one day.", method: look, path: "/mail/{domain}/trace", args: []arg{argMail, need("who", "Address or part of it, of the sender or the receiver").as("?who"), text("day", "A day like 2027-01-31").as("?day")}},
 	{name: "set_mail_spam", about: "How strictly spam is kept out of a domain, and who always or never gets through. What is left out stays.", method: act, path: "/mail/{domain}/spam", args: []arg{argMail, one("strength", "How strictly", "gentle", "normal", "strict", "off"), list("allow", "All addresses or @domains that always get through"), list("block", "All addresses or @domains that never do")}},
 	{name: "add_mail_filter", about: "Sorts the letters of a mailbox by themselves: into a folder, on to another address, or into the trash.", method: act, path: "/mail/{domain}/boxes/{box}/filters", args: []arg{argMail, num("box", "Its number from show_mail").must(), one("in", "Where to look", "from", "to", "subject").must(), need("has", "What stands there"), one("do", "What happens", "move", "forward", "trash").must(), text("to", "The folder or the address")}},
+	{name: "list_mailing_lists", about: "The mailing lists of a domain: one address, and what is written to it goes to everybody on the list.", method: look, path: "/mail/{domain}/lists", args: []arg{argMail}, shape: mailingLists},
+	{name: "show_mailing_list", about: "Who is on a mailing list, and to whom letters do not arrive.", method: look, path: "/mail/{domain}/lists/{list}", args: []arg{argMail, argList}, shape: part("people")},
+	{name: "make_mailing_list", about: "Makes a mailing list. People are added with mailing_list_people.", method: act, path: "/mail/{domain}/lists", args: []arg{argMail, need("name", "The part before the @"), need("title", "What the receivers see"), one("kind", "Who writes: news for a few people, talk for everybody on it", "news", "talk").must(), text("owners", "Addresses of those who look after it and may always write, with commas").must(), text("writers", "Others who may write, for news"), yes("join", "Whether people can join by letter; yes when left out"), yes("tag", "Puts the title in front of every subject")}},
+	{name: "mailing_list_people", about: "Puts people on a mailing list or takes them off. Only add people who asked for it.", method: act, path: "/mail/{domain}/lists/{list}/people", args: []arg{argMail, argList, text("add", "Addresses, with commas"), text("remove", "Addresses, with commas")}},
+	{name: "remove_mailing_list", about: "Deletes a mailing list with the addresses on it.", method: act, path: "/mail/{domain}/lists/{list}/remove", danger: true, args: []arg{argMail, argList}},
 	{name: "mail_queue", about: "Letters that wait on a server because they could not be delivered yet, and why.", role: panel.Admin, method: look, path: "/servers/{server}/queue", args: []arg{argServer}},
 	{name: "mail_senders", about: "Which mailboxes, domains and websites of a server send how much, and who is stopped for sending too much.", role: panel.Admin, method: look, path: "/servers/{server}/sending", args: []arg{argServer}},
 	{name: "remove_forward", about: "Deletes a forward.", method: act, path: "/mail/{domain}/aliases/{forward}/remove", danger: true, args: []arg{argMail, num("forward", "Its number from show_mail").must()}},
@@ -386,6 +391,7 @@ var tools = []tool{
 var (
 	argDatabase = arg{name: "database", kind: "database", about: "Its name", need: true}
 	argMail     = arg{name: "domain", kind: "mail", about: "The domain", need: true}
+	argList     = arg{name: "list", kind: "text", about: "Its name, the part before the @", need: true}
 	argZone     = arg{name: "domain", kind: "zone", about: "The domain", need: true}
 	argPerson   = arg{name: "account", kind: "person", about: "E-mail address of the account", need: true}
 	argServer   = arg{name: "server", kind: "number", about: "Its number from list_servers", need: true}
@@ -449,6 +455,16 @@ func part(name string) func(*req, []byte, map[string]any) (any, error) {
 		err := json.Unmarshal(raw, &m)
 		return m[name], err
 	}
+}
+
+func mailingLists(_ *req, raw []byte, _ map[string]any) (any, error) {
+	var p struct {
+		Domain struct {
+			Lists []core.MailList `json:"lists"`
+		} `json:"domain"`
+	}
+	err := json.Unmarshal(raw, &p)
+	return append([]core.MailList{}, p.Domain.Lists...), err
 }
 
 func logLines(_ *req, raw []byte, _ map[string]any) (any, error) {
