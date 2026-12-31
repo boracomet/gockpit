@@ -97,6 +97,10 @@ func (p *Panel) WatchScans(ctx context.Context, s Server) {
 		if n := len(x.Found) - 10; n > 0 {
 			lines = append(lines, core.Tf("and %d more", "ve %d tane daha", n))
 		}
-		p.tell(ctx, &u, Letter{Must: true, Mark: "virus:" + hex.EncodeToString(h.Sum(nil)[:12]), Subject: core.Tf("Suspicious files: %d", "Şüpheli dosya: %d", len(x.Found)), Lines: lines, Path: scanLink(&u), Button: core.T("Look at them", "Onlara bak")})
+		l := Letter{Must: true, Mark: "virus:" + hex.EncodeToString(h.Sum(nil)[:12]), Subject: core.Tf("Suspicious files: %d", "Şüpheli dosya: %d", len(x.Found)), Lines: lines, Path: scanLink(&u), Button: core.T("Look at them", "Onlara bak")}
+		p.tell(ctx, &u, l)
+		l.Lines = append(l.Lines, core.Tf("Account: %s.", "Hesap: %s.", u.Email))
+		l.Mark += ":" + itoa(u.ID)
+		p.about(ctx, u.ID, report{Letter: l, topic: "virus", state: "warn"})
 	}
 }

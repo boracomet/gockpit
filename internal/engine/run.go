@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/peek"
 )
 
 // runAs runs a command line of the customer as the customer, locked into the site like its own programs.
@@ -386,7 +387,7 @@ func siteStats(id int64) (*Stats, error) {
 				l := sc.Bytes()
 				left -= int64(len(l))
 				v, ok := visitOf(l)
-				if !ok || v.day < since {
+				if !ok || v.day < since || string(v.agent) == peek.Agent { // the panel itself is no visitor
 					continue
 				}
 				d := days[v.day]

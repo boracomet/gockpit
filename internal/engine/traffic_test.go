@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/boracomet/gockpit/internal/peek"
 )
 
 func TestTraffic(t *testing.T) {
@@ -54,6 +56,12 @@ func TestTraffic(t *testing.T) {
 	add(line(`GET /x\" 200 999999999 \"y HTTP/1.1`, 3) + line(`GET /x\x22 200 999999999 \x22y HTTP/1.1`, 3) + "rubbish\n[] \"\n")
 	is("a request that would like to be large", 5, 156)
 
+	own := strings.Replace(line("GET / HTTP/1.1", 5000), "a browser", peek.Agent, 1)
+	add(strings.Replace(own, "192.0.2.1", "127.0.0.1", 1))
+	is("the panel looked itself", 5, 156)
+	add(own)
+	is("somebody uses its name", 6, 5156)
+
 	// logrotate copies the log and empties it. What came after the last look is only in the copy.
 	add(line("GET /late HTTP/2.0", 1000))
 	raw, err := os.ReadFile(log)
@@ -67,8 +75,8 @@ func TestTraffic(t *testing.T) {
 		t.Fatal(err)
 	}
 	add(line("GET /new HTTP/2.0", 20))
-	is("after turning the log", 7, 1176)
-	is("after turning the log, again", 7, 1176)
+	is("after turning the log", 8, 6176)
+	is("after turning the log, again", 8, 6176)
 	// Turned again, and the new log is already longer than the old one was.
 	if err := os.WriteFile(log+".1", []byte(line("GET /new HTTP/2.0", 20)), 0o644); err != nil {
 		t.Fatal(err)
@@ -77,7 +85,7 @@ func TestTraffic(t *testing.T) {
 		t.Fatal(err)
 	}
 	add(line("GET /third HTTP/2.0", 1) + line("GET /fourth HTTP/2.0", 1))
-	is("a longer log", 9, 1178)
+	is("a longer log", 10, 6178)
 }
 
 func TestVisit(t *testing.T) {
