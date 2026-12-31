@@ -547,7 +547,7 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 	if err := os.RemoveAll(fmt.Sprintf("/etc/systemd/system/user-%d.slice.d", uid)); err != nil {
 		return err
 	}
-	if err := drop("/etc/systemd/system/"+slice(name), filepath.Join(brand.Etc, "keys", name), statePath("accounts", name)); err != nil {
+	if err := drop("/etc/systemd/system/"+slice(name), filepath.Join(brand.Etc, "keys", name), statePath("accounts", name), statePath("scans", name)); err != nil {
 		return err
 	}
 	return systemctl(ctx, "daemon-reload")
