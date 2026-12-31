@@ -56,10 +56,13 @@ ok keep "" g backups when "0 3 * * *" --keep 3 --user ali; ok places-out "" g ba
 part "the panel on a new server"
 W=$(g backups password | awk 'END { print $NF }'); ok panel-backup Done. g backup panel; ok panel-file ● g backup panel --file /root/panel.backup
 grep -qa "ali@lab.test" /root/panel.backup && no "the panel's backup can be read"
+PASS=$(g ai add Kopyaci --change --json | grep -o 'gp_[A-Za-z0-9]*' | head -1); as() { curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $PASS" -H 'Accept: application/json' "$@"; }
+ok program-in 200 as https://127.0.0.1:8443/customers; ok program-no-file 403 as https://127.0.0.1:8443/backups/panel/file; ok program-no-word 403 as -X POST https://127.0.0.1:8443/backups/panel/password
 bad panel-wrong-word env PANEL_PASSWORD=yanlis-yanlis-yanlis gockpit restore /root/panel.backup --yes --en
 ok still-here ali@lab.test g accounts
 g accounts add sonra@lab.test --role customer --name Sonra --account sonra > /dev/null
 ok panel-file-back "with its old passwords" env PANEL_PASSWORD="$W" gockpit restore /root/panel.backup --yes --en; ok panel-knows ali@lab.test g accounts; g accounts | grep -q sonra@lab.test && no "the panel is not the one of the backup"
+ok program-out 401 as https://127.0.0.1:8443/customers
 PORT=$(ss -ltnH 'sport = :8443' | wc -l); [ "$PORT" -ge 1 ] || no "the panel does not listen"
 ok panel-from-s3 "with its old passwords" env PANEL_PASSWORD="$W" BACKUP_PASSWORD=$PLACE_WORD gockpit restore --from s3 --endpoint http://127.0.0.1:9000 --bucket kova --path yedek --user $PLACE_USER --yes --en
 ok panel-knows-again ali@lab.test g accounts; userdel sonra 2>/dev/null; rm -rf /home/sonra /var/lib/gockpit.old-*
