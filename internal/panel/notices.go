@@ -160,7 +160,7 @@ func (p *Panel) Invite(ctx context.Context, u *User, id int64) error {
 // newPlace writes to somebody who signs in from a network they were not seen in for 90 days.
 func (p *Panel) newPlace(ctx context.Context, u *User, agent string) {
 	ips, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) },
-		`SELECT DISTINCT ip FROM audit WHERE user = ? AND action IN ('login', 'login.google', 'login.passkey') AND at > ?`, u.ID, p.now()-90*86400)
+		`SELECT DISTINCT ip FROM audit WHERE user = ? AND action IN ('login', 'login.google', 'login.passkey', 'login.link') AND at > ?`, u.ID, p.now()-90*86400)
 	if err != nil || len(ips) == 0 { // nobody is surprised by the very first time
 		return
 	}

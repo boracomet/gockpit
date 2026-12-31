@@ -17,6 +17,8 @@ ok "an unpaid invoice" success w SuspendAccount; late "the website is paused" 50
 ok "it is paid" success w UnsuspendAccount; late "the website is back" 200 code shop.lab.test /
 g plans add whbig --disk 2G --ram 512M --domains 9 >/dev/null; ok "a larger package" success w ChangePackage '{"configoption1":"whbig"}'; ok "it holds" '"disk":2048' sh -c 'gockpit api GET /customers | grep -o "\"shop@lab.test\".\{260\}"'
 ok "a new password" success w ChangePassword '{"password":"Yeni-Fincan-92"}'; ok "a weak one says why" "" sh -c "! $P $HERE/whmcs.php $M ChangePassword '{\"password\":\"12345678\"}' | grep -q success"
+to=$(w ServiceSingleSignOn | $P -r 'echo json_decode(fgets(STDIN), true)["redirectTo"] ?? "";'); ok "one click from the shop" "/login/link?word=" echo "$to"; here="https://127.0.0.1:8443/login/link?${to#*\?}"; jar=$(mktemp)
+ok "it opens the panel" "303 https://127.0.0.1:8443/" curl -sk -c $jar -o /dev/null -w '%{http_code} %{redirect_url}' "$here"; ok "as the client" shop@lab.test curl -sk -b $jar -H 'Accept: application/json' https://127.0.0.1:8443/account; ok "and only once" 401 curl -sk -o /dev/null -w '%{http_code}' "$here"; rm -f $jar
 ok "usage" '"7":{"diskusage":' w UsageUpdate; ok "the limit" '"disklimit":2048' w UsageUpdate
 for u in shop1 Shop-2; do ok "the end of $u" success w TerminateAccount "{\"username\":\"$u\"}"; done; sleep 2; bad "nothing is left" sh -c 'gockpit accounts --en | grep shop'
 g plans remove whbig --yes >/dev/null
