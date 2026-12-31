@@ -145,7 +145,7 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 		pl.Role = Customer
 	}
 	if pl.Role == Customer {
-		pl.Limits.Customers, pl.Limits.Oversell = 0, false
+		pl.Limits.Customers, pl.Limits.Oversell, pl.Limits.Addresses = 0, false, false
 	}
 	for _, f := range Fields {
 		if n := f.at(&pl.Limits); *n < -1 || *n > 100_000_000 {
@@ -170,6 +170,11 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	raw, err := json.Marshal(pl.Limits)
 	if err != nil {
 		return 0, err
+	}
+	if pl.Limits.Addresses && u.Via != "" { // it is about signing in, see own
+		if old, err := p.Plan(ctx, u, pl.ID); err != nil || !old.Limits.Addresses {
+			return 0, own(u)
+		}
 	}
 	if pl.ID == 0 {
 		res, err := p.DB.ExecContext(ctx, `INSERT INTO plans (owner, role, name, limits) VALUES (?,?,?,?)`, u.ID, pl.Role, pl.Name, string(raw))

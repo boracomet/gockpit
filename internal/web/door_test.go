@@ -13,6 +13,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
 )
 
@@ -77,7 +78,7 @@ func shut(t *testing.T, door string) {
 	look()
 	t.Cleanup(func() {
 		here.Engine.VPN.Set(func(s *engine.VPNState) { s.Door, s.Trial, s.Until, s.Slit = "", "", 0, false })
-		_, _ = here.Panel.LookVPN(context.WithoutCancel(t.Context()))
+		_, _ = here.Panel.LookVPN(context.Background()) // the test's own context has ended by now
 	})
 }
 
@@ -213,6 +214,153 @@ func TestDoorSignIn(t *testing.T) {
 	}
 	if code, text := try("10.71.12.3:1", "bora@panel.example", stand.Password); code >= 400 {
 		t.Errorf("the administrator cannot sign in over the VPN: %d %s", code, text)
+	}
+}
+
+// A passkey or a Google account of an administrator opens nothing from outside either, and nobody learns that it is one.
+func TestDoorOtherWaysIn(t *testing.T) {
+	p, ctx := here.Panel, t.Context()
+	g := google(t, 0, false)
+	boss := somebody(t, "bora@panel.example")
+	vera, kim := made(t, boss, panel.Admin, "vera@panel.example"), made(t, boss, panel.Customer, "kim@panel.example")
+	t.Cleanup(func() {
+		if _, err := here.Panel.DB.Exec(`DELETE FROM users WHERE id = ?`, vera.ID); err != nil {
+			t.Error(err)
+		}
+	})
+	near := func() guest {
+		b := at(t, "main.example")
+		b.Transport = from{b.Transport.(from).RoundTripper, "10.71.12.2"}
+		return b
+	}
+	far := func() guest { return at(t, "main.example") }
+	keys := map[string]*stand.Device{}
+	for _, u := range []*panel.User{vera, kim} { // both connect Google first and make a passkey then
+		var done struct{ Go string }
+		b := far()
+		if c, body := b.call("POST", "/login", js(map[string]string{"email": u.Email, "password": stand.Password}), nil); c != 200 {
+			t.Fatalf("sign-in of %s: %d %s", u.Email, c, body)
+		}
+		if c, body := b.call("POST", "/account/google", js(map[string]string{"password": stand.Password}), &done); c != 200 {
+			t.Fatalf("connecting: %d %s", c, body)
+		}
+		g.Who = who(u.Email)
+		if _, err := b.Get(done.Go); err != nil || p.GoogleLinkOf(ctx, u) == nil {
+			t.Fatalf("Google is not connected: %v", err)
+		}
+	}
+	google := func(b guest, email string) (string, string) {
+		g.Who = who(email)
+		_, path, body := b.page("/login/google?next=/account")
+		return path, body
+	}
+	key := func(b guest, d *stand.Device, second bool) (int, string) {
+		var q struct{ Data panel.PasskeyQuestion }
+		if c, body := b.call("POST", "/login/passkey/start", js(map[string]bool{"second": second}), &q); c != 200 {
+			return c, body
+		}
+		if second {
+			return b.call("POST", "/login/second", js(d.Use(q.Data)), nil)
+		}
+		return b.call("POST", "/login/passkey", js(d.Use(q.Data)), nil)
+	}
+	in := func(b guest) bool { _, path, _ := b.page("/account"); return path == "/account" }
+	wrong := func() (n int) {
+		_ = p.DB.QueryRow(`SELECT count(*) FROM audit WHERE user = ? AND action = 'login.wrong' AND detail = 'vpn'`, vera.ID).Scan(&n)
+		return n
+	}
+
+	shut(t, core.DoorAdmins)
+	b, x := far(), far()
+	_, theirs := google(b, vera.Email)
+	_, nobody := google(x, "nobody@elsewhere.example")
+	if in(b) || in(x) || theirs != nobody || !strings.Contains(theirs, "Administrators sign in over the VPN only") {
+		t.Errorf("Google from outside: signed in %v, the answers are the same %v", in(b), theirs == nobody)
+	}
+	if b = near(); true {
+		if google(b, vera.Email); !in(b) {
+			t.Error("Google does not open the panel for an administrator in the VPN")
+		}
+	}
+	if b = far(); true {
+		if google(b, kim.Email); !in(b) {
+			t.Error("Google does not open the panel for a customer outside")
+		}
+	}
+	// Going to Google inside and coming back outside does not help.
+	b = near()
+	b.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if r.URL.Path == "/login/google/back" {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	g.Who = who(vera.Email)
+	res, err := b.Get(b.base + "/login/google")
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := res.Header.Get("Location")
+	b.CheckRedirect, b.Transport = nil, far().Transport
+	if res, err = b.Get(back); err != nil || res.StatusCode != 401 || in(b) {
+		t.Errorf("back from Google outside: %v %v", res.Status, err)
+	}
+
+	here.Engine.VPN.Set(func(s *engine.VPNState) { s.Door = core.DoorOpen })
+	if _, err := p.LookVPN(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []*panel.User{vera, kim} {
+		keys[u.Email] = &stand.Device{}
+		withKey(t, u, visit("main.example"), keys[u.Email])
+	}
+	unknown := &stand.Device{}
+	withKey(t, made(t, boss, panel.Customer, "lost@panel.example"), visit("main.example"), unknown)
+	if _, err := p.DB.Exec(`DELETE FROM passkeys WHERE user = ?`, somebody(t, "lost@panel.example").ID); err != nil {
+		t.Fatal(err)
+	}
+	shut(t, core.DoorAdmins)
+	n := wrong()
+	b, x = far(), far()
+	c1, a1 := key(b, keys[vera.Email], false)
+	c2, a2 := key(x, unknown, false)
+	if c1 != 401 || c2 != 401 || a1 != a2 || !strings.Contains(a1, "VPN") || in(b) || in(x) {
+		t.Errorf("a passkey from outside:\n%d %s\n%d %s", c1, a1, c2, a2)
+	}
+	if wrong() != n+1 {
+		t.Error("the activity log does not tell of it")
+	}
+	if b = near(); true {
+		if c, text := key(b, keys[vera.Email], false); c != 200 || !in(b) {
+			t.Errorf("the passkey of an administrator in the VPN: %d %s", c, text)
+		}
+	}
+	if b = far(); true {
+		if c, text := key(b, keys[kim.Email], false); c != 200 || !in(b) {
+			t.Errorf("the passkey of a customer outside: %d %s", c, text)
+		}
+	}
+	// The first step inside, the second one outside
+	b = near()
+	if _, path, _ := b.form("/login", url.Values{"email": {vera.Email}, "password": {stand.Password}}); path != "/login/second" {
+		t.Fatalf("no second step: %s", path)
+	}
+	b.Transport = far().Transport
+	if c, text := key(b, keys[vera.Email], true); c != 401 || in(b) {
+		t.Errorf("the second step outside: %d %s", c, text)
+	}
+
+	shut(t, core.DoorAll)
+	b = far()
+	for path, body := range map[string]string{"/login/passkey/start": "{}", "/login/passkey": "{}", "/login/second": `{"code":"123456"}`} {
+		if c, _ := b.call("POST", path, body, nil); c != 403 {
+			t.Errorf("%s from outside while everybody needs the VPN: %d", path, c)
+		}
+	}
+	for _, path := range []string{"/login/google", "/login/google/back?state=x&code=y", "/login/second", "/account"} {
+		if c, _ := b.call("GET", path, "", nil); c != 403 {
+			t.Errorf("%s from outside while everybody needs the VPN: %d", path, c)
+		}
 	}
 }
 

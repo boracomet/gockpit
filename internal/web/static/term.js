@@ -148,4 +148,14 @@ tools.addEventListener("click", e => {
 })
 start?.addEventListener("click", () => begin())
 handlers.root = d => begin(d.data.word) // the password was right, see app.js
+at("[data-rootkey]")?.addEventListener("click", async e => { // or a passkey
+	const f = gate.querySelector("form"), b = e.currentTarget
+	wrong(f)
+	b.disabled = true
+	try {
+		const q = await call(f.action + "/passkey", { method: "POST" })
+		handlers.root(await call(f.action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: await useKey(q.data) }) }))
+	} catch (err) { wrong(f, keyError(err)) }
+	b.disabled = false
+})
 window.addEventListener("beforeunload", e => { if (open) e.preventDefault() })

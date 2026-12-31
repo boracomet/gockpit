@@ -56,7 +56,9 @@ var ErrAway = &core.Error{Status: 503, Code: "away", Msg: core.Tf("The panel doe
 
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
-	if in != nil {
+	if raw, ok := in.([]byte); ok {
+		body = bytes.NewReader(raw)
+	} else if in != nil {
 		raw, err := json.Marshal(in)
 		if err != nil {
 			return err
@@ -136,6 +138,11 @@ func (c *Client) Line(ctx context.Context, path string) (*websocket.Conn, error)
 		return nil, ErrAway.With(err)
 	}
 	return nil, refusal(res)
+}
+
+// Put sends a file as it is.
+func (c *Client) Put(ctx context.Context, path string, file []byte) (d Done, err error) {
+	return d, c.Do(ctx, http.MethodPut, path, file, &d)
 }
 
 type Task struct {

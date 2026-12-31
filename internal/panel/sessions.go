@@ -2,9 +2,12 @@ package panel
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,10 +37,47 @@ func tooMany(wait time.Duration) error {
 	return &e
 }
 
-// SignIn checks somebody and opens a session. code is a number of the authenticator app or a recovery code.
-func (p *Panel) SignIn(ctx context.Context, email, password, code, ip, agent string) (string, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	net := auth.Network(ip)
+// Login is what the sign-in page sends. Code is a number of the authenticator app or a recovery code; Key is a passkey
+// as the second step.
+type Login struct {
+	Email, Password, Code string
+	Key                   *auth.Shown
+	Next                  string // the page they wanted to see
+}
+
+// NeedSecond asks for the second step and says what the person has.
+type NeedSecond struct {
+	Why     *core.Error
+	Phone   bool   // an authenticator app
+	Passkey bool   // one that works at this address
+	Half    string // remembers that the first step went well, see FinishHalf
+}
+
+func (n *NeedSecond) Error() string { return n.Why.Error() }
+func (n *NeedSecond) Unwrap() error { return n.Why }
+
+func (p *Panel) need(ctx context.Context, u *User, at Entrance) *NeedSecond {
+	n := &NeedSecond{Why: errNeedCode, Phone: u.Phone}
+	if u.Passkeys == 0 {
+		return n
+	}
+	all, _ := p.Passkeys(ctx, u)
+	n.Passkey = at.CanPasskey() && slices.ContainsFunc(all, func(k Passkey) bool { return k.Host == at.Host })
+	if u.Phone || len(all) == 0 {
+		return n
+	}
+	e := *errNeedCode
+	if e.Msg = core.T("Now use your passkey, or one of your recovery codes.", "Şimdi geçiş anahtarınızı ya da kurtarma kodlarınızdan birini kullanın."); !n.Passkey {
+		e.Msg = core.Tf("Your passkey works at %s. Sign in there, or use one of your recovery codes.", "Geçiş anahtarınız %s adresinde çalışır. Oradan giriş yapın ya da bir kurtarma kodu kullanın.", all[0].Host)
+	}
+	n.Why = &e
+	return n
+}
+
+// SignIn checks somebody and opens a session. Whoever does not belong to the address they came to is unknown there.
+func (p *Panel) SignIn(ctx context.Context, v Visit, in Login) (string, error) {
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	net := auth.Network(v.IP)
 	for _, x := range []struct {
 		r   auth.Rule
 		who string
@@ -48,59 +88,120 @@ func (p *Panel) SignIn(ctx context.Context, email, password, code, ip, agent str
 	}
 	u, err := scanUser(p.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ?`, email).Scan)
 	if err == nil && u.Role == Admin && Outside(ctx) { // nobody learns here whether the password was right
-		u.IP = ip
-		p.Audit(ctx, &u, "login.wrong", "vpn")
+		p.keptOut(ctx, &u, v)
 		err = core.ErrNotFound
 	}
-	if errors.Is(err, core.ErrNotFound) {
-		if err := p.hasher.Waste(ctx, password); err != nil {
+	if errors.Is(err, core.ErrNotFound) || err == nil && !v.Entrance.Welcomes(&u) {
+		if err := p.hasher.Waste(ctx, in.Password); err != nil {
 			return "", err
 		}
-		p.wrong(ctx, ip)
+		p.wrong(ctx, v.IP)
 		return "", wrongLogin(ctx)
 	}
 	if err != nil {
 		return "", err
 	}
-	u.IP = ip
-	ok, stale, err := p.hasher.Verify(ctx, password, u.password)
+	u.IP = v.IP
+	ok, stale, err := p.hasher.Verify(ctx, in.Password, u.password)
 	if err != nil {
 		return "", err
 	}
 	if !ok {
-		p.wrong(ctx, ip)
+		p.wrong(ctx, v.IP)
 		p.Audit(ctx, &u, "login.wrong", "")
 		return "", wrongLogin(ctx)
+	}
+	if stale {
+		if h, err := p.hasher.Hash(ctx, in.Password); err == nil {
+			if _, err := p.DB.ExecContext(ctx, `UPDATE users SET password = ? WHERE id = ?`, h, u.ID); err == nil {
+				u.password = h
+			}
+		}
 	}
 	if u.Suspended {
 		return "", errPaused
 	}
 	if u.TwoFactor {
-		if code == "" {
+		if in.Code == "" && in.Key == nil {
 			p.limit.Refund(ruleNet, net)
 			p.limit.Refund(rulePerson, email)
-			return "", errNeedCode
+			n := p.need(ctx, &u, v.Entrance)
+			if n.Half, err = p.sealTicket(ticket{Entrance: v.Entrance.ID, User: u.ID, Mark: passwordMark(&u), Next: in.Next, Second: true, How: "login"}); err != nil {
+				return "", err
+			}
+			return "", n
 		}
-		if wait := p.limit.Take(ruleCode, email); wait > 0 {
-			return "", tooMany(wait)
-		}
-		if err := p.useCode(ctx, &u, code); err != nil {
-			p.wrong(ctx, ip)
+		if err := p.second(ctx, &u, v, in.Code, in.Key); err != nil {
 			return "", err
 		}
-		p.limit.Reset(ruleCode, email)
 	}
 	p.limit.Reset(rulePerson, email)
 	p.limit.Reset(ruleNet, net)
-	if stale {
-		if h, err := p.hasher.Hash(ctx, password); err == nil {
-			_, _ = p.DB.ExecContext(ctx, `UPDATE users SET password = ? WHERE id = ?`, h, u.ID)
+	return p.enter(ctx, &u, v, "login")
+}
+
+// passwordMark changes with the password, so that a new one also ends what began with the old one.
+func passwordMark(u *User) string {
+	sum := sha256.Sum256([]byte("half:" + u.password))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// second checks the second step: a passkey of the same person, or a code.
+func (p *Panel) second(ctx context.Context, u *User, v Visit, code string, key *auth.Shown) error {
+	if key != nil {
+		id, err := p.usePasskey(ctx, v, *key, question{})
+		if err == nil && id != u.ID {
+			err = errPasskey
 		}
+		if err != nil {
+			p.wrong(ctx, v.IP)
+		}
+		return err
 	}
-	token, err := p.newSession(ctx, u.ID, 0, "", ip, agent)
+	if code == "" {
+		return p.need(ctx, u, v.Entrance)
+	}
+	if wait := p.limit.Take(ruleCode, u.Email); wait > 0 {
+		return tooMany(wait)
+	}
+	if err := p.useCode(ctx, u, code); err != nil {
+		p.wrong(ctx, v.IP)
+		return err
+	}
+	p.limit.Reset(ruleCode, u.Email)
+	return nil
+}
+
+// lets tells whether somebody may sign in where they are: an address of a reseller is for their people, and administrators
+// need the VPN while the door is closed. Every way to sign in asks here, and tells a stranger and an administrator the same.
+func (p *Panel) lets(ctx context.Context, u *User, v Visit) bool {
+	if u.Role == Admin && Outside(ctx) {
+		p.keptOut(ctx, u, v)
+		return false
+	}
+	return v.Entrance.Welcomes(u)
+}
+
+func (p *Panel) keptOut(ctx context.Context, u *User, v Visit) {
+	who := *u
+	who.IP = v.IP
+	p.Audit(ctx, &who, "login.wrong", "vpn")
+}
+
+// enter opens the session of somebody who showed who they are. how is the entry of the activity log.
+func (p *Panel) enter(ctx context.Context, u *User, v Visit, how string) (string, error) {
+	if u.Role == Admin && Outside(ctx) { // whatever way they came
+		return "", wrongLogin(ctx)
+	}
+	u.IP = v.IP
+	token, err := p.newSession(ctx, u.ID, 0, "", v.IP, v.Agent)
 	if err == nil {
-		p.newPlace(ctx, &u, agent)
-		p.Audit(ctx, &u, "login", "")
+		p.newPlace(ctx, u, v.Agent)
+		where := ""
+		if v.Entrance.Owner != 0 {
+			where = v.Entrance.Host
+		}
+		p.Audit(ctx, u, how, where)
 	}
 	return token, err
 }
@@ -248,6 +349,15 @@ func own(u *User) error {
 	return nil
 }
 
+// byHand keeps programs with an app password away from everything that would make them more than they are: administrators,
+// the mail server that carries links for new passwords, and the name those links lead to.
+func byHand(u *User) error {
+	if u != nil && u.Via != "" {
+		return errProgram
+	}
+	return nil
+}
+
 func changePassword(ctx context.Context, tx *sql.Tx, id int64, hash, keep string, now int64) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET password = ?, changed = ? WHERE id = ?`, hash, now, id); err != nil {
 		return err
@@ -260,6 +370,9 @@ func changePassword(ctx context.Context, tx *sql.Tx, id int64, hash, keep string
 func (p *Panel) Reauth(ctx context.Context, u *User, field, password string) error {
 	if err := own(u); err != nil {
 		return err
+	}
+	if u.Root { // who is root on the server can set any password anyway
+		return nil
 	}
 	if wait := p.limit.Take(rulePerson, u.Email); wait > 0 {
 		return tooMany(wait)
@@ -295,7 +408,8 @@ func (p *Panel) ChangePassword(ctx context.Context, u *User, old, next string) e
 	return nil
 }
 
-// ResetPassword is for the command line of the server, where root may do everything.
+// ResetPassword is for the command line of the server, where root may do everything. With dropCode only the new password
+// opens the account: the second step, passkeys and Google are gone.
 func (p *Panel) ResetPassword(ctx context.Context, email, next string, dropCode bool) error {
 	u, err := scanUser(p.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ?`, strings.ToLower(email)).Scan)
 	if err != nil {
@@ -308,9 +422,13 @@ func (p *Panel) ResetPassword(ctx context.Context, email, next string, dropCode 
 	if err != nil {
 		return err
 	}
+	defer p.CheckTerms(ctx)
 	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
 		if dropCode {
-			if _, err := tx.ExecContext(ctx, `UPDATE users SET totp = '', totp_on = 0 WHERE id = ?`, u.ID); err != nil {
+			if err := dropSecond(ctx, tx, u.ID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM google_people WHERE user = ?`, u.ID); err != nil {
 				return err
 			}
 		}
@@ -353,15 +471,16 @@ type TOTP struct {
 
 func scopeTOTP(id int64) string { return "users:" + strconv.FormatInt(id, 10) + ":totp" }
 
-func (p *Panel) StartTOTP(ctx context.Context, u *User) (t TOTP, err error) {
+// StartTOTP makes a secret for an authenticator app. name is what the app shows above the numbers.
+func (p *Panel) StartTOTP(ctx context.Context, u *User, name string) (t TOTP, err error) {
 	if err := own(u); err != nil {
 		return t, err
 	}
-	if u.TwoFactor {
-		return t, core.Conflict(core.T("Two-step sign-in is already on.", "İki adımlı giriş zaten açık."))
+	if u.Phone {
+		return t, core.Conflict(core.T("An authenticator app is connected already.", "Zaten bağlı bir doğrulama uygulaması var."))
 	}
 	t.Secret = auth.NewTOTPSecret()
-	if t.QR, err = auth.QRDataURI(auth.TOTPURI(u.Email, t.Secret)); err != nil {
+	if t.QR, err = auth.QRDataURI(auth.TOTPURI(name, u.Email, t.Secret)); err != nil {
 		return t, err
 	}
 	_, err = p.DB.ExecContext(ctx, `UPDATE users SET totp = ?, totp_step = 0 WHERE id = ? AND totp_on = 0`, p.Box.Seal(scopeTOTP(u.ID), t.Secret), u.ID)
@@ -373,7 +492,7 @@ func (p *Panel) ConfirmTOTP(ctx context.Context, u *User, code string) ([]string
 	if err := own(u); err != nil {
 		return nil, err
 	}
-	if u.TwoFactor || u.totp == "" {
+	if u.Phone || u.totp == "" {
 		return nil, core.ErrNotFound
 	}
 	secret, err := p.Box.Open(scopeTOTP(u.ID), u.totp)
@@ -386,47 +505,56 @@ func (p *Panel) ConfirmTOTP(ctx context.Context, u *User, code string) ([]string
 		e.Status = 422
 		return nil, &e
 	}
-	codes := auth.NewRecoveryCodes()
-	err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+	var codes []string
+	err = store.Tx(ctx, p.DB, func(tx *sql.Tx) (err error) {
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_on = 1, totp_step = ? WHERE id = ?`, step, u.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM recovery WHERE user = ?`, u.ID); err != nil {
-			return err
-		}
-		for _, c := range codes {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO recovery (user, hash) VALUES (?, ?)`, u.ID, auth.HashRecovery(strconv.FormatInt(u.ID, 10), c)); err != nil {
-				return err
-			}
-		}
-		return nil
+		codes, err = newCodes(ctx, tx, u.ID)
+		return err
 	})
+	if err != nil {
+		return nil, err
+	}
 	p.Audit(ctx, u, "account.2fa_on", "")
-	return codes, err
+	return codes, nil
 }
 
 func (p *Panel) StopTOTP(ctx context.Context, u *User, password string) error {
 	if err := p.Reauth(ctx, u, "password", password); err != nil {
 		return err
 	}
-	p.Audit(ctx, u, "account.2fa_off", "")
-	if _, err := p.DB.ExecContext(ctx, `UPDATE users SET totp = '', totp_on = 0 WHERE id = ?`, u.ID); err != nil {
+	if u.Passkeys == 0 && p.demanded(ctx, u) {
+		return errDuty
+	}
+	last := false
+	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) (err error) {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET totp = '', totp_on = 0 WHERE id = ?`, u.ID); err != nil {
+			return err
+		}
+		last, err = tidyCodes(ctx, tx, u.ID)
+		return err
+	}); err != nil {
 		return err
 	}
-	p.tell(ctx, u, Letter{Must: true, Subject: core.T("Two-step sign-in was turned off", "İki adımlı giriş kapatıldı"), Path: "/account", Button: core.T("Open my account", "Hesabımı aç"), Lines: []core.Text{
-		core.Tf("It was turned off from %s. If it was not you, change your password now and turn it on again.", "%s adresinden kapatıldı. Bunu siz yapmadıysanız parolanızı hemen değiştirin ve yeniden açın.", u.IP),
-	}})
+	p.Audit(ctx, u, "account.2fa_off", "")
+	if last {
+		p.offLetter(ctx, u)
+	}
 	return nil
 }
 
 // useCode accepts every code once.
 func (p *Panel) useCode(ctx context.Context, u *User, code string) error {
 	code = auth.CleanCode(code)
-	secret, err := p.Box.Open(scopeTOTP(u.ID), u.totp)
-	if err != nil {
-		return err
+	secret := ""
+	if u.Phone { // a secret that was never confirmed counts for nothing
+		var err error
+		if secret, err = p.Box.Open(scopeTOTP(u.ID), u.totp); err != nil {
+			return err
+		}
 	}
-	if step, ok := auth.MatchTOTP(secret, code, p.Now()); ok {
+	if step, ok := auth.MatchTOTP(secret, code, p.Now()); ok && u.Phone {
 		res, err := p.DB.ExecContext(ctx, `UPDATE users SET totp_step = ?1 WHERE id = ?2 AND totp_step < ?1`, step, u.ID)
 		if err != nil {
 			return err

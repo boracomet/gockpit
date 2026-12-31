@@ -35,7 +35,9 @@ type User struct {
 	Suspended bool        `json:"suspended"`
 	Over      bool        `json:"over,omitempty"` // the traffic of the month is used up, so the websites are paused
 	Quiet     bool        `json:"quiet"`          // wants no letters about ordinary things
-	TwoFactor bool        `json:"two_factor"`
+	TwoFactor bool        `json:"two_factor"`     // a password alone is not enough: one of the next two is there
+	Phone     bool        `json:"authenticator"`  // codes of an authenticator app
+	Passkeys  int         `json:"passkeys"`
 	Note      string      `json:"note,omitempty"`
 	Created   int64       `json:"created"`
 	Shell     string      `json:"shell,omitempty"` // the command line of this one person: on, off, or as the package says
@@ -44,6 +46,7 @@ type User struct {
 	IP       string `json:"-"`
 	Session  string `json:"-"`
 	ReadOnly bool   `json:"-"`
+	Root     bool   `json:"-"` // came over the socket that only root of the server can open
 	Via      string `json:"-"` // the app password a program came with, empty for the person themself
 	Open     string `json:"-"` // a month in which the traffic does not count
 	Here     bool   `json:"-"` // root on the server of the panel itself
@@ -55,16 +58,17 @@ type User struct {
 
 func (u *User) Staff() bool { return u.Role != Customer }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, shell`
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, (SELECT count(*) FROM passkeys k WHERE k.user = users.id), over, open, shell`
 
 func scanUser(scan func(...any) error) (u User, err error) {
 	var limits string
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.TwoFactor, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Shell); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Passkeys, &u.Over, &u.Open, &u.Shell); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
 		return u, err
 	}
+	u.TwoFactor = u.Phone || u.Passkeys > 0
 	err = readLimits(limits, &u.Limits)
 	if u.packed = u.Limits.Shell; u.Shell != "" {
 		u.Limits.Shell = u.Shell == "on"
@@ -125,7 +129,7 @@ type NewPerson struct {
 	Invite   bool   `json:"invite" form:"invite"` // they choose the password themselves, with a link from a letter
 }
 
-var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true}
+var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true, Addresses: true}
 
 func (p *Panel) checkPassword(password, email, name string) error {
 	if v := auth.Judge(password, email, name); !v.OK {
@@ -141,6 +145,11 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 	}
 	if u != nil && (u.Role == Customer || u.Role == Reseller && in.Role != Customer) || in.Role != Admin && in.Role != Reseller && in.Role != Customer {
 		return n, core.ErrDenied
+	}
+	if in.Role == Admin {
+		if err := byHand(u); err != nil {
+			return n, err
+		}
 	}
 	if in.Invite && !p.CanPost(ctx) {
 		return n, errNoPost
@@ -345,6 +354,11 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 	if t.ID == u.ID {
 		return core.ErrDenied // the own account has its own page
 	}
+	if t.Role == Admin {
+		if err := byHand(u); err != nil {
+			return err
+		}
+	}
 	if in.Email, err = core.Email("email", in.Email); err != nil {
 		return err
 	}
@@ -485,6 +499,11 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 	if t.ID == u.ID {
 		return 0, core.ErrDenied
 	}
+	if t.Role == Admin {
+		if err := byHand(u); err != nil {
+			return 0, err
+		}
+	}
 	if name != t.Account {
 		return 0, core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", t.Account))
 	}
@@ -501,6 +520,18 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 		c, err := p.Engine(ctx, t.Server)
 		if err != nil {
 			return err
+		}
+		if t.Role == Reseller {
+			all, err := p.Addresses(ctx, &t)
+			if err != nil {
+				return err
+			}
+			for _, a := range all {
+				log(a.Title())
+				if err := p.dropAddress(ctx, a); err != nil {
+					return err
+				}
+			}
 		}
 		defer p.lock(t.Server)()
 		dbs, err := p.databases(ctx, "user = ?", t.ID)

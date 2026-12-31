@@ -43,3 +43,4 @@
 	.cp main { padding: 18px 14px 60px }
 	.cp-home { grid-template-columns: 1fr }
 }
+.cp-side .brand { background: #e6eaef }

@@ -437,7 +437,7 @@ func (p *Panel) TakeImport(ctx context.Context, u *User, id int64, text string, 
 	})
 }
 
-var ruleAsk = auth.Rule{Name: "dns-ask", Free: 10, First: 5 * time.Second, Max: 5 * time.Minute, Forget: 10 * time.Minute}
+var ruleNames = auth.Rule{Name: "dns-ask", Free: 10, First: 5 * time.Second, Max: 5 * time.Minute, Forget: 10 * time.Minute}
 
 // asker asks other name servers. Only an administrator may ask one in the network of the server.
 func (p *Panel) asker(u *User) *dns.Asker {
@@ -464,7 +464,7 @@ func (p *Panel) AskOthers(ctx context.Context, u *User, id int64, server string)
 			return "", false, err
 		}
 	}
-	if wait := p.limit.Take(ruleAsk, itoa(u.ID)); wait > 0 {
+	if wait := p.limit.Take(ruleNames, itoa(u.ID)); wait > 0 {
 		return "", false, tooMany(wait)
 	}
 	a := p.asker(u)

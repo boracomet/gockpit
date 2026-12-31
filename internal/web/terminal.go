@@ -13,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
+	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
@@ -263,6 +264,8 @@ type termPage struct {
 	No    *core.Text   `json:"no,omitempty"` // why there is none
 	Who   *panel.User  `json:"person,omitempty"`
 	Sites []panel.Site `json:"sites,omitempty"`
+	Key   bool         `json:"key,omitempty"`  // as root: a passkey does instead of the password
+	Lost  bool         `json:"lost,omitempty"` // as root: signs in without the password, and may not know it
 }
 
 func (s *Server) termPage(r *req, at string, place panel.ShellPlace) (termPage, error) {
@@ -315,17 +318,23 @@ func (s *Server) terminals() {
 			return nil, err
 		}
 		p, err := s.termPage(r, "/servers/"+r.Param("id")+"/terminal/open", panel.ShellPlace{Server: x.ID})
+		p.Key, p.Lost = r.P.RootWays(r.Request.Context(), r.U, s.entrance(r.Context))
 		return gin.H{"server": x, "terminal": p}, err
 	})
 	s.do(admin, "/servers/:id/terminal", func(r *req) (*Done, error) {
 		var in struct {
-			Password string `json:"password"`
+			Password string      `json:"password"`
+			Key      *auth.Shown `json:"key"`
 		}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		w, err := r.P.RootWord(r.Request.Context(), r.U, r.id(), in.Password)
+		w, err := r.P.RootWord(r.Request.Context(), r.U, s.visit(r.Context), r.id(), in.Password, in.Key)
 		return said("The terminal opens.", "Terminal açılıyor.").with(gin.H{"word": w}), err
+	})
+	s.do(admin, "/servers/:id/terminal/passkey", func(r *req) (*Done, error) {
+		q, err := r.P.AskRoot(r.Request.Context(), r.U, s.visit(r.Context), r.id())
+		return said("Use your passkey.", "Geçiş anahtarınızı kullanın.").with(q), err
 	})
 	s.do(staff, "/customers/:id/terminal", func(r *req) (*Done, error) {
 		var in struct {

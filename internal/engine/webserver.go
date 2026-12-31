@@ -1250,6 +1250,9 @@ ExecReload=`+lsRoot+`/bin/lswsctrl restart
 ExecStop=`+lsRoot+`/bin/lswsctrl stop
 Restart=on-failure
 RestartSec=2
+# It says 255 whenever it is stopped, which is no failure. By itself it is started again all the same.
+SuccessExitStatus=255
+RestartForceExitStatus=255
 
 [Install]
 WantedBy=multi-user.target

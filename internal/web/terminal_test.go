@@ -3,8 +3,10 @@ package web_test
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
@@ -518,4 +521,266 @@ func TestXterm(t *testing.T) {
 			t.Errorf("%s is not the published file: %x", name, sum)
 		}
 	}
+}
+
+// lineAt opens a WebSocket at an address of the panel as a browser there does, over TLS and from ip. origin is what the
+// browser says about the page.
+func lineAt(t *testing.T, base, ip, origin, path string, c *http.Cookie) (*tty, int) {
+	t.Helper()
+	at(t, "main.example") // starts the listener
+	dial := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, secure.Listener.Addr().String())
+	}}
+	t.Cleanup(dial.CloseIdleConnections)
+	w, res, err := websocket.Dial(t.Context(), "wss://"+base+path, &websocket.DialOptions{HTTPClient: &http.Client{Transport: from{dial, ip}},
+		HTTPHeader: http.Header{"Origin": {origin}, "Cookie": {c.Name + "=" + c.Value}}})
+	if err != nil {
+		if res == nil {
+			t.Fatal(err)
+		}
+		return nil, res.StatusCode
+	}
+	w.SetReadLimit(1 << 20)
+	t.Cleanup(func() { _ = w.CloseNow() })
+	return &tty{T: t, Conn: w}, 101
+}
+
+// The terminal works at the own address of a reseller and at the address inside the VPN, and there too only for pages of
+// exactly that address with its port.
+func TestTerminalAddresses(t *testing.T) {
+	const email = "selin@butik.example"
+	allow(t, "ege@ajans.example", true)
+	allow(t, email, true)
+	defer allow(t, "ege@ajans.example", false)
+	defer allow(t, email, false)
+	addressOf(t, "panel.ajans.example")
+	try := func(name, base, ip, origin, path string, c *http.Cookie, want int) {
+		t.Helper()
+		s, code := lineAt(t, base, ip, origin, path, c)
+		if code != want {
+			t.Errorf("%s: %d, want %d", name, code, want)
+		}
+		if s == nil {
+			return
+		}
+		s.tell(map[string]any{"cols": 100, "rows": 30})
+		if !s.until("$ ") {
+			t.Errorf("%s: no prompt: %q", name, s.end)
+		}
+		_ = s.CloseNow()
+	}
+	selin, boss := session(t, email).cookie, session(t, "bora@panel.example").cookie
+	const own, inside = "panel.ajans.example:8443", "10.71.12.1:8443"
+	for name, x := range map[string]struct {
+		base, origin string
+		want         int
+	}{
+		"the address of the reseller":    {own, "https://" + own, 101},
+		"without the port":               {own, "https://panel.ajans.example", 403},
+		"a website at the ordinary port": {own, "https://panel.ajans.example:443", 403},
+		"the other name of the panel":    {own, "https://main.example:8443", 403},
+		"not encrypted":                  {own, "http://" + own, 403},
+		"the name below it":              {own, "https://evil.panel.ajans.example:8443", 403},
+	} {
+		try(name, x.base, "198.51.100.7", x.origin, "/terminal/open", selin, x.want)
+	}
+	for _, door := range []string{core.DoorAdmins, core.DoorAll} {
+		shut(t, door)
+		try(door+": inside", inside, "10.71.12.2", "https://"+inside, "/terminal/open", boss, 101)
+		try(door+": inside, from a page at another port", inside, "10.71.12.2", "https://10.71.12.1", "/terminal/open", boss, 403)
+		try(door+": inside, from a page at the name", inside, "10.71.12.2", "https://main.example:8443", "/terminal/open", boss, 403)
+		try(door+": the administrator from outside", own, "198.51.100.7", "https://"+own, "/terminal/open", boss, 403)
+		want := 101
+		if door == core.DoorAll {
+			want = 403
+		}
+		try(door+": a customer from outside", own, "198.51.100.7", "https://"+own, "/terminal/open", selin, want)
+	}
+	shells(t, 0)
+}
+
+// Who signs in with a passkey opens a terminal as root with a fresh answer of it. Such an answer is good for one session,
+// one address and nothing else.
+func TestTerminalPasskey(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	boss := somebody(t, "bora@panel.example")
+	defer func() { // the other tests know an administrator with a password only
+		for _, q := range []string{`DELETE FROM passkeys WHERE user = ?`, `DELETE FROM recovery WHERE user = ?`} {
+			if _, err := p.DB.ExecContext(ctx, q, boss.ID); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	v := visit("main.example")
+	page := func(name, code string) string {
+		g := at(t, name)
+		if code, body := g.call("POST", "/login", js(map[string]string{"email": boss.Email, "password": stand.Password, "code": code}), nil); code != 200 {
+			t.Fatalf("cannot sign in at %s: %d %s", name, code, body)
+		}
+		_, _, body := g.page("/servers/1/terminal")
+		return body
+	}
+	if _, err := p.AskRoot(ctx, boss, v, 1); err == nil {
+		t.Error("asks for a passkey that does not exist")
+	}
+	if body := page("main.example", ""); strings.Contains(body, "data-rootkey") || strings.Contains(body, `href="/forgot"`) {
+		t.Error("the page speaks of passkeys to somebody who has none")
+	}
+	d, other := &stand.Device{}, &stand.Device{}
+	codes := withKey(t, boss, v, d)
+	defne := somebody(t, "defne@kahve.example")
+	withKey(t, defne, v, other)
+	defer func() { _ = p.DropSecond(ctx, boss, defne.ID) }()
+
+	g := at(t, "main.example")
+	var q struct{ Data panel.PasskeyQuestion }
+	g.call("POST", "/login/passkey/start", `{}`, &q)
+	if code, body := g.call("POST", "/login/passkey", js(d.Use(q.Data)), nil); code != 200 {
+		t.Fatalf("no sign-in: %d %s", code, body)
+	}
+	if _, _, body := g.page("/servers/1/terminal"); !strings.Contains(body, "data-rootkey") || strings.Contains(body, `href="/forgot"`) {
+		t.Error("the page does not offer the passkey")
+	}
+	if body := page("panel.ajans.example", codes[0]); strings.Contains(body, "data-rootkey") || !strings.Contains(body, `href="/forgot"`) {
+		t.Error("the page at another address does not say what to do")
+	}
+	ask := func() panel.PasskeyQuestion {
+		t.Helper()
+		var q struct{ Data panel.PasskeyQuestion }
+		if code, body := g.call("POST", "/servers/1/terminal/passkey", `{}`, &q); code != 200 || len(q.Data.Have) != 1 {
+			t.Fatalf("no question: %d %s", code, body)
+		}
+		return q.Data
+	}
+	give := func(g guest, key any) (int, string) {
+		t.Helper()
+		var a struct{ Data struct{ Word string } }
+		code, _ := g.call("POST", "/servers/1/terminal", js(map[string]any{"key": key}), &a)
+		return code, a.Data.Word
+	}
+	shown := d.Use(ask())
+	code, word := give(g, shown)
+	if code != 200 || len(word) < 20 {
+		t.Fatalf("the passkey opens nothing: %d", code)
+	}
+	if code, _ := give(g, shown); code != 422 {
+		t.Errorf("the same answer twice: %d", code)
+	}
+	u, _ := url.Parse(g.base)
+	var c *http.Cookie
+	for _, x := range g.Jar.Cookies(u) {
+		if x.Name == "__Host-gockpit" {
+			c = x
+		}
+	}
+	s, _ := lineAt(t, "main.example:8443", "198.51.100.8", "https://main.example:8443", "/servers/1/terminal/open", c)
+	s.tell(map[string]any{"cols": 100, "rows": 30, "word": word})
+	if !s.until("root@panel") {
+		t.Fatalf("no terminal as root: %q", s.end)
+	}
+	_ = s.CloseNow()
+
+	if code, _ := give(g, other.Use(ask())); code != 422 {
+		t.Errorf("the passkey of somebody else: %d", code)
+	}
+	weak := *d
+	weak.Flags = 1 // somebody was there, but the device did not check who
+	if code, _ := give(g, weak.Use(ask())); code != 422 {
+		t.Errorf("without finger or PIN: %d", code)
+	}
+	d.Count = weak.Count
+	g.call("POST", "/login/passkey/start", `{}`, &q)
+	if code, _ := give(g, d.Use(q.Data)); code != 422 {
+		t.Errorf("the answer to a question of the sign-in: %d", code)
+	}
+	if code, _ := at(t, "main.example").call("POST", "/login/passkey", js(d.Use(ask())), nil); code != 401 {
+		t.Errorf("the answer for a terminal signs somebody in: %d", code)
+	}
+	two := at(t, "main.example")
+	if code, body := two.call("POST", "/login", js(map[string]string{"email": boss.Email, "password": stand.Password, "code": codes[1]}), nil); code != 200 {
+		t.Fatalf("no second session: %d %s", code, body)
+	}
+	if code, _ := give(two, d.Use(ask())); code != 422 {
+		t.Errorf("the answer in another session: %d", code)
+	}
+	// Nobody makes a new passkey with such a question: that needs the password.
+	fresh := ask()
+	fresh.User = &panel.PasskeyOwner{ID: "x"}
+	extra := &stand.Device{Origin: v.Entrance.Origin}
+	if code, _ := g.call("POST", "/account/passkeys", js(extra.Make(fresh)), nil); code != 422 {
+		t.Errorf("a passkey without the password: %d", code)
+	}
+	// Nor does a program ask, or answer.
+	token := must(p.AddToken(ctx, boss, "robot", false))
+	robot := at(t, "main.example")
+	robot.token = token
+	if code, _ := robot.call("POST", "/servers/1/terminal/passkey", `{}`, nil); code != 403 {
+		t.Errorf("a program asks for a passkey: %d", code)
+	}
+	if code, _ := robot.call("POST", "/servers/1/terminal", js(map[string]any{"key": d.Use(ask())}), nil); code != 403 {
+		t.Errorf("a program uses a passkey: %d", code)
+	}
+	shells(t, 0)
+}
+
+// A program with an app password never switches the terminal on for an administrator, nor for the person it belongs to.
+func TestTerminalPrograms(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	bora, ege := somebody(t, "bora@panel.example"), somebody(t, "ege@ajans.example")
+	second := must(p.AddPerson(ctx, bora, panel.NewPerson{Role: panel.Admin, Email: "ucuncu@panel.example", Name: "Üçüncü", Password: "Uzun-Bir-Parola-77"}))
+	defer func() { _, _ = p.DB.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, second.ID) }()
+	all := []int64{bora.ID, second.ID, ege.ID}
+	state := func() (out string) {
+		for _, id := range all {
+			x := must(p.Person(ctx, bora, id))
+			out += js([]any{x.Shell, x.Limits})
+		}
+		return out
+	}
+	before := state()
+	for _, u := range []*panel.User{bora, ege} {
+		g := at(t, "main.example")
+		g.token = must(p.AddToken(ctx, u, "robot", false))
+		for _, id := range []int64{bora.ID, second.ID, u.ID} {
+			if code, body := g.call("POST", "/customers/"+itoa(id)+"/terminal", `{"on":true}`, nil); code != 403 && code != 404 {
+				t.Errorf("a program of %s switches it on for %d: %d %s", u.Email, id, code, body)
+			}
+		}
+	}
+	if state() != before {
+		t.Error("it was refused and happened all the same")
+	}
+}
+
+// Every way to a new password ends the terminals, at once.
+func TestTerminalNewPassword(t *testing.T) {
+	mert(t)
+	const email = "mert@yazilim.example"
+	defer allow(t, email, false)
+	allow(t, email, true)
+	for name, f := range map[string]func() error{
+		"on the server": func() error { return here.Panel.ResetPassword(t.Context(), email, stand.Password, false) },
+		"with a letter": func() error {
+			u, secret := shellWho(t, email), core.Secret(32)
+			if _, err := here.Panel.DB.ExecContext(t.Context(), `INSERT INTO resets (hash, user, until) VALUES (?, ?, ?)`, auth.HashToken(secret), u.ID, time.Now().Add(time.Hour).Unix()); err != nil {
+				return err
+			}
+			_, err := here.Panel.Reset(t.Context(), secret, stand.Password, address())
+			return err
+		},
+	} {
+		s := enter(t, email).sit("/terminal/open", "")
+		if !s.until("mert@panel") {
+			t.Fatalf("no prompt: %q", s.end)
+		}
+		if err := f(); err != nil {
+			t.Fatal(name, err)
+		}
+		at := time.Now()
+		s.over("")
+		if s.code != "ended" || time.Since(at) > 2*time.Second {
+			t.Errorf("%s: it took %s, code %q", name, time.Since(at), s.code)
+		}
+	}
+	shells(t, 0)
 }

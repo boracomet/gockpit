@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/wire"
@@ -27,11 +28,13 @@ const (
 )
 
 var (
-	errNoShell = &core.Error{Status: 403, Code: "no_terminal", Msg: core.T("The terminal is not switched on for this account. Your provider can switch it on.", "Bu hesapta terminal açık değil. Hizmet sağlayıcınız açabilir.")}
-	errPerson  = &core.Error{Status: 403, Code: "denied", Msg: core.T("Only a person who is signed in can open a terminal. An app password cannot.", "Terminali yalnızca giriş yapmış bir kişi açabilir. Uygulama parolası açamaz.")}
-	errAgain   = &core.Error{Status: 403, Code: "password_needed", Msg: core.T("Enter your password again to open a terminal as root.", "Root terminali açmak için parolanızı yeniden girin.")}
-	errMany    = core.Conflict(core.Tf("You already have %d open terminals. Close one first.", "Zaten %d açık terminaliniz var. Önce birini kapatın.", termsEach))
-	errFullUp  = core.Conflict(core.T("Too many terminals are open right now. Please try again later.", "Şu anda çok fazla terminal açık. Lütfen daha sonra deneyin."))
+	errNoShell   = &core.Error{Status: 403, Code: "no_terminal", Msg: core.T("The terminal is not switched on for this account. Your provider can switch it on.", "Bu hesapta terminal açık değil. Hizmet sağlayıcınız açabilir.")}
+	errPerson    = &core.Error{Status: 403, Code: "denied", Msg: core.T("Only a person who is signed in can open a terminal. An app password cannot.", "Terminali yalnızca giriş yapmış bir kişi açabilir. Uygulama parolası açamaz.")}
+	errAgain     = &core.Error{Status: 403, Code: "password_needed", Msg: core.T("Enter your password again to open a terminal as root.", "Root terminali açmak için parolanızı yeniden girin.")}
+	errNoKeyHere = core.Conflict(core.T("None of your passkeys works at this address. Enter your password.", "Geçiş anahtarlarınızın hiçbiri bu adreste çalışmıyor. Parolanızı girin."))
+	errKeyRoot   = &core.Error{Status: 422, Code: "wrong_passkey", Msg: core.T("The passkey was not accepted. Try again or enter your password.", "Geçiş anahtarı kabul edilmedi. Yeniden deneyin ya da parolanızı girin.")}
+	errMany      = core.Conflict(core.Tf("You already have %d open terminals. Close one first.", "Zaten %d açık terminaliniz var. Önce birini kapatın.", termsEach))
+	errFullUp    = core.Conflict(core.T("Too many terminals are open right now. Please try again later.", "Şu anda çok fazla terminal açık. Lütfen daha sonra deneyin."))
 
 	whyIdle  = core.T("Closed, because nothing happened here for a while.", "Bir süredir hiçbir şey olmadığı için kapandı.")
 	whyRight = core.T("Closed, because you are no longer signed in or may no longer use the terminal.", "Oturumunuz bittiği ya da terminal izniniz kalmadığı için kapandı.")
@@ -204,6 +207,9 @@ func (p *Panel) mayStay(ctx context.Context, t *Term, typed int64) error {
 		}
 		s.Here, s.IP, u = t.u.Here, t.u.IP, &s
 	}
+	if p.Owes(ctx, u) { // a second step is demanded since then
+		return core.ErrDenied
+	}
 	_, err := p.spot(ctx, u, t.at)
 	return err
 }
@@ -262,13 +268,49 @@ func (p *Panel) MayTerm(ctx context.Context, u *User, at ShellPlace) (string, er
 	return s.title, err
 }
 
-// RootWord asks for the password again and gives out a word that opens one terminal as root, within a minute and only
-// in the same session.
-func (p *Panel) RootWord(ctx context.Context, u *User, server int64, password string) (string, error) {
+// AskRoot lets the browser show a passkey instead of the password, for people who sign in without one. The device checks
+// again who holds it, and only the session that asked can use the answer.
+func (p *Panel) AskRoot(ctx context.Context, u *User, v Visit, server int64) (q PasskeyQuestion, err error) {
+	if _, err := p.spot(ctx, u, ShellPlace{Server: server}); err != nil {
+		return q, err
+	}
+	if wait := p.limit.Take(ruleAsk, auth.Network(v.IP)); wait > 0 {
+		return q, tooMany(wait)
+	}
+	q = PasskeyQuestion{Host: v.Entrance.Host, Timeout: questionLife.Milliseconds()}
+	if q.Have, err = p.keysAt(ctx, u, v.Entrance); err != nil {
+		return q, err
+	}
+	if len(q.Have) == 0 {
+		return q, errNoKeyHere
+	}
+	q.Challenge = p.askNew(question{user: u.ID, host: v.Entrance.Host, root: u.Session})
+	return q, nil
+}
+
+// RootWays tells whether a passkey opens a terminal as root at this address, and otherwise whether somebody signs in
+// without the password and so may not know it.
+func (p *Panel) RootWays(ctx context.Context, u *User, at Entrance) (key, lost bool) {
+	have, err := p.keysAt(ctx, u, at)
+	if key = err == nil && len(have) > 0; key {
+		return true, false
+	}
+	return false, u.Passkeys > 0 || p.GoogleLinkOf(ctx, u) != nil
+}
+
+// RootWord asks for the password or a passkey and gives out a word that opens one terminal as root, within a minute and
+// only in the same session.
+func (p *Panel) RootWord(ctx context.Context, u *User, v Visit, server int64, password string, key *auth.Shown) (string, error) {
 	if _, err := p.spot(ctx, u, ShellPlace{Server: server}); err != nil {
 		return "", err
 	}
-	if err := p.Reauth(ctx, u, "password", password); err != nil {
+	err := error(nil)
+	if key == nil {
+		err = p.Reauth(ctx, u, "password", password)
+	} else if _, err = p.usePasskey(ctx, v, *key, question{user: u.ID, root: u.Session}); core.AsError(err).Code == errPasskey.Code {
+		err = errKeyRoot.With(err)
+	}
+	if err != nil {
 		p.Audit(ctx, u, "terminal.wrong", "")
 		return "", err
 	}
