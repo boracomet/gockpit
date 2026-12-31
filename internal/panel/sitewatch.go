@@ -76,8 +76,9 @@ type glance struct {
 
 func (g glance) bad() bool { return g.state == Down || g.state == Wrong }
 
-// judge makes one sentence out of the look from inside and the one by name. false means that nobody could look.
-func (w *Watch) judge(in, out *core.Seen) (g glance, ok bool) {
+// judge makes one sentence out of the look from inside and the one by name. shut says that the rules of the site keep this
+// server out. false means that nobody could look.
+func (w *Watch) judge(in, out *core.Seen, shut bool) (g glance, ok bool) {
 	first := in
 	if first == nil || first.Why == "gone" {
 		first = out
@@ -91,6 +92,8 @@ func (w *Watch) judge(in, out *core.Seen) (g glance, ok bool) {
 		g.state, g.why = Down, first.Why
 	case c == 502 || c == 503 || c == 504:
 		g.state, g.why = Down, "code"
+	case c == 403 && shut:
+		g.state = Up
 	case c >= 400 && c != 401 && c != 429 || c < 200: // asking for a password or for patience is an answer too
 		g.state, g.why = Wrong, "code"
 	case c < 300 && !first.Word:
@@ -248,7 +251,7 @@ func (p *Panel) lookAt(ctx context.Context, due []watched) {
 // note writes one look down.
 func (p *Panel) note(ctx context.Context, x *watched, in, out *core.Seen) string {
 	w, now := &x.W, p.now()
-	g, ok := w.judge(in, out)
+	g, ok := w.judge(in, out, x.Gate.StopsSelf(w.Path, peek.Agent))
 	if !ok { // nobody could look: the server is away, or the site is only just being made
 		_, _ = p.DB.ExecContext(ctx, `UPDATE watches SET due = ? WHERE site = ?`, now+int64(max(w.Every, 1))*60, x.ID)
 		return ""

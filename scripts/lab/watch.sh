@@ -72,9 +72,15 @@ ok "the outage is written down" "away" g watch php.lab.test
 [ "$(heard '"kind":"site"')" = 2 ] && echo "ok   two messages, not more" || no "$(heard '"kind":"site"') messages about the site"
 echo '<?php echo "Fatal error";' > $H/php.lab.test/public/index.php; now php.lab.test >/dev/null; ok "the word is missing" "wrong answer" now php.lab.test
 echo '<?php echo "burada";' > $H/php.lab.test/public/index.php; now php.lab.test >/dev/null; now php.lab.test >/dev/null
+one "countries" g sites gate php.lab.test --only TR; sleep 2; now php.lab.test >/dev/null; ok "a lock on countries does not keep the look out" online now php.lab.test
+one "one address" g sites rule php.lab.test block; sleep 2; ok "the rule holds" 403 code php.lab.test /; now php.lab.test >/dev/null; ok "a site closed by its rules is not called broken" online now php.lab.test; ok "nor by the doctor" 0 grep -c "answers with error" <(g doctor php.lab.test)
+one "open" g sites rule php.lab.test remove 1; one "open" g sites gate php.lab.test --open; late "open again" burada page php.lab.test
 IP=$(hostname -I | cut -d' ' -f1); grep -q ' php.lab.test' /etc/hosts || echo "$IP php.lab.test" >> /etc/hosts; grep -q ' st.lab.test' /etc/hosts || echo "93.184.215.14 st.lab.test" >> /etc/hosts
+sleep 6 # programs keep that file for a few seconds
 now php.lab.test >/dev/null; ok "from outside by name" '"outside": "up"' g watch php.lab.test --json
 now st.lab.test >/dev/null; ok "a name that leads elsewhere is not asked" '"outside": "elsewhere"' g watch st.lab.test --json
+hits() { curl -s --unix-socket /run/gockpit/engine.sock http://engine/v1/site.traffic -d '{}' | tr '{' '\n' | grep '"site":1,' | grep -o '"hits":[0-9]*' | tail -1; }
+A=$(hits); now php.lab.test >/dev/null; ok "the looks are no traffic" "$A" hits; page php.lab.test >/dev/null; [ "$(hits)" != "$A" ] || no "a visit is no traffic either: $A"
 bad "a page outside the site" g watch st.lab.test --path 'x@10.0.0.1/'
 bad "every second minute" g watch st.lab.test --every 2
 one "every minute" g watch st.lab.test --every 1; B=$(g watch st.lab.test --json | grep '"seen"'); long "it looks by itself" yes 100 eval "[ \"\$(gockpit watch st.lab.test --json | grep '\"seen\"')\" != '$B' ] && echo yes"; one "back" g watch st.lab.test --every 15
@@ -117,6 +123,11 @@ echo "== the rest"
 nft delete table inet panel; ok "no firewall" "firewall is not loaded" g doctor; one "repair" g doctor --repair; one "it is loaded" nft list table inet panel
 mkdir -p /etc/gockpit/sites/987654; echo x > /etc/gockpit/sites/987654/x; printf '[Service]\nExecStart=/bin/sleep 1000\n' > /etc/systemd/system/gockpit-site-987654.service
 ok "leftovers" "1 deleted sites" g doctor; one "repair" g doctor --only leftovers; ok "they are gone" "" test ! -e /etc/gockpit/sites/987654 -a ! -e /etc/systemd/system/gockpit-site-987654.service; ok "the sites are not" burada page php.lab.test
+mkdir -p /etc/gockpit/tunnels; echo x > /etc/gockpit/tunnels/ali; printf '[Service]\nExecStart=/bin/false\n' > /etc/systemd/system/gockpit-tunnel-ali.service
+ok "a tunnel that is away" "tunnel of ali to Cloudflare is away" g doctor; rm /etc/gockpit/tunnels/ali /etc/systemd/system/gockpit-tunnel-ali.service; systemctl daemon-reload; ok "without a tunnel nothing is said" 0 grep -c "tunnel of" <(g doctor)
+N=$(g sites --json | tr -d ' \n' | grep -o '"id":[0-9]*,"account":"[a-z]*","domain":"st.lab.test"' | grep -o '[0-9]*' | head -1); mv /etc/gockpit/state/sites/$N.json /root/; echo "     waiting until st.lab.test is no new site any more"
+long "a site the server forgot" "st.lab.test is missing on the server" 660 g doctor; ok "also for its customer" "is missing" g doctor st.lab.test --as ali@lab.test
+one "repair" g doctor st.lab.test --repair --as ali@lab.test; ok "it is known again" "" cmp /root/$N.json /etc/gockpit/state/sites/$N.json; ok "and there" 200 code st.lab.test /; ok "the doctor agrees" 0 grep -c "is missing" <(g doctor)
 if [ -z "$QUICK" ]; then
 	apt-get remove -y -q php8.3-fpm >$L 2>&1; ok "PHP is gone" "is not installed any more" g doctor php.lab.test
 	one "repair" g doctor php.lab.test --repair; late "PHP is back" burada page php.lab.test

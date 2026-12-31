@@ -68,13 +68,45 @@ func (p *Panel) examine(ctx context.Context, server int64) (own []remedy, theirs
 	if err != nil {
 		return nil, nil, err
 	}
+	missing := map[int64]bool{}
+	theirs = slices.DeleteFunc(theirs, func(f core.Finding) bool {
+		if strings.HasPrefix(f.ID, core.LostSite) {
+			missing[f.Site] = true
+			return true
+		}
+		return false
+	})
 	// A site whose certificate is missing on the server is there already; the reason comes from here.
 	for _, s := range sites {
+		if missing[s.ID] {
+			if !p.beingMade(&s) {
+				own = append(own, p.lostAil(&s))
+			}
+			continue
+		}
 		if s.CertError != nil && s.Cert == "acme" {
 			own = append(own, p.certAil(&s))
 		}
 	}
 	return own, theirs, nil
+}
+
+// beingMade says that a site is so new that its server may not know it yet.
+func (p *Panel) beingMade(s *Site) bool { return p.now()-s.Created < 600 }
+
+func (p *Panel) lostAil(s *Site) remedy {
+	what := core.T("Sets the site up again as the panel knows it. Files that are there stay as they are.", "Siteyi panelin bildiği gibi yeniden kurar. Var olan dosyalar olduğu gibi kalır.")
+	return remedy{core.Finding{ID: core.LostSite + itoa(s.ID), State: core.Sick, Site: s.ID, Title: core.Tf("%s is missing on the server", "%s sunucuda eksik", s.Title()), Fix: &what,
+		Why: core.T("The panel knows this site, but its settings are gone on the server, so nobody can open it.", "Panel bu siteyi biliyor ama sunucudaki ayarları kaybolmuş, bu yüzden kimse açamaz.")}, func(ctx context.Context, log func(string)) error {
+		if err := p.applyAccount(ctx, s.User, ""); err != nil {
+			return err
+		}
+		t, err := p.user(ctx, p.DB, s.User)
+		if err != nil {
+			return err
+		}
+		return p.setUp(ctx, &t, s, log)
+	}}
 }
 
 func (p *Panel) certAil(s *Site) remedy {
@@ -174,7 +206,9 @@ func (p *Panel) SiteDoctor(ctx context.Context, u *User, id int64) ([]core.Findi
 		return nil, err
 	}
 	var out []core.Finding
-	if err := p.Ask(ctx, u, id, "site.doctor", nil, &out); err != nil {
+	if err := p.Ask(ctx, u, id, "site.doctor", nil, &out); core.AsError(err).Code == core.ErrNotFound.Code && !p.beingMade(&s) {
+		return []core.Finding{p.lostAil(&s).Finding}, nil
+	} else if err != nil {
 		return nil, err
 	}
 	t, err := p.user(ctx, p.DB, s.User)
@@ -209,6 +243,14 @@ func (p *Panel) SiteRepair(ctx context.Context, u *User, id int64, ids []string)
 	}
 	p.Audit(ctx, u, "site.heal", s.Domain)
 	return p.Start(ctx, u, core.Tf("Repair %s", "%s onarılıyor", s.Title()), siteLink(id)+"/watch", func(ctx context.Context, log func(string)) error {
+		if len(ids) == 0 || slices.Contains(ids, core.LostSite+itoa(id)) {
+			if err := c.Call(ctx, "site.doctor", map[string]any{"id": id}, nil, nil); core.AsError(err).Code == core.ErrNotFound.Code && !p.beingMade(&s) {
+				r := p.lostAil(&s)
+				log("› " + r.Title.In(u.Locale))
+				log("  " + r.Fix.In(u.Locale))
+				return r.fix(ctx, log)
+			}
+		}
 		var bad error
 		mine := slices.Contains(ids, "cert:"+itoa(id))
 		rest := slices.DeleteFunc(slices.Clone(ids), func(x string) bool { return !strings.HasPrefix(x, "site:"+itoa(id)+":") })

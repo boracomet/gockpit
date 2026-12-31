@@ -87,7 +87,7 @@ printf '#!/bin/sh\n[ "$1" = version ] && echo "Gockpit 9.9" && exit 0\nexit 1\n'
 echo nonsense > /root/nonsense; bad nonsense-update gockpit update /root/nonsense --en; ok still-there ali@lab.test g accounts
 
 part "watch and doctor"
-g watch now php.lab.test >/dev/null; ok watch online g watch php.lab.test; ok watch-list "every" g watch; ok places admin@lab.test g notices; bad inner-place g notices add address --url https://127.0.0.1/x
+g watch now php.lab.test >/dev/null; ok watch online g watch php.lab.test; ok watch-list EVERY g watch; ok places admin@lab.test g notices; bad inner-place g notices add address --url https://127.0.0.1/x
 ok doctor "are in order" g doctor; g doctor | grep -A2 '^▲' && no "the doctor finds something on a new server"
 
 part "pause and remove"

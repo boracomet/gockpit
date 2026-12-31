@@ -123,10 +123,20 @@ func TestJudge(t *testing.T) {
 		"nobody looked":     {nil, nil, "", ""},
 	} {
 		w := Watch{Slow: 5000}
-		g, ok := w.judge(c.in, c.out)
+		g, ok := w.judge(c.in, c.out, false)
 		if g.state != c.state || g.why != c.why || ok != (c.state != "") {
 			t.Errorf("%s: %+v %v", name, g, ok)
 		}
+	}
+	w := Watch{Slow: 5000}
+	if g, _ := w.judge(seen("", 403, 1, false), nil, true); g.state != Up {
+		t.Errorf("the rules keep this server out: %+v", g)
+	}
+	if g, _ := w.judge(seen("", 502, 1, false), nil, true); g.state != Down {
+		t.Errorf("down behind the rules: %+v", g)
+	}
+	if g, _ := w.judge(seen("", 403, 1, false), nil, false); g.state != Wrong {
+		t.Errorf("forbidden without a rule: %+v", g)
 	}
 	for _, why := range []string{"refused", "late", "broken", "outside", "word", "code"} {
 		if x := WhyText(&Watch{Why: why, Word: "a", Code: 1}); x.EN == "" || x.TR == "" || strings.Contains(x.EN, "%!") {

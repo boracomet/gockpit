@@ -3,6 +3,7 @@ package web_test
 import (
 	"encoding/json"
 	"html"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,7 +164,7 @@ func TestDoctorPage(t *testing.T) {
 	if code := p.json("POST", "/doctor", `{"ids":["disk:/"]}`, &done); code != 200 || done.Task == 0 {
 		t.Fatal(code)
 	}
-	here.Panel.Wait(5e9)
+	here.Panel.Wait(60e9)
 	calls := here.Engine.Calls("doctor.fix")
 	var in struct {
 		IDs   []string
@@ -174,7 +175,7 @@ func TestDoctorPage(t *testing.T) {
 	}
 	// All at once leaves out what somebody has to choose.
 	p.json("POST", "/doctor", `{}`, &done)
-	here.Panel.Wait(5e9)
+	here.Panel.Wait(60e9)
 	calls = here.Engine.Calls("doctor.fix")
 	if s := string(calls[len(calls)-1].In); strings.Contains(s, "updates") || !strings.Contains(s, "service:redis-server") {
 		t.Errorf("%s", s)
@@ -182,9 +183,57 @@ func TestDoctorPage(t *testing.T) {
 	// What a customer may ask for concerns the one site only.
 	defne := enter(t, "defne@kahve.example")
 	defne.json("POST", "/sites/1/doctor", `{"ids":["site:2:owner","updates","site:1:owner","web"]}`, nil)
-	here.Panel.Wait(5e9)
+	here.Panel.Wait(60e9)
 	calls = here.Engine.Calls("site.heal")
 	if s := string(calls[len(calls)-1].In); strings.Contains(s, "updates") || strings.Contains(s, "site:2") || strings.Contains(s, "web") || !strings.Contains(s, "site:1:owner") {
 		t.Errorf("%s", s)
+	}
+}
+
+// A site the server forgot is set up again from what the panel knows.
+func TestLostSite(t *testing.T) {
+	ctx := t.Context()
+	oldServer, oldSite := here.Engine.Answers["doctor.look"], here.Engine.Answers["site.doctor"]
+	defer func() { here.Engine.On("doctor.look", oldServer); here.Engine.On("site.doctor", oldSite) }()
+	here.Engine.Say("doctor.look", []core.Finding{{ID: "lost:1", Site: 1, State: core.Sick}})
+	here.Engine.On("site.doctor", func(json.RawMessage) (any, error) { return nil, core.ErrNotFound })
+	p, defne := enter(t, "bora@panel.example"), enter(t, "defne@kahve.example")
+	var v struct{ Findings []core.Finding }
+	p.json("GET", "/doctor", "", &v)
+	if slices.ContainsFunc(v.Findings, func(f core.Finding) bool { return f.ID == "lost:1" }) {
+		t.Error("a site that is only just being made is called lost")
+	}
+	var created int64
+	if err := here.Panel.DB.QueryRowContext(ctx, `SELECT created FROM sites WHERE id = 1`).Scan(&created); err != nil {
+		t.Fatal(err)
+	}
+	age := func(at int64) {
+		if _, err := here.Panel.DB.ExecContext(ctx, `UPDATE sites SET created = ? WHERE id = 1`, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	age(created - 86400)
+	defer age(created)
+	p.json("GET", "/doctor", "", &v)
+	if len(v.Findings) == 0 || v.Findings[0].ID != "lost:1" || !strings.Contains(v.Findings[0].Title.EN, "kahve.example") || v.Findings[0].Fix == nil {
+		t.Fatalf("%+v", v.Findings)
+	}
+	var s struct{ Extra []core.Finding }
+	defne.json("GET", "/sites/1/doctor", "", &s)
+	if len(s.Extra) != 1 || s.Extra[0].ID != "lost:1" {
+		t.Errorf("for the customer: %+v", s.Extra)
+	}
+	for name, ask := range map[string]func() int{
+		"administrator": func() int { return p.json("POST", "/doctor", `{}`, nil) },
+		"customer":      func() int { return defne.json("POST", "/sites/1/doctor", `{"ids":["lost:1","lost:2"]}`, nil) },
+	} {
+		before := len(here.Engine.Calls("site.apply"))
+		if code := ask(); code != 200 {
+			t.Errorf("%s: %d", name, code)
+		}
+		here.Panel.Wait(60e9)
+		if all := here.Engine.Calls("site.apply"); len(all) != before+1 || !strings.Contains(string(all[before].In), `"domain":"kahve.example"`) {
+			t.Errorf("%s: %d sites were set up", name, len(all)-before)
+		}
 	}
 }

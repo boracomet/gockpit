@@ -116,8 +116,8 @@ func mend(ctx context.Context, all []ail, ids []string, locale string, log func(
 func (e *Engine) examine(ctx context.Context, sites []int64) []ail {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	parts := []func(context.Context) []ail{e.serviceAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils,
-		func(ctx context.Context) []ail { return e.leftovers(ctx, sites) }}
+	parts := []func(context.Context) []ail{e.serviceAils, tunnelAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils,
+		func(ctx context.Context) []ail { return e.leftovers(ctx, sites) }, func(context.Context) []ail { return lost(sites) }}
 	out := make([][]ail, len(parts))
 	var all sync.WaitGroup
 	for i, f := range parts {
@@ -176,6 +176,25 @@ func (e *Engine) serviceAils(ctx context.Context) (out []ail) {
 			a.repair(core.Tf("Starts %s.", "%s servisini başlatır.", s[1]), again("start"))
 			out = append(out, a)
 		}
+	}
+	return out
+}
+
+// tunnelAils finds tunnels to Cloudflare that are set up and do not hold.
+func tunnelAils(ctx context.Context) (out []ail) {
+	keys, _ := filepath.Glob(brand.Etc + "/tunnels/*")
+	for _, k := range keys {
+		account := filepath.Base(k)
+		t := tunnelOf(ctx, account)
+		if !t.There || t.Up {
+			continue
+		}
+		a := ill("tunnel:"+account, core.Sick, core.Tf("The tunnel of %s to Cloudflare is away", "%s hesabının Cloudflare tüneli kopuk", account), core.T("Sites that are reached through it do not open.", "Ona bağlı siteler açılmaz."))
+		a.Detail = short(t.Why)
+		a.repair(core.T("Starts the tunnel again.", "Tüneli yeniden başlatır."), func(ctx context.Context, _ func(string)) error {
+			return systemctl(ctx, "restart", tunnelUnit(account))
+		})
+		out = append(out, a)
 	}
 	return out
 }
@@ -660,7 +679,7 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 				})
 			}
 			put(a)
-		} else if (r.Code == 403 || r.Code == 404) && (s.Kind == core.KindPHP || s.Kind == core.KindStatic) {
+		} else if (r.Code == 403 && !s.Gate.StopsSelf("/", peek.Agent) || r.Code == 404) && (s.Kind == core.KindPHP || s.Kind == core.KindStatic) {
 			a := ill(siteID(s.ID, "page"), core.Warn, core.Tf("%s: the first page answers with error %d", "%s: ilk sayfa %d hatasıyla yanıt veriyor", name, r.Code), core.T("Mostly there is no index.php or index.html in its folder, or the wrong folder is shown.", "Çoğu zaman klasöründe index.php ya da index.html yoktur ya da yanlış klasör gösteriliyordur."))
 			a.Detail, a.Link = "sites/"+path.Join(s.Dir, s.Public), "/sites/"+siteName(s.ID)+"/settings"
 			put(a)
@@ -691,6 +710,19 @@ func (e *Engine) restartSite(ctx context.Context, s *core.Site, log func(string)
 }
 
 // Leftovers
+
+// lost are sites the panel knows and this server does not, after a bad restore for instance. The panel says it in its own
+// words and sets them up again, because only it knows how they should be.
+func lost(known []int64) (out []ail) {
+	for _, id := range known {
+		if !exists(statePath("sites", siteName(id))) {
+			a := ill(core.LostSite+siteName(id), core.Sick, core.T("A site is missing on this server", "Bu sunucuda bir site eksik"), core.Text{})
+			a.Site = id
+			out = append(out, a)
+		}
+	}
+	return out
+}
 
 var reNumber = regexp.MustCompile(`[0-9]+`)
 
@@ -724,6 +756,7 @@ func (e *Engine) leftovers(ctx context.Context, known []int64) []ail {
 			s := core.Site{ID: id}
 			log("  " + s.Unit())
 			_ = systemctl(ctx, "disable", "--now", s.Unit())
+			endTest(ctx, id)
 			if err := drop(append(webFiles(id), unitPath(&s), "/etc/tmpfiles.d/"+brand.Bin+"-"+siteName(id)+".conf")...); err != nil {
 				return err
 			}

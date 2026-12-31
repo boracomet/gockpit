@@ -46,6 +46,9 @@ const (
 	Sick = "bad"
 )
 
+// LostSite begins the ID of a finding about a site the server does not know. The number of the site follows.
+const LostSite = "lost:"
+
 // Finding is one thing the doctor looked at.
 type Finding struct {
 	ID     string `json:"id"`
