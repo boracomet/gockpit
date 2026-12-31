@@ -31,6 +31,7 @@ const (
 func (s *Server) routes() {
 	s.account()
 	s.sites()
+	s.watching()
 	s.cloudflare()
 	s.data()
 	s.scan()
@@ -215,6 +216,9 @@ func (s *Server) account() {
 		out["sites"], out["used"] = []panel.Site{}, []panel.Share{}
 		if opens(r.U, http.MethodGet, "/sites") {
 			if out["sites"], err = r.sites(0); err != nil {
+				return nil, err
+			}
+			if out["sites"], err = withWatch(ctx, r.P, r.U, out["sites"].([]panel.Site)); err != nil {
 				return nil, err
 			}
 		}
@@ -412,7 +416,13 @@ func (s *Server) versions(ctx context.Context, server int64) map[string][]engine
 }
 
 func (s *Server) sites() {
-	s.get(anyone, "/sites", "sites", func(r *req) (any, error) { return r.sites(0) })
+	s.get(anyone, "/sites", "sites", func(r *req) (any, error) {
+		all, err := r.sites(0)
+		if err != nil {
+			return nil, err
+		}
+		return withWatch(r.Request.Context(), r.P, r.U, all)
+	})
 	s.get(anyone, "/sites/new", "site-new", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": panel.Catalog, "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}

@@ -256,6 +256,14 @@ func (g *Gate) Judge(v Visitor) (in bool, by int) {
 	return true, -2
 }
 
+// StopsSelf tells whether the rules keep out the server itself when it asks for a page, so that "forbidden" is the right
+// answer to it and says nothing bad about the site.
+func (g *Gate) StopsSelf(address, agent string) bool {
+	path, _, _ := strings.Cut(address, "?")
+	in, _ := g.Judge(Visitor{netip.AddrFrom4([4]byte{127, 0, 0, 1}), AtHome, path, "GET", agent})
+	return !in
+}
+
 func (r *GateRule) fits(v Visitor) bool {
 	lands, nets := r.Split()
 	if len(r.From) > 0 && !slices.Contains(lands, v.Land) && !slices.ContainsFunc(nets, func(n string) bool {

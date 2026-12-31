@@ -44,6 +44,7 @@ var classes = classify([]struct {
 	{class{self: true, parts: []string{panel.PartAI}}, `GET /ai POST /ai`},
 
 	{class{owner: true}, `GET /team POST /team GET /team/:id POST /team/:id POST /team/:id/pause POST /team/:id/invite POST /team/:id/remove
+		GET /notices POST /notices POST /notices/:id POST /notices/:id/remove POST /notices/:id/try POST /notices/:id/secret
 		GET /signin POST /signin/addresses GET /signin/:id POST /signin/:id/check POST /signin/:id/remove POST /signin/:id/google
 		POST /signin/:id/google/off POST /signin/duty POST /signin/customers POST /signin/brand GET /signin/logo PUT /signin/logo
 		POST /signin/logo/remove
@@ -59,7 +60,9 @@ var classes = classify([]struct {
 		POST /sites/:id/certificate POST /sites/:id/certificate/own POST /sites/:id/test POST /sites/:id/test/end
 		GET /sites/:id/gate POST /sites/:id/gate POST /sites/:id/gate/rules POST /sites/:id/gate/ready POST /sites/:id/gate/do/:what
 		GET /sites/:id/rules POST /sites/:id/rules/ready POST /sites/:id/rules/header POST /sites/:id/rules/keep POST /sites/:id/rules/move
-		POST /sites/:id/rules/files POST /sites/:id/rules/read POST /sites/:id/rules/do/:what`},
+		POST /sites/:id/rules/files POST /sites/:id/rules/read POST /sites/:id/rules/do/:what
+		POST /sites/:id/watch POST /sites/:id/watch/now GET /sites/:id/doctor POST /sites/:id/doctor`},
+	{in(panel.PartSites, panel.PartStats), `GET /sites/:id/watch`},
 	{wide(panel.PartSites), `POST /sites POST /sites/:id/remove`},
 	{wide(panel.PartSites).form(), `GET /sites/new GET /sites/:id/remove`},
 	{in(panel.PartTerminal), `POST /sites/:id/run`},
@@ -92,7 +95,8 @@ var classes = classify([]struct {
 		POST /customers/:id/pause POST /customers/:id/remove POST /customers/:id/enter`},
 	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
 		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web
-		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights`},
+		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
+		GET /doctor POST /doctor`},
 })
 
 func classify(all []struct {

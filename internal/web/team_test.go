@@ -198,7 +198,7 @@ func TestRolesAndAddresses(t *testing.T) {
 }
 
 func looks(op string) bool {
-	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim)|account\.usage|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|site\.doctor|history)`).MatchString(op)
+	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim)|account\.usage|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.rescues|site\.doctor|history)`).MatchString(op)
 }
 
 // Somebody who looks after one website must not learn that there are others. Every page they can reach is read, in every
@@ -483,6 +483,7 @@ func TestMembersInAccounts(t *testing.T) {
 func TestTeamPage(t *testing.T) {
 	p, x := enter(t, "defne@kahve.example"), defnes(t)
 	p.post("/account/look", url.Values{"locale": {"en"}})
+	t.Cleanup(func() { p.post("/account/look", url.Values{"locale": {"tr"}}) })
 	form := url.Values{"name": {"Deniz"}, "email": {"Deniz@Yardim.example"}, "role": {"own"}, "_parts": {"1"}, "parts": {"files", "mail"}, "_look": {"1"}, "look": {"on"}, "_only": {"1"}, "only": {"on"}, "_sites": {"1"}, "sites": {fmt.Sprint(x.site), fmt.Sprint(x.api)}}
 	req := func(at string, v url.Values) (int, string) {
 		r, _ := http.NewRequest("POST", site.URL+at, strings.NewReader(v.Encode()))

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -146,6 +147,17 @@ func (e *Engine) samples() {
 	e.Say("mail.usage", map[string]int64{"info@kahve.example": 212 << 20})
 	e.Say("mail.dkim", map[string]string{"kahve.example": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsamplesamplesample"})
 	e.Say("dns.ds", []string{"kahve.example. 3600 IN DS 31337 13 2 A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"})
+	e.On("site.look", func(in json.RawMessage) (any, error) { // every site answers
+		var v []core.Look
+		_ = json.Unmarshal(in, &v)
+		out := []core.Seen{}
+		for _, l := range v {
+			out = append(out, core.Seen{ID: l.ID, Code: 200, MS: int(180 + l.ID%7*40), Word: true, Until: now + 71*86400, Trusted: true})
+		}
+		return out, nil
+	})
+	e.Say("sys.rescues", []engine.Rescue{{N: 1, At: now - 26*3600, Name: "mariadb", Title: "MariaDB", What: "ended"}, {N: 2, At: now - 5*3600, Name: "redis-server", Title: "Redis", What: "hung"}})
+	e.ailments()
 	e.On("land.of", func(in json.RawMessage) (any, error) {
 		var v struct{ Address string }
 		_ = json.Unmarshal(in, &v)
@@ -280,7 +292,107 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 			return err
 		}
 	}
+	// Nothing ever arrives there: these names do not exist. That is why no chat is among them.
+	if _, _, err := p.AddPlace(ctx, u, panel.NewPlace{Kind: "address", Name: "Nöbetçi", URL: "https://nobet.example/panel", Wants: []string{"site", "disk", "service"}, Others: true}); err != nil {
+		return err
+	}
+	if _, _, err := p.AddPlace(ctx, d, panel.NewPlace{Kind: "address", Name: "Kahve", URL: "https://kahve.example/haber", Wants: []string{"site", "certificate"}}); err != nil {
+		return err
+	}
 	p.Measure(ctx)
+	return history(ctx, p, first)
+}
+
+// ailments lets the doctor find a few things. What was repaired is gone the next time.
+func (e *Engine) ailments() {
+	fix := func(en, tr string) *core.Text { t := core.T(en, tr); return &t }
+	server := []core.Finding{
+		{ID: "service:nginx", State: core.Fine, Title: core.Tf("%s runs", "%s çalışıyor", "Nginx")},
+		{ID: "service:redis-server", State: core.Sick, Title: core.Tf("%s does not run", "%s çalışmıyor", "Redis"), Why: core.T("Sites that use it become slow or show errors.", "Onu kullanan siteler yavaşlar ya da hata verir."), Detail: "Bad file format reading the append only file: make a backup of your AOF file, then use ./redis-check-aof --fix", Fix: fix("Starts Redis.", "Redis servisini başlatır.")},
+		{ID: "web", State: core.Fine, Title: core.T("The settings of the web server are in order", "Web sunucusunun ayarları düzgün")},
+		{ID: "disk:/", State: core.Warn, Title: core.Tf("The disk is %d %% full: %s", "Disk %%%d dolu: %s", 92, "/"), Why: core.T("A full disk stops databases, mail and backups.", "Dolu disk veritabanlarını, e-postayı ve yedekleri durdurur."), Fix: fix("Deletes downloaded packages and old logs of the system, about 812 MB. Files, mail and backups of customers stay.", "İndirilmiş paketleri ve sistemin eski günlüklerini siler, yaklaşık 812 MB. Müşterilerin dosyaları, e-postaları ve yedekleri kalır.")},
+		{ID: "updates", State: core.Warn, Alone: true, Title: core.Tf("%d security updates are waiting", "%d güvenlik güncellemesi bekliyor", 2), Why: core.T("They close holes that others know already.", "Başkalarının zaten bildiği açıkları kapatırlar."), Fix: fix("Installs only the security updates. Services restart for a moment.", "Yalnızca güvenlik güncellemelerini kurar. Servisler kısa süre yeniden başlar.")},
+		{ID: "firewall", State: core.Fine, Title: core.T("The firewall is loaded", "Güvenlik duvarı yüklü")},
+	}
+	var mu sync.Mutex
+	cured := map[string]bool{}
+	left := func(all []core.Finding, fine core.Finding) []core.Finding {
+		mu.Lock()
+		defer mu.Unlock()
+		out := []core.Finding{}
+		for _, f := range all {
+			if !cured[f.ID] {
+				out = append(out, f)
+			}
+		}
+		if len(out) == 0 {
+			out = append(out, fine)
+		}
+		return out
+	}
+	heal := func(all []core.Finding, ids []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, f := range all {
+			if f.Fix != nil && (len(ids) == 0 && !f.Alone || slices.Contains(ids, f.ID)) {
+				cured[f.ID] = true
+			}
+		}
+	}
+	of := func(in json.RawMessage) (id int64, ids []string, all []core.Finding, fine core.Finding) {
+		var v struct {
+			ID  int64
+			IDs []string
+		}
+		_ = json.Unmarshal(in, &v)
+		n := "site:" + strconv.FormatInt(v.ID, 10)
+		return v.ID, v.IDs, []core.Finding{{ID: n + ":owner", State: core.Sick, Site: v.ID, Title: core.T("Files belong to somebody else", "Dosyalar başkasına ait"), Why: core.T("The site cannot read or change them. This happens when somebody copies files as root.", "Site bunları okuyamaz ya da değiştiremez. Dosyalar root olarak kopyalanınca olur."), Detail: `14 · "wp-content/uploads/2026"`, Fix: fix("Gives these files back to the customer of the site and lets the site read them. The content stays the same.", "Bu dosyaları sitenin müşterisine geri verir ve sitenin onları okumasını sağlar. İçerikleri değişmez.")}},
+			core.Finding{ID: n + ":page", State: core.Fine, Site: v.ID, Title: core.T("The site answers, and its files and rights are in order", "Site yanıt veriyor; dosyaları ve izinleri düzgün")}
+	}
+	none := core.Finding{ID: "ok", State: core.Fine, Title: core.T("Everything is in order.", "Her şey yolunda.")}
+	e.On("doctor.look", func(json.RawMessage) (any, error) { return left(server, none), nil })
+	e.On("doctor.fix", func(in json.RawMessage) (any, error) {
+		_, ids, _, _ := of(in)
+		heal(server, ids)
+		return left(server, none), nil
+	})
+	e.On("site.doctor", func(in json.RawMessage) (any, error) {
+		_, _, all, fine := of(in)
+		return left(all, fine), nil
+	})
+	e.On("site.heal", func(in json.RawMessage) (any, error) {
+		_, ids, all, fine := of(in)
+		heal(all, ids)
+		return left(all, fine), nil
+	})
+}
+
+// history makes up what watching the sites for a month would have found.
+func history(ctx context.Context, p *panel.Panel, first int64) error {
+	now := time.Now().Unix()
+	if _, err := p.DB.ExecContext(ctx, `INSERT INTO watches (site) SELECT id FROM sites WHERE id NOT IN (SELECT site FROM watches)`); err != nil {
+		return err
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE watches SET state = 'up', code = 200, ms = 240, outside = 'up', until = ?, trusted = 1, since = ?, seen = ?, due = ?`, now+71*86400, now-9*86400, now-140, now+760); err != nil {
+		return err
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE watches SET state = 'down', why = 'code', code = 502, outside = 'down', misses = 3, since = ? WHERE site IN (SELECT id FROM sites WHERE domain = 'rapor.example')`, now-2400); err != nil {
+		return err
+	}
+	for i := range int64(24 * 30) {
+		good, ms := int64(3600), int64(210+90*math.Sin(float64(i)/3)+40*math.Sin(float64(i)*1.7))
+		if i == 7 || i == 200 {
+			good, ms = 1900, 2100
+		}
+		if _, err := p.DB.ExecContext(ctx, `INSERT INTO looks (site, hour, secs, good, ms, n) VALUES (?, ?, 3600, ?, ?, 4)`, first, now/3600-i, good, ms*4); err != nil {
+			return err
+		}
+	}
+	for _, o := range [][2]int64{{now - 7*3600, 1700}, {now - 200*3600, 1700}} {
+		if _, err := p.DB.ExecContext(ctx, `INSERT INTO outages (site, began, ended, state, why, code) VALUES (?, ?, ?, 'down', 'code', 502)`, first, o[0], o[0]+o[1]); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

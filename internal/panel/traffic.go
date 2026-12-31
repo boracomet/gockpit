@@ -160,6 +160,9 @@ func (p *Panel) tellTraffic(ctx context.Context, u *User, month string, n int64,
 		l.Lines = []core.Text{line, core.T("Your websites stay open.", "Web siteleriniz açık kalıyor.")}
 	}
 	p.tell(ctx, u, l)
+	l.Lines = append(l.Lines, core.Tf("Account: %s.", "Hesap: %s.", u.Email))
+	l.Mark += ":" + itoa(u.ID)
+	p.about(ctx, u.ID, report{Letter: l, topic: "package", state: "warn"})
 }
 
 // setOver pauses the websites of somebody, or opens them again. The account itself goes on: files, mail, the panel.

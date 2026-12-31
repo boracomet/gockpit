@@ -175,11 +175,12 @@ func (p *Panel) week() string { y, w := p.Now().UTC().ISOWeek(); return fmt.Spri
 // waits say how long to wait after each failed try.
 var waits = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour, 8 * time.Hour, 24 * time.Hour}
 
-// Deliver sends letters until ctx ends.
+// Deliver sends letters and messages until ctx ends.
 func (p *Panel) Deliver(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
+		go p.passOn(ctx) // a slow mail server does not hold up the other messages
 		p.deliver(ctx)
 		select {
 		case <-ctx.Done():
