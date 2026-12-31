@@ -117,11 +117,12 @@ func (p spot) whole() bool { return p.match == "" || p.match == "^/" }
 type nginxReader struct {
 	t     Taken
 	named map[string][]order
+	seen  map[int]int // the statement at a line → its place in t.Lines
 }
 
 // ReadNginx translates lines of an nginx configuration: a server block, some locations or single lines.
 func ReadNginx(text string) *Taken {
-	r := &nginxReader{named: map[string][]order{}}
+	r := &nginxReader{named: map[string][]order{}, seen: map[int]int{}}
 	i, at := 0, 1
 	all := orders(text[:min(len(text), 1<<20)], &i, &at, 0)
 	r.names(all)
@@ -146,17 +147,18 @@ func (r *nginxReader) say(o order, state string, note Text) {
 		text += " { … }"
 	}
 	// Several statements may stand in one line. The worst of them speaks for the line.
-	if i := slices.IndexFunc(r.t.Lines, func(l Taking) bool { return l.At == o.at }); i >= 0 {
+	if i, ok := r.seen[o.at]; ok {
 		l := &r.t.Lines[i]
-		if !strings.Contains(l.Text, text) {
-			l.Text += "; " + text
+		if !strings.Contains(l.Text, text) && len(l.Text) < 1000 {
+			l.Text += "; " + text[:min(len(text), 1000)]
 		}
-		rank := []string{already, taken, left}
+		rank := []string{already, taken, near, left}
 		if slices.Index(rank, state) >= slices.Index(rank, l.State) {
 			l.State, l.Note = state, note
 		}
 		return
 	}
+	r.seen[o.at] = len(r.t.Lines)
 	r.t.Lines = append(r.t.Lines, Taking{o.at, text[:min(len(text), 1000)], state, note})
 }
 
@@ -250,6 +252,9 @@ func (r *nginxReader) block(all []order, p spot) {
 		case "types":
 			t := map[string]string{}
 			for _, k := range o.kids {
+				if len(k.args) == 0 {
+					continue
+				}
 				for _, e := range k.args[1:] {
 					t[strings.ToLower(e)] = strings.ToLower(k.args[0])
 				}
@@ -327,6 +332,22 @@ func (r *nginxReader) files(p spot) string {
 	return p.match
 }
 
+// nginxPlace reads what stands behind the word location.
+func nginxPlace(a []string) (mod, path string) {
+	if len(a) == 0 {
+		return "", ""
+	}
+	if path = a[len(a)-1]; len(a) > 1 {
+		return a[0], path
+	}
+	for _, m := range []string{"~*", "^~", "~", "="} {
+		if rest, ok := strings.CutPrefix(path, m); ok {
+			return m, rest
+		}
+	}
+	return "", path
+}
+
 func (r *nginxReader) location(o order, p spot) {
 	a := o.args[1:]
 	if len(a) == 0 || len(p.conds) > 0 {
@@ -334,17 +355,7 @@ func (r *nginxReader) location(o order, p spot) {
 		return
 	}
 	q := spot{}
-	mod, path := "", a[len(a)-1]
-	if len(a) > 1 {
-		mod = a[0]
-	} else {
-		for _, m := range []string{"~*", "^~", "~", "="} {
-			if rest, ok := strings.CutPrefix(path, m); ok {
-				mod, path = m, rest
-				break
-			}
-		}
-	}
+	mod, path := nginxPlace(a)
 	switch mod {
 	case "~", "~*":
 		q.match, q.any = path, mod == "~*"

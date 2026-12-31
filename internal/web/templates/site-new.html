@@ -1,6 +1,6 @@
 {{define "title"}}{{t "New website" "Yeni web sitesi"}}{{end}}
 {{define "version"}}<select id="f-version-{{.name}}" name="version">{{range .list}}<option value="{{.version}}"{{if .on}} selected{{end}}>{{.title}}</option>{{end}}</select>{{end}}
-{{define "main"}}<div class="head"><div><a class="up" href="/sites">{{icon "right"}}{{t "Websites" "Web siteleri"}}</a><h1>{{t "New website" "Yeni web sitesi"}}</h1><p>{{t "Two answers are enough: its name and what it runs on." "İki yanıt yeter: adı ve üzerinde çalışacağı şey."}}</p></div></div>
+{{define "main"}}<div class="head"><div><a class="up" href="/sites">{{icon "right"}}{{t "Websites" "Web siteleri"}}</a><h1>{{t "New website" "Yeni web sitesi"}}</h1><p>{{t "Two answers are enough: its name and what it runs on." "İki yanıt yeter: adı ve üzerinde çalışacağı şey."}} <a href="/takeover">{{t "Does the site run on another server already?" "Site zaten başka bir sunucuda mı çalışıyor?"}}</a></p></div></div>
 <form method="post" action="/sites" class="fields wide">
 	<div class="fields">
 	{{if .D.people}}<div class="field"><label for="f-user">{{t "For whom" "Kimin için"}}</label><select id="f-user" name="user"><option value="0">{{t "Myself" "Kendim"}}</option>{{range .D.people}}<option value="{{.ID}}"{{if eq (print .ID) ($.Query.Get "user")}} selected{{end}}>{{.Name}} ({{.Email}})</option>{{end}}</select></div>{{end}}

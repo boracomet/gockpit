@@ -31,6 +31,7 @@ const (
 func (s *Server) routes() {
 	s.account()
 	s.sites()
+	s.takeover()
 	s.cloudflare()
 	s.data()
 	s.staff()

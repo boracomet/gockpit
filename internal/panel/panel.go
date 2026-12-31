@@ -44,6 +44,7 @@ type Panel struct {
 	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
 	Port    int           // where the panel answers
 	API     string        // where the API of Cloudflare answers
+	reading sync.Mutex    // one archive of another server at a time
 	Now     func() time.Time
 }
 

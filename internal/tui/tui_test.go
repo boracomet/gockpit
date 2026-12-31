@@ -109,8 +109,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "Yapay zekâ", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "reseller", "50 MB/s", "Servers", "Services", "installed", "AI assistant", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "reseller", "50 MB/s", "Servers", "Services", "installed", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -209,4 +209,29 @@ func TestCloudflare(t *testing.T) {
 	s.until(func() bool {
 		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
 	})
+}
+
+// The sites of an nginx that was here first: a look, what is left out, and then one of them is made.
+func TestTakeover(t *testing.T) {
+	s := open(t, "en")
+	s.m.goTo(len(s.m.pages) - 2)
+	s.run(s.m.load())
+	s.until(func() bool { return !s.m.loading })
+	s.wants("Press n to read")
+	s.press("n")
+	s.wants("Read the nginx or Apache of this server")
+	s.press("enter")
+	s.wants("cicek.example", "api.cicek.example", "cicek.conf:6", "one line left out")
+	s.press("down", "enter", "down", "enter")
+	s.wants("PHP 8.2", "/var/www/cicek")
+	s.press("enter", "enter", "down", "down", "enter")
+	s.wants("sub_filter")
+	s.press("enter", "enter", "enter")
+	s.wants("For whom", "Copy the files too")
+	s.press("enter")
+	s.press("enter")
+	s.until(func() bool { return s.m.logEnd })
+	if len(here.Engine.Calls("old.copy")) != 1 {
+		t.Error("the files were not copied")
+	}
 }

@@ -48,6 +48,7 @@ func New() *Engine {
 	e.services()
 	e.visitors()
 	e.tunnels()
+	e.takeover()
 	return e
 }
 

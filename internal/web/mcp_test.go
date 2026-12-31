@@ -289,7 +289,7 @@ func TestMCPBorders(t *testing.T) {
 	h := hire(t, "defne@kahve.example", "change")
 	_, r := h.ask("tools/list", nil, nil)
 	for _, x := range r.Result.Tools {
-		if strings.Contains(x.Name, "server") && x.Name != "read_server_rules" || strings.Contains(x.Name, "account") {
+		if strings.Contains(x.Name, "server") && x.Name != "read_server_rules" && x.Name != "look_at_old_server" || strings.Contains(x.Name, "account") {
 			t.Errorf("a customer gets %s", x.Name)
 		}
 		if _, ok := x.Schema.Props["account"]; ok {
