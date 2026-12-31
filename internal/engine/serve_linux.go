@@ -58,9 +58,11 @@ func Serve(ctx context.Context) error {
 	sweepWork(ctx)
 	go e.Refresh(ctx)
 	go e.Watch(ctx)
+	go e.Follow(ctx)
 	go e.Schedule(ctx)
 	go e.Guard(ctx)
 	go e.freshLists(ctx)
+	go e.keepNets(ctx)
 	go e.freshLands(ctx)
 	errs := make(chan error, 2)
 	servers := []*http.Server{{Handler: e.Handler(), ReadHeaderTimeout: 10 * time.Second}}

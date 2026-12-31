@@ -10,6 +10,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Certificates from Let's Encrypt, wildcards, own certificates; own names, aliases, redirects, suspend page
 - Redirects for a page, a folder or a whole name, one main address, password for a site or a folder, hotlink protection, own error pages, robots, free PHP settings and extensions per site
 - Who gets in, per site: only some countries or everybody but some, rules by address, country, page, kind of request and robot, read from the top as in a firewall, ready ones for WordPress, and a try-out for any visitor (not with LiteSpeed Enterprise in front)
+- Rules about addresses, headers and files without knowing a web server: a form, ready ones, and the .htaccess file of the site, which works with nginx too and is followed when it changes. Rules of another server (.htaccess or nginx) are translated line by line, and those of a site can be written out for Apache, nginx or OpenLiteSpeed (not tested with LiteSpeed Enterprise)
 - Blocked addresses, request limit, ModSecurity with the OWASP rules, page cache
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB and PostgreSQL with a table view, SQL, import and export
@@ -19,9 +20,15 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Own backup places for resellers and customers, as many as their package allows: S3 and what speaks S3 (Backblaze B2 too), SFTP, WebDAV, Google Cloud, Azure, with own times and numbers. A place can be shared with those below; they see its name, never its address or keys. Nobody but the administrator can name an address inside the server or its network. Google Cloud and Azure were not tried against the real services yet
 - A backup of the panel itself, locked with a password, and `gockpit restore` on a new server
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
+- Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
 - Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
+- Test address for a site from Cloudflare, without an account and behind a home router; it ends by itself
+- Cloudflare with an own API token: domains and DNS records, records that follow the sites, wildcard certificates by DNS, encryption mode, clear the cache, development and attack mode, files and whole pages at Cloudflare, pools of its paid load balancing, a lasting tunnel for a server without open ports (all this is tested against a stand-in for its API, not with a real account)
+- The real address of visitors behind Cloudflare in nginx, Apache and OpenLiteSpeed, and sites that open only through Cloudflare
+- A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
+- AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet
@@ -34,16 +41,14 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
-| Traffic limit and history | C P Y | next |
 | Terminal in the browser | C P | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
-| DNS: template, more kinds, import, second server, Cloudflare | C P Y | next |
+| DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
 | Signed releases that the panel fetches itself | C P Y L | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
 | Watching every site, messages to Telegram, Slack or an address of your own | P L | next |
 | A tool that finds and repairs what is wrong with the server | C P | next |
-| Translate .htaccess for nginx and OpenLiteSpeed, and a form that writes such rules | - | next |
 | Take over settings of an existing nginx or Apache server | - | next |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |

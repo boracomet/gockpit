@@ -2,6 +2,7 @@ package web
 
 import (
 	"io"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -56,25 +57,34 @@ func (s *Server) backups() {
 		return said("The backup is being made.", "Yedek alınıyor.").task(id), err
 	})
 	s.do(anyone, "/backups/plan", func(r *req) (*Done, error) {
-		var in struct {
+		in := struct {
 			User     int64  `json:"user"`
 			When     string `json:"when"`
 			Keep     int    `json:"keep"`
 			Standard bool   `json:"standard"`
-		}
+		}{When: "as it is"}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
 		ctx := r.Request.Context()
+		t, err := r.P.Person(ctx, r.U, in.User)
+		if err != nil {
+			return nil, err
+		}
+		now, err := r.P.PlanOf(ctx, &t)
+		if err != nil {
+			return nil, err
+		}
+		switch in.When { // programs send only what shall change
+		case "as it is":
+			in.When = now.When
+		case "never":
+			in.When = ""
+		}
+		if in.Keep == 0 {
+			in.Keep = now.Keep
+		}
 		if in.Standard { // who writes other times and forgets the check box wants these times
-			t, err := r.P.Person(ctx, r.U, in.User)
-			if err != nil {
-				return nil, err
-			}
-			now, err := r.P.PlanOf(ctx, &t)
-			if err != nil {
-				return nil, err
-			}
 			in.Standard = in.When == now.When && in.Keep == now.Keep
 		}
 		return said("Saved.", "Kaydedildi."), r.P.SetPlan(ctx, r.U, in.User, panel.BackupPlan{When: in.When, Keep: in.Keep}, in.Standard)
@@ -203,6 +213,29 @@ func (s *Server) backups() {
 			return said("Saved.", "Kaydedildi."), nil
 		}
 		return said("Saved. A small backup went there and back.", "Kaydedildi. Küçük bir yedek gidip geri geldi."), nil
+	})
+	// Programs send only what shall change.
+	s.do(anyone, "/backups/places/:id", func(r *req) (*Done, error) {
+		ctx := r.Request.Context()
+		own, _, err := r.P.MyPlaces(ctx, r.U)
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(own, func(pl panel.Place) bool { return pl.ID == r.id() })
+		if i < 0 {
+			return nil, core.ErrNotFound
+		}
+		in := own[i]
+		in.With = nil
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		if in.With == nil {
+			in.With = own[i].With
+		}
+		in.ID = own[i].ID
+		_, _, err = r.P.SavePlace(ctx, r.U, in)
+		return said("Saved.", "Kaydedildi."), err
 	})
 	s.do(anyone, "/backups/places/:id/test", func(r *req) (*Done, error) {
 		return said("It works. A small backup went there and back.", "Çalışıyor. Küçük bir yedek gidip geri geldi."), r.P.TestPlace(r.Request.Context(), r.U, r.id())

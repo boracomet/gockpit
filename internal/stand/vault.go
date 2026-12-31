@@ -45,8 +45,10 @@ func (e *Engine) vaults() {
 			return f(x)
 		})
 	}
+	count := 0
 	do("vault.save", func(x in) (any, error) {
-		s := engine.Snap{ID: fmt.Sprintf("%x", sha256.Sum256(fmt.Append(nil, x.Name, len(snaps[x.Name])))), At: time.Now().Unix(), Tags: x.Tags, Size: 184 << 20, Added: 1 << 20}
+		count++
+		s := engine.Snap{ID: fmt.Sprintf("%x", sha256.Sum256(fmt.Append(nil, x.Name, count))), At: time.Now().Unix(), Tags: x.Tags, Size: 184 << 20, Added: 1 << 20}
 		snaps[x.Name] = append([]engine.Snap{s}, snaps[x.Name]...)
 		parcels[s.ID+x.Name] = x.Parcel
 		return s, nil

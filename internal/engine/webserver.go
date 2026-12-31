@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -108,7 +110,8 @@ func webUnit(name string) string {
 
 // frontFiles writes what the program in front has to know about a site.
 func frontFiles(st *steps, s *core.Site) error {
-	if err := landFiles(st, s); err != nil {
+	s = followed(s)
+	if err := errors.Join(visitorFiles(st), landFiles(st, s)); err != nil {
 		return err
 	}
 	switch front() {
@@ -117,6 +120,10 @@ func frontFiles(st *steps, s *core.Site) error {
 	case "nginx":
 		if err := nginxFile(st, s); err != nil {
 			return err
+		}
+	default:
+		if s.Stick && len(backsOf(s)) > 0 {
+			return core.Conflict(core.Tf("LiteSpeed cannot keep a visitor of %s at the same address. Turn that off, or put Nginx in front.", "LiteSpeed, %s ziyaretçisini aynı adreste tutamaz. Bunu kapatın ya da öne Nginx koyun.", core.ShowDomain(s.Domain)))
 		}
 	}
 	return liteSpeedFiles(st, s)
@@ -195,10 +202,8 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 	st := &steps{changed: map[string]bool{}}
 	var again []*core.Site
 	move := func() error {
-		if name == "apache" {
-			if err := apacheBase(st); err != nil {
-				return err
-			}
+		if err := visitorFiles(st); err != nil {
+			return err
 		}
 		for _, s := range sites {
 			v := seen(s)
@@ -355,6 +360,7 @@ Alias /.panel/ {{.Etc}}/pages/
 	ErrorDocument 404 /.panel/nothing.html
 	RedirectMatch 404 "^/(?!\.panel/|\.well-known/acme-challenge/)"
 </VirtualHost>
+Include {{.Etc}}/apache/visitor.conf
 IncludeOptional {{.Etc}}/apache/sites/*.conf
 `)
 
@@ -369,16 +375,15 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 {{- end}}
 {{- define "body"}}
 	RewriteEngine On
-	Header always set X-Content-Type-Options nosniff
-	Header always set X-Frame-Options SAMEORIGIN
-	Header always set Referrer-Policy strict-origin-when-cross-origin
-	{{- if .S.NoRobots}}
-	Header always set X-Robots-Tag "noindex, nofollow"
-	{{- end}}
+{{.W.ApacheHeads}}
 	{{- if .S.Suspended}}
-	ErrorDocument 503 /.panel/suspended.html
+	ErrorDocument 503 /.panel/{{if .S.Over}}traffic{{else}}suspended{{end}}.html
 	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [R=503,L]
 	{{- else}}
+	{{- if .S.OnlyCloud}}
+	RewriteCond %{ENV:panel_through} !=1
+	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [F,L]
+	{{- end}}
 	{{- range .X.Moves}}
 	{{- if .Host}}
 	RewriteCond %{HTTP_HOST} "^{{.Host}}(:[0-9]+)?$" [NC]
@@ -391,6 +396,11 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	RewriteCond %{HTTP_REFERER} "!^https?://({{.X.Own}})(:[0-9]+)?(/|$)" [NC]
 	RewriteCond %{REQUEST_URI} "\.({{.X.Media}})$" [NC]
 	RewriteRule ^ - [F,L]
+	{{- end}}
+	{{- if .W.Apache}}
+	DocumentRoot {{.Root}}
+	RewriteRule ^/(\.well-known/acme-challenge|\.panel)/ - [L]
+{{.W.Apache}}
 	{{- end}}
 	{{- range $code, $page := .S.Pages}}
 	ErrorDocument {{$code}} {{$page}}
@@ -451,7 +461,27 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	RequestHeader set X-Forwarded-Proto "%{REQUEST_SCHEME}s"
 	ProxyPass "/.well-known/acme-challenge/" "!"
 	ProxyPass "/.panel/" "!"
+	{{- if .Backs}}
+	<Proxy "balancer://app{{.S.ID}}">
+		{{- range .Backs}}
+		{{- if .Weight}}
+		BalancerMember "{{.URL}}" route={{.Name}} loadfactor={{.Weight}} upgrade=websocket timeout={{$.Time}} connectiontimeout=5 retry=15
+		{{- end}}
+		{{- end}}
+		ProxySet lbmethod=byrequests failonstatus=502,504{{if .S.Stick}} stickysession=panel_target{{end}}
+	</Proxy>
+	{{- if .S.Stick}}
+	Header add Set-Cookie "panel_target=.%{BALANCER_WORKER_ROUTE}e; Path=/; HttpOnly; SameSite=Lax" env=BALANCER_ROUTE_CHANGED
+	{{- end}}
+	ProxyPass "/" "balancer://app{{.S.ID}}/"
+	{{- else}}
 	ProxyPass "/" "{{.To}}/" upgrade=websocket timeout={{.Time}} connectiontimeout=5 retry=0
+	{{- if .S.PHP.Version}}
+	<If "%{HTTPS} == 'on'">
+		Header edit Location "^http://({{.X.Own}})(/|$)" "https://$1$2"
+	</If>
+	{{- end}}
+	{{- end}}
 	{{- if not .S.PHP.Version}}
 	{{- range $code := .X.Down}}
 	ErrorDocument {{$code}} /.panel/down.html
@@ -459,9 +489,9 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	{{- end}}
 	{{- else}}
 	DocumentRoot {{.Root}}
-	DirectoryIndex index.html index.htm
+{{.W.ApacheFiles}}
 	<Directory {{.Root}}>
-		Options SymLinksIfOwnerMatch
+		Options SymLinksIfOwnerMatch{{if .S.Rules.List}} Indexes{{end}}
 		AllowOverride None
 		Require all granted
 	</Directory>
@@ -486,16 +516,13 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	SSLEngine on
 	SSLCertificateFile {{.Certs}}/full.pem
 	SSLCertificateKeyFile {{.Certs}}/key.pem
-	{{- if .S.HSTS}}
-	Header always set Strict-Transport-Security "max-age=31536000"
-	{{- end}}
 	{{- template "body" .}}
 </VirtualHost>
 `)
 
 func apacheBase(st *steps) error {
 	text, err := render(apacheMain, map[string]any{"Run": brand.Run, "Log": brand.Log, "Acme": acmeDir, "Etc": brand.Etc, "Certs": certDir(0),
-		"Modules": []string{"mpm_event", "authz_core", "authz_host", "authn_core", "authn_file", "authz_user", "auth_basic", "dir", "mime", "alias", "rewrite", "headers", "setenvif", "filter", "deflate", "socache_shmcb", "ssl", "http2", "proxy", "proxy_http"}})
+		"Modules": []string{"mpm_event", "authz_core", "authz_host", "authn_core", "authn_file", "authz_user", "auth_basic", "dir", "mime", "alias", "rewrite", "headers", "expires", "autoindex", "setenvif", "filter", "deflate", "socache_shmcb", "ssl", "http2", "proxy", "proxy_http", "proxy_balancer", "lbmethod_byrequests", "slotmem_shm", "remoteip"}})
 	if err != nil {
 		return err
 	}
@@ -525,7 +552,8 @@ WantedBy=multi-user.target
 
 func apacheVhost(st *steps, s *core.Site) error {
 	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
-	d["X"], d["G"] = extrasOf(s), gateOf(s)
+	d["X"], d["G"], d["W"] = extrasOf(s), gateOf(s), rulesOf(s)
+	d["Backs"] = backsOf(s)
 	text, err := render(apacheSite, d)
 	if err != nil {
 		return err
@@ -549,6 +577,30 @@ func backTo(s *core.Site) string {
 	return ""
 }
 
+// back is one of several targets of a proxy.
+type back struct {
+	URL, Scheme, Host, Name string
+	Weight                  int
+}
+
+// Room is the weight in the words of LiteSpeed: how many visitors a target takes at once.
+func (b back) Room() int { return 100 * b.Weight }
+
+// backsOf are the targets when there is more than one.
+func backsOf(s *core.Site) (out []back) {
+	if s.Kind != core.KindProxy {
+		return nil
+	}
+	for i, b := range s.Backs() {
+		scheme, host, _ := strings.Cut(b.URL, "://")
+		if u, err := url.Parse(b.URL); err == nil && u.Port() == "" {
+			host += map[string]string{"http": ":80", "https": ":443"}[scheme]
+		}
+		out = append(out, back{b.URL, scheme, host, fmt.Sprintf("t%d", i+1), b.Weight})
+	}
+	return out
+}
+
 // LiteSpeed. The free and the paid one know the same settings; the free one reads them as text, the paid one as XML.
 
 var lsMain = tmpl("ls-main", `# Written by the panel. Changes in this file are lost.
@@ -563,7 +615,7 @@ autoFix503 1
 gracefulRestartTimeout 300
 mime conf/mime.properties
 showVersionNumber 0
-useIpInProxyHeader {{if .Alone}}0{{else}}2{{end}}
+useIpInProxyHeader 2
 disableWebAdmin 1
 indexFiles index.php, index.html, index.htm
 {{- if .Lands}}
@@ -619,7 +671,7 @@ accessDenyDir {
   dir {{.Etc}}/certs/*
 }
 accessControl {
-  allow {{if .Alone}}ALL{{else}}127.0.0.1T{{end}}
+  allow {{if .Alone}}ALL{{range .Trust}}, {{.}}T{{end}}{{else}}127.0.0.1T{{end}}
 }
 module cache {
   ls_enabled 1
@@ -700,9 +752,15 @@ docRoot {{.Root}}
 enableGzip 1
 index {
   useServer 0
-  indexFiles {{if .S.PHP.Version}}index.php, {{end}}index.html, index.htm
-  autoIndex 0
+  indexFiles {{.W.Index}}
+  autoIndex {{if .S.Rules.List}}1{{else}}0{{end}}
 }
+{{- if and .Alone .W.Expires}}
+expires {
+  enableExpires 1
+  expiresByType {{.W.Expires}}
+}
+{{- end}}
 errorlog {{.Log}}/error.log {
   useServer 0
   logLevel WARN
@@ -728,6 +786,24 @@ extprocessor php{{.S.ID}} {
 }
 scripthandler {
   add fcgi:php{{.S.ID}} php
+}
+{{- else if .Backs}}
+{{- $s := .S}}
+{{- range .Backs}}
+{{- if .Weight}}
+extprocessor app{{$s.ID}}{{.Name}} {
+  type proxy
+  address {{if eq .Scheme "https"}}https://{{end}}{{.Host}}
+  maxConns {{.Room}}
+  initTimeout 5
+  retryTimeout 0
+  respBuffer 0
+}
+{{- end}}
+{{- end}}
+extprocessor app{{.S.ID}} {
+  type loadbalancer
+  workers {{.Workers}}
 }
 {{- else if .Back}}
 extprocessor app{{.S.ID}} {
@@ -777,23 +853,19 @@ context /.panel/ {
 }
 {{- $d := .}}
 {{- define "lsheaders"}}
+  {{- if .Alone}}
   extraHeaders <<<END_headers
-X-Content-Type-Options nosniff
-X-Frame-Options SAMEORIGIN
-Referrer-Policy strict-origin-when-cross-origin
-{{- if .S.HSTS}}
-Strict-Transport-Security max-age=31536000
-{{- end}}
-{{- if .S.NoRobots}}
-X-Robots-Tag noindex, nofollow
+{{- range .W.Heads}}
+{{.Name}} {{.Value}}
 {{- end}}
   END_headers
+  {{- end}}
 {{- end}}
 {{- if .Alone}}
 {{- range .X.Folders}}
 context {{.Path}}/ {
   {{- if and $d.Back (not $d.S.PHP.Version)}}
-  type proxy
+  type {{$d.Handler}}
   handler app{{$d.S.ID}}
   addDefaultCharset off
   {{- else}}
@@ -807,12 +879,19 @@ context {{.Path}}/ {
 {{- end}}
 context / {
   {{- if and .Back (not .S.PHP.Version)}}
-  type proxy
+  type {{.Handler}}
   handler app{{.S.ID}}
   addDefaultCharset off
   {{- else}}
   location $DOC_ROOT/
   allowBrowse 1
+  {{- with .S.Rules.Charset}}
+  addDefaultCharset on
+  defaultCharsetCustomized {{.}}
+  {{- end}}
+  {{- with .W.Kinds}}
+  addMIMEType {{.}}
+  {{- end}}
   {{- end}}
   {{- if .S.Lock}}
   realm door
@@ -833,7 +912,7 @@ errorpage {{.}} {
 {{- end}}
 {{- if .S.Suspended}}
 errorpage 503 {
-  url /.panel/suspended.html
+  url /.panel/{{if .S.Over}}traffic{{else}}suspended{{end}}.html
 }
 {{- else}}
 {{- range $code, $page := .S.Pages}}
@@ -869,6 +948,10 @@ RewriteRule .* - [R=503,L]
 {{- end}}
 {{.G.LiteSpeed}}{{.X.LiteSpeed}}
 {{- end}}
+{{- if .W.Rewrite}}
+RewriteRule ^/?\.(well-known/acme-challenge|panel)/ - [L]
+{{.W.Rewrite}}
+{{- end}}
   END_rules
 }
 `)
@@ -877,10 +960,31 @@ type lsData struct {
 	S                                                   *core.Site
 	Names, Dir, Root, Log, Run, Etc, Certs, Acme, Pages string
 	Back                                                string
+	Backs                                               []back
 	Time                                                int
 	Alone                                               bool
 	X                                                   extras
 	G                                                   gate
+	W                                                   rules
+}
+
+// Handler is the kind of program behind a proxy site.
+func (d lsData) Handler() string {
+	if len(d.Backs) > 0 {
+		return "loadbalancer"
+	}
+	return "proxy"
+}
+
+// Workers names the targets for LiteSpeed. It gives the next visitor to the one with the most room left.
+func (d lsData) Workers() string {
+	var w []string
+	for _, b := range d.Backs {
+		if b.Weight > 0 {
+			w = append(w, "proxy::app"+siteName(d.S.ID)+b.Name)
+		}
+	}
+	return strings.Join(w, ", ")
 }
 
 // liteSpeedFiles writes the settings of LiteSpeed for all its sites. s is the one that changes just now.
@@ -905,14 +1009,18 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 			continue
 		}
 		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
-			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v), G: gateOf(v)}
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v), G: gateOf(v), W: rulesOf(v)}
 		if !v.LiteSpeed() {
 			d.Back = strings.TrimPrefix(backTo(v), "http://")
+			if d.Backs = backsOf(v); len(d.Backs) > 0 {
+				i := slices.IndexFunc(d.Backs, func(b back) bool { return b.Weight > 0 })
+				d.Back = strings.TrimPrefix(d.Backs[i].URL, "http://") // for connections that stay open
+			}
 		}
 		sites = append(sites, d)
 	}
 	host, _ := os.Hostname()
-	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6()}
+	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Trust": believed()}
 	if tls := []lsListener{{"https", "*"}, {"https6", "[ANY]"}}; v6() {
 		main["TLS"] = tls
 	} else {
@@ -966,7 +1074,7 @@ RewriteRule .* - [R=404,L]
 		return err
 	}
 	if paid {
-		return st.put(lsRoot+"/conf/httpd_config.xml", lsXMLMain(host, alone, sites), 0o644)
+		return st.put(lsRoot+"/conf/httpd_config.xml", lsXMLMain(host, alone, believed(), sites), 0o644)
 	}
 	return st.put(lsRoot+"/conf/httpd_config.conf", text, 0o640)
 }
@@ -989,7 +1097,7 @@ func asXML(v node) string {
 	return xml.Header + string(b) + "\n"
 }
 
-func lsXMLMain(host string, alone bool, sites []lsData) string {
+func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 	hosts, maps := in("virtualHostList"), in("vhostMapList")
 	add := func(name, root, conf, domains, script string) {
 		hosts.Kids = append(hosts.Kids, in("virtualHost", n("name", name), n("vhRoot", root), n("configFile", conf), n("allowSymbolLink", "2"), n("enableScript", script), n("restrained", "1"), n("setUIDMode", "0")))
@@ -1000,9 +1108,12 @@ func lsXMLMain(host string, alone bool, sites []lsData) string {
 	}
 	add("nothing", brand.Etc+"/pages", brand.Etc+"/litespeed/nothing.conf", "*", "0")
 	listeners := in("listenerList", in("listener", n("name", "local"), n("address", fmt.Sprintf("127.0.0.1:%d", lsLocal)), n("secure", "0"), maps))
-	who, trust := "127.0.0.1T", "2"
+	who := "127.0.0.1T"
 	if alone {
-		who, trust = "ALL", "0"
+		who = "ALL"
+		for _, t := range trust {
+			who += ", " + t + "T"
+		}
 		listeners = in("listenerList")
 		for _, l := range []lsListener{{"", "*"}, {"6", "[ANY]"}} {
 			if l.At == "*" || v6() {
@@ -1011,7 +1122,7 @@ func lsXMLMain(host string, alone bool, sites []lsData) string {
 			}
 		}
 	}
-	return asXML(in("httpServerConfig", n("serverName", host), n("user", "www-data"), n("group", "www-data"), n("mime", "$SERVER_ROOT/conf/mime.properties"), n("showVersionNumber", "0"), n("useIpInProxyHeader", trust), n("indexFiles", "index.php, index.html, index.htm"),
+	return asXML(in("httpServerConfig", n("serverName", host), n("user", "www-data"), n("group", "www-data"), n("mime", "$SERVER_ROOT/conf/mime.properties"), n("showVersionNumber", "0"), n("useIpInProxyHeader", "2"), n("indexFiles", "index.php, index.html, index.htm"),
 		in("logging", in("log", n("fileName", brand.Log+"/litespeed.log"), n("logLevel", "WARN"), n("debugLevel", "0"), n("rollingSize", "10M"))),
 		in("tuning", n("maxConnections", "10000"), n("connTimeout", "300"), n("keepAliveTimeout", "5"), n("maxReqBodySize", "2047M"), n("maxDynRespSize", "2047M"), n("enableGzipCompress", "1"), n("enableDynGzipCompress", "1")),
 		in("security", in("fileAccessControl", n("followSymbolLink", "2"), n("checkSymbolLink", "1")), in("accessControl", n("allow", who))),
@@ -1020,7 +1131,7 @@ func lsXMLMain(host string, alone bool, sites []lsData) string {
 }
 
 func lsXMLSite(d lsData) string {
-	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", "index.php, index.html, index.htm")))
+	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", cmp.Or(d.W.Index, "index.html"))))
 	rules := "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
 	contexts := in("contextList", in("context", n("type", "NULL"), n("uri", "/.well-known/acme-challenge/"), n("location", d.Acme+"/.well-known/acme-challenge/"), n("allowBrowse", "1")), in("context", n("type", "NULL"), n("uri", "/.panel/"), n("location", d.Pages+"/"), n("allowBrowse", "1")))
 	if d.S.ID == 0 {
@@ -1040,9 +1151,20 @@ func lsXMLSite(d lsData) string {
 		v.Kids = append(v.Kids, in("extProcessorList", in("extProcessor", n("type", "fcgi"), n("name", "php"+siteName(d.S.ID)), n("address", "uds:/"+d.Run+"/php.sock"), n("maxConns", fmt.Sprint(d.S.PHP.Children)), n("initTimeout", fmt.Sprint(d.Time)), n("retryTimeout", "0"), n("respBuffer", "0"), n("autoStart", "0"))),
 			in("scriptHandlerList", in("scriptHandler", n("suffix", "php"), n("type", "fcgi"), n("handler", "php"+siteName(d.S.ID)))))
 	} else if d.Back != "" {
-		v.Kids = append(v.Kids, in("extProcessorList", in("extProcessor", n("type", "proxy"), n("name", "app"+siteName(d.S.ID)), n("address", d.Back), n("maxConns", "200"), n("initTimeout", "300"), n("retryTimeout", "0"), n("respBuffer", "0"))),
+		list := in("extProcessorList")
+		if len(d.Backs) > 0 {
+			for _, b := range d.Backs {
+				if b.Weight > 0 {
+					list.Kids = append(list.Kids, in("extProcessor", n("type", "proxy"), n("name", "app"+siteName(d.S.ID)+b.Name), n("address", strings.TrimPrefix(b.URL, "http://")), n("maxConns", fmt.Sprint(b.Room())), n("initTimeout", "5"), n("retryTimeout", "0"), n("respBuffer", "0")))
+				}
+			}
+			list.Kids = append(list.Kids, in("extProcessor", n("type", "loadbalancer"), n("name", "app"+siteName(d.S.ID)), n("workers", d.Workers())))
+		} else {
+			list.Kids = append(list.Kids, in("extProcessor", n("type", "proxy"), n("name", "app"+siteName(d.S.ID)), n("address", d.Back), n("maxConns", "200"), n("initTimeout", "300"), n("retryTimeout", "0"), n("respBuffer", "0")))
+		}
+		v.Kids = append(v.Kids, list,
 			in("websocketList", in("websocket", n("uri", "/"), n("address", d.Back))))
-		contexts.Kids = append(contexts.Kids, in("context", n("type", "proxy"), n("uri", "/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off")))
+		contexts.Kids = append(contexts.Kids, in("context", n("type", d.Handler()), n("uri", "/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off")))
 	}
 	if d.Alone {
 		if d.S.ForceHTTPS {
@@ -1064,7 +1186,7 @@ func lsXMLSite(d lsData) string {
 			realm(f.Name, f.File)
 			c := in("context", n("type", "NULL"), n("uri", f.Path+"/"), n("location", "$DOC_ROOT"+f.Path+"/"), n("allowBrowse", "1"), n("realm", f.Name))
 			if d.Back != "" && d.S.PHP.Version == "" {
-				c = in("context", n("type", "proxy"), n("uri", f.Path+"/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off"), n("realm", f.Name))
+				c = in("context", n("type", d.Handler()), n("uri", f.Path+"/"), n("handler", "app"+siteName(d.S.ID)), n("addDefaultCharset", "off"), n("realm", f.Name))
 			}
 			contexts.Kids = append(contexts.Kids, c)
 		}
@@ -1078,6 +1200,9 @@ func lsXMLSite(d lsData) string {
 		}
 		deny := strings.Join(d.S.Block, ", ")
 		v.Kids = append(v.Kids, in("security", in("accessControl", n("allow", "ALL"), n("deny", deny)), in("realmList", doors...)))
+	}
+	if d.W.Rewrite != "" {
+		rules += "RewriteRule ^/?\\.(well-known/acme-challenge|panel)/ - [L]\n" + d.W.Rewrite
 	}
 	pages := in("customErrorPages")
 	for _, code := range sortedKeys(d.S.Pages) {

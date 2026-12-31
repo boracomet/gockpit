@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"net/http"
@@ -28,6 +29,7 @@ func main() {
 		}
 		return
 	}
-	log.Print("http://localhost:8099")
-	log.Fatal(http.ListenAndServe("127.0.0.1:8099", l.Web.Handler()))
+	at := "localhost:" + cmp.Or(os.Getenv("PORT"), "8099")
+	log.Print("http://" + at)
+	log.Fatal(http.ListenAndServe(at, l.Web.Handler()))
 }

@@ -53,7 +53,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "settings", "standard", "off", "on", "backups", "tr", "en"} // these take no value
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "tr", "en"} // these take no value, or on and off
 
 func parse(args []string) (f flags) {
 	f.opts = map[string]string{}
@@ -65,7 +65,7 @@ func parse(args []string) (f flags) {
 		}
 		if name, v, has := strings.Cut(k, "="); has {
 			f.opts[name] = v
-		} else if slices.Contains(switches, k) || i+1 == len(args) || strings.HasPrefix(args[i+1], "--") {
+		} else if i+1 == len(args) || strings.HasPrefix(args[i+1], "--") || slices.Contains(switches, k) && args[i+1] != "on" && args[i+1] != "off" {
 			f.opts[k] = ""
 		} else {
 			i++
@@ -103,6 +103,9 @@ func main() {
 	case "engine":
 		debug.SetGCPercent(50)
 		err = engine.Serve(ctx)
+	case "relay":
+		debug.SetGCPercent(50)
+		err = engine.Relay(ctx, os.Args[2:])
 	case "sendmail":
 		err = sendmail(os.Args[2:])
 	case "setup":

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -108,8 +109,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Zamanlama", "Bu sunucu", "açık", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "Schedule", "everything", "This server", "reseller", "50 MB/s", "Servers", "Services", "installed", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "açık", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "Yapay zekâ", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "This server", "reseller", "50 MB/s", "Servers", "Services", "installed", "AI assistant", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -195,7 +196,7 @@ func TestMakePlace(t *testing.T) {
 		}
 		s.press("enter")
 	}
-	s.press("7", "n", "enter")
+	s.press("8", "n", "enter")
 	for _, w := range []string{"Uzak depo", "https://s3.example.com", "kova", "", "", "anahtar", "gizli-parola", "", "yedek", "", "0 4 * * *", "5"} {
 		write(w)
 	}
@@ -210,4 +211,27 @@ func TestMakePlace(t *testing.T) {
 	if strings.Contains(s.text(), "Uzak depo") {
 		t.Errorf("the place is still there:\n%s", s.text())
 	}
+}
+
+func TestCloudflare(t *testing.T) {
+	c := api.New("en")
+	if _, err := c.Post(t.Context(), "/cloudflare", map[string]string{"token": cftest.Token}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = c.Post(context.Background(), "/cloudflare/remove", nil) })
+	s := open(t, "en")
+	s.press("5")
+	s.wants("kahve.example", "flexible", "not encrypted", "straight")
+	s.press("enter")
+	s.wants("New record", "Attack mode on or off")
+	s.press("down", "enter")
+	s.wants("Encryption to this server", "Flexible")
+	for range 2 {
+		s.press("left")
+	}
+	s.wants("Full (strict)")
+	s.press("enter")
+	s.until(func() bool {
+		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
+	})
 }

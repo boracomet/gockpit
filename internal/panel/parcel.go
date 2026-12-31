@@ -288,6 +288,13 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 		return core.Conflict(core.T("The account has moved to another server in the meantime. Try again.", "Hesap bu arada başka bir sunucuya taşındı. Yeniden deneyin."))
 	}
 	b.ids = map[int64]int64{}
+	defer func() { // what Cloudflare keeps of the pages is older than what came back, or newer
+		if sites, err := p.cloudSites(ctx, b.t.ID); err == nil {
+			for _, s := range sites {
+				p.stale(s)
+			}
+		}
+	}()
 	var i engine.Info
 	if err := b.c.Call(ctx, "sys.info", struct{}{}, &i, nil); err != nil {
 		return err
@@ -413,7 +420,7 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 		b.step(ctx, core.T("Scheduled jobs", "Zamanlanmış işler").In(b.u.Locale), p.backJobs(ctx, b))
 	}
 	for _, s := range sites {
-		if id := b.ids[s.ID]; id != 0 && (s.Kind == core.KindPHP || s.Kind.App()) && !s.App.Stopped && !b.t.Suspended {
+		if id := b.ids[s.ID]; id != 0 && (s.Kind == core.KindPHP || s.Kind.App()) && !s.App.Stopped && !b.t.Suspended && !b.t.Over {
 			b.step(ctx, s.Domain, b.c.Call(ctx, "site.do", map[string]any{"id": id, "do": "restart"}, nil, b.log))
 		}
 	}
@@ -452,7 +459,8 @@ func (p *Panel) backSite(ctx context.Context, b *back, s *core.ParcelSite, write
 		return 0, core.Conflict(core.Tf("%s is not there any more. Bring back its settings as well.", "%s artık yok. Ayarlarını da geri getirin.", s.Domain))
 	}
 	spec := s.Site
-	spec.ID, spec.Account, spec.Suspended = max(old.ID, 1), b.t.Account, b.t.Suspended
+	spec.ID, spec.Account = max(old.ID, 1), b.t.Account
+	spec.Suspended, spec.Over = b.t.Suspended || b.t.Over, b.t.Over && !b.t.Suspended
 	if there {
 		spec.Dir = old.Dir
 	} else if b.u.Role == Customer {

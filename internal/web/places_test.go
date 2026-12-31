@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -49,7 +50,7 @@ func TestOwnPlaces(t *testing.T) {
 	}
 	sahil := boss.send("/customers", `{"role":"reseller","email":"sahil@bayi.example","name":"Sahil","account":"sahil","password":"`+stand.Password+`","plan":`+jsonID(plan)+`}`).Data.ID
 	seller := enter(t, "sahil@bayi.example")
-	if code, body := seller.post("/plans", url.Values{"name": {"Kum"}, "domains": {"2"}, "disk": {"1"}, "ram": {"0.1"}, "cpu": {"50"}, "iops": {"100"}, "io": {"10"}, "databases": {"1"}, "mailboxes": {"1"}, "ftp": {"1"}, "cron": {"1"}, "backups": {"2"}, "targets": {"1"}}); code != 200 {
+	if code, body := seller.post("/plans", url.Values{"name": {"Kum"}, "domains": {"2"}, "disk": {"1"}, "ram": {"0.1"}, "cpu": {"50"}, "iops": {"100"}, "io": {"10"}, "traffic": {"1"}, "databases": {"1"}, "mailboxes": {"1"}, "ftp": {"1"}, "cron": {"1"}, "backups": {"2"}, "targets": {"1"}}); code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
 	var plans struct{ Plans []panel.Plan }
@@ -231,4 +232,106 @@ func TestOwnPlaces(t *testing.T) {
 		boss.send("/customers/"+jsonID(id)+"/remove", `{"confirm":"`+name+`","backups":true}`)
 	}
 	boss.send("/customers/"+jsonID(sahil)+"/remove", `{"confirm":"sahil","backups":true}`)
+}
+
+// An AI program works with backups and places, and no answer holds a password or key.
+func TestMCPBackups(t *testing.T) {
+	h := hire(t, "defne@kahve.example", "change")
+	all := ""
+	must := func(tool string, args map[string]any) string {
+		t.Helper()
+		text := h.must(tool, args)
+		all += text
+		return text
+	}
+	if text := must("make_backup", map[string]any{"site": "kahve.example"}); !strings.Contains(text, `"state":"done"`) {
+		t.Errorf("no backup: %s", text)
+	}
+	must("make_backup", nil)
+	var got struct {
+		Vault   struct{ ID int64 }
+		Backups []panel.Snap
+		People  any
+	}
+	list := func() {
+		t.Helper()
+		if err := json.Unmarshal([]byte(must("list_backups", nil)), &got); err != nil || len(got.Backups) == 0 {
+			t.Fatalf("%v, %d backups", err, len(got.Backups))
+		}
+	}
+	list()
+	one := map[string]any{"vault": got.Vault.ID, "place": got.Backups[0].Place, "backup": got.Backups[0].ID}
+	with := func(more map[string]any) map[string]any {
+		m := maps.Clone(one)
+		maps.Copy(m, more)
+		return m
+	}
+	if text := must("show_backup", one); !strings.Contains(text, "kahve.example") {
+		t.Errorf("nothing in it: %.300s", text)
+	}
+	h.not("restore_backup", one, "Choose")
+	if text := must("restore_backup", with(map[string]any{"files": []string{"sites/kahve.example/public/index.php"}})); !strings.Contains(text, `"state":"done"`) {
+		t.Errorf("no restore: %s", text)
+	}
+	if text := must("plan_backups", map[string]any{"when": "30 2 * * *", "keep": 3}); !strings.Contains(text, "ok") {
+		t.Error(text)
+	}
+	must("plan_backups", map[string]any{"keep": 2})
+	if text := must("list_backups", nil); !strings.Contains(text, `"when":"30 2 * * *"`) || !strings.Contains(text, `"keep":2`) {
+		t.Errorf("the plan lost something: %.600s", text)
+	}
+	must("plan_backups", map[string]any{"standard": true})
+
+	must("add_backup_place", map[string]any{"kind": "s3", "name": "Yapay depo", "endpoint": "https://depo.example", "bucket": "yedek", "user": "ANAHTAR-YAPAY", "password": "gizli-yapay-parola"})
+	var places struct{ Places []panel.Place }
+	if err := json.Unmarshal([]byte(must("list_backup_places", nil)), &places); err != nil {
+		t.Fatal(err)
+	}
+	id := int64(0)
+	for _, x := range places.Places {
+		if x.Name == "Yapay depo" {
+			id = x.ID
+		}
+	}
+	if id == 0 {
+		t.Fatalf("the place is not there: %+v", places)
+	}
+	must("test_backup_place", map[string]any{"place": id})
+	must("change_backup_place", map[string]any{"place": id, "keep": 4, "when": "never"})
+	if text := must("list_backup_places", nil); !strings.Contains(text, `"bucket":"yedek"`) || !strings.Contains(text, `"keep":4`) {
+		t.Errorf("the change lost something: %s", text)
+	}
+	h.not("change_backup_place", map[string]any{"place": id, "endpoint": "https://hirsiz.example"}, "again")
+	h.not("change_backup_place", map[string]any{"place": 1, "name": "Benim"}, "")
+	h.not("add_backup_place", map[string]any{"kind": "s3", "endpoint": "https://169.254.169.254", "bucket": "yedek", "user": "a", "password": "b"}, "")
+	must("remove_backup_place", map[string]any{"place": id})
+	must("remove_backup", one)
+	if strings.Contains(all, "gizli-yapay-parola") {
+		t.Error("an answer holds the key of a place")
+	}
+	look := hire(t, "defne@kahve.example", "look")
+	for _, name := range []string{"make_backup", "restore_backup", "add_backup_place"} {
+		if _, r := look.ask("tools/call", map[string]any{"name": name, "arguments": map[string]any{}}, nil); r.Error == nil {
+			t.Errorf("a program that may only look can use %s", name)
+		}
+	}
+	if _, r := h.ask("tools/call", map[string]any{"name": "backup_panel", "arguments": map[string]any{}}, nil); r.Error == nil {
+		t.Error("a customer can back up the panel")
+	}
+
+	// Somebody else's backup, by its right number.
+	boss := hire(t, "bora@panel.example", "change")
+	var theirs struct {
+		Vault   struct{ ID int64 }
+		Backups []panel.Snap
+	}
+	boss.must("make_backup", map[string]any{})
+	if err := json.Unmarshal([]byte(boss.must("list_backups", nil)), &theirs); err != nil || len(theirs.Backups) == 0 {
+		t.Fatalf("%v, the administrator has no backup", err)
+	}
+	other := map[string]any{"vault": theirs.Vault.ID, "place": theirs.Backups[0].Place, "backup": theirs.Backups[0].ID}
+	h.not("show_backup", other, "not")
+	h.not("remove_backup", other, "not")
+	other["all"] = true
+	h.not("restore_backup", other, "not")
 }
