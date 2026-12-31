@@ -1,8 +1,16 @@
-Programs of other people that are part of this one. The licences of the Go modules in go.mod stand in the modules themselves.
+Gockpit contains work of others.
 
-xterm.js 6.0.0 and its addon-fit 0.11.0, https://github.com/xtermjs/xterm.js, MIT licence
-  internal/web/static/xterm-6.0.0, unchanged from the packages on npm. The licence lies beside the files.
-  scripts/xterm.sh fetches them and checks them against the published sha512.
+In the program
+  internal/auth, internal/secret and internal/s3 come from Gocker, https://github.com/boracomet/gocker, Apache License 2.0.
+  The Go libraries it is built with, each under its own licence. scripts/release.sh puts their licences beside
+  every release, in LICENSES.txt.
+  The terminal in the browser is xterm.js 6.0.0 with addon-fit 0.11.0, https://github.com/xtermjs/xterm.js, MIT License:
+  internal/web/static/xterm-6.0.0, unchanged from the packages on npm, with its licence beside it. scripts/xterm.sh
+  fetches it and checks it against the published sha512.
 
-github.com/coder/websocket, https://github.com/coder/websocket, ISC licence
-  Copyright (c) 2025 Coder
+On the page in site/
+  The typeface Gabarito, SIL Open Font License 1.1, see site/fonts/OFL.txt.
+  three.js, https://threejs.org, MIT License.
+
+What the panel installs on a server (nginx, PHP, MariaDB and so on) comes from the makers of those programs under their
+own licences and is not part of Gockpit.

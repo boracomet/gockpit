@@ -34,6 +34,7 @@ type Engine struct {
 	wall    wall
 	follows follows
 	terms   terms
+	known   knownSelf
 	since   time.Time
 }
 
