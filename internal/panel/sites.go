@@ -606,6 +606,128 @@ func (p *Panel) SetFolder(ctx context.Context, u *User, id int64, path, name, pa
 	return err
 }
 
+// SetGate changes who may come into a site.
+func (p *Panel) SetGate(ctx context.Context, u *User, id int64, change func(*core.Gate) error) error {
+	_, err := p.EditSite(ctx, u, id, func(s *Site) error { return change(&s.Gate) })
+	return err
+}
+
+// GateRule puts a rule in place number at of the list, or behind the last one when at is 0.
+func GateRule(g *core.Gate, at int, r core.GateRule) error {
+	if at == 0 {
+		g.Rules = append(g.Rules, r)
+		return nil
+	}
+	if at < 0 || at > len(g.Rules) {
+		return core.ErrNotFound
+	}
+	r.Off = g.Rules[at-1].Off
+	g.Rules[at-1] = r
+	return nil
+}
+
+// GateDo moves, switches or removes rule number at.
+func GateDo(g *core.Gate, what string, at int) error {
+	if at < 1 || at > len(g.Rules) {
+		return core.ErrNotFound
+	}
+	i := at - 1
+	switch what {
+	case "up", "down":
+		to := i - 1
+		if what == "down" {
+			to = i + 1
+		}
+		if to >= 0 && to < len(g.Rules) {
+			g.Rules[i], g.Rules[to] = g.Rules[to], g.Rules[i]
+		}
+	case "on", "off":
+		g.Rules[i].Off = what == "off"
+	case "remove":
+		g.Rules = slices.Delete(g.Rules, i, at)
+	default:
+		return core.ErrNotFound
+	}
+	return nil
+}
+
+// GateReady adds rules many sites want. me is the address of whoever asks. Who asks again from another place gets in from
+// both.
+func GateReady(g *core.Gate, name, me string) error {
+	for _, k := range core.GateReady {
+		if k.Name != name {
+			continue
+		}
+		for _, r := range k.Rules {
+			r.From, r.Agents = slices.Clone(r.From), slices.Clone(r.Agents)
+			if slices.Contains(r.From, "me") {
+				a, err := core.Net("from", me)
+				if err != nil {
+					return err
+				}
+				r.From = []string{a}
+			}
+			i := slices.IndexFunc(g.Rules, func(o core.GateRule) bool {
+				return o.Do == r.Do && o.Path == r.Path && o.Method == r.Method && o.Note == r.Note && slices.Equal(o.Agents, r.Agents) && (len(o.From) == 0) == (len(r.From) == 0)
+			})
+			if i < 0 {
+				g.Rules = append(g.Rules, r)
+				continue
+			}
+			g.Rules[i].Off = false
+			for _, f := range r.From {
+				if !slices.Contains(g.Rules[i].From, f) {
+					g.Rules[i].From = append(g.Rules[i].From, f)
+				}
+			}
+		}
+		return nil
+	}
+	return core.ErrNotFound
+}
+
+// Verdict says what happens to a visitor.
+type Verdict struct {
+	In   bool   `json:"in"`
+	By   int    `json:"by"`   // the number of the rule that decides, 0 for none of them
+	Why  string `json:"why"`  // rule, countries, blocked or nothing
+	Land string `json:"land"` // where the address belongs to, "" when nobody knows
+}
+
+// LandOf asks which country an address belongs to. Without fetch it does not wait for a list that is not there yet.
+func (p *Panel) LandOf(ctx context.Context, u *User, id int64, address string, fetch bool) (string, error) {
+	var out struct {
+		Land string `json:"land"`
+	}
+	err := p.Ask(ctx, u, id, "land.of", map[string]any{"address": address, "fetch": fetch}, &out)
+	return out.Land, err
+}
+
+// TryGate tells what would happen to a visitor.
+func (p *Panel) TryGate(ctx context.Context, u *User, id int64, v core.Visitor) (out Verdict, err error) {
+	s, err := p.Site(ctx, u, id)
+	if err != nil {
+		return out, err
+	}
+	if v.Land, err = p.LandOf(ctx, u, id, v.Address.String(), true); err != nil {
+		return out, err
+	}
+	out.Land = v.Land
+	block := core.Gate{Rules: []core.GateRule{{Do: "block", From: s.Block}}}
+	if in, _ := block.Judge(v); len(s.Block) > 0 && !in {
+		out.Why = "blocked"
+		return out, nil
+	}
+	in, by := s.Gate.Judge(v)
+	out.In, out.Why = in, "nothing"
+	if by >= 0 {
+		out.By, out.Why = by+1, "rule"
+	} else if by == -1 {
+		out.Why = "countries"
+	}
+	return out, nil
+}
+
 // Files
 
 // FileCall runs an operation of the file manager in the home of somebody.

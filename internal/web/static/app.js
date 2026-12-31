@@ -190,7 +190,15 @@ function depend(form) {
 		$$("input, select, textarea", x).forEach(i => i.disabled = x.hidden)
 	})
 }
-document.addEventListener("input", e => { if (e.target.form) depend(e.target.form) })
+document.addEventListener("input", e => {
+	// A long list of choices with a search field above it: data-filter="id of the list"
+	if (e.target.dataset?.filter) {
+		const words = e.target.value.trim().toLocaleLowerCase(document.documentElement.lang)
+		$$("label", document.getElementById(e.target.dataset.filter)).forEach(l => l.hidden = !l.textContent.toLocaleLowerCase(document.documentElement.lang).includes(words))
+		return
+	}
+	if (e.target.form) depend(e.target.form)
+})
 document.addEventListener("change", e => {
 	if ("go" in e.target.dataset) e.target.form.submit()
 	if ("set" in e.target.dataset) for (const [k, v] of Object.entries(JSON.parse(e.target.selectedOptions[0].dataset.with ?? "{}"))) e.target.form.elements[k].value = v

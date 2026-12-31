@@ -235,9 +235,11 @@ func helpers(locale string) template.FuncMap {
 			}
 			return int(a * 100 / b)
 		},
-		"crumbs": crumbs,
+		"crumbs":   crumbs,
+		"landname": func(code string) string { return landName(code, locale) },
+		"from":     func(r core.GateRule) string { return fromText(r, locale) },
 		"part": func(p string) string { // where a tile of another layout wants to go
-			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "speed", "cloudflare", "deploy", "backups", "logs", "stats", "terminal"}, p) {
+			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "gate", "speed", "cloudflare", "deploy", "backups", "logs", "stats", "terminal"}, p) {
 				return ""
 			}
 			return p

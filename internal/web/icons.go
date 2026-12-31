@@ -54,6 +54,7 @@ var icons = map[string]string{
 	"terminal": "M4 5h16v14H4ZM7.5 9.5l3 2.5-3 2.5M12.5 15h4",
 	"text":     "M5 6h14M5 10h14M5 14h9M5 18h6",
 	"trash":    "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+	"rise":     "M12 19V5M6 11l6-6 6 6",
 	"up":       "M12 16V5M7 9.5l5-5 5 5M4 20h16",
 	"upload":   "M12 16V5M7 9.5l5-5 5 5M4 16v4h16v-4",
 	"x":        "M6 6l12 12M18 6 6 18",

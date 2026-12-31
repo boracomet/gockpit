@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-theme="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Gockpit: run your own server without being an expert</title>
+<meta name="description" content="A web hosting panel for your own server: websites, databases, mail, DNS, certificates and backups from pages in your browser. Not released yet.">
+<meta name="theme-color" content="#d6e5f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="first.js"></script>
+<script src="page.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#main"><span lang="en">Skip to the content</span><span lang="tr">İçeriğe geç</span></a>
+
+<header class="top wrap">
+  <a class="name" href="#start"><img src="img/logo.svg" width="46" height="40" alt="">Gockpit</a>
+  <nav aria-label="Sections" data-on="aria-label" data-en="Sections" data-tr="Bölümler">
+    <a href="#jobs"><span lang="en">What it does</span><span lang="tr">Ne yapar</span></a>
+    <a href="#panel"><span lang="en">The panel</span><span lang="tr">Panel</span></a>
+    <a href="#memory"><span lang="en">Memory</span><span lang="tr">Bellek</span></a>
+    <a href="#ready"><span lang="en">What is ready</span><span lang="tr">Neler hazır</span></a>
+  </nav>
+  <div class="switches" role="group" aria-label="Language and colours" data-on="aria-label" data-en="Language and colours" data-tr="Dil ve görünüm">
+    <button type="button" data-lang="tr" lang="tr" aria-label="Türkçe">TR</button>
+    <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+    <button type="button" class="light" id="theme" aria-label="Dark colours" data-on="aria-label" data-en="Dark colours" data-tr="Koyu görünüm" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.600 17 7M7 17l-1.400 1.400"/></g></svg></button>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="start">
+  <div class="wrap words">
+    <h1><span lang="en">Run your own server without being an expert.</span><span lang="tr">Uzman olmadan kendi sunucunuzu yönetin.</span></h1>
+    <p class="lead"><span lang="en">Gockpit is a web hosting panel. You look after websites, databases, mail and backups from pages in your browser.</span><span lang="tr">Gockpit bir web barındırma panelidir. Web siteleri, veritabanları, e‑posta ve yedeklerle tarayıcınızdaki sayfalardan ilgilenirsiniz.</span></p>
+    <p class="soon"><span lang="en">Coming soon. It is not released yet.</span><span lang="tr">Yakında. Henüz yayımlanmadı.</span></p>
+    <p class="go"><a class="btn" href="#jobs"><span lang="en">See what it does</span><span lang="tr">Ne yaptığını görün</span></a><a class="btn quiet" href="#film"><span lang="en">Watch the film</span><span lang="tr">Filmi izleyin</span></a></p>
+  </div>
+  <div class="scene flight" data-scene="flight" role="img" aria-label="A squirrel with goggles flies a small blue plane over hills. Servers stand there between trees like houses." data-on="aria-label" data-en="A squirrel with goggles flies a small blue plane over hills. Servers stand there between trees like houses." data-tr="Gözlüklü bir sincap, küçük mavi uçağıyla tepelerin üzerinden uçuyor. Ağaçların arasında evler gibi sunucular duruyor."><canvas aria-hidden="true"></canvas></div>
+  <button type="button" class="still" id="motion" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-play" d="M9 6.500v11l8.500-5.500Z"/></svg><span class="sr on"><span lang="en">Stop the motion</span><span lang="tr">Hareketi durdur</span></span><span class="sr off"><span lang="en">Start the motion</span><span lang="tr">Hareketi başlat</span></span></button>
+</section>
+
+<section class="plain">
+  <div class="wrap">
+    <p><span lang="en">A server is a computer that stays on and answers when somebody opens your website.</span><span lang="tr">Sunucu, hep açık duran ve biri web sitenizi açtığında yanıt veren bir bilgisayardır.</span></p>
+    <p><span lang="en">A hosting panel lets you run it by clicking instead of typing commands.</span><span lang="tr">Barındırma paneli, onu komut yazarak değil tıklayarak yönetmenizi sağlar.</span></p>
+  </div>
+</section>
+
+<section class="film wrap" id="film" aria-labelledby="film-h">
+  <h2 id="film-h"><span lang="en">The film</span><span lang="tr">Film</span></h2>
+  <a class="play" href="film.mp4"><img src="img/film.webp" width="1600" height="900" loading="lazy" alt=""><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z"/></svg><span lang="en">Play the film</span><span lang="tr">Filmi oynat</span> <small>(5 MB)</small></span></a>
+  <p class="note"><span lang="en">The file is loaded only when you press play. The film is in English.</span><span lang="tr">Dosya yalnızca oynat düğmesine basınca yüklenir. Film İngilizcedir.</span></p>
+</section>
+
+<section class="jobs wrap" id="jobs" aria-labelledby="jobs-h">
+  <div class="scene shelf" data-scene="shelf" role="img" aria-label="A web page, a database, a letter, a signpost, a padlock and a storage box fly into one cabinet. Each gets its own shelf." data-on="aria-label" data-en="A web page, a database, a letter, a signpost, a padlock and a storage box fly into one cabinet. Each gets its own shelf." data-tr="Bir web sayfası, bir veritabanı, bir mektup, bir yol tabelası, bir asma kilit ve bir kutu aynı dolaba uçuyor. Her birinin kendi rafı var."><canvas aria-hidden="true"></canvas></div>
+  <div>
+    <h2 id="jobs-h"><span lang="en">Six jobs, one program</span><span lang="tr">Altı iş, tek program</span></h2>
+    <p class="lead"><span lang="en">A website needs more than its files. Gockpit looks after all six parts and shows them in one place.</span><span lang="tr">Bir web sitesine yalnızca dosyaları yetmez. Gockpit altı işin hepsiyle ilgilenir ve hepsini tek yerde gösterir.</span></p>
+    <dl class="six">
+      <div><dt><span lang="en">Websites</span><span lang="tr">Web siteleri</span></dt><dd><span lang="en">PHP, Node.js, Python, Go, Ruby, Java or plain files. WordPress and 12 other programs are installed from a list.</span><span lang="tr">PHP, Node.js, Python, Go, Ruby, Java ya da düz dosyalar. WordPress ve 12 program daha listeden kurulur.</span></dd></div>
+      <div><dt><span lang="en">Databases</span><span lang="tr">Veritabanları</span></dt><dd><span lang="en">Where a site keeps its texts, orders and users. MariaDB and PostgreSQL.</span><span lang="tr">Sitenin yazılarını, siparişlerini ve kullanıcılarını sakladığı yer. MariaDB ve PostgreSQL.</span></dd></div>
+      <div><dt><span lang="en">E-mail</span><span lang="tr">E-posta</span></dt><dd><span lang="en">Mailboxes under your own name, forwards, automatic replies and a spam filter.</span><span lang="tr">Kendi adınızla posta kutuları, yönlendirme, otomatik yanıt ve spam süzgeci.</span></dd></div>
+      <div><dt>DNS</dt><dd><span lang="en">The signpost that leads visitors from your name to your server.</span><span lang="tr">Ziyaretçiyi alan adınızdan sunucunuza götüren yol tabelası.</span></dd></div>
+      <div><dt><span lang="en">Certificates</span><span lang="tr">Sertifikalar</span></dt><dd><span lang="en">The padlock in the address bar. They come from Let's Encrypt and are renewed for you.</span><span lang="tr">Adres çubuğundaki kilit. Let's Encrypt'ten alınır ve sizin yerinize yenilenir.</span></dd></div>
+      <div><dt><span lang="en">Backups</span><span lang="tr">Yedekler</span></dt><dd><span lang="en">A copy of files and databases every night, and whenever you want one. Copies can also go to S3 storage.</span><span lang="tr">Her gece ve istediğiniz anda dosyaların ve veritabanlarının bir kopyası. Kopyalar S3 depolamaya da gönderilebilir.</span></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="look" id="panel" aria-labelledby="panel-h">
+  <div class="wrap">
+    <h2 id="panel-h"><span lang="en">This is what you see</span><span lang="tr">Göreceğiniz ekran bu</span></h2>
+    <p class="lead"><span lang="en">Real pictures of the panel, filled with sample data. If you know cPanel or Plesk, you can choose a layout that is arranged like theirs.</span><span lang="tr">Panelin gerçek görüntüleri, içindeki veriler örnektir. cPanel ya da Plesk biliyorsanız onlara benzer dizilmiş bir düzen seçebilirsiniz.</span></p>
+    <fieldset class="pick">
+      <legend class="sr"><span lang="en">Layout in the picture</span><span lang="tr">Resimdeki düzen</span></legend>
+      <label><input type="radio" name="layout" id="own" checked><span lang="en">Gockpit's own</span><span lang="tr">Gockpit düzeni</span></label>
+      <label><input type="radio" name="layout" id="cp"><span lang="en">Arranged like cPanel</span><span lang="tr">cPanel gibi dizilmiş</span></label>
+      <label><input type="radio" name="layout" id="pl"><span lang="en">Arranged like Plesk</span><span lang="tr">Plesk gibi dizilmiş</span></label>
+    </fieldset>
+    <div class="pics">
+      <div class="own"><picture lang="en" class="light"><source media="(max-width: 640px)" srcset="img/own-en-light-phone.webp" width="780" height="1280"><img src="img/own-en-light.webp" width="1600" height="1000" loading="lazy" alt="The start page: processor, memory, disk and traffic as small curves, the websites with their state, and the latest work."></picture><picture lang="en" class="dark"><source media="(max-width: 640px)" srcset="img/own-en-dark-phone.webp" width="780" height="1280"><img src="img/own-en-dark.webp" width="1600" height="1000" loading="lazy" alt="The start page: processor, memory, disk and traffic as small curves, the websites with their state, and the latest work."></picture><picture lang="tr" class="light"><source media="(max-width: 640px)" srcset="img/own-tr-light-phone.webp" width="780" height="1280"><img src="img/own-tr-light.webp" width="1600" height="1000" loading="lazy" alt="Ana sayfa: işlemci, bellek, disk ve trafik küçük eğriler halinde, web siteleri durumlarıyla, altında son işler."></picture><picture lang="tr" class="dark"><source media="(max-width: 640px)" srcset="img/own-tr-dark-phone.webp" width="780" height="1280"><img src="img/own-tr-dark.webp" width="1600" height="1000" loading="lazy" alt="Ana sayfa: işlemci, bellek, disk ve trafik küçük eğriler halinde, web siteleri durumlarıyla, altında son işler."></picture></div>
+      <div class="cp"><picture lang="en" class="light"><source media="(max-width: 640px)" srcset="img/cp-en-light-phone.webp" width="780" height="1280"><img src="img/cp-en-light.webp" width="1600" height="1000" loading="lazy" alt="The layout arranged like cPanel: tools in groups with icons, facts and limits of the account on the right."></picture><picture lang="en" class="dark"><source media="(max-width: 640px)" srcset="img/cp-en-dark-phone.webp" width="780" height="1280"><img src="img/cp-en-dark.webp" width="1600" height="1000" loading="lazy" alt="The layout arranged like cPanel: tools in groups with icons, facts and limits of the account on the right."></picture><picture lang="tr" class="light"><source media="(max-width: 640px)" srcset="img/cp-tr-light-phone.webp" width="780" height="1280"><img src="img/cp-tr-light.webp" width="1600" height="1000" loading="lazy" alt="cPanel gibi dizilmiş düzen: araçlar simgeli gruplarda, sağda hesabın bilgileri ve sınırları."></picture><picture lang="tr" class="dark"><source media="(max-width: 640px)" srcset="img/cp-tr-dark-phone.webp" width="780" height="1280"><img src="img/cp-tr-dark.webp" width="1600" height="1000" loading="lazy" alt="cPanel gibi dizilmiş düzen: araçlar simgeli gruplarda, sağda hesabın bilgileri ve sınırları."></picture></div>
+      <div class="pl"><picture lang="en" class="light"><source media="(max-width: 640px)" srcset="img/pl-en-light-phone.webp" width="780" height="1280"><img src="img/pl-en-light.webp" width="1600" height="1000" loading="lazy" alt="The layout arranged like Plesk: a dark menu on the left and one card for each domain."></picture><picture lang="en" class="dark"><source media="(max-width: 640px)" srcset="img/pl-en-dark-phone.webp" width="780" height="1280"><img src="img/pl-en-dark.webp" width="1600" height="1000" loading="lazy" alt="The layout arranged like Plesk: a dark menu on the left and one card for each domain."></picture><picture lang="tr" class="light"><source media="(max-width: 640px)" srcset="img/pl-tr-light-phone.webp" width="780" height="1280"><img src="img/pl-tr-light.webp" width="1600" height="1000" loading="lazy" alt="Plesk gibi dizilmiş düzen: solda koyu menü, her alan adı için bir kart."></picture><picture lang="tr" class="dark"><source media="(max-width: 640px)" srcset="img/pl-tr-dark-phone.webp" width="780" height="1280"><img src="img/pl-tr-dark.webp" width="1600" height="1000" loading="lazy" alt="Plesk gibi dizilmiş düzen: solda koyu menü, her alan adı için bir kart."></picture></div>
+    </div>
+    <ul class="three">
+      <li><span lang="en">In English and Turkish, light and dark.</span><span lang="tr">Türkçe ve İngilizce, açık ve koyu.</span></li>
+      <li><span lang="en">The same work can be done in the terminal or with single commands.</span><span lang="tr">Aynı işler terminalde ya da tek tek komutlarla da yapılır.</span></li>
+      <li><span lang="en">Every page also answers as JSON for your own programs.</span><span lang="tr">Her sayfa, kendi programlarınız için JSON olarak da yanıt verir.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="memory" id="memory" aria-labelledby="memory-h">
+  <div class="wrap">
+    <h2 id="memory-h"><span lang="en">It fits on a small server</span><span lang="tr">Küçük bir sunucuya sığar</span></h2>
+    <p class="lead"><span lang="en">Every program on a server needs memory. Each plane carries what its panel asks for. One brick stands for 256 MB.</span><span lang="tr">Sunucudaki her program bellek ister. Her uçak, panelinin istediği kadarını taşıyor. Bir tuğla 256 MB demek.</span></p>
+    <div class="scene weight" data-scene="weight" role="img" aria-label="Three planes carry bricks on ropes. The first carries eight. The second carries four, and four lighter ones for swap. The plane of the squirrel carries two, and a small blue piece of them is Gockpit itself." data-on="aria-label" data-en="Three planes carry bricks on ropes. The first carries eight. The second carries four, and four lighter ones for swap. The plane of the squirrel carries two, and a small blue piece of them is Gockpit itself." data-tr="Üç uçak halatlarla tuğla taşıyor. Birincisinde sekiz tuğla var. İkincisinde dört tuğla, bir de takas alanı için dört açık renkli tuğla var. Sincabın uçağında iki tuğla var, bunların küçük mavi parçası Gockpit'in kendisi."><canvas aria-hidden="true"></canvas></div>
+    <div class="loads">
+      <div><h3>cPanel &amp; WHM</h3><p class="big">2 GB</p><p class="kind"><span lang="en">Published minimum</span><span lang="tr">Yayımlanan alt sınır</span></p><p><span lang="en">Recommended: 4 GB.</span><span lang="tr">Önerilen: 4 GB.</span> <a href="https://docs.cpanel.net/installation-guide/system-requirements-almalinux/">docs.cpanel.net</a></p></div>
+      <div><h3>Plesk Obsidian</h3><p class="big">1 GB <span><span lang="en">+ 1 GB swap</span><span lang="tr">+ 1 GB takas</span></span></p><p class="kind"><span lang="en">Published minimum</span><span lang="tr">Yayımlanan alt sınır</span></p><p><span lang="en">For Linux.</span><span lang="tr">Linux için.</span> <a href="https://docs.plesk.com/release-notes/obsidian/hardware-requirements/">docs.plesk.com</a></p></div>
+      <div class="us"><h3>Gockpit</h3><p class="big">512 MB</p><p class="kind"><span lang="en">Our own test</span><span lang="tr">Kendi denememiz</span></p><p><span lang="en">No swap. About 58 MB of it is Gockpit itself, the blue piece.</span><span lang="tr">Takas alanı yok. Bunun yaklaşık 58 MB'ı Gockpit'in kendisi, yani mavi parça.</span></p></div>
+    </div>
+    <p class="note"><span lang="en">These are two kinds of number. A published minimum is what the maker asks for. Ours is one test that worked: a container with 512 MB, Debian 12, nginx, MariaDB and a WordPress site. Busy sites need more. Both sources were read on 31 December 2026. Swap is disk space that stands in when memory is full.</span><span lang="tr">Bunlar iki ayrı tür sayı. Yayımlanan alt sınır, üreticinin istediği değerdir. Bizimki ise sorunsuz geçen tek bir deneme: 512 MB bellekli bir kapsayıcıda Debian 12, nginx, MariaDB ve bir WordPress sitesi. Yoğun siteler daha fazlasını ister. İki kaynak da 31 Aralık 2026'da okundu. Takas alanı, bellek dolunca devreye giren disk alanıdır.</span></p>
+  </div>
+</section>
+
+<section class="people wrap" id="people" aria-labelledby="people-h">
+  <div>
+    <h2 id="people-h"><span lang="en">Room for your customers</span><span lang="tr">Müşterilerinize de yer var</span></h2>
+    <p class="lead"><span lang="en">If you host sites for others, everybody gets an account of their own. When one server is not enough, more servers join the same panel.</span><span lang="tr">Başkalarının sitelerini barındırıyorsanız herkesin kendi hesabı olur. Bir sunucu yetmediğinde yenileri aynı panele katılır.</span></p>
+    <dl class="roles">
+      <div class="r1"><dt><span lang="en">Administrator</span><span lang="tr">Yönetici</span></dt><dd><span lang="en">Runs the servers and decides which packages there are.</span><span lang="tr">Sunucuları yönetir, hangi paketlerin olacağını belirler.</span></dd></div>
+      <div class="r2"><dt><span lang="en">Reseller</span><span lang="tr">Bayi</span></dt><dd><span lang="en">Has customers of their own and opens accounts for them.</span><span lang="tr">Kendi müşterileri olur, onlara hesap açar.</span></dd></div>
+      <div class="r3"><dt><span lang="en">Customer</span><span lang="tr">Müşteri</span></dt><dd><span lang="en">Sees only their own sites, files, databases and mail.</span><span lang="tr">Yalnızca kendi sitelerini, dosyalarını, veritabanlarını ve e‑postasını görür.</span></dd></div>
+      <div class="r4"><dt><span lang="en">Limits</span><span lang="tr">Sınırlar</span></dt><dd><span lang="en">A package sets how much processor, memory and disk a customer may use. A full box stops at its rim.</span><span lang="tr">Paket, müşterinin ne kadar işlemci, bellek ve disk kullanabileceğini belirler. Dolan kutu taşmaz.</span></dd></div>
+    </dl>
+  </div>
+  <div class="scene share" data-scene="share" role="img" aria-label="A blue server carries two apricot trays, the resellers. On them and between them stand glass boxes, the customers, filled to different heights. One is full and stops at its rim. Then two more servers arrive and are joined by cables." data-on="aria-label" data-en="A blue server carries two apricot trays, the resellers. On them and between them stand glass boxes, the customers, filled to different heights. One is full and stops at its rim. Then two more servers arrive and are joined by cables." data-tr="Mavi bir sunucunun üzerinde iki kayısı rengi tepsi duruyor, bunlar bayiler. Tepsilerin üzerinde ve arasında cam kutular var, bunlar müşteriler. Kutular farklı yüksekliklerde dolu, biri tam dolu ve kenarında duruyor. Sonra iki sunucu daha gelip kablolarla bağlanıyor."><canvas aria-hidden="true"></canvas></div>
+</section>
+
+<section class="ready wrap" id="ready" aria-labelledby="ready-h">
+  <h2 id="ready-h"><span lang="en">What is ready, and what is not</span><span lang="tr">Neler hazır, neler değil</span></h2>
+  <p class="lead"><span lang="en">Gockpit is still being built. This is the state on 31 December 2026.</span><span lang="tr">Gockpit hâlâ yapım aşamasında. 31 Aralık 2026'daki durum bu.</span></p>
+  <div class="two">
+    <div>
+      <h3><span lang="en">Ready</span><span lang="tr">Hazır</span></h3>
+      <ul class="yes">
+        <li><span lang="en">PHP 5.6 to 8.6, a version for each site</span><span lang="tr">PHP 5.6'dan 8.6'ya, her siteye ayrı sürüm</span></li>
+        <li><span lang="en">nginx, Apache or OpenLiteSpeed, a different one for each site if you like</span><span lang="tr">nginx, Apache ya da OpenLiteSpeed, isterseniz her sitede farklısı</span></li>
+        <li><span lang="en">Git, file manager, FTP, SFTP and scheduled tasks</span><span lang="tr">Git, dosya yöneticisi, FTP, SFTP ve zamanlanmış görevler</span></li>
+        <li><span lang="en">DKIM, SPF and DMARC for mail, DNSSEC for names</span><span lang="tr">E-posta için DKIM, SPF ve DMARC, alan adları için DNSSEC</span></li>
+        <li><span lang="en">ModSecurity with the OWASP rules, passwords for sites and folders, blocked addresses</span><span lang="tr">OWASP kurallarıyla ModSecurity, siteye ve klasöre parola, engellenen adresler</span></li>
+        <li><span lang="en">Limits per customer for processor, memory, disk space, IOPS and disk speed</span><span lang="tr">Müşteri başına işlemci, bellek, disk alanı, IOPS ve disk hızı sınırı</span></li>
+        <li><span lang="en">Updates of the system and the panel, a forgotten password by mail</span><span lang="tr">Sistem ve panel güncellemeleri, unutulan parolayı e‑postayla yenileme</span></li>
+        <li><span lang="en">Two-step sign-in, activity log and a firewall that gives you a minute to change your mind</span><span lang="tr">İki adımlı giriş, işlem günlüğü ve vazgeçmeniz için bir dakika bekleyen güvenlik duvarı</span></li>
+      </ul>
+    </div>
+    <div>
+      <h3><span lang="en">Not there yet</span><span lang="tr">Henüz yok</span></h3>
+      <ul class="no">
+        <li><span lang="en">Moving accounts over from cPanel or Plesk</span><span lang="tr">cPanel ya da Plesk'ten hesap taşıma</span></li>
+        <li><span lang="en">Mail, DNS and settings inside the backup</span><span lang="tr">Yedeğin içinde e‑posta, DNS ve ayarlar</span></li>
+        <li><span lang="en">Webmail and mailing lists</span><span lang="tr">Tarayıcıdan e‑posta ve posta listeleri</span></li>
+        <li><span lang="en">MySQL, MongoDB and phpMyAdmin</span><span lang="tr">MySQL, MongoDB ve phpMyAdmin</span></li>
+        <li><span lang="en">Cloudflare, locked countries and own protection rules</span><span lang="tr">Cloudflare, ülke engeli ve kendi koruma kurallarınız</span></li>
+        <li><span lang="en">Team members with roles, traffic limits</span><span lang="tr">Rolleri olan ekip üyeleri, trafik sınırı</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="setup" id="setup" aria-labelledby="setup-h">
+  <div class="wrap">
+    <div>
+      <h2 id="setup-h"><span lang="en">One command to set it up</span><span lang="tr">Kurulum tek komut</span></h2>
+      <p class="lead"><span lang="en">There is nothing to download yet. This is what it will be like: you type one line on an empty Linux server and get an address, a name and a password.</span><span lang="tr">Henüz indirilecek bir şey yok. Kurulum şöyle olacak: boş bir Linux sunucuda tek satır yazacaksınız; size bir adres, bir ad ve bir parola verilecek.</span></p>
+      <p class="soon"><span lang="en">Coming soon. There is no date yet.</span><span lang="tr">Yakında. Henüz bir tarih yok.</span></p>
+    </div>
+    <figure>
+      <pre><code><b># gockpit setup</b>
+<span lang="en">Setting up Gockpit</span><span lang="tr">Kuruluyor Gockpit</span>
+
+<span lang="en">Ready. Open this address in your browser:</span><span lang="tr">Hazır. Tarayıcınızda bu adresi açın:</span>
+
+  https://203.0.113.10:8443
+
+  <span lang="en">E-mail    admin@example.com</span><span lang="tr">E-posta   admin@example.com</span>
+  <span lang="en">Password  shown only now</span><span lang="tr">Parola    yalnızca şimdi gösterilir</span></code></pre>
+      <figcaption><span lang="en">Shortened. The address is an example.</span><span lang="tr">Kısaltıldı. Adres örnektir.</span></figcaption>
+    </figure>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="name"><img src="img/logo.svg" width="46" height="40" alt="">Gockpit</p>
+    <p><span lang="en">Gockpit is an independent project. It is not connected with cPanel or Plesk. Their names belong to their owners.</span><span lang="tr">Gockpit bağımsız bir projedir. cPanel ve Plesk ile bir bağı yoktur. Bu adlar sahiplerine aittir.</span></p>
+    <p><span lang="en">This page sets no cookies, counts no visitors and loads nothing from other addresses. Your choice of language and colours stays in your browser.</span><span lang="tr">Bu sayfa çerez bırakmaz, ziyaretçi saymaz ve başka adreslerden bir şey yüklemez. Dil ve görünüm seçiminiz tarayıcınızda kalır.</span></p>
+  </div>
+</footer>
+</body>
+</html>

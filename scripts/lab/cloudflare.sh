@@ -47,6 +47,11 @@ for w in "$@"; do
 	ok "$w PHP sees the visitor" visitor=198.51.100.9 from $CF php.lab.test /who.php -H 'CF-Connecting-IP: 198.51.100.9'; ok "$w PHP sees the stranger" visitor=$OTHER from $OTHER php.lab.test /who.php -H 'CF-Connecting-IP: 198.51.100.8'
 	ok "$w PHP sees a visitor with v6" visitor=2001:db8::7 from $CF php.lab.test /who.php -H 'CF-Connecting-IP: 2001:db8::7'
 
+	# The country lock and the rules judge the visitor too, not Cloudflare.
+	one "$w rule" g sites rule st.lab.test block --from 198.51.100.7; late "$w rule stops the visitor" 403 number $CF st.lab.test /a.txt -H 'CF-Connecting-IP: 198.51.100.7'
+	ok "$w rule lets the next one in" 200 number $CF st.lab.test /a.txt -H 'CF-Connecting-IP: 198.51.100.8'; ok "$w rule and a stranger" 200 number $OTHER st.lab.test /a.txt -H 'CF-Connecting-IP: 198.51.100.7'
+	one "$w rule away" g sites rule st.lab.test remove 1
+
 	one "$w targets" g sites set lb.lab.test --targets "http://127.0.0.1:9102 3,http://127.0.0.1:9103 0"
 	late "$w several targets" back2 seen 8; r=$(seen 24); case "$r" in *back3*) no "$w: a target with weight 0 is used: $r";; *back1=*back2=*) echo "ok   $w shares: $r";; *) no "$w shares: $r";; esac
 	ok "$w target sees the visitor" 198.51.100.7 from $CF lb.lab.test / -H 'CF-Connecting-IP: 198.51.100.7'

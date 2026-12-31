@@ -109,7 +109,7 @@ func webUnit(name string) string {
 
 // frontFiles writes what the program in front has to know about a site.
 func frontFiles(st *steps, s *core.Site) error {
-	if err := visitorFiles(st); err != nil {
+	if err := errors.Join(visitorFiles(st), landFiles(st, s)); err != nil {
 		return err
 	}
 	switch front() {
@@ -375,9 +375,6 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	{{- if .S.NoRobots}}
 	Header always set X-Robots-Tag "noindex, nofollow"
 	{{- end}}
-	<LocationMatch "/\.(?!well-known/|panel/)">
-		Require all denied
-	</LocationMatch>
 	{{- if .S.Suspended}}
 	ErrorDocument 503 /.panel/suspended.html
 	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [R=503,L]
@@ -402,7 +399,12 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	{{- range $code, $page := .S.Pages}}
 	ErrorDocument {{$code}} {{$page}}
 	{{- end}}
-	{{- if or .S.Block .S.Lock}}
+	{{- if .G.On}}
+	{{- if not .G.Own}}
+	ErrorDocument 403 {{.G.Page}}
+	{{- end}}
+	{{- end}}
+	{{- if or .S.Block .S.Lock .G.On}}
 	<Location "/">
 		{{- if .S.Lock}}
 		AuthType Basic
@@ -410,9 +412,12 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 		AuthUserFile {{.Etc}}/logins
 		{{- end}}
 		<RequireAll>
-			{{if .S.Lock}}Require valid-user{{else}}Require all granted{{end}}
 			{{- range .S.Block}}
 			Require not ip {{.}}
+			{{- end}}
+{{.G.Apache}}
+			{{- if .S.Lock}}
+			Require valid-user
 			{{- end}}
 		</RequireAll>
 	</Location>
@@ -423,17 +428,26 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 		AuthName "{{.Path}}"
 		AuthUserFile {{.File}}
 		<RequireAll>
-			Require valid-user
 			{{- range $.S.Block}}
 			Require not ip {{.}}
 			{{- end}}
+{{$.G.Apache}}
+			Require valid-user
 		</RequireAll>
 	</LocationMatch>
 	{{- end}}
-	{{- if or .S.Block .S.Lock}}
+	{{- if or .S.Block .S.Lock .G.On}}
 	<Location "/.well-known/acme-challenge/">
 		Require all granted
 	</Location>
+	<Location "/.panel/">
+		Require all granted
+	</Location>
+	{{- if .G.Own}}
+	<Location "{{.G.Own}}">
+		Require all granted
+	</Location>
+	{{- end}}
 	{{- end}}
 	{{- if .To}}
 	RequestHeader unset X-Forwarded-For early
@@ -472,6 +486,10 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	</Directory>
 	{{- end}}
 	{{- end}}
+	# After everything else, because the last word counts.
+	<LocationMatch "/\.(?!well-known/|panel/)">
+		Require all denied
+	</LocationMatch>
 {{- end}}
 <VirtualHost *:80>
 	{{- template "head" .}}
@@ -526,7 +544,7 @@ WantedBy=multi-user.target
 
 func apacheVhost(st *steps, s *core.Site) error {
 	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
-	d["X"], d["Backs"] = extrasOf(s), backsOf(s)
+	d["X"], d["G"], d["Backs"] = extrasOf(s), gateOf(s), backsOf(s)
 	text, err := render(apacheSite, d)
 	if err != nil {
 		return err
@@ -588,6 +606,13 @@ showVersionNumber 0
 useIpInProxyHeader 2
 disableWebAdmin 1
 indexFiles index.php, index.html, index.htm
+{{- if .Lands}}
+enableIpGeo 1
+geoipDB {{.Lands}} {
+  geoipDBName LAND_DB
+  maxMindDBEnv {{.Visitor}} LAND_DB/visitor
+}
+{{- end}}
 
 errorlog {{.Log}}/litespeed.log {
   logLevel WARN
@@ -681,15 +706,24 @@ listener http {
   secure 0
   {{- template "maps" .}}
 }
-listener https {
-  address *:443
-  secure 1
-  keyFile {{.Certs}}/key.pem
-  certFile {{.Certs}}/full.pem
-  certChain 1
-  sslProtocol 24
+{{- if .V6}}
+listener http6 {
+  address [ANY]:80
+  secure 0
   {{- template "maps" .}}
 }
+{{- end}}
+{{- range .TLS}}
+listener {{.Name}} {
+  address {{.At}}:443
+  secure 1
+  keyFile {{$.Certs}}/key.pem
+  certFile {{$.Certs}}/full.pem
+  certChain 1
+  sslProtocol 24
+  {{- template "maps" $}}
+}
+{{- end}}
 {{- else}}
 listener local {
   address 127.0.0.1:{{.Port}}
@@ -698,6 +732,8 @@ listener local {
 }
 {{- end}}
 `)
+
+type lsListener struct{ Name, At string }
 
 var lsSite = tmpl("ls-site", `# {{.S.Domain}} — written by the panel. Changes in this file are lost.
 docRoot {{.Root}}
@@ -863,6 +899,11 @@ errorpage {{$code}} {
   url {{$page}}
 }
 {{- end}}
+{{- if and .Alone .G.On (not .G.Own)}}
+errorpage 403 {
+  url {{.G.Page}}
+}
+{{- end}}
 {{- end}}
 rewrite {
   enable 1
@@ -884,7 +925,7 @@ RewriteRule .* https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 RewriteCond %{REQUEST_URI} !^/\.(panel|well-known)/
 RewriteRule .* - [R=503,L]
 {{- end}}
-{{.X.LiteSpeed}}
+{{.G.LiteSpeed}}{{.X.LiteSpeed}}
 {{- end}}
   END_rules
 }
@@ -898,6 +939,7 @@ type lsData struct {
 	Time                                                int
 	Alone                                               bool
 	X                                                   extras
+	G                                                   gate
 }
 
 // Workers names the targets for LiteSpeed. It knows no weights, so a target stands there as often as it weighs.
@@ -933,7 +975,7 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 			continue
 		}
 		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
-			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v)}
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v), G: gateOf(v)}
 		if !v.LiteSpeed() {
 			d.Back = strings.TrimPrefix(backTo(v), "http://")
 			if d.Backs = backsOf(v); len(d.Backs) > 0 {
@@ -944,7 +986,15 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 		sites = append(sites, d)
 	}
 	host, _ := os.Hostname()
-	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "Trust": believed()}
+	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Trust": believed()}
+	if tls := []lsListener{{"https", "*"}, {"https6", "[ANY]"}}; v6() {
+		main["TLS"] = tls
+	} else {
+		main["TLS"] = tls[:1]
+	}
+	if alone && slices.ContainsFunc(sites, func(d lsData) bool { return d.G.On }) {
+		main["Lands"], main["Visitor"] = landsPath(), lsVisitor
+	}
 	put := func(name string, plain, paidText string) error {
 		if paid {
 			return st.put(name, paidText, 0o644)
@@ -1030,8 +1080,13 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 		for _, t := range trust {
 			who += ", " + t + "T"
 		}
-		listeners = in("listenerList", in("listener", n("name", "http"), n("address", "*:80"), n("secure", "0"), maps),
-			in("listener", n("name", "https"), n("address", "*:443"), n("secure", "1"), maps, n("keyFile", certDir(0)+"/key.pem"), n("certFile", certDir(0)+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+		listeners = in("listenerList")
+		for _, l := range []lsListener{{"", "*"}, {"6", "[ANY]"}} {
+			if l.At == "*" || v6() {
+				listeners.Kids = append(listeners.Kids, in("listener", n("name", "http"+l.Name), n("address", l.At+":80"), n("secure", "0"), maps),
+					in("listener", n("name", "https"+l.Name), n("address", l.At+":443"), n("secure", "1"), maps, n("keyFile", certDir(0)+"/key.pem"), n("certFile", certDir(0)+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+			}
+		}
 	}
 	return asXML(in("httpServerConfig", n("serverName", host), n("user", "www-data"), n("group", "www-data"), n("mime", "$SERVER_ROOT/conf/mime.properties"), n("showVersionNumber", "0"), n("useIpInProxyHeader", "2"), n("indexFiles", "index.php, index.html, index.htm"),
 		in("logging", in("log", n("fileName", brand.Log+"/litespeed.log"), n("logLevel", "WARN"), n("debugLevel", "0"), n("rollingSize", "10M"))),
