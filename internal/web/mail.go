@@ -12,6 +12,7 @@ import (
 
 func (s *Server) mail() {
 	s.mailbox()
+	s.mailWays()
 	s.get(anyone, "/mail", "mail", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		all, err := r.P.MailDomains(ctx, r.U)

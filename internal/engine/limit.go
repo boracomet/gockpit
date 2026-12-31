@@ -99,15 +99,19 @@ type counting struct {
 	held   map[string]int64
 	limits core.MailLimits
 	owner  map[string]string // which account a mail domain belongs to
+	copies map[string]string // where a copy of what a mail domain sends goes
 	now    func() time.Time
 }
 
 func (c *counting) learn(m core.MailState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.limits, c.owner = m.Limits, map[string]string{}
+	c.limits, c.owner, c.copies = m.Limits, map[string]string{}, map[string]string{}
 	for _, d := range m.Domains {
 		c.owner[d.Name] = d.Account
+		if d.Ways.Copy != "" {
+			c.copies[d.Name] = d.Ways.Copy
+		}
 	}
 }
 
@@ -336,6 +340,9 @@ func (e *Engine) policy(q map[string]string) string {
 	if q["request"] != "smtpd_access_policy" || q["protocol_state"] != "END-OF-MESSAGE" {
 		return pass
 	}
+	if q["policy_context"] == copyContext {
+		return e.copyFor(q)
+	}
 	n, _ := strconv.Atoi(q["recipient_count"])
 	var keys []string
 	note := pass
@@ -387,6 +394,32 @@ func (e *Engine) policy(q map[string]string) string {
 		return "450 4.7.1 " + why
 	}
 	return note
+}
+
+// copyContext marks the second question about a letter: who else gets it.
+const copyContext = "copy"
+
+// copyFor sends a copy of a letter to the archive of its domain. It has to come from a mailbox of this server or from a
+// program of the account the domain belongs to: a letter from outside may carry any sender, and is no business of theirs.
+func (e *Engine) copyFor(q map[string]string) string {
+	const none = "DUNNO"
+	_, domain, _ := strings.Cut(strings.ToLower(q["sender"]), "@")
+	e.count.mu.Lock()
+	to, owner := e.count.copies[domain], e.count.owner[domain]
+	e.count.mu.Unlock()
+	if to == "" {
+		return none
+	}
+	if q["sasl_username"] == "" { // with one, Postfix has compared it with the sender already
+		client, err := netip.ParseAddr(q["client_address"])
+		if err != nil || !ownAddress(client.Unmap()) {
+			return none
+		}
+		if account, ok := programOf(client.Unmap(), q["client_port"], q["server_port"]); !ok || account != owner {
+			return none
+		}
+	}
+	return "BCC " + to
 }
 
 // ownAddress says whether a connection from there began on this server. A program may take the way over the address the

@@ -1,7 +1,7 @@
 #!/bin/bash
 # pair.sh: two servers in containers that send mail to each other and never to anybody else.
 #   scripts/lab/pair.sh up gkmail12 debian:12 gkmail13 debian:13   sets both up
-#   scripts/lab/pair.sh check gkmail12 gkmail13 [PART...]          uses their mail like people do; parts: check spam limits
+#   scripts/lab/pair.sh check gkmail12 gkmail13 [PART...]          uses their mail like people do; parts: check spam limits ways
 #   scripts/lab/pair.sh down gkmail12 gkmail13                     removes them
 # The domains are bir.test on the first and iki.test on the second one. Certificates come from Pebble, the test server of
 # Let's Encrypt, which runs in each container.
@@ -23,12 +23,12 @@ up)
 	;;
 check)
 	A=$1 B=$2; shift 2
-	[ $# = 0 ] && set -- check spam limits
+	[ $# = 0 ] && set -- check spam limits ways
 	ip() { docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$1"; }
 	for c in $A $B; do docker cp -q scripts/lab/. "$c:/root/lab"; done
 	docker exec "$A" bash /root/lab/pair-names.sh iki.test "$(ip "$B")"
 	docker exec "$B" bash /root/lab/pair-names.sh bir.test "$(ip "$A")"
-	fails=$(mktemp); export fails A B
+	fails=$(mktemp); export fails A B; ipA=$(ip "$A") ipB=$(ip "$B")
 	. scripts/lab/pair-lib.sh
 	for x in "$@"; do . "scripts/lab/pair-$x.sh"; done
 	[ -s "$fails" ] && { echo; echo "not good:"; cat "$fails"; rm "$fails"; exit 1; }

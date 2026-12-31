@@ -36,6 +36,10 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 			}},
 			spamForm(c, b+"/spam", d.Spam, false),
 			findLetter(c, b),
+			whereMail(c, b, d), sendThrough(c, b+"/out", d.Ways.Out),
+			{title: core.T("A copy of everything", "Her şeyin bir kopyası"), fields: []field{{key: "copy", label: core.T("Address for the copies", "Kopyaların gideceği adres"), value: d.Ways.Copy, hint: core.T("Empty turns it off", "Boşsa kapanır")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/copy", map[string]string{"copy": v["copy"]})
+			}},
 			{title: core.T("Get its certificate now", "Sertifikasını şimdi al"), do: post(c, b+"/certificate", nil)},
 			{title: core.T("Turn mail off…", "E-postayı kapat…"), ask: core.Tf("All mailboxes of %s and their mail are deleted.", "%s adresindeki bütün posta kutuları ve postalar silinir.", title), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
 		}})
@@ -68,6 +72,7 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 				}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 					return c.Post(ctx, at+"/filters", core.MailFilter{In: v["in"], Has: v["has"], Do: v["do"], To: v["to"]})
 				}},
+				bringMail(c, at, x.Address), dropLetters(c, at, x.Address),
 				{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all its mail.", "%s bütün postalarıyla silinir.", x.Address), do: post(c, at+"/remove", nil)},
 			}})
 		}

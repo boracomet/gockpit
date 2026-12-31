@@ -41,6 +41,8 @@ func (e *Engine) mail() {
 	e.webmailOps()
 	e.limitOps()
 	e.traceOps()
+	e.waysOps()
+	e.fetchOps()
 	add(e, "mail.apply", func(ctx context.Context, in core.MailState, _ func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -176,19 +178,19 @@ func putSendmail() error {
 
 func postfixSettings() []string {
 	cert, key := certDir(0)+"/full.pem", certDir(0)+"/key.pem"
-	return []string{
+	return append([]string{
 		"mydestination = localhost", "inet_interfaces = all", "smtpd_banner = $myhostname ESMTP", "disable_vrfy_command = yes", "smtpd_helo_required = yes", "biff = no", "message_size_limit = 52428800", "mailbox_size_limit = 0",
 		"virtual_mailbox_domains = texthash:" + postfixDir + "/domains", "virtual_mailbox_maps = texthash:" + postfixDir + "/boxes", "virtual_alias_maps = texthash:" + postfixDir + "/aliases",
 		"virtual_transport = lmtp:unix:private/dovecot-lmtp", "smtpd_sasl_type = dovecot", "smtpd_sasl_path = private/auth",
 		"smtpd_tls_cert_file = " + cert, "smtpd_tls_key_file = " + key, "smtpd_tls_security_level = may", "smtp_tls_security_level = may", "smtpd_tls_auth_only = yes",
 		"tls_server_sni_maps = texthash:" + postfixDir + "/names",
 		"smtpd_tls_mandatory_protocols = >=TLSv1.2", "smtp_tls_CApath = /etc/ssl/certs",
-		"smtpd_recipient_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination, reject_unknown_recipient_domain",
+		"smtpd_recipient_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination, check_recipient_access texthash:" + postfixDir + "/spare_ask, reject_unknown_recipient_domain",
 		"smtpd_relay_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination",
 		"smtpd_sender_login_maps = texthash:" + postfixDir + "/senders", "smtpd_milters = inet:127.0.0.1:11332", "non_smtpd_milters = $smtpd_milters", "milter_default_action = accept",
-		"mynetworks = 127.0.0.0/8 [::1]/128", "maximal_queue_lifetime = 2d", "smtpd_client_connection_rate_limit = 60",
-		"smtpd_end_of_data_restrictions = check_policy_service unix:" + limitSocket, "smtpd_policy_service_default_action = DUNNO", "authorized_submit_users = root, vmail", "anvil_rate_time_unit = 60s",
-	}
+		"mynetworks = 127.0.0.0/8 [::1]/128", "smtpd_client_connection_rate_limit = 60",
+		"smtpd_end_of_data_restrictions = check_policy_service unix:" + limitSocket + ", check_policy_service { unix:" + limitSocket + ", policy_context=" + copyContext + " }", "smtpd_policy_service_default_action = DUNNO", "authorized_submit_users = root, vmail", "anvil_rate_time_unit = 60s",
+	}, waysSettings()...)
 }
 
 // mailBase writes these settings and reports whether they differ from the last time.
@@ -213,7 +215,11 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 			return false, err
 		}
 	}
-	for _, f := range []string{postfixDir + "/names", mailCerts, ticketFile} {
+	needed := []string{postfixDir + "/names", mailCerts, ticketFile}
+	for _, n := range waysMaps {
+		needed = append(needed, postfixDir+"/"+n)
+	}
+	for _, f := range needed {
 		if !exists(f) {
 			if _, err := write(f, "", 0o644); err != nil {
 				return false, err
@@ -240,7 +246,7 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 			return false, err
 		}
 	}
-	if err := putSendmail(); err != nil {
+	if err := errors.Join(putSendmail(), waysServices(ctx)); err != nil {
 		return false, err
 	}
 	return true, save("mail", "base", sum)
@@ -281,13 +287,18 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 	var domains, boxes, aliases, senders, users strings.Builder
 	names := []string{}
 	keys := map[string]string{}
+	away := map[string]bool{} // domains whose mailboxes are somewhere else
 	for _, d := range m.Domains {
 		name, err := core.Domain("domain", d.Name)
 		if err != nil {
 			return err
 		}
 		names = append(names, name)
-		domains.WriteString(name + " ok\n")
+		if d.Ways.Where == core.MailHere {
+			domains.WriteString(name + " ok\n")
+		} else {
+			away[name] = true
+		}
 		if keys[name], err = dkim(ctx, name); err != nil {
 			return err
 		}
@@ -307,9 +318,11 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 		if !strings.HasPrefix(b.Hash, "$6$") || strings.ContainsAny(b.Hash, ":\n") {
 			return core.Bad("password", core.T("This password cannot be used.", "Bu parola kullanılamaz."))
 		}
-		boxes.WriteString(a + " ok\n")
-		// Without this line an address for everything would also take the mail of the real mailboxes.
-		aliases.WriteString(a + " " + a + "\n")
+		if !away[a[strings.LastIndex(a, "@")+1:]] {
+			boxes.WriteString(a + " ok\n")
+			// Without this line an address for everything would also take the mail of the real mailboxes.
+			aliases.WriteString(a + " " + a + "\n")
+		}
 		senders.WriteString(a + " " + a + "\n")
 		if !b.Off {
 			local, domain, _ := strings.Cut(a, "@")
@@ -335,7 +348,9 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 		if len(to) == 0 {
 			continue
 		}
-		aliases.WriteString(from + " " + strings.Join(to, ", ") + "\n")
+		if !away[from[strings.LastIndex(from, "@")+1:]] {
+			aliases.WriteString(from + " " + strings.Join(to, ", ") + "\n")
+		}
 		if !strings.HasPrefix(from, "@") {
 			senders.WriteString(from + " " + strings.Join(to, ", ") + "\n")
 		}
@@ -361,7 +376,7 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 			return err
 		}
 	}
-	if err := errors.Join(sieves(ctx, m), e.applySpam(ctx, m)); err != nil {
+	if err := errors.Join(e.applyWays(ctx, m), sieves(ctx, m), e.applySpam(ctx, m)); err != nil {
 		return err
 	}
 	if now, err := output(ctx, "postconf", "-h", "myhostname"); err != nil || strings.TrimSpace(now) != host {
@@ -440,6 +455,14 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 		for l := range strings.Lines(string(b)) {
 			name, _, _ := strings.Cut(l, " ")
 			here[name] = true
+		}
+	}
+	if m, err := mailState(); err == nil { // with the mailboxes elsewhere Postfix knows nothing of them
+		for _, d := range m.Domains {
+			here[d.Name] = true
+		}
+		for _, b := range m.Boxes {
+			here[b.Address] = true
 		}
 	}
 	used := core.Conflict(core.T("This address still receives mail.", "Bu adrese hâlâ posta geliyor."))

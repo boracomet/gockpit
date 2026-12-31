@@ -16,11 +16,19 @@ import (
 type MailServer struct {
 	core.MailSwitches
 	Limits core.MailLimits `json:"limits"`
+	Out    core.MailOut    `json:"out,omitzero"`
 }
 
 func mailServerKey(server int64) string { return "mail.server:" + strconv.FormatInt(server, 10) }
 
-func (p *Panel) MailServer(ctx context.Context, server int64) (s MailServer) {
+// MailServer returns them for people: without the password for the other server.
+func (p *Panel) MailServer(ctx context.Context, server int64) MailServer {
+	s := p.mailServer(ctx, server)
+	s.Out.Password = ""
+	return s
+}
+
+func (p *Panel) mailServer(ctx context.Context, server int64) (s MailServer) {
 	_ = json.Unmarshal([]byte(p.Setting(ctx, mailServerKey(server))), &s)
 	return s
 }
@@ -28,7 +36,7 @@ func (p *Panel) MailServer(ctx context.Context, server int64) (s MailServer) {
 // ChangeMailServer changes them and tells the server. What it refuses is taken back.
 func (p *Panel) ChangeMailServer(ctx context.Context, u *User, server int64, action, detail string, f func(s *MailServer) error) error {
 	defer p.lock(-server)()
-	was, s := p.Setting(ctx, mailServerKey(server)), p.MailServer(ctx, server)
+	was, s := p.Setting(ctx, mailServerKey(server)), p.mailServer(ctx, server)
 	if err := f(&s); err != nil {
 		return err
 	}
@@ -68,7 +76,7 @@ func (p *Panel) SenderLimit(ctx context.Context, u *User, server int64, key stri
 // forgetSenders takes the limits of addresses and domains away that are gone, so that the next owner does not get them.
 func (p *Panel) forgetSenders(ctx context.Context, server int64, boxes, domains []string) error {
 	defer p.lock(-server)()
-	s := p.MailServer(ctx, server)
+	s := p.mailServer(ctx, server)
 	n := len(s.Limits.Own)
 	for k := range s.Limits.Own {
 		kind, name, _ := strings.Cut(k, ":")

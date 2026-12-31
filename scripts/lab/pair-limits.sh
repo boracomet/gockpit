@@ -10,11 +10,8 @@ mail_a limit yavas@bir.test 3
 # A website of its owner and one of another customer
 a gockpit accounts add musteri@bir.test --role customer --name Musteri --account musteri --en >/dev/null 2>&1
 a gockpit sites add site.bir.test --static --en >/dev/null 2>&1; a gockpit sites add musteri.test --static --user musteri@bir.test --en >/dev/null 2>&1
-facts() { a gockpit sites --json | tr -d ' \n' | sed 's/{"id":/\n&/g' | grep "\"domain\":\"$1\"" | sed 's/^{"id":\([0-9]*\),.*"account":"\([^"]*\)".*/\1 \2/'; }
 read -r n own <<<"$(facts site.bir.test)"; read -r m other <<<"$(facts musteri.test)"
 echo "     $own has website $n, $other has $m"
-# php USER SITE FROM TO SUBJECT: like mail() in PHP
-php() { a su -s /bin/sh "$1" -c "printf 'From: $3\nTo: $4\nSubject: $5\n\nmerhaba $RANDOM\n' | /usr/local/bin/gockpit sendmail --site=$2 -t -i"; }
 
 part "limits: sending"
 for i in 1 2 3; do ok "slow $i" "" send "$A" yavas@bir.test can@iki.test "$r-yavas$i"; done

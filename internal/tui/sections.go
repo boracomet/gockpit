@@ -457,7 +457,7 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 			Settings panel.MailServer `json:"settings"`
 		}
 		if s.State.Away == "" && c.Get(ctx, b+"/mail", &m) == nil {
-			r.acts = append(r.acts, serverMail(c, b, m.Settings), findLetter(c, b), whoSends(c, b), ownLimit(c, b))
+			r.acts = append(r.acts, serverMail(c, b, m.Settings), sendThrough(c, b+"/out", m.Settings.Out), findLetter(c, b), whoSends(c, b), ownLimit(c, b))
 			more = stopped(ctx, c, b)
 		}
 		r.acts = append(r.acts, action{title: core.T("Restart the server…", "Sunucuyu yeniden başlat…"), ask: core.T("All sites are away for a minute or two.", "Bütün siteler bir iki dakika kapalı kalır."), do: post(c, b+"/reboot", nil)})

@@ -14,6 +14,7 @@ type MailState struct {
 	Hostname string       `json:"hostname"`
 	Filter   MailSwitches `json:"filter,omitzero"`
 	Limits   MailLimits   `json:"limits,omitzero"`
+	Out      MailOut      `json:"out,omitzero"`     // the way for everything that goes out
 	Server   int64        `json:"server,omitempty"` // the number of this server in the panel
 	Panel    string       `json:"panel,omitempty"`  // https://…:8443, where the owner of a mailbox finds the small page of the panel
 	Domains  []MailDomain `json:"domains"`
@@ -26,6 +27,7 @@ type MailDomain struct {
 	Name    string    `json:"name"`
 	Account string    `json:"account,omitempty"` // the user of the system it belongs to
 	Spam    SpamRules `json:"spam,omitzero"`     // for mailboxes that say nothing themselves
+	Ways    MailWays  `json:"ways,omitzero"`
 }
 
 // MailSwitches are for the whole server.

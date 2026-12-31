@@ -21,6 +21,7 @@ type MailDomain struct {
 	Server int64          `json:"server"`
 	Name   string         `json:"name"`
 	Spam   core.SpamRules `json:"spam"` // for mailboxes that say nothing themselves
+	Ways   core.MailWays  `json:"ways"` // without the password
 	Boxes  []Mailbox      `json:"boxes"`
 	Alias  []MailAlias    `json:"aliases"`
 	// The certificate for mail.example.com and the other names of its mail
@@ -58,6 +59,7 @@ type MailAlias struct {
 // domainSettings are what the database keeps about a domain as one text.
 type domainSettings struct {
 	Spam core.SpamRules `json:"spam,omitzero"`
+	Ways core.MailWays  `json:"ways,omitzero"` // the password is sealed
 }
 
 func scanBox(scan func(...any) error) (b Mailbox, err error) {
@@ -91,7 +93,8 @@ func (p *Panel) mailDomains(ctx context.Context, where string, args ...any) ([]M
 		if err = scan(&d.ID, &d.User, &d.Owner, &d.Server, &d.Name, &d.CertUntil, &bad, &names, &settings); err == nil {
 			var s domainSettings
 			err = json.Unmarshal([]byte(settings), &s)
-			d.Spam = s.Spam
+			d.Spam, d.Ways = s.Spam, s.Ways
+			d.Ways.Out.Password = ""
 		}
 		d.CertError, d.certNames = decodeText(bad), strings.Fields(names)
 		return d, err
@@ -423,8 +426,11 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		return err
 	}
 	st := core.MailState{Hostname: p.Hostname(ctx, server), Server: server, Panel: "https://" + p.Home(ctx), Domains: []core.MailDomain{}, Boxes: []core.Mailbox{}, Aliases: []core.MailAlias{}}
-	set := p.MailServer(ctx, server)
+	set := p.mailServer(ctx, server)
 	st.Filter, st.Limits = set.MailSwitches, set.Limits
+	if st.Out, err = p.openOut(outScope(server, 0), set.Out); err != nil {
+		return err
+	}
 	type line struct {
 		id     int64
 		name   string
@@ -443,7 +449,10 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		return err
 	}
 	for _, d := range all {
-		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Account: d.user, Spam: d.set.Spam})
+		if d.set.Ways.Out, err = p.openOut(outScope(server, d.id), d.set.Ways.Out); err != nil {
+			return err
+		}
+		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Account: d.user, Spam: d.set.Spam, Ways: d.set.Ways})
 		boxes, err := store.Query(ctx, db, scanBox, boxCols+`domain = ?`, d.id)
 		if err != nil {
 			return err

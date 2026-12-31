@@ -38,6 +38,16 @@ func (p *Panel) RemoveFilter(ctx context.Context, b *Box, n int, has string) err
 	return p.changeRules(ctx, b, "mail.filter", r, nil)
 }
 
+func (p *Panel) readSettings(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id int64, s *domainSettings) error {
+	var raw string
+	if err := db.QueryRowContext(ctx, `SELECT settings FROM mail_domains WHERE id = ?`, id).Scan(&raw); err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(raw), s)
+}
+
 // changeDomain changes the settings of a mail domain.
 func (p *Panel) changeDomain(ctx context.Context, u *User, id int64, action string, f func(s *domainSettings) error) error {
 	d, err := p.MailDomain(ctx, u, id)
@@ -46,11 +56,7 @@ func (p *Panel) changeDomain(ctx context.Context, u *User, id int64, action stri
 	}
 	return p.changeMail(ctx, u, id, action, d.Name, func(tx *sql.Tx, _ MailDomain) error {
 		var s domainSettings
-		var raw string
-		if err := tx.QueryRowContext(ctx, `SELECT settings FROM mail_domains WHERE id = ?`, id).Scan(&raw); err != nil {
-			return err
-		}
-		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		if err := p.readSettings(ctx, tx, id, &s); err != nil {
 			return err
 		}
 		if err := f(&s); err != nil {

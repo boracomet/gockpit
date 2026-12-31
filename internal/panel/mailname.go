@@ -55,6 +55,10 @@ func (p *Panel) MailRecords(ctx context.Context, d MailDomain) (need, more []cor
 		return nil, nil, err
 	}
 	host := p.Hostname(ctx, d.Server)
+	first := 10
+	if d.Ways.Where == core.MailSpare {
+		first = 20
+	}
 	spf := "v=spf1 mx"
 	for _, ip := range i.IPs {
 		if strings.Contains(ip, ":") {
@@ -63,9 +67,15 @@ func (p *Panel) MailRecords(ctx context.Context, d MailDomain) (need, more []cor
 			spf += " ip4:" + ip
 		}
 	}
-	need = []core.Record{{Name: "@", Type: "MX", Value: host, Prio: 10}, {Name: "@", Type: "TXT", Value: spf + " ~all"}, {Name: "_dmarc", Type: "TXT", Value: "v=DMARC1; p=quarantine"}}
+	need = []core.Record{{Name: "@", Type: "MX", Value: host, Prio: first}, {Name: "@", Type: "TXT", Value: spf + " ~all"}, {Name: "_dmarc", Type: "TXT", Value: "v=DMARC1; p=quarantine"}}
 	if k := keys[d.Name]; k != "" {
 		need = append(need, core.Record{Name: "panel._domainkey", Type: "TXT", Value: k})
+	}
+	switch d.Ways.Where { // the other provider says what the domain needs for its mail
+	case core.MailElse:
+		return need[2:], nil, nil
+	case core.MailSpare:
+		return append(need[:1:1], need[2:]...), nil, nil
 	}
 	for _, n := range at.Open {
 		for _, ip := range outside(i.IPs) {
@@ -117,6 +127,9 @@ func (p *Panel) MailToZone(ctx context.Context, u *User, id int64) error {
 	if err := p.changeZone(ctx, u, z.ID, "dns.mail", func(z *Zone) error {
 		for _, r := range need {
 			z.Records = slices.DeleteFunc(z.Records, func(o core.Record) bool {
+				if r.Type == "MX" && d.Ways.Where == core.MailSpare && o.Value != r.Value {
+					return false // the way to the main server
+				}
 				return o.Name == r.Name && o.Type == r.Type && (r.Type != "TXT" || strings.HasPrefix(o.Value, r.Value[:6]))
 			})
 			z.add(r)

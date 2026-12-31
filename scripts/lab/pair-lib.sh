@@ -9,3 +9,9 @@ send() { docker exec -i "$1" curl -sk $([ "${5:-}" = -v ] && echo -v) --ssl-reqd
 # in_box SERVER ADDRESS [FOLDER]: the headers of a folder
 in_box() { docker exec "$1" doveadm fetch -u "$2" hdr mailbox "${3:-INBOX}"; }
 box_of() { docker exec "$1" gockpit mail box "$2" --password $P --en; }
+# facts DOMAIN: number and account of a website on the first server
+facts() { a gockpit sites --json | tr -d ' \n' | sed 's/{"id":/\n&/g' | grep "\"domain\":\"$1\"" | sed 's/^{"id":\([0-9]*\),.*"account":"\([^"]*\)".*/\1 \2/'; }
+# php USER SITE FROM TO SUBJECT: like mail() in PHP
+php() { a su -s /bin/sh "$1" -c "printf 'From: $3\nTo: $4\nSubject: $5\n\nmerhaba $RANDOM\n' | /usr/local/bin/gockpit sendmail --site=$2 -t -i"; }
+# is NAME VALUE COMMAND...: the answer is exactly this
+is() { local n=$1 w=$2 o; shift 2; o=$("$@" 2>&1); [ "$(tr -d ' \n' <<<"$o")" = "$w" ] && echo "ok   $n" || no "$n: want '$w', got: $(tail -c 300 <<<"$o")"; }
