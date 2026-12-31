@@ -138,6 +138,11 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				return c.Post(ctx, b, map[string]any{"app": map[string]string{"start": v["start"]}})
 			}})
 		}
+		if s.Kind == core.KindProxy {
+			r.acts = append(r.acts, action{title: core.T("Share between several addresses", "Birkaç adrese dağıt"), fields: []field{{key: "targets", label: core.T("Addresses, with a comma between them", "Adresler, aralarında virgülle"), value: strings.Join(s.Targets, ", "), hint: core.T("http://10.0.0.2:3000 3, http://10.0.0.3:3000 1", "http://10.0.0.2:3000 3, http://10.0.0.3:3000 1")}, {key: "stick", label: core.T("A visitor stays at the same address", "Ziyaretçi hep aynı adreste kalsın"), value: map[bool]string{true: "on"}[s.Stick], options: yesNo(l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b, map[string]any{"targets": strings.Split(v["targets"], ","), "stick": v["stick"] == "on"})
+			}})
+		}
 		r.acts = append(r.acts,
 			action{title: core.T("Restart", "Yeniden başlat"), do: post(c, b+"/do/restart", nil)},
 			action{title: core.T("Get a certificate", "Sertifika al"), do: post(c, b+"/certificate", nil)},

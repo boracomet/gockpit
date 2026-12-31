@@ -3,6 +3,7 @@
 package cftest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -357,7 +358,8 @@ func (a *API) tunnel(r *http.Request, p []string, in obj) (any, *refusal) {
 				return nil, &refusal{409, 1013, "You already have a tunnel with this name."}
 			}
 		}
-		t := obj{"id": a.id("tun"), "name": in["name"], "status": "inactive"}
+		a.next++
+		t := obj{"id": fmt.Sprintf("00000000-0000-4000-8000-%012d", a.next), "name": in["name"], "status": "inactive"}
 		a.Tunnels[t["id"].(string)] = t
 		return t, nil
 	}
@@ -380,7 +382,8 @@ func (a *API) tunnel(r *http.Request, p []string, in obj) (any, *refusal) {
 		delete(a.Ingress, p[0])
 		return t, nil
 	case len(p) == 2 && p[1] == "token":
-		return "eyJzdGFuZC1pbiI6InRva2VuIG9mIGEgdHVubmVsIn0-" + p[0], nil
+		raw, _ := json.Marshal(obj{"a": Account, "t": p[0], "s": base64.StdEncoding.EncodeToString([]byte("a secret that opens nothing at all"))})
+		return base64.StdEncoding.EncodeToString(raw), nil
 	case len(p) == 2 && p[1] == "configurations" && r.Method == http.MethodPut:
 		a.Ingress[p[0]] = in["config"].(map[string]any)["ingress"]
 		return obj{"tunnel_id": p[0]}, nil
