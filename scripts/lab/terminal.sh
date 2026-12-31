@@ -31,6 +31,7 @@ ok "less shows, turns pages and ends" "" $T open /terminal/open 'want:$' 'type:s
 ok "htop draws" "" $T open /terminal/open 'want:$' 'type:htop\r' 'want:F10' 'type:q' 'want:$'
 ok "Ctrl+C stops a program" ended $T open /terminal/open 'want:$' 'type:sleep 1000; echo en""ded\r' sleep:1 'type:\x03' sleep:0.5 'type:echo en""ded\r' want:ended
 ok "Ctrl+Z and fg" Stopped $T open /terminal/open 'want:$' 'type:sleep 1000\r' sleep:1 'type:\x1a' 'want:Stopped'
+ok "nothing typed for over a minute" "alive" $T open /terminal/open 'want:$' sleep:80 'type:echo al""ive\r' want:alive
 ok "the end by exit" "" $T open /terminal/open 'want:$' 'type:exit\r' 'over:closed'
 none "nothing runs any more"
 
@@ -75,6 +76,12 @@ bad "the server for a customer" $T root 1 sleep:1
 export PASSWORD=$(word admin@lab.test); export COOKIE=$(enter admin@lab.test "$PASSWORD")
 ok "a terminal as root" "uid=0" $T root 1 'want:#' 'type:id\r' want:uid=0
 PASSWORD=falsch bad "root with a wrong password" $T root 1 sleep:1
+ok "root with a passkey, at a name of the panel" "uid=0" env AT=panel.lab.test:8443 $T passkey 1 'want:#' 'type:id\r' want:uid=0
+bad "a passkey at a number" $T passkey 1 sleep:1
+g accounts | grep -q bayi@lab.test || g accounts add bayi@lab.test --role reseller --name Bayi >/dev/null; b=$(g accounts --json | tr -d '\n ' | grep -o '"id":[0-9]*[^{}]*"email":"bayi@lab.test"' | grep -o '^"id":[0-9]*' | cut -d: -f2)
+g addresses | grep -q panel.bayi.test || g api POST /signin/addresses "{\"user\":$b,\"name\":\"panel.bayi.test\"}" >$L 2>&1 || no "an address for a reseller: $(tail -c 300 $L)"
+ok "at the own address of a reseller" "uid=0" env AT=panel.bayi.test:8443 $T root 1 'want:#' 'type:id\r' want:uid=0
+ORIGIN=https://panel.bayi.test AT=panel.bayi.test:8443 bad "a website at that name" $T root 1 'want:#'
 ok "root without a password" "" $T open /servers/1/terminal/open 'over:password'
 $T root 1 'want:#' 'type:tmux new -d "sleep 7773"\r' sleep:1 drop; sleep 1; is "tmux goes on, as over SSH" 1 "$(pgrep -cxf 'sleep 7773')"; pkill -xf 'sleep 7773'
 gockpit root-terminal off >/dev/null; ok "forbidden on the server itself" "" $T root 1 'over:root-terminal on'; gockpit root-terminal on >/dev/null

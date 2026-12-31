@@ -17,7 +17,7 @@ Element.prototype.setAttribute = function (k, v) { if (k === "style") this.style
 
 const box = document.querySelector("[data-term]"), at = s => box.querySelector(s)
 const screen = at(".screen"), state = at(".state"), keys = at(".keys"), tools = at("[data-tools]"), start = at("[data-start]"), gate = at("[data-gate]"), told = box.dataset
-let term, fit, line, open = false, took = 0, ctrl = false
+let term, fit, line, open = false, took = 0, ctrl = false, bye = false
 
 const say = (kind, text) => { state.className = "state " + kind; state.textContent = text }
 
@@ -80,6 +80,7 @@ function begin(word = "") {
 	say("busy", told.wordWait)
 	let why = ""
 	took = 0
+	bye = false
 	line = new WebSocket(new URL(told.term, location.href.replace(/^http/, "ws")))
 	line.binaryType = "arraybuffer"
 	line.onopen = () => line.send(JSON.stringify({ cols: term.cols, rows: term.rows, word }))
@@ -94,11 +95,12 @@ function begin(word = "") {
 		}
 		const m = JSON.parse(e.data)
 		if (m.open) { open = true; say("on", told.wordOpen); if (term.cols) line.send(JSON.stringify({ cols: term.cols, rows: term.rows })) }
-		if (m.end) { why = m.end; if (m.error) say("bad", m.end); else say("", m.end) }
+		if (m.end && !bye) { why = m.end; if (m.error) say("bad", m.end); else say("", m.end) }
 	}
 	line.onclose = () => {
 		open = false
-		if (!why) say("bad", why = told.wordLost)
+		if (bye) say("", why = told.wordShut)
+		else if (!why) say("bad", why = told.wordLost)
 		term.write(`\r\n\x1b[0m\x1b[2m— ${why}\x1b[0m\r\n`)
 		tools.hidden = keys.hidden = true
 		box.classList.remove("live")
@@ -143,7 +145,7 @@ tools.addEventListener("click", e => {
 		try { localStorage.setItem("letters", term.options.fontSize) } catch {}
 		fit.fit()
 	} else if ("whole" in b.dataset) whole(!box.classList.contains("whole"))
-	else line?.close(1000)
+	else { bye = true; line?.close(1000) }
 	term.focus()
 })
 start?.addEventListener("click", () => begin())
@@ -155,7 +157,9 @@ at("[data-rootkey]")?.addEventListener("click", async e => { // or a passkey
 	try {
 		const q = await call(f.action + "/passkey", { method: "POST" })
 		handlers.root(await call(f.action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: await useKey(q.data) }) }))
-	} catch (err) { wrong(f, keyError(err)) }
-	b.disabled = false
+	} catch (err) {
+		wrong(f, keyError(err))
+		if (err instanceof TypeError) throw err
+	} finally { b.disabled = false }
 })
 window.addEventListener("beforeunload", e => { if (open) e.preventDefault() })

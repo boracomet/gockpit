@@ -1,6 +1,7 @@
 package stand
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -20,6 +21,9 @@ func (e *Engine) shell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Keep(ctx)
 	e.mu.Lock()
 	e.calls = append(e.calls, Call{"term.open", raw})
 	f := e.Answers["term.open"]

@@ -53,8 +53,15 @@ is "a borrowed address gets no answer" 000 "$(st out --interface ${IN%.*}.2 http
 echo "- the trial"
 bad "an app password closing the door" bash -c "ip netns exec dev curl -sk -m 10 -H '$A' -H 'Content-Type: application/json' -d '{\"door\":\"admins\"}' -f https://$IN:$port/vpn/close"
 is "sign in over the VPN" 200 "$(enter dev $IN)"; is "sign in outside" 200 "$(enter out $me)"
+T=/root/lab/tty-browser; term() { local h=$1 to=$2; shift 2; COOKIE=$(awk 'NF == 7 { print $6 "=" $7 }' /tmp/jar.$h) PASSWORD=$word AT=$to:$port ip netns exec $h $T "$@"; } # a terminal in the browser of MACHINE at ADDRESS
+ok "a terminal as root over the VPN" "uid=0" term dev $IN root 1 'want:#' 'type:id\r' want:uid=0
+ORIGIN=https://$IN bad "from a page at another port" term dev $IN root 1 'want:#'
+term out $me root 1 'want:#' over:VPN sleep:0 >/tmp/term.out 2>&1 & far=$!
+sleep 2
 ok "closing from outside is refused" "from outside" order out $me /vpn/close '{"door":"admins"}'
 ok "closing from the VPN" '"ok":true' order dev $IN /vpn/close '{"door":"admins"}'; is "the outside is closed" 403 "$(st out -H "$A" https://$me:$port/servers)"
+wait $far && echo "ok   an open terminal outside ends" || no "a terminal outside goes on: $(tail -c 300 /tmp/term.out)"
+bad "a new one outside" term out $me open /servers/1/terminal/open sleep:1; ok "inside it opens" "uid=0" term dev $IN root 1 'want:#' 'type:id\r' want:uid=0
 ok "keeping it from outside is refused" '"vpn"' order out $me /vpn/keep
 sleep 62; is "after a minute it is open again" 200 "$(st out -H "$A" https://$me:$port/servers)"; ok "and says so" "open from everywhere" g vpn
 echo "- only administrators"
