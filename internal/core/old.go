@@ -603,8 +603,8 @@ func onlyFrom(m Move, allow []string) (Move, bool) {
 	return m, (&Rules{Moves: []Move{m}}).Clean() == nil
 }
 
-// done looks at the finished site as the panel will.
-func (s *OldSite) done(t *Taken) {
+// done looks at the finished site as the panel will. front: what is no file goes to index.php.
+func (s *OldSite) done(t *Taken, front bool) {
 	mark := func(note Text) {
 		t.Lines = append(t.Lines, Taking{At: 0, Text: "…", State: left, Note: note})
 	}
@@ -614,8 +614,11 @@ func (s *OldSite) done(t *Taken) {
 		}
 		return min(n, most)
 	}
-	if s.Site.Kind == KindPHP { // what is no file goes to index.php here anyway
-		t.Rules.Moves = slices.DeleteFunc(t.Rules.Moves, func(m Move) bool { return m.Front() })
+	if s.Site.Kind == KindPHP {
+		t.Rules.Moves = slices.DeleteFunc(t.Rules.Moves, func(m Move) bool {
+			front = front || m.Front()
+			return m.Front()
+		})
 	}
 	if len(t.Rules.Moves) > 100 { // long lists of old addresses have a place of their own
 		t.Rules.Moves = slices.DeleteFunc(t.Rules.Moves, func(m Move) bool {
@@ -626,7 +629,11 @@ func (s *OldSite) done(t *Taken) {
 			return ok
 		})
 	}
-	t.Rules.Moves = t.Rules.Moves[:cut(len(t.Rules.Moves), 200, T("A site can have at most 200 rules for addresses. The first ones were taken over.", "Bir sitede en fazla 200 adres kuralı olabilir. Baştakiler aktarıldı."))]
+	t.Rules.Moves = t.Rules.Moves[:cut(len(t.Rules.Moves), 199, T("A site can have at most 200 rules for addresses. The first ones were taken over.", "Bir sitede en fazla 200 adres kuralı olabilir. Baştakiler aktarıldı."))]
+	if front && s.Site.Kind == KindPHP && !s.Site.Rules.Follow {
+		// nginx does it anyway. Apache and LiteSpeed learn it from a .htaccess file, which this site may not have.
+		t.Rules.Moves = append(t.Rules.Moves, Move{Match: "^/", To: "/index.php", If: []Cond{{What: "path", Is: "file", Not: true}, {What: "path", Is: "folder", Not: true}}})
+	}
 	t.Rules.Headers = t.Rules.Headers[:min(len(t.Rules.Headers), 100)]
 	t.Rules.Keep = t.Rules.Keep[:min(len(t.Rules.Keep), 100)]
 	s.Site.Redirects = s.Site.Redirects[:cut(len(s.Site.Redirects), 500, T("A site can have at most 500 redirects. The first ones were taken over.", "Bir sitenin en fazla 500 yönlendirmesi olabilir. Baştakiler aktarıldı."))]

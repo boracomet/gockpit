@@ -235,9 +235,9 @@ stop
 printf '[global]\npid=/tmp/eski-fpm.pid\nerror_log=/tmp/eski-fpm.log\n[www]\nuser=www-data\ngroup=www-data\nlisten=/run/php/php8.3-fpm-eski.sock\nlisten.owner=www-data\npm=ondemand\npm.max_children=5\n' > /tmp/eski-fpm.conf; mkdir -p /run/php; one "old PHP" php-fpm8.3 -y /tmp/eski-fpm.conf -D
 echo '<?php header("X-Uygulama: 1"); if ($_SERVER["REQUEST_URI"] == "/git") { header("Location: /geldi", true, 302); exit; } echo "uygulama ", $_SERVER["REQUEST_METHOD"], " ", $_SERVER["REQUEST_URI"], " ", $_SERVER["HTTP_HOST"], " ", $_SERVER["HTTP_X_REAL_IP"] ?? "";' > /tmp/eski-app.php; php8.3 -S 127.0.0.1:3917 /tmp/eski-app.php >/tmp/eski-app.log 2>&1 & echo $! > /tmp/eski-app.pid
 mkdir -p /tmp/eski-nginx /tmp/eski-log; cp -rL /etc/nginx/. /tmp/eski-nginx/; rm -f /tmp/eski-nginx/conf.d/*.conf; for f in /tmp/eski-nginx/sites-enabled/*; do case $f in *.eski.test) ;; *) rm -f "$f";; esac; done
-sed -i 's/listen \[::\].*//; s/listen 80;/listen 127.0.0.1:8088;/; s/listen 443 ssl;/listen 127.0.0.1:8448 ssl;/' /tmp/eski-nginx/sites-enabled/*
+sed -i 's/listen \[::\].*//; s/listen 80;/listen 127.0.0.1:18088;/; s/listen 443 ssl;/listen 127.0.0.1:18448 ssl;/' /tmp/eski-nginx/sites-enabled/*
 sed -i 's|/etc/nginx/|/tmp/eski-nginx/|g; s|^pid .*|pid /tmp/eski-nginx.pid;|; s|/var/log/nginx/|/tmp/eski-log/|g' /tmp/eski-nginx/nginx.conf; sed -i 's/^http {/http { port_in_redirect off;/' /tmp/eski-nginx/nginx.conf; one "old nginx" nginx -c /tmp/eski-nginx/nginx.conf
-mkdir -p /tmp/eski-apache; cp -r $E/. /tmp/eski-apache/; sed -i "s|/etc/apache2|/tmp/eski-apache|g; s|/var/www|$D/var/www|g; s|\*:80>|*:8082>|; s|^Listen 80|Listen 127.0.0.1:8082|; s|SetHandler server-status|Require all denied|" /tmp/eski-apache/apache2.conf /tmp/eski-apache/ports.conf /tmp/eski-apache/sites-available/*
+mkdir -p /tmp/eski-apache; cp -r $E/. /tmp/eski-apache/; sed -i "s|/etc/apache2|/tmp/eski-apache|g; s|/var/www|$D/var/www|g; s|\*:80>|*:18082>|; s|^Listen 80|Listen 127.0.0.1:18082|; s|SetHandler server-status|Require all denied|" /tmp/eski-apache/apache2.conf /tmp/eski-apache/ports.conf /tmp/eski-apache/sites-available/*
 echo 'PidFile /tmp/eski-apache.pid' >> /tmp/eski-apache/apache2.conf; one "old Apache" env APACHE_RUN_DIR=/tmp/eski-log APACHE_LOG_DIR=/tmp/eski-log apache2 -f /tmp/eski-apache/apache2.conf -k start
 
 g accounts | grep -q $A && one "old account" g accounts remove $A --yes
@@ -254,7 +254,7 @@ ok "a second time is refused" "already" g takeover here
 
 # both NAME NGINX|APACHE ADDRESS [curl options]: the old and the new server say the same
 get() { local a=$1 b=$2; shift 2; curl -sk --http1.1 --path-as-is -m 20 -D /tmp/h -o /tmp/b --connect-to "::127.0.0.1:$a" "$@"; tr -d '\r' < /tmp/h | grep -iE '^(HTTP|location:|content-type:|x-|access-control|www-authenticate:|cache-control:.*max-age)' | sed -E 's/^(HTTP[^ ]* [0-9]+).*/\1/; s/^cache-control:.*(max-age=[0-9]+).*/\1/I; s/; ?charset=.*//I; s/ realm=.*//I; s/^([A-Za-z-]+:)/\L\1/' | sort -u > "$b"; }
-both() { local n=$1 k=$2 u=$3 o p; shift 3; p=443; case $u in http:*) p=80;; esac; case $k-$p in nginx-80) o=8088;; nginx-443) o=8448;; *) o=8082;; esac
+both() { local n=$1 k=$2 u=$3 o p; shift 3; p=443; case $u in http:*) p=80;; esac; case $k-$p in nginx-80) o=18088;; nginx-443) o=18448;; *) o=18082;; esac
 	get $o /tmp/old "$u" "$@"; cp /tmp/b /tmp/b1; get $p /tmp/new "$u" "$@"
 	local miss; miss=$(grep -vixFf /tmp/new /tmp/old)
 	if [ -n "$miss" ]; then no "$n $u: only the old one says $miss, the new one: $(tr '\n' ' ' < /tmp/new)"; elif grep -q ' 200$' /tmp/old && ! cmp -s /tmp/b1 /tmp/b; then no "$n $u: another page: $(head -c 150 /tmp/b1 | tr -d '\0') / $(head -c 150 /tmp/b | tr -d '\0')"; else echo "ok   $n $u: $(head -1 /tmp/old)"; fi; }

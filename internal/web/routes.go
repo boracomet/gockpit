@@ -34,6 +34,7 @@ func (s *Server) routes() {
 	s.takeover()
 	s.cloudflare()
 	s.data()
+	s.scan()
 	s.staff()
 	s.server()
 	s.ai()

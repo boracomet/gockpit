@@ -431,7 +431,7 @@ func (r *oldApacheReader) site(g *oldGroup) {
 	s.Site.ForceHTTPS = g.https || n.t.HTTPS
 	n.t.HTTPS = false
 	r.place(&s, h.root)
-	s.done(&n.t)
+	s.done(&n.t, h.front)
 	s.Lines = r.lines(n.t.Lines, h.own)
 	r.out.Sites = append(r.out.Sites, s)
 }

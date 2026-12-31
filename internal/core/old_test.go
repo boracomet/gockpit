@@ -142,7 +142,7 @@ server {
 func TestOldNginx(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
 		{"WordPress", wordpressNginx,
-			`php blog.example names=www.blog.example main=bare php=8.2 folder=/var/www/blog https=true upload=64 head=Strict-Transport-Security:max-age=31536000 keep=2592000 rules=! ^/eski/(.*)$ /yeni/$1 [R=301,L] ? %F !-f ? %F !-d ! ^/favicon\.ico$ - [R=404,L] ! ^/xmlrpc\.php$ - [F,L] ? %F !-f ? %F !-d ! \.(js|css|png|jpg|gif|ico)$ - [R=404,NC,L] ? %{REMOTE_ADDR} !=203.0.113.7 ? %{REMOTE_ADDR} !^198\.51\.100\. ! ^/wp-login\.php$ - [F,L]`},
+			`php blog.example names=www.blog.example main=bare php=8.2 folder=/var/www/blog https=true upload=64 head=Strict-Transport-Security:max-age=31536000 keep=2592000 rules=! ^/eski/(.*)$ /yeni/$1 [R=301,L] ? %F !-f ? %F !-d ! ^/favicon\.ico$ - [R=404,L] ! ^/xmlrpc\.php$ - [F,L] ? %F !-f ? %F !-d ! \.(js|css|png|jpg|gif|ico)$ - [R=404,NC,L] ? %{REMOTE_ADDR} !=203.0.113.7 ? %{REMOTE_ADDR} !^198\.51\.100\. ! ^/wp-login\.php$ - [F,L] ? %F !-f ? %F !-d ! ^/ /index.php [L]`},
 		{"Laravel", `server {
     listen 80 default_server;
     server_name app.example;
@@ -162,7 +162,7 @@ func TestOldNginx(t *testing.T) {
         fastcgi_hide_header X-Powered-By;
     }
     location ~ /\.(?!well-known).* { deny all; }
-}`, `php app.example php=8.3 folder=/srv/app/current/public upload=25 head=X-Frame-Options:SAMEORIGIN head=X-Powered-By: page=404/index.php rules=? %F !-f ? %F !-d ! ^/robots\.txt$ - [R=404,L]`},
+}`, `php app.example php=8.3 folder=/srv/app/current/public upload=25 head=X-Frame-Options:SAMEORIGIN head=X-Powered-By: page=404/index.php rules=? %F !-f ? %F !-d ! ^/robots\.txt$ - [R=404,L] ? %F !-f ? %F !-d ! ^/ /index.php [L]`},
 		{"program behind it, elsewhere", `
 map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
@@ -281,7 +281,7 @@ func TestOldApache(t *testing.T) {
   FallbackResource /index.php
   php_value upload_max_filesize 32M
  </Directory>
-</VirtualHost>`, `php app.example folder=/srv/app/public upload=32`},
+</VirtualHost>`, `php app.example folder=/srv/app/public upload=32 rules=? %F !-f ? %F !-d ! ^/ /index.php [L]`},
 		{"a program", `<VirtualHost *:80>
  ServerName node.example
  ProxyPreserveHost On

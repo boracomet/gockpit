@@ -488,7 +488,7 @@ func (r *oldBase) groups(servers []*oldServer) []*oldGroup {
 func (r *oldBase) begin(server string, g *oldGroup) OldSite {
 	s := OldSite{Server: server, Site: Site{Kind: KindStatic, Public: "public"}}
 	f, at := r.where(g.main.at)
-	s.At = strings.TrimPrefix(f+":"+strconv.Itoa(at), ":")
+	s.At = f + ":" + strconv.Itoa(at)
 	s.Site.Domain, s.Site.Aliases = oldMain(g.names)
 	switch {
 	case s.Site.Domain != "":
@@ -532,6 +532,7 @@ type oldWalk struct {
 	door  string // the file with the passwords of the whole site
 	php   bool
 	plain bool // PHP runs only for addresses that end in .php
+	front bool // what is no file goes to index.php
 	miss  bool // what is no file is “not found” in the whole site
 	named map[string][]order
 }
@@ -554,7 +555,7 @@ func (r *oldNginxReader) site(g *oldGroup) {
 	s.Site.ForceHTTPS = g.https || n.t.HTTPS
 	n.t.HTTPS = false
 	r.place(&s, w.root)
-	s.done(&n.t)
+	s.done(&n.t, w.front)
 	s.Lines = r.lines(n.t.Lines, w.own)
 	r.out.Sites = append(r.out.Sites, s)
 }
@@ -943,6 +944,7 @@ func (w *oldWalk) common(o order, around []order, p spot) order {
 		last := a[len(a)-1]
 		switch {
 		case w.php && (p.whole() || p.path == "/") && slices.Contains([]string{"/index.php", "/index.php?$args", "/index.php?$query_string", "/index.php$is_args$args", "/index.php$is_args$query_string"}, last):
+			w.front = true
 			w.n.say(o, already, T("What is no file goes to index.php anyway.", "Dosya olmayan her adres zaten index.php'ye gider."))
 		case w.php && (p.whole() || p.path == "/" && !p.exact) && last == "=404" && w.plain:
 			w.miss = true

@@ -117,3 +117,19 @@ func TestOldDisk(t *testing.T) {
 		t.Errorf("%+v", o)
 	}
 }
+
+// What is no file goes to index.php: nginx does it by itself, the others are told.
+func TestFrontRule(t *testing.T) {
+	last := core.Move{Match: "^/", To: "/index.php", If: []core.Cond{{What: "path", Is: "file", Not: true}, {What: "path", Is: "folder", Not: true}}}
+	s := &core.Site{ID: 7, Kind: core.KindPHP, Web: "nginx", Rules: core.Rules{Moves: []core.Move{{Match: "^/a$", To: "/b", Code: 301}, last}}}
+	w := rulesOf(s)
+	if strings.Contains(w.N.Inside, "/index.php") || !strings.Contains(w.N.Inside, "/b") {
+		t.Errorf("nginx: %s", w.N.Inside)
+	}
+	if !strings.Contains(w.Apache, "/index.php") {
+		t.Errorf("Apache: %s", w.Apache)
+	}
+	if len(s.Rules.Moves) != 2 {
+		t.Error("the site itself has changed")
+	}
+}
