@@ -12,11 +12,29 @@ install() {
 		[logging]
 		level = warning
 	END
+	# The web servers of the panel show no address that begins with a dot, and the page of Radicale has one.
+	cat >web.py <<-END
+		import os
+
+		os.environ.setdefault("RADICALE_CONFIG", "radicale.conf")
+		from radicale import application as radicale
+
+
+		def application(environ, start_response):
+		    path = environ.get("PATH_INFO", "")
+		    if path == "/web" or path.startswith("/web/"):
+		        environ["PATH_INFO"] = "/." + path[1:]
+
+		    def start(status, headers, *more):
+		        return start_response(status, [(k, v.replace("/.web", "/web", 1) if k == "Location" else v) for k, v in headers], *more)
+
+		    return radicale(environ, start)
+	END
 	password
 }
 add() {
 	cd "$S"
-	quiet pip install --disable-pip-version-check -q "radicale[bcrypt]==$VERSION"
+	quiet pip install --disable-pip-version-check -q "radicale[bcrypt]==$VERSION" gunicorn
 	mkdir -p collections
 }
 password() {

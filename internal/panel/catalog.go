@@ -123,7 +123,7 @@ var Catalog = []App{
 		Note: core.T("A light writing program for articles and journals.", "Yazı ve dergiler için hafif bir yazı programı.")},
 	{Name: "serendipity", Title: "Serendipity", Group: "site", Kind: core.KindPHP, Home: "https://docs.s9y.org", DB: "mariadb", From: "8.2", Login: true, Folder: true, Door: "/serendipity_admin.php", from: github("s9y/Serendipity", `serendipity-{v}\.zip`),
 		Note: core.T("A blog with many plugins that installs itself quickly.", "Çok eklentili, hızlı kurulan bir blog.")},
-	{Name: "ghost", Title: "Ghost", Group: "site", Kind: core.KindNode, Home: "https://ghost.org", DB: "mariadb", From: "22", To: "24", Memory: 512, Login: true, Mail: true, Door: "/ghost/", from: npm("ghost"), start: "NODE_ENV=production node node_modules/ghost/index.js",
+	{Name: "ghost", Title: "Ghost", Group: "site", Kind: core.KindNode, Home: "https://ghost.org", DB: "mariadb", From: "22", To: "24", Memory: 512, Login: true, Mail: true, Door: "/ghost/", from: npm("ghost"), start: "NODE_ENV=production node current/index.js",
 		Note: core.T("Writing with newsletters and paying readers.", "Bülten ve ücretli okuyucu özellikli yazı sitesi.")},
 	{Name: "writefreely", Title: "WriteFreely", Group: "site", Kind: core.KindOther, Home: "https://writefreely.org", Login: true, Door: "/login", from: github("writefreely/writefreely", `writefreely_{v}_linux_{arch}\.tar\.gz`), arch: true, start: "./app/writefreely -c config.ini serve",
 		Note: core.T("A quiet place to write, without anything around the text.", "Metnin çevresinde hiçbir şey olmayan, sakin bir yazı yeri.")},
@@ -230,7 +230,7 @@ var Catalog = []App{
 		Note: core.T("A single small page for MariaDB and PostgreSQL.", "MariaDB ve PostgreSQL için tek, küçük bir sayfa.")},
 	{Name: "gitea", Title: "Gitea", Group: "tool", Kind: core.KindOther, Home: "https://about.gitea.com", DB: "file mariadb postgresql", Memory: 256, Login: true, Door: "/user/login", from: github("go-gitea/gitea", `gitea-{v}-linux-{arch}\.xz`), arch: true, start: "./app/program web --config app.ini",
 		Note: core.T("Your own GitHub for the code of your team.", "Ekibinizin kodu için kendi GitHub'ınız.")},
-	{Name: "radicale", Title: "Radicale", Group: "tool", Kind: core.KindPython, Home: "https://radicale.org", From: "3.10", Login: true, from: pypi("radicale"), start: "python -m radicale --config radicale.conf --server-hosts 127.0.0.1:$PORT",
+	{Name: "radicale", Title: "Radicale", Group: "tool", Kind: core.KindPython, Home: "https://radicale.org", From: "3.10", Login: true, Door: "/web/", from: pypi("radicale"), start: "gunicorn --bind 127.0.0.1:$PORT --workers 1 --threads 8 web:application",
 		Note: core.T("Calendars and address books for phone and computer.", "Telefon ve bilgisayar için takvim ve adres defteri.")},
 	{Name: "jupyterlab", Title: "JupyterLab", Group: "tool", Kind: core.KindPython, Home: "https://jupyter.org", From: "3.10", Memory: 512, Login: true, from: pypi("jupyterlab"), start: "jupyter lab --config jupyter.py --port $PORT",
 		Note: core.T("Python in the browser, for data and lessons.", "Veri ve dersler için tarayıcıda Python.")},
@@ -282,5 +282,5 @@ func (a *App) own() string {
 
 func (a *App) source() string {
 	head, _ := scripts.ReadFile("apps/_head.sh")
-	return string(head) + "MAILER='/usr/local/bin/" + brand.Bin + " sendmail'\nPACKAGE=" + a.Name + "\nSTART=" + map[bool]string{true: "wagtail", false: "django-admin"}[a.Name == "wagtail"] + "\n" + a.own()
+	return string(head) + "MAILER='/usr/local/bin/" + brand.Bin + " sendmail'\nPACKAGE=" + a.Name + "\n" + a.own()
 }

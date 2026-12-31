@@ -16,6 +16,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/pictures"
 )
 
 // Programs people install into their sites. The engine does not know them: it runs what the panel sends as the customer,
@@ -76,7 +77,7 @@ func (a *AppAt) site() (core.Site, error) {
 func (a *AppAt) not() (tar, find string) {
 	out := []string{}
 	if a.Dir == "." {
-		out = append(out, ".home")
+		out = append(out, ".home", pictures.Folder)
 	}
 	for _, d := range a.Skip {
 		if a.Dir == "." {
@@ -322,6 +323,7 @@ func (e *Engine) apps() {
 		Input  string
 		Fresh  bool // take the first page away
 		Loud   bool // what it says goes into the log
+		Still  bool // the program stands still meanwhile, and who asks starts it again
 	}, log func(string)) (any, error) {
 		s, err := siteByID(in.ID)
 		if err != nil {
@@ -335,11 +337,21 @@ func (e *Engine) apps() {
 				return nil, err
 			}
 		}
-		if in.Loud {
-			return "", runAs(ctx, &s, in.Script, strings.NewReader(in.Input), nil, log)
+		again := func() error { return nil }
+		if in.Still {
+			if again, err = e.still(ctx, &s, log); err != nil {
+				return nil, err
+			}
 		}
 		b := &cut{left: maxSaid}
-		err = runAs(ctx, &s, in.Script, strings.NewReader(in.Input), b, log)
+		if in.Loud {
+			err = runAs(ctx, &s, in.Script, strings.NewReader(in.Input), nil, log)
+		} else {
+			err = runAs(ctx, &s, in.Script, strings.NewReader(in.Input), b, log)
+		}
+		if err != nil {
+			err = errors.Join(err, again())
+		}
 		return strings.ToValidUTF8(b.String(), "\uFFFD"), err
 	})
 	// Some programs want a certain age of the database.

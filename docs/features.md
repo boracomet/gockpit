@@ -5,7 +5,10 @@ The letters say who has it; they rest on public documentation, not on a test of 
 
 ## Ready
 
-- Sites: PHP 5.6 to 8.6 with ionCube, Node.js, Python, Go, Ruby, Java, static files, reverse proxy; 13 programs to install, WordPress first
+- Sites: PHP 5.6 to 8.6 with ionCube, Node.js, Python, Go, Ruby, Java, static files, reverse proxy
+- Gockpit Apps: @N@ free programs with one click, from blogs, shops and forums to files, statistics and support, into a new site, an existing one or a folder of it. What comes from the maker is checked against the sum or signature the maker publishes; those made of parts from npm, PyPI or Composer are checked by these tools in their own way, and the page of the program says so. All were installed and opened on Debian 12 with an ARM processor (Gitea on Debian 13); the files for Intel and AMD processors were not tried
+- Every installed program with its version, whether a newer one is out, and its size: update (a backup first, and back by itself when the site does not answer afterwards), updates by themselves at night (off, small ones, all), backup, restore, removal with files and database. New password, a copy at another address and sign-in with one click where the program allows it, which its page says; sign-in is there for WordPress and Drupal
+- WordPress care: test copy and back to the live site, plugins and themes, maintenance and debug mode, a check of the usual weak points with a button that repairs them, and WordPress installations that were there already are found and taken over
 - nginx, Apache, OpenLiteSpeed, LiteSpeed Enterprise (not tested, it needs a licence); one alone, or a different one for each site
 - Certificates from Let's Encrypt, wildcards, own certificates; own names, aliases, redirects, suspend page
 - Redirects for a page, a folder or a whole name, one main address, password for a site or a folder, hotlink protection, own error pages, robots, free PHP settings and extensions per site
@@ -51,7 +54,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Shared webmail, mail program set-up, certificate per mail domain, spam lists, queue, tracking, limits, relay | C P Y | mail branch |
 | Mailing lists, calendars and contacts | C P | mail branch |
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
-| WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
 | Terminal in the browser | C P | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
