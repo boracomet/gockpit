@@ -178,8 +178,12 @@ func (p *Panel) OldTake(ctx context.Context, u *User, in OldTake) (int64, error)
 	if len(all) == 0 {
 		return 0, core.Bad("sites", core.T("Choose at least one site.", "En az bir site seçin."))
 	}
-	have, err := p.programs(ctx, t.Server)
+	c, err := p.Engine(ctx, t.Server)
 	if err != nil {
+		return 0, err
+	}
+	var have []engine.Software
+	if err := c.Call(ctx, "software.list", struct{}{}, &have, nil); err != nil {
 		return 0, err
 	}
 	p.Audit(ctx, u, "takeover", strings.Join(in.Sites, ", "))
@@ -204,13 +208,8 @@ func (p *Panel) OldTake(ctx context.Context, u *User, in OldTake) (int64, error)
 
 func (p *Panel) takeOne(ctx context.Context, u *User, user int64, s *core.OldSite, files bool, have []engine.Software, log func(string)) error {
 	in := NewSite{User: user, Domain: s.Site.Domain, Kind: s.Site.Kind, Proxy: s.Site.Proxy, old: s, copy: files && (s.Copy != "" || len(s.Beside) > 0)}
-	switch s.Site.Kind {
-	case core.KindPHP, core.KindNode, core.KindPython:
-		in.Version = versionNear(have, string(s.Site.Kind), s.Site.PHP.Version)
-		if in.Version == "" {
-			return core.Conflict(core.T("The program for this site is not available on this server.", "Bu sitenin programı bu sunucuda bulunmuyor."))
-		}
-		if v := s.Site.PHP.Version; v != "" && v != in.Version {
+	if v := s.Site.PHP.Version; s.Site.Kind == core.KindPHP && v != "" {
+		if in.Version = versionNear(have, v); in.Version != "" && in.Version != v {
 			log(core.Tf("PHP %s is not available here. The site gets %s.", "PHP %s burada yok. Site %s ile çalışacak.", v, in.Version).In(u.Locale))
 		}
 	}
@@ -221,50 +220,21 @@ func (p *Panel) takeOne(ctx context.Context, u *User, user int64, s *core.OldSit
 	return work(ctx, log)
 }
 
-// programs are the versions of PHP, Node.js and Python a server has or can install.
-func (p *Panel) programs(ctx context.Context, server int64) ([]engine.Software, error) {
-	c, err := p.Engine(ctx, server)
-	if err != nil {
-		return nil, err
-	}
-	var out []engine.Software
-	err = c.Call(ctx, "software.list", struct{}{}, &out, nil)
-	return slices.DeleteFunc(out, func(s engine.Software) bool { return s.Missing }), err
-}
-
-// versionNear chooses the version a site had, or the next newer one. Without a wish it is the newest one that is there.
-func versionNear(have []engine.Software, group, want string) string {
+// versionNear chooses the version of PHP a site had, or the next newer one there is.
+func versionNear(have []engine.Software, want string) string {
 	key := func(v string) int {
 		a, b, _ := strings.Cut(v, ".")
 		x, _ := strconv.Atoi(a)
 		y, _ := strconv.Atoi(b)
 		return x*1000 + y
 	}
-	var all, there []string
+	best := ""
 	for _, s := range have {
-		if v, ok := strings.CutPrefix(s.Name, group+"-"); ok && s.Group == group && core.VersionNumber(v) == nil {
-			all = append(all, v)
-			if s.Installed {
-				there = append(there, v)
-			}
+		if v, ok := strings.CutPrefix(s.Name, "php-"); ok && s.Group == "php" && !s.Missing && key(v) >= key(want) && (best == "" || key(v) < key(best)) {
+			best = v
 		}
 	}
-	slices.SortFunc(all, func(a, b string) int { return key(a) - key(b) })
-	slices.SortFunc(there, func(a, b string) int { return key(a) - key(b) })
-	if want != "" {
-		for _, v := range all {
-			if key(v) >= key(want) {
-				return v
-			}
-		}
-	}
-	if len(there) > 0 {
-		return there[len(there)-1]
-	}
-	if len(all) > 0 {
-		return all[len(all)-1]
-	}
-	return ""
+	return best
 }
 
 // copyOld brings the files of a site from their old folder on the same server, and reads its .htaccess file afterwards.

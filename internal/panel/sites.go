@@ -106,6 +106,21 @@ type Made struct {
 	name     string
 }
 
+// usual is the version a site gets when nobody chose one: the newest that is installed and still looked after.
+func (p *Panel) usual(ctx context.Context, server int64, kind core.Kind) string {
+	best := map[core.Kind]string{core.KindPHP: "8.4", core.KindNode: "24", core.KindPython: "3.13"}[kind]
+	var list []engine.Software
+	if c, err := p.Engine(ctx, server); best == "" || err != nil || c.Call(ctx, "software.list", struct{}{}, &list, nil) != nil {
+		return best
+	}
+	for _, x := range list { // the newest comes first
+		if v, ok := strings.CutPrefix(x.Name, string(kind)+"-"); ok && x.Installed && !x.Old {
+			return v
+		}
+	}
+	return best
+}
+
 func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (Made, error) {
 	m, work, err := p.newSite(ctx, u, in)
 	if err != nil {
@@ -142,6 +157,9 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 				return m, nil, err
 			}
 		}
+	}
+	if in.Version == "" {
+		in.Version = p.usual(ctx, t.Server, s.Kind)
 	}
 	switch {
 	case s.Kind == core.KindPHP:

@@ -38,6 +38,7 @@ func (s *Server) routes() {
 	s.server()
 	s.ai()
 	s.mcp()
+	s.api()
 }
 
 // Signing in, the own account and the first page
@@ -1365,6 +1366,16 @@ func (s *Server) server() {
 				return nil, err
 			}
 			return said("Saved.", "Kaydedildi."), r.P.AutoUpdates(ctx, r.U, r.id(), in.On)
+		case "self":
+			return said("The new version is being installed. The panel is away for a few seconds, the websites keep running.", "Yeni sürüm kuruluyor. Panel birkaç saniye kapalı kalır, web siteleri çalışmaya devam eder."), r.P.UpdateSelf(ctx, r.U, r.id())
+		case "selfauto":
+			var in struct {
+				On bool `json:"on"`
+			}
+			if err := r.read(&in); err != nil {
+				return nil, err
+			}
+			return said("Saved.", "Kaydedildi."), r.P.AutoSelf(ctx, r.U, r.id(), in.On)
 		}
 		return nil, core.ErrNotFound
 	})
