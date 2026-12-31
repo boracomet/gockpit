@@ -273,6 +273,12 @@ func TestAddressLife(t *testing.T) {
 	if orders != 1 {
 		t.Error("a fresh certificate is renewed")
 	}
+	if _, err := p.CheckAddress(ctx, ege, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if y := state(); orders != 1 || y.CertUntil != x.CertUntil || y.CertError != nil {
+		t.Errorf("the button orders another certificate: %d %+v", orders, y)
+	}
 
 	// Near the end it is renewed, and when that fails the old one stays
 	refuse = true
@@ -312,6 +318,35 @@ func TestAddressLife(t *testing.T) {
 	}
 	if p.GoogleOn(ctx, a.ID) {
 		t.Error("the settings for Google stay")
+	}
+}
+
+// An address that goes away while its certificate is on the way leaves nothing behind.
+func TestAddressGoneMeanwhile(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	boss, ege := who(t, "bora@panel.example"), who(t, "ege@ajans.example")
+	id := make(chan int64, 1)
+	p.Pretend(func(string) bool { return true }, func(names []string) (string, string, error) {
+		if names[0] == "kurz.ege.com.tr" {
+			if err := p.RemoveAddress(ctx, boss, <-id); err != nil {
+				t.Error(err)
+			}
+		}
+		c, k := pair(t, names)
+		return c, k, nil
+	})
+	a, _, err := p.AddAddress(ctx, boss, ege.ID, "kurz.ege.com.tr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(here.Engine.Calls("site.apply"))
+	id <- a.ID
+	p.Wait(10 * time.Second)
+	if n := len(here.Engine.Calls("site.apply")) - before; n != 0 {
+		t.Error("the door of an address that is gone was opened")
+	}
+	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", a.Name+".key")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("its key stays")
 	}
 }
 

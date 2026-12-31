@@ -275,14 +275,16 @@ func (p *Panel) RemoveAddress(ctx context.Context, u *User, id int64) error {
 }
 
 func (p *Panel) dropAddress(ctx context.Context, a Address) error {
+	defer p.lock(1)() // a certificate may be on its way, see openDoor
+	if err := p.DB.QueryRowContext(ctx, `SELECT door FROM addresses WHERE id = ?`, a.ID).Scan(&a.door); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	if a.door != "" {
 		c, err := p.Engine(ctx, 1)
 		if err != nil {
 			return err
 		}
-		unlock := p.lock(1)
 		err = c.Call(ctx, "site.remove", map[string]any{"id": core.Doors + a.ID, "files": true}, nil, nil)
-		unlock()
 		if err != nil && core.AsError(err).Code != "not_found" {
 			return err
 		}
@@ -307,7 +309,8 @@ func (p *Panel) dropAddress(ctx context.Context, a Address) error {
 // certFile is where the certificate of an address lies, without its ending. The web part of the panel looks there.
 func (p *Panel) certFile(name string) string { return filepath.Join(p.Dir, "addresses", name) }
 
-// certifyAddress gets a certificate for an address and opens its door.
+// certifyAddress gets a certificate for an address and opens its door. A certificate that is good for a while is kept:
+// there are only a few for each name in a week.
 func (p *Panel) certifyAddress(ctx context.Context, a Address) (err error) {
 	defer func() {
 		err = readableACME(err)
@@ -320,28 +323,26 @@ func (p *Panel) certifyAddress(ctx context.Context, a Address) (err error) {
 	if err := p.leadsHere(ctx, a.Name); err != nil {
 		return err
 	}
-	cert, key, err := p.orderCert(ctx, 1, []string{a.Name}, func(string) {})
-	if err != nil {
-		return err
-	}
-	until, err := expiry(cert)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Join(p.Dir, "addresses"), 0o700); err != nil {
-		return err
-	}
-	at := p.certFile(a.Name)
-	if err := errors.Join(putFile(at+".key", key), putFile(at+".crt", cert)); err != nil {
-		return err
-	}
-	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET cert_until = ? WHERE id = ?`, until.Unix(), a.ID); err != nil {
-		return err
+	cert, key := p.addressCert(a)
+	if cert == "" {
+		if cert, key, err = p.orderCert(ctx, 1, []string{a.Name}, func(string) {}); err != nil {
+			return err
+		}
 	}
 	return p.openDoor(ctx, a, cert, key)
 }
 
-// openDoor sends whoever opens https://name/ on to the port of the panel. The door is an ordinary site that consists of
+// addressCert is what an address has already, "" when it is time for a new one.
+func (p *Panel) addressCert(a Address) (cert, key string) {
+	c, err := os.ReadFile(p.certFile(a.Name) + ".crt")
+	k, bad := os.ReadFile(p.certFile(a.Name) + ".key")
+	if until, old := expiry(string(c)); err != nil || bad != nil || old != nil || until.Unix() < p.now()+30*86400 {
+		return "", ""
+	}
+	return string(c), string(k)
+}
+
+// openDoor puts the certificate in its place and sends whoever opens https://name/ on to the port of the panel. The door is an ordinary site that consists of
 // one redirect, in the account of the first administrator: that works the same way with every web server.
 func (p *Panel) openDoor(ctx context.Context, a Address, cert, key string) error {
 	root, err := p.Root(ctx)
@@ -356,7 +357,23 @@ func (p *Panel) openDoor(ctx context.Context, a Address, cert, key string) error
 	if err := s.Clean(); err != nil {
 		return err
 	}
+	until, err := expiry(cert)
+	if err != nil {
+		return err
+	}
 	defer p.lock(1)()
+	if _, err := p.Address(ctx, root, a.ID); err != nil { // it was taken away in the meantime
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(p.Dir, "addresses"), 0o700); err != nil {
+		return err
+	}
+	if err := errors.Join(putFile(p.certFile(a.Name)+".key", key), putFile(p.certFile(a.Name)+".crt", cert)); err != nil {
+		return err
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET cert_until = ? WHERE id = ?`, until.Unix(), a.ID); err != nil {
+		return err
+	}
 	if !root.ready {
 		if _, err := p.DB.ExecContext(ctx, `UPDATE users SET ready = 1 WHERE id = ?`, root.ID); err != nil {
 			return err
@@ -365,10 +382,10 @@ func (p *Panel) openDoor(ctx context.Context, a Address, cert, key string) error
 	if err := p.applyAccount(ctx, root.ID, ""); err != nil {
 		return err
 	}
-	if err := c.Call(ctx, "site.apply", s, nil, nil); err != nil {
+	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET door = ? WHERE id = ?`, root.Account, a.ID); err != nil {
 		return err
 	}
-	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET door = ? WHERE id = ?`, root.Account, a.ID); err != nil {
+	if err := c.Call(ctx, "site.apply", s, nil, nil); err != nil {
 		return err
 	}
 	return c.Call(ctx, "cert.put", map[string]any{"id": s.ID, "cert": cert, "key": key}, nil, nil)
@@ -496,33 +513,10 @@ func (p *Panel) renewAddresses(ctx context.Context) {
 		if a.tried > now-wait {
 			continue
 		}
-		if a.CertUntil > now+30*86400 { // the certificate is fine and only the door is missing
-			err = p.reopen(ctx, a)
-		} else {
-			err = p.certifyAddress(ctx, a)
-		}
-		if err != nil {
+		if err := p.certifyAddress(ctx, a); err != nil {
 			slog.Info("an address is not ready yet", "name", a.Name, "why", err)
 		}
 	}
-}
-
-func (p *Panel) reopen(ctx context.Context, a Address) error {
-	key, err := os.ReadFile(p.certFile(a.Name) + ".key")
-	if err != nil {
-		return p.certifyAddress(ctx, a)
-	}
-	cert, err := os.ReadFile(p.certFile(a.Name) + ".crt")
-	if err != nil {
-		return p.certifyAddress(ctx, a)
-	}
-	err = p.openDoor(ctx, a, string(cert), string(key))
-	bad := ""
-	if err != nil {
-		bad = encodeText(core.AsError(err).Msg)
-	}
-	_, _ = p.DB.ExecContext(ctx, `UPDATE addresses SET cert_try = ?, cert_error = ? WHERE id = ?`, p.now(), bad, a.ID)
-	return err
 }
 
 // PanelOf is the address and the name of the panel somebody knows: customers of a reseller with a working address know that
