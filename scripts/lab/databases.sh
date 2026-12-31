@@ -48,6 +48,8 @@ ok my-import "" g databases import ali_magaza /root/m.gz; ok my-again kiraz q al
 ok mongo-import "" g databases import ali_sepet /root/d.gz; ok mongo-again kiraz q ali_sepet "db.t.findOne()"
 ok mongo-moved "" g databases import veli_defter /root/d.gz; ok mongo-there kiraz q veli_defter "db.t.findOne()"; bad mongo-replaced grep nar <(q veli_defter "db.t.find()")
 echo "use mysql; select * from user;" > /root/evil.sql; bad my-evil g databases import ali_magaza /root/evil.sql
+printf '\\! touch /tmp/started\nselect 1;\n' > /root/evil.sql; rm -f /tmp/started # a file may hold a command for the program that reads it
+for d in ali_magaza ali_dene; do bad "shell-$d" g databases import $d /root/evil.sql; done; bad shell-started test -e /tmp/started
 ok own-backup Done. g backup php.lab.test; K=$(ls -d /var/backups/gockpit/ali/*/2* | while read b; do ls "$b" | grep -q "mysql-ali_magaza" && basename "$b"; done | tail -1); [ -n "$K" ] || no "MySQL is not in the backup"
 q ali_magaza "update t set b='bozuk'" >/dev/null; q ali_sepet "db.t.updateMany({}, {\$set: {b: 'bozuk'}})" >/dev/null
 ok own-restore Done. g restore php.lab.test "$K" --yes --databases; ok my-restored kiraz q ali_magaza "select * from v"; ok mongo-restored kiraz q ali_sepet "db.t.findOne()"

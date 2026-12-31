@@ -174,7 +174,7 @@ func mongoArgs(s string) (args []any, rest string, ok bool) {
 var (
 	reWord  = regexp.MustCompile(`^[A-Za-z_$][\w$]*`)
 	reNamed = regexp.MustCompile(`^(?:new )?(ObjectId|ISODate|Date|NumberLong|NumberInt|NumberDecimal|UUID)\(\s*("[^"\\]*"|'[^'\\]*'|-?\d+)\s*\)`)
-	reKey   = regexp.MustCompile(`^\s*:`)
+	reColon = regexp.MustCompile(`^\s*:`)
 	reNum   = regexp.MustCompile(`^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?`)
 )
 
@@ -241,7 +241,7 @@ func mongoJSON(s string) (string, int) {
 				continue
 			}
 			i += len(w)
-			if reKey.MatchString(s[i:]) {
+			if reColon.MatchString(s[i:]) {
 				w = `"` + w + `"`
 			} else if w != "true" && w != "false" && w != "null" {
 				return "", -1

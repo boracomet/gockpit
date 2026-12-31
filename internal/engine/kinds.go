@@ -179,7 +179,8 @@ func (k sqlKind) load(ctx context.Context, d Database, v visitor, uid, gid int, 
 	pr, pw := io.Pipe()
 	go func() { pw.CloseWithError(withoutDefiner(pw, r, k.title == "MySQL")) }()
 	defer pr.Close()
-	return cmd{name: "setpriv", args: asCustomer(uid, gid, k.client, "--no-defaults", "--user="+v.name, "--socket="+k.socket, d.Name), env: []string{"MYSQL_PWD=" + v.password, "HOME=/nonexistent"}, in: pr, dir: "/"}.run(ctx)
+	// In binary mode only the server reads the lines: "\!" would start a program here.
+	return cmd{name: "setpriv", args: asCustomer(uid, gid, k.client, "--no-defaults", "--binary-mode", "--user="+v.name, "--socket="+k.socket, d.Name), env: []string{"MYSQL_PWD=" + v.password, "HOME=/nonexistent"}, in: pr, dir: "/"}.run(ctx)
 }
 
 func (k sqlKind) query(ctx context.Context, d Database, v visitor, q string) ([]Result, error) {
