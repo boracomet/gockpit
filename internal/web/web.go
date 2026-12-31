@@ -181,6 +181,7 @@ func (s *Server) who(c *gin.Context) (*panel.User, error) {
 			u.Locale = l // the person at the terminal reads the answer
 		}
 		u.Root = true
+		u.ReadOnly = c.GetHeader("X-Look") != ""
 		return &u, nil
 	}
 	if t, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer "); ok {
@@ -273,6 +274,9 @@ func (s *Server) do(role, path string, f func(r *req) (*Done, error)) {
 		d, err := f(r)
 		if err != nil {
 			return err
+		}
+		if d == nil { // it wrote a page itself
+			return nil
 		}
 		d.OK, d.Message = true, d.msg.In(r.U.Locale)
 		if wantsJSON(r.Context) {

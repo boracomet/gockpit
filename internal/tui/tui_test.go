@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -108,8 +109,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Zamanlama", "defne@kahve.example", "IOPS", "panel.ajans.example", "panel.lab", "●", "PHP 8.4", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "Schedule", "reseller", "50 MB/s", "not ready", "Servers", "Services", "installed", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "defne@kahve.example", "IOPS", "panel.ajans.example", "panel.lab", "●", "PHP 8.4", "Yapay zekâ", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "reseller", "50 MB/s", "not ready", "Servers", "Services", "installed", "AI assistant", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -189,7 +190,7 @@ func TestLogOfWork(t *testing.T) {
 
 func TestSignIn(t *testing.T) {
 	s := open(t, "en")
-	s.press("8")
+	s.press("9")
 	s.wants("panel.ajans.example", "not ready", "everybody")
 	s.press("n")
 	s.wants("New address for a reseller", "Who needs a second step")
@@ -209,4 +210,27 @@ func TestSignIn(t *testing.T) {
 	s.wants("Client ID", "Client secret")
 	s.press("1", "enter", "s", "enter")
 	s.wants("•", "A client ID ends in")
+}
+
+func TestCloudflare(t *testing.T) {
+	c := api.New("en")
+	if _, err := c.Post(t.Context(), "/cloudflare", map[string]string{"token": cftest.Token}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = c.Post(context.Background(), "/cloudflare/remove", nil) })
+	s := open(t, "en")
+	s.press("5")
+	s.wants("kahve.example", "flexible", "not encrypted", "straight")
+	s.press("enter")
+	s.wants("New record", "Attack mode on or off")
+	s.press("down", "enter")
+	s.wants("Encryption to this server", "Flexible")
+	for range 2 {
+		s.press("left")
+	}
+	s.wants("Full (strict)")
+	s.press("enter")
+	s.until(func() bool {
+		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
+	})
 }

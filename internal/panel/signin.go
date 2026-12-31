@@ -61,6 +61,9 @@ func (p *Panel) ResellerOf(ctx context.Context, u *User, id int64) (User, error)
 
 // LetAdd lets a reseller give the panel names of their own, or takes that away. Names they have stay.
 func (p *Panel) LetAdd(ctx context.Context, u *User, id int64, on bool) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	r, err := p.ResellerOf(ctx, u, id)
 	if err != nil {
 		return err
@@ -80,6 +83,9 @@ func onOff(on bool) string {
 }
 
 func (p *Panel) SetBrand(ctx context.Context, u *User, id int64, name string) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	r, err := p.ResellerOf(ctx, u, id)
 	if err != nil {
 		return err
@@ -101,6 +107,9 @@ const (
 // SetLogo keeps a picture for the pages of a reseller. It is read and then written again by us, so that nothing but the
 // picture itself reaches anybody.
 func (p *Panel) SetLogo(ctx context.Context, u *User, id int64, raw []byte) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	r, err := p.ResellerOf(ctx, u, id)
 	if err != nil {
 		return err
@@ -142,6 +151,9 @@ func (p *Panel) SetLogo(ctx context.Context, u *User, id int64, raw []byte) erro
 }
 
 func (p *Panel) DropLogo(ctx context.Context, u *User, id int64) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	r, err := p.ResellerOf(ctx, u, id)
 	if err != nil {
 		return err
@@ -175,6 +187,9 @@ func (p *Panel) Duty(ctx context.Context) string { return p.Setting(ctx, "second
 
 // SetDuty is for administrators, for the whole panel.
 func (p *Panel) SetDuty(ctx context.Context, u *User, who string) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	if u.Role != Admin {
 		return core.ErrDenied
 	}
@@ -187,6 +202,9 @@ func (p *Panel) SetDuty(ctx context.Context, u *User, who string) error {
 
 // SetCustomerDuty is for resellers, for their own customers.
 func (p *Panel) SetCustomerDuty(ctx context.Context, u *User, id int64, on bool) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	r, err := p.ResellerOf(ctx, u, id)
 	if err != nil {
 		return err
@@ -216,6 +234,9 @@ func (p *Panel) Owes(ctx context.Context, u *User) bool {
 
 // DropSecond helps somebody who lost their phone and their codes. Whoever may do it can also give them a new password.
 func (p *Panel) DropSecond(ctx context.Context, u *User, id int64) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	t, err := p.Person(ctx, u, id)
 	if err != nil {
 		return err
@@ -365,6 +386,9 @@ func (p *Panel) mayPlace(ctx context.Context, u *User, place int64) error {
 }
 
 func (p *Panel) SetGoogle(ctx context.Context, u *User, place int64, client, secret string, byMail bool) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	if err := p.mayPlace(ctx, u, place); err != nil {
 		return err
 	}
@@ -398,6 +422,9 @@ func (p *Panel) placeName(ctx context.Context, place int64) string {
 
 // StopGoogle switches the button off. Who connected an account stays connected, for the day it comes back.
 func (p *Panel) StopGoogle(ctx context.Context, u *User, place int64) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	if err := p.mayPlace(ctx, u, place); err != nil {
 		return err
 	}

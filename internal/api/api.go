@@ -4,6 +4,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -167,4 +168,40 @@ func (c *Client) Wait(ctx context.Context, most time.Duration) error {
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+}
+
+// Speak passes one message of an AI program on to the panel, in the Model Context Protocol. What comes back is empty when
+// the message wants no answer. With look the program may only read.
+func (c *Client) Speak(ctx context.Context, msg []byte, look bool) ([]byte, error) {
+	var in struct {
+		Method string `json:"method"`
+		Params struct {
+			Name string                     `json:"name"`
+			Meta map[string]json.RawMessage `json:"_meta"`
+		} `json:"params"`
+	}
+	_ = json.Unmarshal(msg, &in) // the panel says what is wrong with it
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://panel/mcp", bytes.NewReader(msg))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var version string
+	if json.Unmarshal(in.Params.Meta["io.modelcontextprotocol/protocolVersion"], &version) == nil && version != "" {
+		req.Header.Set("MCP-Protocol-Version", version)
+		req.Header.Set("Mcp-Method", in.Method)
+		req.Header.Set("Mcp-Name", "=?base64?"+base64.StdEncoding.EncodeToString([]byte(in.Params.Name))+"?=")
+	}
+	if c.As != 0 {
+		req.Header.Set("X-As", strconv.FormatInt(c.As, 10))
+	}
+	if look {
+		req.Header.Set("X-Look", "1")
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, ErrAway.With(err)
+	}
+	defer res.Body.Close()
+	return io.ReadAll(res.Body)
 }

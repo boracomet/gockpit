@@ -2,6 +2,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"database/sql"
@@ -11,12 +12,14 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/auth"
+	"github.com/boracomet/gockpit/internal/cloudflare"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/secret"
@@ -39,7 +42,10 @@ type Panel struct {
 	life    context.Context
 	post    chan struct{} // a letter waits
 	away    map[int64]int // answers a server did not give
+	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
+	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
 	Port    int           // where the panel answers
+	API     string        // where the API of Cloudflare answers
 	Now     func() time.Time
 
 	Scheme    string // https; only the preview on somebody's own computer has http
@@ -48,7 +54,7 @@ type Panel struct {
 	questions map[string]question // about passkeys, see askNew
 	pictures  sync.Mutex
 	reach     func(ctx context.Context, c *wire.Client, names []string) (yes, no []string, err error)
-	orderCert func(ctx context.Context, server int64, names []string, log func(string)) (cert, key string, err error)
+	orderCert func(ctx context.Context, user, server int64, names []string, log func(string)) (cert, key string, err error)
 }
 
 func Open(ctx context.Context, dir string) (*Panel, error) {
@@ -64,7 +70,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now,
+	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now, API: cmp.Or(os.Getenv("GOCKPIT_CLOUDFLARE_API"), cloudflare.Address),
 		Scheme: "https", Google: auth.NewGoogle(time.Now), questions: map[string]question{}, reach: reaches,
 		Lookup: func(ctx context.Context, name string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", name)
@@ -256,7 +262,7 @@ func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string
 
 // Audit keeps who did what.
 func (p *Panel) Audit(ctx context.Context, u *User, action, detail string) {
-	by := ""
+	by := u.Via
 	if u.By != nil {
 		by = u.By.Email
 	}

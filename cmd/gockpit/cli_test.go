@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -82,6 +84,29 @@ func TestCommands(t *testing.T) {
 		{"dns add yeni.example", "●"},
 		{"dns set yeni.example test A 192.0.2.9", "●"},
 		{"dns show yeni.example", "192.0.2.9"},
+		{"cloudflare", "dash.cloudflare.com"},
+		{"cloudflare link --token " + cftest.Token, "●"},
+		{"cloudflare", "rapor.example"},
+		{"cloudflare auto --orange off", "●"},
+		{"cloudflare show kahve.example", "flexible"},
+		{"cloudflare set kahve.example --ssl strict --attack on", "●"},
+		{"cloudflare show kahve.example", "ssl strict   attack mode on"},
+		{"cloudflare record kahve.example cli A 192.0.2.44 --straight", "●"},
+		{"cloudflare show kahve.example", "192.0.2.44"},
+		{"cloudflare orange kahve.example cli on", "●"},
+		{"cloudflare remove kahve.example cli --yes", "●"},
+		{"cloudflare purge kahve.example https://kahve.example/a.css", "●"},
+		{"cloudflare site kahve.example --static on --browser 7 --as defne@kahve.example", "●"},
+		{"cloudflare site kahve.example --as defne@kahve.example", "files on"},
+		{"cloudflare site kahve.example --lead --as defne@kahve.example", "Done."},
+		{"cloudflare site kahve.example --static off --as defne@kahve.example", "●"},
+		{"cloudflare unlink --yes", "●"},
+		{"sites add yuk.example --proxy http://203.0.113.10:3000", "Done."},
+		{"sites set yuk.example --targets http://203.0.113.10:3000,http://203.0.113.11:3000 --stick on", "●"},
+		{"sites show yuk.example --json", `"http://203.0.113.11:3000 1"`},
+		{"sites set yuk.example --targets=", "●"},
+		{"sites test kahve.example --for 30", "trycloudflare.com"},
+		{"sites test kahve.example --end", "●"},
 		{"cron add yeni.example @daily php artisan x", "●"},
 		{"cron", "php artisan x"},
 		{"accounts", "ege@ajans.example"},
@@ -120,6 +145,10 @@ func TestCommands(t *testing.T) {
 		{"software install php-8.1", "Done."},
 		{"firewall", "80/tcp"},
 		{"firewall ban 203.0.113.9", "●"},
+		{"ai add My laptop --for claude", "claude mcp add"},
+		{"ai add --for codex --change --as defne@kahve.example", "http_headers"},
+		{"ai", "only looks"},
+		{"ai --as defne@kahve.example", "Codex"},
 		{"tasks", "php-8.1"},
 		{"api GET /sites", `"kahve.example"`},
 		{"sites remove yeni.example --yes --files", "●"},
@@ -134,7 +163,9 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
+		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example",
+		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}
@@ -156,5 +187,32 @@ func TestHelpNames(t *testing.T) {
 		if c.help.EN == "" || c.help.TR == "" {
 			t.Errorf("%q has no explanation", c.use)
 		}
+	}
+}
+
+// An AI program that comes over SSH writes one message in a line and reads one line for each question.
+func TestSpeak(t *testing.T) {
+	ask := func(c *cmd, lines ...string) string {
+		var out strings.Builder
+		if err := speak(c, strings.NewReader(strings.Join(lines, "\n")), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	c := &cmd{t.Context(), parse(nil), api.New("en")}
+	got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, "", `{"jsonrpc":"2.0","method":"notifications/initialized"}`, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_sites"}}`)
+	if strings.Count(got, "\n") != 2 || !strings.Contains(got, "2025-11-25") || !strings.Contains(got, "kahve.example") {
+		t.Errorf("the old words: %s", got)
+	}
+	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
+	if got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"show_site","arguments":{"site":"kahve.example"},`+meta+`}}`); !strings.Contains(got, `"resultType":"complete"`) || strings.Contains(got, `"isError":true`) {
+		t.Errorf("the new words: %s", got)
+	}
+	c.flags = parse([]string{"--look"})
+	if got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+meta+`}}`); strings.Contains(got, "remove_site") || !strings.Contains(got, "show_site") {
+		t.Errorf("a program that may only look gets more: %.200s", got)
+	}
+	if got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"site_do","arguments":{"site":"kahve.example","what":"restart"},`+meta+`}}`); !strings.Contains(got, `"error"`) {
+		t.Errorf("a program that may only look restarts a site: %s", got)
 	}
 }

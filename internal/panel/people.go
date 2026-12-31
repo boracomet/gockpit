@@ -33,9 +33,10 @@ type User struct {
 	Server    int64       `json:"server"`
 	Account   string      `json:"account"`
 	Suspended bool        `json:"suspended"`
-	Quiet     bool        `json:"quiet"`         // wants no letters about ordinary things
-	TwoFactor bool        `json:"two_factor"`    // a password alone is not enough: one of the next two is there
-	Phone     bool        `json:"authenticator"` // codes of an authenticator app
+	Over      bool        `json:"over,omitempty"` // the traffic of the month is used up, so the websites are paused
+	Quiet     bool        `json:"quiet"`          // wants no letters about ordinary things
+	TwoFactor bool        `json:"two_factor"`     // a password alone is not enough: one of the next two is there
+	Phone     bool        `json:"authenticator"`  // codes of an authenticator app
 	Passkeys  int         `json:"passkeys"`
 	Note      string      `json:"note,omitempty"`
 	Created   int64       `json:"created"`
@@ -45,6 +46,8 @@ type User struct {
 	Session  string `json:"-"`
 	ReadOnly bool   `json:"-"`
 	Root     bool   `json:"-"` // came over the socket that only root of the server can open
+	Via      string `json:"-"` // the app password a program came with, empty for the person themself
+	Open     string `json:"-"` // a month in which the traffic does not count
 	password string
 	totp     string
 	ready    bool
@@ -52,11 +55,11 @@ type User struct {
 
 func (u *User) Staff() bool { return u.Role != Customer }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, (SELECT count(*) FROM passkeys k WHERE k.user = users.id)`
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, (SELECT count(*) FROM passkeys k WHERE k.user = users.id), over, open`
 
 func scanUser(scan func(...any) error) (u User, err error) {
 	var limits string
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Passkeys); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Passkeys, &u.Over, &u.Open); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
@@ -119,7 +122,7 @@ type NewPerson struct {
 	Invite   bool   `json:"invite" form:"invite"` // they choose the password themselves, with a link from a letter
 }
 
-var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true, Addresses: true}
+var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true, Addresses: true}
 
 func (p *Panel) checkPassword(password, email, name string) error {
 	if v := auth.Judge(password, email, name); !v.OK {
@@ -390,7 +393,11 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 		return err
 	}
 	p.Audit(ctx, u, "person.edit", in.Email)
-	return p.applyAccount(ctx, t.ID, "")
+	if err := p.applyAccount(ctx, t.ID, ""); err != nil {
+		return err
+	}
+	p.meter(ctx)
+	return nil
 }
 
 // Suspend pauses somebody with all their sites, and a reseller with all their customers.
@@ -487,6 +494,7 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 				return err
 			}
 		}
+		p.leaveAll(ctx, t.ID)
 		if t.ready {
 			if err := c.Call(ctx, "account.remove", map[string]string{"name": t.Account}, nil, log); err != nil && core.AsError(err).Code != "not_found" {
 				return err

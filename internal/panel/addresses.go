@@ -128,6 +128,9 @@ const mostAddresses = 10 // for one reseller
 
 // AddAddress gives the panel a name that belongs to a reseller.
 func (p *Panel) AddAddress(ctx context.Context, u *User, reseller int64, name string) (Address, int64, error) {
+	if err := own(u); err != nil {
+		return Address{}, 0, err
+	}
 	var a Address
 	r, err := p.Person(ctx, u, reseller)
 	if err != nil {
@@ -249,6 +252,9 @@ func (p *Panel) keepAddresses(ctx context.Context, q querier, t *User, name stri
 // CheckAddress looks whether the name leads here and gets its certificate. It is the button, and the first thing that
 // happens to a new address.
 func (p *Panel) CheckAddress(ctx context.Context, u *User, id int64) (int64, error) {
+	if err := own(u); err != nil {
+		return 0, err
+	}
 	a, err := p.Address(ctx, u, id)
 	if err != nil {
 		return 0, err
@@ -263,6 +269,9 @@ func addressLink(id int64) string { return "/signin/" + itoa(id) }
 
 // RemoveAddress takes a name away. Passkeys that were made there stop working, so its people need another way in.
 func (p *Panel) RemoveAddress(ctx context.Context, u *User, id int64) error {
+	if err := own(u); err != nil {
+		return err
+	}
 	a, err := p.Address(ctx, u, id)
 	if err != nil {
 		return err
@@ -325,7 +334,7 @@ func (p *Panel) certifyAddress(ctx context.Context, a Address) (err error) {
 	}
 	cert, key := p.addressCert(a)
 	if cert == "" {
-		if cert, key, err = p.orderCert(ctx, 1, []string{a.Name}, func(string) {}); err != nil {
+		if cert, key, err = p.orderCert(ctx, a.User, 1, []string{a.Name}, func(string) {}); err != nil {
 			return err
 		}
 	}

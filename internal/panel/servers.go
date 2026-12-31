@@ -167,7 +167,7 @@ func (p *Panel) Tend(ctx context.Context) {
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
 	for {
-		p.measure(ctx)
+		p.Measure(ctx)
 		p.watch(ctx)
 		p.renew(ctx)
 		p.nightly(ctx)
@@ -177,6 +177,7 @@ func (p *Panel) Tend(ctx context.Context) {
 			`DELETE FROM tasks WHERE created < ? AND state <> 'running'`: {now - 60*86400},
 			`DELETE FROM audit WHERE at < ?`:                             {now - 400*86400},
 			`DELETE FROM letters WHERE created < ?`:                      {now - 60*86400},
+			`DELETE FROM traffic WHERE day < ?`:                          {p.Now().AddDate(0, -13, 0).Format(time.DateOnly)},
 			`DELETE FROM resets WHERE until < ?`:                         {now},
 		} {
 			if _, err := p.DB.ExecContext(ctx, q, args...); err != nil && ctx.Err() == nil {
@@ -193,8 +194,8 @@ func (p *Panel) Tend(ctx context.Context) {
 	}
 }
 
-// measure asks every server what its accounts use.
-func (p *Panel) measure(ctx context.Context) {
+// Measure asks every server what its accounts use, and holds the traffic of the month against the packages.
+func (p *Panel) Measure(ctx context.Context) {
 	servers, err := p.Servers(ctx)
 	if err != nil {
 		return
@@ -204,6 +205,7 @@ func (p *Panel) measure(ctx context.Context) {
 			_ = p.measureServer(ctx, s.ID, false)
 		}
 	}
+	p.meter(ctx)
 }
 
 func (p *Panel) measureServer(ctx context.Context, id int64, fresh bool) error {
@@ -244,5 +246,5 @@ func (p *Panel) measureServer(ctx context.Context, id int64, fresh bool) error {
 			return err
 		}
 	}
-	return nil
+	return p.readTraffic(ctx, c, id)
 }

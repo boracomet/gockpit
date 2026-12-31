@@ -31,10 +31,13 @@ const (
 func (s *Server) routes() {
 	s.account()
 	s.sites()
+	s.cloudflare()
 	s.data()
 	s.staff()
 	s.signin()
 	s.server()
+	s.ai()
+	s.mcp()
 }
 
 // Signing in, the own account and the first page
@@ -250,7 +253,14 @@ func (s *Server) account() {
 		out := gin.H{"me": r.U, "sessions": sessions, "tokens": tokens, "used": used, "skins": panel.Skins}
 		return out, s.ways(r, out)
 	})
-	s.get(anyone, "/account/usage", "usage", func(r *req) (any, error) { return r.P.Used(r.Request.Context(), r.U) })
+	s.get(anyone, "/account/usage", "usage", func(r *req) (any, error) {
+		used, err := r.P.Used(r.Request.Context(), r.U)
+		if err != nil {
+			return nil, err
+		}
+		traffic, err := r.P.Traffic(r.Request.Context(), r.U)
+		return gin.H{"used": used, "traffic": traffic}, err
+	})
 	s.do(anyone, "/account/look", func(r *req) (*Done, error) {
 		l := panel.Look{Name: r.U.Name, Locale: r.U.Locale, Skin: r.U.Skin, News: !r.U.Quiet}
 		if err := r.read(&l); err != nil {
@@ -315,7 +325,7 @@ func (s *Server) account() {
 		return said("Copy the token now. It is not shown again.", "Anahtarı şimdi kopyalayın. Bir daha gösterilmez.").secret(in.Name, t).to("/account"), err
 	})
 	s.do(anyone, "/account/tokens/:id/remove", func(r *req) (*Done, error) {
-		return said("The token no longer works.", "Anahtar artık çalışmıyor.").to("/account"), r.P.RemoveToken(r.Request.Context(), r.U, r.id())
+		return said("The token no longer works.", "Anahtar artık çalışmıyor."), r.P.RemoveToken(r.Request.Context(), r.U, r.id())
 	})
 	s.get(anyone, "/activity", "activity", func(r *req) (any, error) { return r.P.Activity(r.Request.Context(), r.U, 300) })
 	s.get(anyone, "/tasks", "tasks", func(r *req) (any, error) { return r.P.Tasks(r.Request.Context(), r.U, 50) })
@@ -436,8 +446,8 @@ func (s *Server) sites() {
 	s.do(anyone, "/sites/:id", func(r *req) (*Done, error) {
 		task, err := r.P.EditSite(r.Request.Context(), r.U, r.id(), func(x *panel.Site) error {
 			// JSON would mix new lines into the old ones, so each list is empty first and comes back when nobody sent it.
-			gate := x.Gate
-			defer func() { x.Gate = gate }() // has pages of its own
+			gate, rules := x.Gate, x.Rules
+			defer func() { x.Gate, x.Rules = gate, rules }() // have pages of their own
 			lists := []*map[string]string{&x.App.Env, &x.PHP.Ini, &x.Pages}
 			var old []map[string]string
 			for _, m := range lists {
@@ -508,10 +518,11 @@ func (s *Server) sites() {
 		return said("Saved.", "Kaydedildi."), r.P.SetFolder(r.Request.Context(), r.U, r.id(), in.Path, in.Name, in.Password)
 	})
 	s.gates()
+	s.rules()
 	s.do(anyone, "/sites/:id/do/:what", func(r *req) (*Done, error) {
 		d := said("Restarted.", "Yeniden başlatıldı.")
 		if r.Param("what") == "purge" {
-			d = said("The stored pages are gone.", "Saklanan sayfalar silindi.")
+			return said("The stored pages are gone.", "Saklanan sayfalar silindi."), r.P.PurgeSite(r.Request.Context(), r.U, r.id())
 		}
 		return d, r.P.Ask(r.Request.Context(), r.U, r.id(), "site.do", map[string]any{"do": r.Param("what")}, nil)
 	})
@@ -1042,7 +1053,11 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans}
+		traffic, err := r.P.Traffic(ctx, &x)
+		if err != nil {
+			return nil, err
+		}
+		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic}
 		if x.Role == panel.Reseller {
 			own, err := r.P.Addresses(ctx, &x)
 			if err != nil {
@@ -1051,6 +1066,9 @@ func (s *Server) staff() {
 			out["reseller"], out["addresses"] = r.P.Reseller(ctx, x.ID), own
 		}
 		return out, nil
+	})
+	s.do(staff, "/customers/:id/traffic", func(r *req) (*Done, error) {
+		return said("The websites open again and stay open until the end of the month.", "Web siteleri yeniden açılıyor ve ay sonuna kadar açık kalıyor."), r.P.OpenTraffic(r.Request.Context(), r.U, r.id())
 	})
 	s.do(staff, "/customers/:id", func(r *req) (*Done, error) {
 		x, err := r.P.Person(r.Request.Context(), r.U, r.id())
@@ -1101,7 +1119,7 @@ func (s *Server) staff() {
 		return gin.H{"plans": plans, "fields": panel.Fields}, err
 	})
 	save := func(r *req) (*Done, error) {
-		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
+		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
 		if strings.HasPrefix(r.ContentType(), "application/json") {
 			if err := r.read(&pl); err != nil {
 				return nil, err
@@ -1114,7 +1132,7 @@ func (s *Server) staff() {
 			f := r.Request.PostForm
 			pl.Name, pl.Role = f.Get("name"), f.Get("role")
 			on := func(k string) bool { return f.Get(k) == "on" }
-			pl.Limits.Apps, pl.Limits.Shell, pl.Limits.Oversell, pl.Limits.Addresses = on("apps"), on("shell"), on("oversell"), on("addresses")
+			pl.Limits.Apps, pl.Limits.Shell, pl.Limits.Soft, pl.Limits.Oversell, pl.Limits.Addresses = on("apps"), on("shell"), on("soft"), on("oversell"), on("addresses")
 			raw, err := json.Marshal(pl.Limits)
 			if err != nil {
 				return nil, err

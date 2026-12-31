@@ -31,6 +31,7 @@ var Fields = []Field{
 	{"procs", core.T("Processes", "Süreç"), core.T("Programs running at once", "Aynı anda çalışan program"), "", 200, func(l *core.Limits) *int { return &l.Procs }},
 	{"iops", core.T("Disk operations", "Disk işlemi"), core.T("Reads and writes a second. 1000 is enough for most sites", "Saniyede okuma ve yazma sayısı. Çoğu siteye 1000 yeter"), "IOPS", 1000, func(l *core.Limits) *int { return &l.IOPS }},
 	{"io", core.T("Disk speed", "Disk hızı"), core.T("Own programs and files. The shared database server does not count", "Kendi programları ve dosyaları. Ortak veritabanı sunucusu buna girmez"), "MB/s", 50, func(l *core.Limits) *int { return &l.IO }},
+	{"traffic", core.T("Traffic a month", "Aylık trafik"), core.T("What visitors download from the websites. It begins again on the first of the month", "Ziyaretçilerin sitelerden indirdiği. Her ayın birinde baştan başlar"), "MB", 102400, func(l *core.Limits) *int { return &l.Traffic }},
 	{"databases", core.T("Databases", "Veritabanı"), core.Text{}, "", 10, func(l *core.Limits) *int { return &l.Databases }},
 	{"mailboxes", core.T("Mailboxes", "E-posta kutusu"), core.Text{}, "", 20, func(l *core.Limits) *int { return &l.Mailboxes }},
 	{"ftp", core.T("FTP accounts", "FTP hesabı"), core.Text{}, "", 5, func(l *core.Limits) *int { return &l.FTP }},
@@ -100,7 +101,7 @@ func scanPlan(scan func(...any) error) (pl Plan, err error) {
 
 // readLimits reads what the database kept. Limits that did not exist yet when it was written are open.
 func readLimits(raw string, l *core.Limits) error {
-	l.IOPS, l.IO = -1, -1
+	l.IOPS, l.IO, l.Traffic = -1, -1, -1
 	return json.Unmarshal([]byte(raw), l)
 }
 
@@ -170,6 +171,11 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if pl.Limits.Addresses && u.Via != "" { // it is about signing in, see own
+		if old, err := p.Plan(ctx, u, pl.ID); err != nil || !old.Limits.Addresses {
+			return 0, own(u)
+		}
+	}
 	if pl.ID == 0 {
 		res, err := p.DB.ExecContext(ctx, `INSERT INTO plans (owner, role, name, limits) VALUES (?,?,?,?)`, u.ID, pl.Role, pl.Name, string(raw))
 		if err != nil {
@@ -215,6 +221,7 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 				log(x.Email)
 				bad = errors.Join(bad, p.applyAccount(ctx, x.ID, ""))
 			}
+			p.meter(ctx)
 			return bad
 		})
 	}
@@ -253,21 +260,18 @@ func (s Share) Tight() bool { return s.Most > 0 && s.Used*100 >= s.Most*90 }
 
 // Used counts what somebody has. For a reseller the customers count too.
 func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
-	who := "= ?1"
-	if u.Role == Reseller {
-		who = "IN (SELECT id FROM users WHERE id = ?1 OR parent = ?1)"
-	}
+	who := usersOf(u)
 	var domains, dbs, boxes, ftp, cron, customers int
-	var disk, memory int64
+	var disk, memory, traffic int64
 	var cpu float64
 	var procs, iops, io int
 	err := p.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sites WHERE user `+who+`), (SELECT count(*) FROM databases WHERE user `+who+`), (SELECT count(*) FROM mailboxes WHERE user `+who+`), (SELECT count(*) FROM ftp WHERE user `+who+`),
 		(SELECT count(*) FROM jobs WHERE user `+who+`), (SELECT count(*) FROM users WHERE parent = ?1), (SELECT COALESCE(sum(disk),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(memory),0) FROM usage WHERE user `+who+`),
-		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`)`, u.ID).Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io)
+		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(bytes),0) FROM traffic WHERE user `+who+` AND day >= ?2)`, u.ID, p.month()+"-01").Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io, &traffic)
 	if err != nil {
 		return nil, err
 	}
-	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6}
+	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6, "traffic": int(traffic >> 20)}
 	out := []Share{}
 	for _, f := range Fields {
 		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller {

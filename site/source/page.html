@@ -99,15 +99,15 @@
 
 <section class="memory" id="memory" aria-labelledby="memory-h">
   <div class="wrap">
-    <h2 id="memory-h">{{t "It fits on a small server" "Küçük bir sunucuya sığar"}}</h2>
-    <p class="lead">{{t "Every program on a server needs memory. Each plane carries what its panel asks for. One brick stands for 256 MB." "Sunucudaki her program bellek ister. Her uçak, panelinin istediği kadarını taşıyor. Bir tuğla 256 MB demek."}}</p>
-    <div class="scene weight" data-scene="weight" role="img" aria-label="{{a "Three planes carry bricks on ropes. The first carries eight. The second carries four, and four lighter ones for swap. The plane of the squirrel carries two, and a small blue piece of them is Gockpit itself." "Üç uçak halatlarla tuğla taşıyor. Birincisinde sekiz tuğla var. İkincisinde dört tuğla, bir de takas alanı için dört açık renkli tuğla var. Sincabın uçağında iki tuğla var, bunların küçük mavi parçası Gockpit'in kendisi."}}"><canvas aria-hidden="true"></canvas></div>
+    <h2 id="memory-h">{{t "At rest: 256 MB" "Boştayken 256 MB"}}</h2>
+    <p class="lead">{{t "This is what a fresh server takes while it rests, without a single website. Each plane carries the memory of the whole server. One brick stands for 128 MB." "Yeni kurulmuş, üzerinde hiç site olmayan bir sunucu dinlenirken bu kadar bellek kullanıyor. Her uçak bütün sunucunun belleğini taşıyor. Bir tuğla 128 MB demek."}}</p>
+    <div class="scene weight" data-scene="weight" role="img" aria-label="{{a "Three planes carry bricks on ropes. cPanel carries a little more than seven, Plesk between four and five and a half, Gockpit two. A small blue piece of them is Gockpit itself." "Üç uçak halatlarla tuğla taşıyor. cPanel yedi tuğladan biraz fazlasını, Plesk dört ile beş buçuk arasını, Gockpit iki taşıyor. Bunların küçük mavi parçası Gockpit'in kendisi."}}"><canvas aria-hidden="true"></canvas></div>
     <div class="loads">
-      <div><h3>cPanel &amp; WHM</h3><p class="big">2 GB</p><p class="kind">{{t "Published minimum" "Yayımlanan alt sınır"}}</p><p>{{t "Recommended: 4 GB." "Önerilen: 4 GB."}} <a href="https://docs.cpanel.net/installation-guide/system-requirements-almalinux/">docs.cpanel.net</a></p></div>
-      <div><h3>Plesk Obsidian</h3><p class="big">1 GB <span>{{t "+ 1 GB swap" "+ 1 GB takas"}}</span></p><p class="kind">{{t "Published minimum" "Yayımlanan alt sınır"}}</p><p>{{t "For Linux." "Linux için."}} <a href="https://docs.plesk.com/release-notes/obsidian/hardware-requirements/">docs.plesk.com</a></p></div>
-      <div class="us"><h3>Gockpit</h3><p class="big">512 MB</p><p class="kind">{{t "Our own test" "Kendi denememiz"}}</p><p>{{t "No swap. About 58 MB of it is Gockpit itself, the blue piece." "Takas alanı yok. Bunun yaklaşık 58 MB'ı Gockpit'in kendisi, yani mavi parça."}}</p></div>
+      <div><h3>cPanel &amp; WHM</h3><p class="big">~920 MB</p><p class="kind">{{t "At rest, published figure" "Boşta, yayımlanan değer"}}</p><p><a href="https://adminbolt.com/blog/hosting-panel-resource-usage-compared/">adminbolt.com</a></p></div>
+      <div><h3>Plesk Obsidian</h3><p class="big">500–700 MB</p><p class="kind">{{t "At rest, published figure" "Boşta, yayımlanan değer"}}</p><p><a href="https://adminbolt.com/blog/hosting-panel-resource-usage-compared/">adminbolt.com</a></p></div>
+      <div class="us"><h3>Gockpit</h3><p class="big">256 MB</p><p class="kind">{{t "At rest, our own measurement" "Boşta, kendi ölçümümüz"}}</p><p>{{t "45 MB of it is Gockpit itself, the blue piece. The rest is Linux and nginx." "Bunun 45 MB'ı Gockpit'in kendisi, yani mavi parça. Kalanı Linux ve nginx."}}</p></div>
     </div>
-    <p class="note">{{t "These are two kinds of number. A published minimum is what the maker asks for. Ours is one test that worked: a container with 512 MB, Debian 12, nginx, MariaDB and a WordPress site. Busy sites need more. Both sources were read on 31 December 2026. Swap is disk space that stands in when memory is full." "Bunlar iki ayrı tür sayı. Yayımlanan alt sınır, üreticinin istediği değerdir. Bizimki ise sorunsuz geçen tek bir deneme: 512 MB bellekli bir kapsayıcıda Debian 12, nginx, MariaDB ve bir WordPress sitesi. Yoğun siteler daha fazlasını ister. İki kaynak da 31 Aralık 2026'da okundu. Takas alanı, bellek dolunca devreye giren disk alanıdır."}}</p>
+    <p class="note">{{t "Where the numbers come from: Gockpit was measured on 31 December 2026 in a virtual machine with Debian 13 and 4 GB, ten minutes after the installation, as total minus available memory. The empty system alone took 205 MB. The figures for cPanel and Plesk come from AdminBolt, the maker of another panel (February 2026), who does not say how they were measured. A fresh cPanel or Plesk already runs a database and mail; Gockpit adds these when you need them, and then takes more." "Sayılar nereden geliyor: Gockpit 31 Aralık 2026'da, Debian 13 kurulu 4 GB'lık bir sanal makinede, kurulumdan on dakika sonra ölçüldü (toplam bellek eksi kullanılabilir bellek). Boş sistem tek başına 205 MB kullanıyordu. cPanel ve Plesk değerleri, başka bir panelin üreticisi olan AdminBolt'un Şubat 2026 tarihli yazısından. Nasıl ölçtüklerini yazmıyorlar. Yeni kurulan cPanel ve Plesk'te veritabanı ve e-posta baştan çalışır. Gockpit bunları ihtiyacınız olunca ekler, o zaman bellek kullanımı da artar."}}</p>
   </div>
 </section>
 
@@ -137,6 +137,7 @@
         <li>{{t "Git, file manager, FTP, SFTP and scheduled tasks" "Git, dosya yöneticisi, FTP, SFTP ve zamanlanmış görevler"}}</li>
         <li>{{t "DKIM, SPF and DMARC for mail, DNSSEC for names" "E-posta için DKIM, SPF ve DMARC, alan adları için DNSSEC"}}</li>
         <li>{{t "ModSecurity with the OWASP rules, passwords for sites and folders, blocked addresses" "OWASP kurallarıyla ModSecurity, siteye ve klasöre parola, engellenen adresler"}}</li>
+        <li>{{t "Lock countries out, and rules of your own for who may open what" "Ülke engeli ve neyi kimin açabileceğine dair kendi kurallarınız"}}</li>
         <li>{{t "Limits per customer for processor, memory, disk space, IOPS and disk speed" "Müşteri başına işlemci, bellek, disk alanı, IOPS ve disk hızı sınırı"}}</li>
         <li>{{t "Updates of the system and the panel, a forgotten password by mail" "Sistem ve panel güncellemeleri, unutulan parolayı e-postayla yenileme"}}</li>
         <li>{{t "Two-step sign-in, activity log and a firewall that gives you a minute to change your mind" "İki adımlı giriş, işlem günlüğü ve vazgeçmeniz için bir dakika bekleyen güvenlik duvarı"}}</li>
@@ -149,7 +150,7 @@
         <li>{{t "Mail, DNS and settings inside the backup" "Yedeğin içinde e-posta, DNS ve ayarlar"}}</li>
         <li>{{t "Webmail and mailing lists" "Tarayıcıdan e-posta ve posta listeleri"}}</li>
         <li>{{t "MySQL, MongoDB and phpMyAdmin" "MySQL, MongoDB ve phpMyAdmin"}}</li>
-        <li>{{t "Cloudflare, locked countries and own protection rules" "Cloudflare, ülke engeli ve kendi koruma kurallarınız"}}</li>
+        <li>{{t "Cloudflare: test addresses, DNS and static files" "Cloudflare: test adresleri, DNS ve statik dosyalar"}}</li>
         <li>{{t "Team members with roles, traffic limits" "Rolleri olan ekip üyeleri, trafik sınırı"}}</li>
       </ul>
     </div>

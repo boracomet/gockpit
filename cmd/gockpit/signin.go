@@ -55,13 +55,6 @@ func (a panelAddress) state() string {
 	return tr("getting ready", "hazırlanıyor")
 }
 
-func onOff(on bool) string {
-	if on {
-		return tr("on", "açık")
-	}
-	return tr("off", "kapalı")
-}
-
 func addresses(c *cmd) error {
 	s, err := c.signin()
 	if err != nil {

@@ -18,6 +18,7 @@ func tmpl(name, text string) *template.Template {
 var nginxBase = tmpl("base", `# Written by the panel. Changes in this file are lost.
 log_format panel '$remote_addr - $remote_user [$time_iso8601] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" $request_time';
 map $http_upgrade $panel_upgrade { default upgrade; '' ''; }
+map $https $panel_https { default off; on on; }
 map $http_cookie$arg_nocache $panel_skip { default 0; ~*(wordpress_logged_in|wp-postpass|comment_author|woocommerce_items_in_cart|PHPSESSID|session) 1; }
 
 server {
@@ -44,6 +45,17 @@ var nginxSite = tmpl("site", `# {{.S.Domain}} — written by the panel. Changes 
 {{- if .S.Rate}}
 limit_req_zone $binary_remote_addr zone=rate{{.S.ID}}:5m rate={{.S.Rate}}r/s;
 {{- end}}
+{{- if .Backs}}
+upstream panel_app{{.S.ID}} {
+	zone panel_app{{.S.ID}} 64k;
+	{{- if .S.Stick}}
+	ip_hash;
+	{{- end}}
+	{{- range .Backs}}
+	server {{.Host}} {{if .Weight}}weight={{.Weight}} max_fails=2 fail_timeout=15s{{else}}down{{end}};
+	{{- end}}
+}
+{{- end}}
 {{- if and .S.Cache .S.PHP.Version (eq .S.Web "nginx")}}
 fastcgi_cache_path {{.Cache}}/{{.S.ID}} levels=1:2 keys_zone=cache{{.S.ID}}:10m max_size=512m inactive=60m use_temp_path=off;
 {{- end}}
@@ -58,6 +70,9 @@ map "$panel_land {{range .G.Nets}}$panel_net{{.Name}}{{end}} $request_method\n$h
 	"~{{.Match}}" {{if .Stop}}1{{else}}0{{end}};
 	{{- end}}
 }
+{{- end}}
+{{- with .W.N.Beside}}
+{{.}}
 {{- end}}
 {{- if .S.Folders}}
 map $uri $panel_door{{.S.ID}} {
@@ -74,14 +89,8 @@ map $uri $panel_list{{.S.ID}} {
 }
 {{- end}}
 {{- define "headers"}}
-	add_header X-Content-Type-Options nosniff always;
-	add_header X-Frame-Options SAMEORIGIN always;
-	add_header Referrer-Policy strict-origin-when-cross-origin always;
-	{{- if .S.HSTS}}
-	add_header Strict-Transport-Security "max-age=31536000" always;
-	{{- end}}
-	{{- if .S.NoRobots}}
-	add_header X-Robots-Tag "noindex, nofollow" always;
+	{{- range lines .W.N.Heads}}
+	{{.}}
 	{{- end}}
 {{- end}}
 {{- define "acme"}}
@@ -142,16 +151,23 @@ server {
 	location ^~ /.panel/ { internal; alias {{.Pages}}/; auth_basic off; }
 	location ~ /\.(?!well-known/) { deny all; }
 	{{- if .S.Suspended}}
-	error_page 503 /.panel/suspended.html;
+	error_page 503 /.panel/{{if .S.Over}}traffic{{else}}suspended{{end}}.html;
 	location / { return 503; }
 }
 	{{- else}}
-	{{- if .G.On}}
-	error_page 418 =403 {{.G.Page}};
+	{{- if .S.OnlyCloud}}
+	set $panel_direct $panel_through$uri;
+	if ($panel_direct ~ "^0(?!/\.well-known/acme-challenge/)") { return 403; }
+	{{- end}}
+	{{- if or .G.On .W.N.Inside}}
 	# Only what the visitor asked for is judged, not where the site leads it afterwards (index.php, error pages).
 	uninitialized_variable_warn off;
-	set $panel_stop $panel_in$panel_gate{{.S.ID}};
+	set $panel_first "$panel_in";
 	set $panel_in 1;
+	{{- end}}
+	{{- if .G.On}}
+	error_page 418 =403 {{.G.Page}};
+	set $panel_stop "$panel_first$panel_gate{{.S.ID}}";
 	if ($panel_stop = 1) { return 418; }
 	{{- end}}
 	{{- range .S.Block}}
@@ -198,10 +214,25 @@ server {
 	{{.}}
 	{{- end}}
 	{{- end}}
+	{{- if .W.N.Inside}}
+
+	# Rules of the site
+	{{- range lines .W.N.Inside}}
+	{{.}}
+	{{- end}}
+	{{- end}}
 	{{- if .To}}
 
 	location / {
 		proxy_pass {{.To}};
+		{{- if .S.PHP.Version}}
+		proxy_redirect http://$host/ $scheme://$host/;
+		{{- end}}
+		{{- if .Backs}}
+		proxy_connect_timeout 5s;
+		proxy_next_upstream error timeout http_502 http_504;
+		proxy_next_upstream_tries 3;
+		{{- end}}
 		proxy_http_version 1.1;
 		proxy_set_header Host $host;
 		proxy_set_header X-Real-IP $remote_addr;
@@ -220,7 +251,7 @@ server {
 	{{- end}}
 	{{- end}}
 	{{- else if .S.PHP.Version}}
-	index index.php index.html index.htm;
+	index {{.W.Index}};
 
 	location / { try_files $uri $uri/ /index.php?$args; }
 	location ~ \.php$ {
@@ -248,9 +279,9 @@ server {
 		add_header X-Cache $upstream_cache_status always;
 		{{- end}}
 	}
-	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires 7d; access_log off; try_files $uri /index.php?$args; }
+	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires {{or .W.N.Keep "7d"}}; try_files $uri /index.php?$args; }
 	{{- else}}
-	index index.html index.htm;
+	index {{.W.Index}};
 
 	location / { try_files $uri $uri/ $uri.html =404; }
 	{{- end}}
@@ -342,17 +373,23 @@ MaxRequestWorkers 48
 Timeout {{.S.PHP.Time}}
 TypesConfig /etc/mime.types
 AccessFileName .htaccess
-DirectoryIndex index.php index.html index.htm
-DocumentRoot {{.Root}}
+{{.W.ApacheFiles}}DocumentRoot {{.Root}}
 RemoteIPHeader X-Real-IP
 RemoteIPInternalProxy 127.0.0.1
 SetEnvIf X-Forwarded-Proto https HTTPS=on
+{{- with .W.Behind}}
+RewriteEngine On
+{{.}}
+{{- end}}
+<LocationMatch "/\.(?!well-known/)">
+	Require all denied
+</LocationMatch>
 <Directory />
 	AllowOverride None
 	Require all denied
 </Directory>
 <Directory {{.Root}}>
-	Options SymLinksIfOwnerMatch
+	Options SymLinksIfOwnerMatch{{if .S.Rules.List}} Indexes{{end}}
 	AllowOverride All
 	Require all granted
 </Directory>
@@ -380,6 +417,7 @@ var pages = map[string]string{
 	"welcome.html":   page("{{domain}}", "<p>This site is ready. Upload your files and this page is gone.</p><p>Bu site hazır. Dosyalarınızı yükleyin, bu sayfa kaybolur.</p>"),
 	"nothing.html":   page("Nothing here yet", "<p>This name leads to the server, but no site uses it.</p><p>Bu ad sunucuya ulaşıyor ama onu kullanan bir site yok.</p>"),
 	"blocked.html":   page("This page is not open to you", "<p>The owner of the site decides from where it can be opened.</p><p>Bu sayfa size açık değil. Nereden açılabileceğine site sahibi karar verir.</p>"),
+	"traffic.html":   page("This site is back soon", "<p>It had more visitors this month than its package allows. It opens again on the first of the next month.</p><p>Bu site, paketinin izin verdiğinden çok ziyaret aldı. Gelecek ayın ilk günü yeniden açılır.</p>"),
 	"suspended.html": page("This site is paused", "<p>Please contact the owner of the site.</p><p>Bu site duraklatıldı. Lütfen site sahibine ulaşın.</p>"),
 	"down.html":      page("The app is not answering", "<p>It is starting or has stopped. Please try again in a moment.</p><p>Uygulama başlıyor ya da durmuş. Lütfen biraz sonra yeniden deneyin.</p>"),
 }
