@@ -25,6 +25,10 @@ type got struct{ to, subject, plain, html string }
 // postbox is a mail server that takes everything.
 func postbox(t *testing.T) (port int, in chan got) {
 	t.Helper()
+	// Letters of other tests that found no post office would come here when their next try is due.
+	if _, err := here.Panel.DB.ExecContext(context.Background(), `DELETE FROM letters`); err != nil {
+		t.Fatal(err)
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -170,11 +174,11 @@ func TestLetters(t *testing.T) {
 	if code, _ := guest.post(path[1], url.Values{"password": {next + "x"}}); code != 410 {
 		t.Errorf("a link that was used gives %d", code)
 	}
-	if _, err := p.SignIn(ctx, "nil@example.com", next, "", "192.0.2.1", "test"); err != nil {
+	if _, err := p.SignIn(ctx, panel.Visit{IP: "192.0.2.1", Agent: "test"}, panel.Login{Email: "nil@example.com", Password: next}); err != nil {
 		t.Errorf("the new password does not open the panel: %v", err)
 	}
 	quiet(t, in, "the first sign-in is no news")
-	if _, err := p.SignIn(ctx, "nil@example.com", next, "", "198.51.100.1", "test"); err != nil {
+	if _, err := p.SignIn(ctx, panel.Visit{IP: "198.51.100.1", Agent: "test"}, panel.Login{Email: "nil@example.com", Password: next}); err != nil {
 		t.Error(err)
 	}
 	wait(t, in, "Yeni bir yerden")

@@ -56,6 +56,8 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	var body io.Reader
 	switch v := in.(type) {
 	case nil:
+	case []byte: // a picture
+		body = bytes.NewReader(v)
 	case io.Reader: // a file, as it is
 		body = v
 	default:
@@ -120,6 +122,11 @@ func (c *Client) Post(ctx context.Context, path string, in any) (d Done, err err
 		in = struct{}{}
 	}
 	return d, c.Do(ctx, http.MethodPost, path, in, &d)
+}
+
+// Put sends a file as it is.
+func (c *Client) Put(ctx context.Context, path string, file []byte) (d Done, err error) {
+	return d, c.Do(ctx, http.MethodPut, path, file, &d)
 }
 
 type Task struct {

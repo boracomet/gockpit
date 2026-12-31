@@ -113,7 +113,7 @@ func software(ctx context.Context) []Software {
 	}
 	slices.SortFunc(seen, func(a, b string) int { return newer(b, a) })
 	for _, v := range seen {
-		out = append(out, Software{Name: "php-" + v, Group: "php", Title: "PHP " + v, Installed: exists("/usr/sbin/php-fpm" + v), IonCube: core.IonCube(v), Old: newer(v, "8.3") < 0})
+		out = append(out, Software{Name: "php-" + v, Group: "php", Title: "PHP " + v, Installed: exists("/usr/sbin/php-fpm" + v), IonCube: core.IonCube(v), Old: core.PHPOld(v, time.Now())})
 	}
 	for _, v := range nodeVersions(ctx) {
 		out = append(out, Software{Name: "node-" + v.major, Group: "node", Title: "Node.js " + v.major, Installed: exists(nodeDir(v.major)), Old: v.old})

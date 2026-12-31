@@ -6,8 +6,9 @@ one() { local n=$1; shift; "$@" >$L 2>&1 && echo "ok   $n" || no "$n: $(tail -c 
 ready
 if ! ip link add gkprobe type wireguard 2>/dev/null; then echo "this kernel has no WireGuard, nothing was tried"; g vpn make 2>&1 | tail -1; exit 1; fi; ip link del gkprobe
 g accounts | grep -q ali@lab.test || g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
-id ali >/dev/null 2>&1 || g sites add ali.lab.test --static --user ali@lab.test >$L 2>&1 || no "a site: $(tail -c 300 $L)" # with it comes the Linux user
+g sites | grep -q ali.lab.test || g sites add ali.lab.test --static --user ali@lab.test >$L 2>&1 || no "a site: $(tail -c 300 $L)" # with it comes the Linux user
 g vpn off >/dev/null 2>&1; g vpn own --forget >/dev/null 2>&1; g vpn drop --yes >/dev/null 2>&1
+ip netns del world 2>/dev/null; ip link del w0 2>/dev/null # gate.sh uses the same addresses
 # Three machines: a stranger, and two devices. Each has a cable of its own to this server.
 for n in out:203.0.113 dev:198.51.100 two:192.0.2; do
 	h=${n%%:*}; a=${n#*:}; ip netns del $h 2>/dev/null; ip link del v$h 2>/dev/null

@@ -5,14 +5,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{{block "title" .}}{{end}} · {{brand}}</title>
-<link rel="icon" href="/static/favicon.svg?{{.Stamp}}" type="image/svg+xml">
+<title>{{block "title" .}}{{end}} · {{.Entrance.Name}}</title>
+{{if .Entrance.Logo}}<link rel="icon" href="/brand/logo?{{.Entrance.Logo}}" type="image/png">{{else if .Entrance.Owner}}<link rel="icon" href="data:,">{{else}}<link rel="icon" href="/static/favicon.svg?{{.Stamp}}" type="image/svg+xml">{{end}}
 <link rel="stylesheet" href="/static/app.css?{{.Stamp}}">
 {{if .U}}{{if .Skin}}<link rel="stylesheet" href="/static/{{.Skin}}.css?{{.Stamp}}">{{end}}{{end}}
 <script src="/static/theme.js?{{.Stamp}}"></script>
 <script src="/static/app.js?{{.Stamp}}" defer></script>
 </head>
-{{if not .U}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>
+{{if or .Bare (not .U)}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>{{if not .U}}<div id="words" hidden data-failed="{{t "It did not work" "Olmadı"}}" data-offline="{{t "The panel does not answer. Please try again." "Panel yanıt vermiyor. Lütfen yeniden deneyin."}}"{{template "keywords"}}></div>{{end}}
 {{else if eq .Skin "cpanel"}}{{template "cpanel" .}}
 {{else if eq .Skin "plesk"}}{{template "plesk" .}}
 {{else}}{{template "own" .}}{{end}}
@@ -23,9 +23,9 @@
 
 {{define "own"}}<body class="own">
 <a class="skip" href="#main">{{t "Skip to the page" "Sayfaya geç"}}</a>
-<div class="bar"><a class="name" href="/">{{logo}}{{brand}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
+<div class="bar"><a class="name" href="/">{{template "mark" .}}{{.Entrance.Name}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
 <nav class="side" aria-label="{{t "Menu" "Menü"}}">
-	<a class="name" href="/">{{logo}}{{brand}}</a>
+	<a class="name" href="/">{{template "mark" .}}{{.Entrance.Name}}</a>
 	<button class="find" data-search>{{icon "search"}}{{t "Search" "Ara"}}<kbd>⌘K</kbd></button>
 	{{range .Menu}}{{if .Title.EN}}<h2>{{tx .Title}}</h2>{{end}}
 	<ul>{{range .Items}}<li><a href="{{.Path}}"{{if .Here}} aria-current="page"{{end}}>{{icon .Icon}}{{tx .Title}}</a></li>{{end}}</ul>{{end}}
@@ -44,4 +44,8 @@
 <dialog id="secrets"><div class="body"><h2>{{t "Copy this now" "Bunları şimdi kopyalayın"}}</h2><p></p><div class="fields wide"></div><div class="acts"><button class="main" data-close>{{t "I copied it" "Kopyaladım"}}</button></div></div></dialog>
 <dialog id="ask"><div class="body"><h2></h2><p></p><div class="acts"><button data-no>{{t "Cancel" "Vazgeç"}}</button><button class="main" data-yes></button></div></div></dialog>
 <dialog id="work" class="big"><div class="body"><h2></h2><span class="state busy">{{t "Working" "Sürüyor"}}</span><pre hidden></pre><p>{{t "You can close this window. The work goes on." "Bu pencereyi kapatabilirsiniz. İş sürer."}}</p><div class="acts"><button data-close>{{t "Close" "Kapat"}}</button></div></div></dialog>
-<div id="words" hidden data-copied="{{t "Copied" "Kopyalandı"}}" data-copy="{{t "Copy" "Kopyala"}}" data-done="{{t "Done" "Tamam"}}" data-save="{{t "Save as" "Dosyayı kaydet:"}}" data-failed="{{t "It did not work" "Olmadı"}}" data-offline="{{t "The panel does not answer. Please try again." "Panel yanıt vermiyor. Lütfen yeniden deneyin."}}" data-nothing="{{t "Nothing found" "Bir şey bulunamadı"}}" data-uploading="{{t "Uploading" "Yükleniyor"}}" data-cancel="{{t "Cancel" "Vazgeç"}}" data-rows="{{t "rows" "satır"}}" data-changed="{{t "rows changed" "satır değişti"}}" data-more="{{t "Only the first 1000 rows are shown." "Yalnızca ilk 1000 satır gösteriliyor."}}" data-light="{{t "Light" "Açık"}}" data-dark="{{t "Dark" "Koyu"}}" data-auto="{{t "Like the device" "Cihaz gibi"}}"></div>{{end}}
+<div id="words" hidden data-copied="{{t "Copied" "Kopyalandı"}}" data-copy="{{t "Copy" "Kopyala"}}" data-done="{{t "Done" "Tamam"}}" data-save="{{t "Save as" "Dosyayı kaydet:"}}" data-failed="{{t "It did not work" "Olmadı"}}" data-offline="{{t "The panel does not answer. Please try again." "Panel yanıt vermiyor. Lütfen yeniden deneyin."}}" data-nothing="{{t "Nothing found" "Bir şey bulunamadı"}}" data-uploading="{{t "Uploading" "Yükleniyor"}}" data-cancel="{{t "Cancel" "Vazgeç"}}" data-rows="{{t "rows" "satır"}}" data-changed="{{t "rows changed" "satır değişti"}}" data-more="{{t "Only the first 1000 rows are shown." "Yalnızca ilk 1000 satır gösteriliyor."}}" data-light="{{t "Light" "Açık"}}" data-dark="{{t "Dark" "Koyu"}}" data-auto="{{t "Like the device" "Cihaz gibi"}}"{{template "keywords"}}></div>{{end}}
+
+{{define "keywords"}} data-nokey="{{t "Nothing was chosen, or it took too long." "Bir seçim yapılmadı ya da süre doldu."}}" data-havekey="{{t "This device already has a passkey for your account." "Bu cihazda hesabınız için zaten bir geçiş anahtarı var."}}"{{end}}
+
+{{define "mark"}}{{if .Entrance.Logo}}<img class="brand" src="/brand/logo?{{.Entrance.Logo}}" alt="">{{else if not .Entrance.Owner}}{{logo}}{{end}}{{end}}

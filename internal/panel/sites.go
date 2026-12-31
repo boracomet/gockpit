@@ -323,6 +323,9 @@ func keepSpec(ctx context.Context, tx *sql.Tx, s *core.Site) error {
 // claim makes sure that names are free, and that nobody takes a name below the domain of somebody else.
 func (p *Panel) claim(ctx context.Context, q querier, t *User, site int64, names []string) error {
 	for _, n := range names {
+		if err := p.keepAddresses(ctx, q, t, n); err != nil {
+			return err
+		}
 		for at := strings.TrimPrefix(n, "*."); strings.Contains(at, "."); _, at, _ = strings.Cut(at, ".") {
 			for _, look := range []string{at, "*." + at} {
 				var other, owner int64

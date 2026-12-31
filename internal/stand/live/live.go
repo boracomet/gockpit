@@ -5,10 +5,12 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 
 	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
@@ -46,10 +48,12 @@ func Start(ctx context.Context, port int) (*Live, error) {
 			return nil, err
 		}
 	}
+	auth.Quick()
 	p, err := panel.Open(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
+	p.Lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, nil } // the names of the sample do not exist
 	// Samples never ask a real authority for a certificate.
 	if err := p.SetSetting(ctx, "acme_directory", "http://127.0.0.1:9/"); err != nil {
 		return nil, err

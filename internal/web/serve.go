@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -102,7 +103,7 @@ func (s *Server) Serve(ctx context.Context, socket string) error {
 	}
 	quiet := slog.NewLogLogger(slog.DiscardHandler, slog.LevelInfo) // broken handshakes of robots
 	open := &http.Server{Handler: s.router, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10, ErrorLog: quiet,
-		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return s.certs.get() }}}
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}, GetCertificate: s.certificate}}
 	side := &http.Server{ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10, ErrorLog: quiet, TLSConfig: open.TLSConfig.Clone()}
 	local := &http.Server{Handler: s.Local(), ReadHeaderTimeout: 10 * time.Second}
 	errs := make(chan error, 3)
@@ -125,6 +126,49 @@ func (s *Server) Serve(ctx context.Context, socket string) error {
 	_ = side.Close()
 	_ = local.Shutdown(end)
 	return err
+}
+
+// addressCerts are the certificates of the addresses of resellers, one pair of files for each name.
+type addressCerts struct {
+	mu    sync.Mutex
+	dir   string
+	known map[string]*certs
+}
+
+func (a *addressCerts) get(name string) *tls.Certificate {
+	name = strings.TrimSuffix(strings.ToLower(name), ".")
+	if name == "" || len(name) > 253 || strings.Contains(name, "..") || strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" || name[0] == '.' {
+		return nil
+	}
+	a.mu.Lock()
+	c := a.known[name]
+	a.mu.Unlock()
+	if c == nil {
+		// Only names that have a file are kept, so asking for many others costs nothing.
+		c = &certs{crt: filepath.Join(a.dir, name+".crt"), key: filepath.Join(a.dir, name+".key")}
+		if _, err := os.Stat(c.crt); err != nil {
+			return nil
+		}
+		a.mu.Lock()
+		a.known[name] = c
+		a.mu.Unlock()
+	}
+	cert, err := c.get()
+	if err != nil { // the address was removed
+		a.mu.Lock()
+		delete(a.known, name)
+		a.mu.Unlock()
+		return nil
+	}
+	return cert
+}
+
+// certificate chooses by the name a browser asks for. Whoever asks for another one, or for none, gets that of the panel.
+func (s *Server) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if c := s.more.get(hello.ServerName); c != nil {
+		return c, nil
+	}
+	return s.certs.get()
 }
 
 func panelCerts(dir string) *certs {

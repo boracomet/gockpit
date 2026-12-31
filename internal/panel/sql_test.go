@@ -74,9 +74,8 @@ func TestStatements(t *testing.T) {
 			q, ok := text(e)
 			if ok && start.MatchString(q) && !strings.HasSuffix(q, " ") && !strings.Contains(q, "pg_") && !strings.Contains(q, "information_schema") {
 				all[q] = fset.Position(e.Pos()).String()
-				return false
 			}
-			return true
+			return !ok // a part of a text is no statement of its own
 		})
 	}
 	if len(all) < 90 {

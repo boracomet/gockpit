@@ -21,6 +21,7 @@ var watchCommands = []command{
 	{"notices try NAME", core.T("send a try", "deneme gönder"), noticeDo("try")},
 	{"notices secret NAME", core.T("a new secret for the signature", "imza için yeni gizli anahtar"), noticeDo("secret")},
 	{"notices remove NAME", core.T("send nothing there any more", "oraya artık ileti gönderme"), noticeDo("remove")},
+	{"doctor aside NAME [--back] [--server NAME]", core.T("put advice away that you do not want to follow; --back lists it again", "uymak istemediğiniz öneriyi kenara koy; --back yeniden listeler"), doctorAside},
 	{"doctor [DOMAIN] [--repair] [--only NAME,…] [--server NAME]", core.T("what is wrong and how to repair it; --repair does what is safe", "neyin bozuk olduğu ve nasıl onarılacağı; --repair güvenli olanları yapar"), doctor},
 }
 
@@ -225,9 +226,19 @@ func noticeDo(what string) func(*cmd) error {
 	}
 }
 
+func doctorAside(c *cmd) error {
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	name := core.Advice + strings.TrimPrefix(c.args[0], core.Advice)
+	return c.done(c.Post(c, "/doctor/aside?server="+id(n), map[string]any{"id": name, "back": c.on("back")}))
+}
+
 func doctor(c *cmd) error {
 	var v struct {
 		Findings []core.Finding  `json:"findings"`
+		Aside    []core.Finding  `json:"aside,omitempty"`
 		Rescues  []engine.Rescue `json:"rescues"`
 		Away     *core.Text      `json:"away"`
 	}
@@ -286,6 +297,15 @@ func doctor(c *cmd) error {
 			}
 			fmt.Printf("    %s %s  (%s)\n", tr("Repair:", "Onarım:"), f.Fix.In(locale), how)
 		}
+		if name, ok := strings.CutPrefix(f.ID, core.Advice); ok {
+			fmt.Printf("    %s  (doctor aside %s)\n", tr("Advice. If you want it this way, put it aside.", "Öneri. Böyle kalmasını istiyorsanız kenara koyun."), name)
+		}
+	}
+	for i, f := range v.Aside {
+		if i == 0 {
+			fmt.Println("\n" + tr("Put aside:", "Kenara konanlar:"))
+		}
+		fmt.Printf("  %s  (%s)\n", f.Title.In(locale), strings.TrimPrefix(f.ID, core.Advice))
 	}
 	for i, r := range v.Rescues {
 		if i == 0 {

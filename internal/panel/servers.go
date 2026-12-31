@@ -176,6 +176,7 @@ func (p *Panel) Tend(ctx context.Context) {
 		if n%5 == 0 {
 			go p.tend(ctx)
 		}
+		p.forgetQuestions()
 		select {
 		case <-ctx.Done():
 			return
