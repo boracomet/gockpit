@@ -63,7 +63,7 @@ func sameSite(r *http.Request) bool {
 }
 
 // term answers an address with a terminal.
-func (s *Server) term(role, path string, place func(r *req) panel.Place) {
+func (s *Server) term(role, path string, place func(r *req) panel.ShellPlace) {
 	s.router.GET(path, func(c *gin.Context) {
 		c.Request.Header.Set("Accept", "application/json") // nobody reads a page here
 		if !sameSite(c.Request) {
@@ -87,7 +87,7 @@ func (s *Server) term(role, path string, place func(r *req) panel.Place) {
 	})
 }
 
-func (s *Server) talk(r *req, w *websocket.Conn, at panel.Place) {
+func (s *Server) talk(r *req, w *websocket.Conn, at panel.ShellPlace) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Request.Context()))
 	defer cancel()
 	defer func() { _ = w.CloseNow() }()
@@ -249,7 +249,7 @@ type termPage struct {
 	Sites []panel.Site `json:"sites,omitempty"`
 }
 
-func (s *Server) termPage(r *req, at string, place panel.Place) (termPage, error) {
+func (s *Server) termPage(r *req, at string, place panel.ShellPlace) (termPage, error) {
 	p := termPage{At: at}
 	var err error
 	if p.Title, err = r.P.MayTerm(r.Request.Context(), r.U, place); err != nil {
@@ -264,15 +264,15 @@ func (s *Server) termPage(r *req, at string, place panel.Place) (termPage, error
 
 func (s *Server) terminals() {
 	s.get(anyone, "/sites/:id/terminal", "site-terminal", func(r *req) (any, error) {
-		p, err := s.termPage(r, "/sites/"+r.Param("id")+"/terminal/open", panel.Place{Site: r.id()})
+		p, err := s.termPage(r, "/sites/"+r.Param("id")+"/terminal/open", panel.ShellPlace{Site: r.id()})
 		if err != nil {
 			return nil, err
 		}
 		return s.sitePage(r, "terminal", p)
 	})
-	s.term(anyone, "/sites/:id/terminal/open", func(r *req) panel.Place { return panel.Place{Site: r.id()} })
-	s.term(anyone, "/terminal/open", func(r *req) panel.Place { return panel.Place{Person: r.user()} })
-	s.term(admin, "/servers/:id/terminal/open", func(r *req) panel.Place { return panel.Place{Server: r.id()} })
+	s.term(anyone, "/sites/:id/terminal/open", func(r *req) panel.ShellPlace { return panel.ShellPlace{Site: r.id()} })
+	s.term(anyone, "/terminal/open", func(r *req) panel.ShellPlace { return panel.ShellPlace{Person: r.user()} })
+	s.term(admin, "/servers/:id/terminal/open", func(r *req) panel.ShellPlace { return panel.ShellPlace{Server: r.id()} })
 	s.get(anyone, "/terminal", "terminal", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		x, err := r.P.Person(ctx, r.U, r.user())
@@ -283,7 +283,7 @@ func (s *Server) terminals() {
 		if x.ID != r.U.ID {
 			at += "?user=" + strconv.FormatInt(x.ID, 10)
 		}
-		p, err := s.termPage(r, at, panel.Place{Person: x.ID})
+		p, err := s.termPage(r, at, panel.ShellPlace{Person: x.ID})
 		if err != nil {
 			return nil, err
 		}
@@ -298,7 +298,7 @@ func (s *Server) terminals() {
 		if err != nil {
 			return nil, err
 		}
-		p, err := s.termPage(r, "/servers/"+r.Param("id")+"/terminal/open", panel.Place{Server: x.ID})
+		p, err := s.termPage(r, "/servers/"+r.Param("id")+"/terminal/open", panel.ShellPlace{Server: x.ID})
 		return gin.H{"server": x, "terminal": p}, err
 	})
 	s.do(admin, "/servers/:id/terminal", func(r *req) (*Done, error) {

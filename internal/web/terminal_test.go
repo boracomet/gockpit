@@ -119,7 +119,7 @@ func shells(t *testing.T, want int) {
 	t.Fatalf("%d terminals run, want %d", here.Engine.Shells(), want)
 }
 
-func who(t *testing.T, email string) panel.User {
+func shellWho(t *testing.T, email string) panel.User {
 	t.Helper()
 	for _, x := range must(here.Panel.People(t.Context(), must(here.Panel.Root(t.Context())), "")) {
 		if x.Email == email {
@@ -146,7 +146,7 @@ func mert(t *testing.T) {
 
 func allow(t *testing.T, email string, on bool) {
 	t.Helper()
-	if err := here.Panel.SetShell(t.Context(), must(here.Panel.Root(t.Context())), who(t, email).ID, on); err != nil {
+	if err := here.Panel.SetShell(t.Context(), must(here.Panel.Root(t.Context())), shellWho(t, email).ID, on); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -253,7 +253,7 @@ func TestTerminalBorders(t *testing.T) {
 	refused("nobody", g, "/sites/1/terminal/open", 401, nil)
 	refused("a made up session", g, "/sites/1/terminal/open", 401, func(h http.Header) { h.Set("Cookie", "__Host-gockpit="+strings.Repeat("a", 43)) })
 	refused("the site of somebody else", k, "/sites/1/terminal/open", 404, nil)
-	refused("the account of somebody else", k, "/terminal/open?user="+itoa(who(t, "defne@kahve.example").ID), 404, nil)
+	refused("the account of somebody else", k, "/terminal/open?user="+itoa(shellWho(t, "defne@kahve.example").ID), 404, nil)
 	refused("a customer at a server", d, "/servers/1/terminal/open", 403, nil)
 	refused("a reseller at a server", enter(t, "ege@ajans.example"), "/servers/1/terminal/open", 403, nil)
 	if code, _ := d.post("/servers/1/terminal", url.Values{"password": {stand.Password}}); code != 403 {
@@ -262,7 +262,7 @@ func TestTerminalBorders(t *testing.T) {
 
 	// Programs with an app password, for the person and for the administrator, also one that may change things.
 	for _, email := range []string{"defne@kahve.example", "bora@panel.example"} {
-		u := who(t, email)
+		u := shellWho(t, email)
 		for _, look := range []bool{true, false} {
 			key := must(here.Panel.AddToken(t.Context(), &u, "robot", look))
 			for _, at := range []string{"/sites/1/terminal/open", "/terminal/open", "/servers/1/terminal/open"} {
@@ -312,7 +312,7 @@ func TestTerminalBorders(t *testing.T) {
 
 	// An administrator who looks at the panel as a customer gets what the customer has, and not the server.
 	allow(t, "mert@yazilim.example", false)
-	if code, _ := b.post("/customers/"+itoa(who(t, "mert@yazilim.example").ID)+"/enter", nil); code != 200 {
+	if code, _ := b.post("/customers/"+itoa(shellWho(t, "mert@yazilim.example").ID)+"/enter", nil); code != 200 {
 		t.Fatalf("cannot enter: %d", code)
 	}
 	refused("as a customer without the right", b, "/terminal/open", 403, nil)
@@ -328,7 +328,7 @@ func TestTerminalEnds(t *testing.T) {
 	const email = "mert@yazilim.example"
 	defer allow(t, email, false)
 	boss := enter(t, "bora@panel.example")
-	id := itoa(who(t, email).ID)
+	id := itoa(shellWho(t, email).ID)
 	for name, f := range map[string]func(p person){
 		"signed out": func(p person) { p.post("/logout", nil) },
 		"switched off for this person": func(p person) {
@@ -341,7 +341,7 @@ func TestTerminalEnds(t *testing.T) {
 			here.Panel.Wait(5 * time.Second)
 		},
 		"another password": func(p person) {
-			u := who(t, email)
+			u := shellWho(t, email)
 			if err := here.Panel.EditPerson(t.Context(), must(here.Panel.Root(t.Context())), u.ID, panel.ChangePerson{Email: email, Name: u.Name, Password: "yeni kiraz agaci 78"}); err != nil {
 				t.Error(err)
 			}
@@ -363,7 +363,7 @@ func TestTerminalEnds(t *testing.T) {
 			shells(t, 0)
 			boss.post("/customers/"+id+"/pause", url.Values{"_on": {"1"}})
 			here.Panel.Wait(5 * time.Second)
-			u := who(t, email)
+			u := shellWho(t, email)
 			if err := here.Panel.ResetPassword(t.Context(), u.Email, stand.Password, false); err != nil {
 				t.Fatal(err)
 			}
@@ -407,7 +407,7 @@ func TestTerminalSwitch(t *testing.T) {
 	ctx := t.Context()
 	p, root := here.Panel, must(here.Panel.Root(ctx))
 	const email = "mert@yazilim.example"
-	u := who(t, email)
+	u := shellWho(t, email)
 	if u.Limits.Shell {
 		t.Fatal("the package has it already")
 	}
@@ -415,17 +415,17 @@ func TestTerminalSwitch(t *testing.T) {
 	if err := p.EditPerson(ctx, root, u.ID, panel.ChangePerson{Email: email, Name: "Mert Yazılım", Plan: u.Plan}); err != nil {
 		t.Fatal(err)
 	}
-	if x := who(t, email); !x.Limits.Shell || x.Shell != "on" {
+	if x := shellWho(t, email); !x.Limits.Shell || x.Shell != "on" {
 		t.Errorf("the switch is gone after a change: %+v", x.Limits)
 	}
 	if err := p.EditPerson(ctx, root, u.ID, panel.ChangePerson{Email: email, Name: "Mert Yazılım"}); err != nil {
 		t.Fatal(err)
 	}
 	allow(t, email, false)
-	if x := who(t, email); x.Limits.Shell || x.Shell != "" {
+	if x := shellWho(t, email); x.Limits.Shell || x.Shell != "" {
 		t.Errorf("not as the package says: %q %v", x.Shell, x.Limits.Shell)
 	}
-	ege := who(t, "ege@ajans.example")
+	ege := shellWho(t, "ege@ajans.example")
 	kid, err := p.AddPerson(ctx, &ege, panel.NewPerson{Email: "cocuk@ajans.example", Name: "Çocuk", Password: stand.Password, Plan: must(plan(ctx, p, &ege))})
 	if err != nil {
 		t.Fatal(err)
@@ -435,7 +435,7 @@ func TestTerminalSwitch(t *testing.T) {
 	}
 	allow(t, "ege@ajans.example", true)
 	defer allow(t, "ege@ajans.example", false)
-	ege = who(t, "ege@ajans.example")
+	ege = shellWho(t, "ege@ajans.example")
 	if err := p.SetShell(ctx, &ege, kid.ID, true); err != nil {
 		t.Error(err)
 	}
@@ -445,7 +445,7 @@ func TestTerminalSwitch(t *testing.T) {
 	if err := p.SetShell(ctx, &ege, ege.ID, false); err == nil {
 		t.Error("a reseller changes the own switch")
 	}
-	kid = who(t, "cocuk@ajans.example")
+	kid = shellWho(t, "cocuk@ajans.example")
 	if err := p.SetShell(ctx, &kid, kid.ID, true); err == nil {
 		t.Error("a customer changes the own switch")
 	}

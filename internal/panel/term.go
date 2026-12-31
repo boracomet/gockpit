@@ -14,8 +14,8 @@ import (
 	"github.com/boracomet/gockpit/internal/wire"
 )
 
-// Place is where a terminal opens: one website, everything of one person, or a whole server as root.
-type Place struct{ Site, Person, Server int64 }
+// ShellPlace is where a terminal opens: one website, everything of one person, or a whole server as root.
+type ShellPlace struct{ Site, Person, Server int64 }
 
 const (
 	termsEach = 4                // for one person at the same time
@@ -45,7 +45,7 @@ type Term struct {
 
 	p     *Panel
 	u     User
-	at    Place
+	at    ShellPlace
 	began time.Time
 	typed atomic.Int64
 	shown atomic.Int64
@@ -216,7 +216,7 @@ type spot struct {
 	spec   engine.Term
 }
 
-func (p *Panel) spot(ctx context.Context, u *User, at Place) (s spot, err error) {
+func (p *Panel) spot(ctx context.Context, u *User, at ShellPlace) (s spot, err error) {
 	// Either somebody is signed in, or it is the command line on the server itself.
 	if u.Via != "" || u.ReadOnly || u.Session == "" && u.IP != "terminal" {
 		return s, errProgram
@@ -257,7 +257,7 @@ func (p *Panel) spot(ctx context.Context, u *User, at Place) (s spot, err error)
 }
 
 // MayTerm tells whether u may open a terminal there, and what the place is called.
-func (p *Panel) MayTerm(ctx context.Context, u *User, at Place) (string, error) {
+func (p *Panel) MayTerm(ctx context.Context, u *User, at ShellPlace) (string, error) {
 	s, err := p.spot(ctx, u, at)
 	return s.title, err
 }
@@ -265,7 +265,7 @@ func (p *Panel) MayTerm(ctx context.Context, u *User, at Place) (string, error) 
 // RootWord asks for the password again and gives out a word that opens one terminal as root, within a minute and only
 // in the same session.
 func (p *Panel) RootWord(ctx context.Context, u *User, server int64, password string) (string, error) {
-	if _, err := p.spot(ctx, u, Place{Server: server}); err != nil {
+	if _, err := p.spot(ctx, u, ShellPlace{Server: server}); err != nil {
 		return "", err
 	}
 	if err := p.Reauth(ctx, u, "password", password); err != nil {
@@ -296,7 +296,7 @@ func (p *Panel) takeWord(u *User, server int64, w string) bool {
 }
 
 // OpenTerm opens a terminal. Whoever gets one has to close it.
-func (p *Panel) OpenTerm(ctx context.Context, u *User, at Place, w string, size engine.Window) (*Term, error) {
+func (p *Panel) OpenTerm(ctx context.Context, u *User, at ShellPlace, w string, size engine.Window) (*Term, error) {
 	s, err := p.spot(ctx, u, at)
 	if err != nil {
 		return nil, err
