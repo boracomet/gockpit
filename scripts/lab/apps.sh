@@ -3,7 +3,7 @@
 # a broken update that comes back, backup, copy, test copy and back, folder, plugins, safety, removal, and one that was there already.
 # Then each program named is installed into a site of its own and its page is looked at: apps.sh joomla memos, or apps.sh all.
 # QUICK=1 leaves the WordPress part out.
-. "$(dirname "$0")/lib.sh"; T=$(date +%s); A=wpa.lab.test; H=/home/ali/sites
+. "$(dirname "$0")/lib.sh"; T=$(date +%s); A=wpa.magaza.test; H=/home/ali/sites
 part() { echo "== $1 ($(( $(date +%s) - T )) s)"; }
 ready; g accounts | grep -q ali@lab.test || g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
 
@@ -19,7 +19,7 @@ ok add Done. g apps add wordpress $A --user ali@lab.test --title "Kahve & Çay" 
 late page "Kahve &amp; Çay" page $A; ok old-version "$OLD" g apps show $A; ok turkish tr_TR runs "option get WPLANG"
 ok newer-seen "is out" g apps
 bad twice g apps add wordpress $A --user ali@lab.test
-bad stranger-app g apps add doesnotexist x.lab.test --user ali@lab.test
+bad stranger-app g apps add doesnotexist x.magaza.test --user ali@lab.test
 
 part update
 runs "post create --post_title=Merhaba-yazi --post_status=publish" >/dev/null
@@ -55,7 +55,7 @@ ok maintenance "" g apps mode $A maintenance on; ok maintenance-page 503 code $A
 ok debug "" g apps mode $A debug on; runs "eval 'trigger_error(\"deneme-hatasi\", E_USER_WARNING);'" >/dev/null; ok debug-log deneme-hatasi g apps log $A; ok debug-off "" g apps mode $A debug off
 
 part "copies"
-ok copy Done. g apps copy $A wpk.lab.test; late copy-page "Kahve &amp; Çay" page wpk.lab.test; page wpk.lab.test | grep -q "//$A" && no "the copy still leads to the first one"
+ok copy Done. g apps copy $A wpk.magaza.test; late copy-page "Kahve &amp; Çay" page wpk.magaza.test; page wpk.magaza.test | grep -q "//$A" && no "the copy still leads to the first one"
 ok test-copy Done. g apps copy $A deneme.$A --test; late test-page "Kahve &amp; Çay" page deneme.$A; ok test-hidden noindex page deneme.$A
 g run deneme.$A "wp --path=public option update blogname Yeni-ad" >/dev/null; ok test-changed Yeni-ad page deneme.$A; ok live-not-changed "Kahve &amp; Çay" page $A
 bad live-asks g apps live deneme.$A; ok live Done. g apps live deneme.$A --yes; late live-page Yeni-ad page $A; page $A | grep -q "deneme.$A" && no "the live site leads to the test copy"; page $A | grep -q noindex && no "the live site is hidden from search engines"
@@ -69,9 +69,9 @@ bad folder-twice g apps add wordpress $A/blog; bad folder-out g apps add wordpre
 ok folder-update Done. g apps update $A; ok folder-lives Blogum page $A /blog/
 
 part "one that was there"
-g sites add eskiwp.lab.test --app wordpress --user ali@lab.test --title Eskiden >/dev/null; I=$(sqlite3 /var/lib/gockpit/panel.db "select a.id from apps a join sites s on s.id=a.site where s.domain='eskiwp.lab.test'")
+g sites add eskiwp.magaza.test --app wordpress --user ali@lab.test --title Eskiden >/dev/null; I=$(sqlite3 /var/lib/gockpit/panel.db "select a.id from apps a join sites s on s.id=a.site where s.domain='eskiwp.magaza.test'")
 sqlite3 /var/lib/gockpit/panel.db "delete from apps where id=$I"; g apps | grep -q eskiwp && no "it is still in the list"
-ok find eskiwp.lab.test g apps find; ok found eskiwp.lab.test g apps; ok found-backup Done. g apps backup eskiwp.lab.test
+ok find eskiwp.magaza.test g apps find; ok found eskiwp.magaza.test g apps; ok found-backup Done. g apps backup eskiwp.magaza.test
 
 part removal
 bad remove-asks g apps remove $A/blog; D=$(g databases | grep -c ali_); ok remove "" g apps remove $A/blog --yes; [ -e $H/$A/public/blog ] && no "the folder is still there"; [ "$(g databases | grep -c ali_)" = $((D-1)) ] || no "its database is still there"
@@ -81,7 +81,7 @@ fi
 part programs
 [ "$1" = all ] && set -- $(g apps shop --json | python3 -c 'import json,sys; print(*[a["name"] for a in json.load(sys.stdin)])')
 for n; do
-	d=$n.lab.test; t=$(date +%s); o=$(timeout 900 gockpit apps add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com --en 2>&1) || { no "$n: $(tail -c 600 <<<"$o")"; continue; }
+	d=$n.magaza.test; t=$(date +%s); o=$(timeout 900 gockpit apps add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com --en 2>&1) || { no "$n: $(tail -c 600 <<<"$o")"; continue; }
 	for i in $(seq 25); do c=$(curl -sk -m 25 -o /tmp/p-$n -w '%{http_code}' -L --resolve $d:443:127.0.0.1 https://$d/); [ "$c" = 200 ] && break; sleep 1; done
 	[ "$c" = 200 ] && echo "ok   $n, $(( $(date +%s)-t )) s: $(grep -oi '<title[^>]*>[^<]*' /tmp/p-$n | head -1 | cut -d'>' -f2 | cut -c1-80)" || no "$n answers $c"
 done

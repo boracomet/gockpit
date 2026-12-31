@@ -9,7 +9,7 @@ known() { grep "'$1[/']" /root/$2.sql | sqlite3 $DB; }
 opens() { for i in $(seq 40); do c=$(curl -sk -m 25 -o /tmp/care-$1 -w '%{http_code}' -L --resolve $1:443:127.0.0.1 https://$1/); [ "$c" = 200 ] && return; sleep 1; done; false; }
 say() { echo "ok   $n: $1"; }
 for n; do
-	t=$(date +%s); d=care-$n.lab.test; k=kopya-$n.lab.test; v=OLD_$n; run=(timeout 900 gockpit apps)
+	t=$(date +%s); d=care-$n.magaza.test; k=kopya-$n.magaza.test; v=OLD_$n; run=(timeout 900 gockpit apps)
 	for x in $d $k; do g sites remove $x --yes --files --databases >/dev/null 2>&1; done
 	rel=()
 	if [ -n "${!v}" ]; then rel=(--release "${!v}"); elif grep -q "'$n[/']" /root/old.sql; then known $n old; else known $n new; echo "     $n: no older release"; fi

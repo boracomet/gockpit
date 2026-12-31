@@ -52,7 +52,7 @@ program() {
 	mkdir "$NEW"
 	case $f in
 	*.zip) unzip -q "$f" -d "$NEW" ;;
-	*.tar.bz2) bzip2 -dc "$f" | tar xf - -C "$NEW" --no-same-owner ;;
+	*.tar.bz2) /usr/bin/python3 -I -c 'import bz2, shutil, sys; shutil.copyfileobj(bz2.open(sys.argv[1]), sys.stdout.buffer)' "$f" | tar xf - -C "$NEW" --no-same-owner ;;
 	*.tar.gz | *.tgz | *.tar.xz | *.tar) tar xf "$f" -C "$NEW" --no-same-owner ;;
 	*.xz) xz -dc "$f" >"$NEW/program" && chmod 755 "$NEW/program" ;;
 	*.gz) gzip -dc "$f" >"$NEW/program" && chmod 755 "$NEW/program" ;;

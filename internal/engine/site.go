@@ -667,7 +667,15 @@ ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), App).serve_forever()
 // sandbox is what every program of a site is locked into: its own files, no other site, no new rights. The other sites of
 // the same customer run as the same user, so file rights alone would not keep a broken-in one away from them.
 func sandbox(s *core.Site) []string {
-	return lockedIn(s.Account, siteDir(s)+" "+siteRun(s.ID)+" "+siteLog(s.ID)+"/app.log", siteEtc(s.ID))
+	out := lockedIn(s.Account, siteDir(s)+" "+siteRun(s.ID)+" "+siteLog(s.ID)+"/app.log", siteEtc(s.ID))
+	if s.Kind.App() { // Node.js asks the kernel over netlink which addresses the server has; Ghost and Next.js end without an answer
+		for i, p := range out {
+			if strings.HasPrefix(p, "RestrictAddressFamilies=") {
+				out[i] += " AF_NETLINK"
+			}
+		}
+	}
+	return out
 }
 
 // lockedIn keeps programs of an account among their own files. own is what they may change, see what they only read.
