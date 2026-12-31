@@ -29,7 +29,7 @@ func runAs(ctx context.Context, s *core.Site, line string, in io.Reader, out io.
 // so it is ended here, or by endApps when the engine itself was restarted.
 func runApp(ctx context.Context, s *core.Site, line string, in io.Reader, out io.Writer, log func(string)) error {
 	unit := appUnits + core.Secret(12) + ".service"
-	err := runUnit(ctx, s, line, in, out, log, "--unit="+unit)
+	err := runUnit(ctx, s, line, in, out, log, "--unit="+unit, "-p", "TimeoutStopSec=10")
 	if ctx.Err() != nil {
 		err = errors.Join(err, systemctl(context.WithoutCancel(ctx), "stop", unit))
 	}
