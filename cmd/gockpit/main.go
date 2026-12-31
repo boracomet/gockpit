@@ -47,8 +47,9 @@ func say(en, trText string) error { return errors.New(tr(en, trText)) }
 
 // flags are words that begin with --; the others are the arguments.
 type flags struct {
-	args []string
-	opts map[string]string
+	args  []string
+	opts  map[string]string
+	every map[string][]string // for what can be there more than once
 }
 
 func (f flags) get(k string) string { return f.opts[k] }
@@ -57,7 +58,8 @@ func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "tr", "en"} // these take no value, or on and off
 
 func parse(args []string) (f flags) {
-	f.opts = map[string]string{}
+	f.opts, f.every = map[string]string{}, map[string][]string{}
+	set := func(k, v string) { f.opts[k], f.every[k] = v, append(f.every[k], v) }
 	for i := 0; i < len(args); i++ {
 		k, ok := strings.CutPrefix(args[i], "--")
 		if !ok || k == "" {
@@ -65,12 +67,12 @@ func parse(args []string) (f flags) {
 			continue
 		}
 		if name, v, has := strings.Cut(k, "="); has {
-			f.opts[name] = v
+			set(name, v)
 		} else if i+1 == len(args) || strings.HasPrefix(args[i+1], "--") || slices.Contains(switches, k) && args[i+1] != "on" && args[i+1] != "off" {
-			f.opts[k] = ""
+			set(k, "")
 		} else {
 			i++
-			f.opts[k] = args[i]
+			set(k, args[i])
 		}
 	}
 	return f

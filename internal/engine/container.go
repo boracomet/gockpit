@@ -624,7 +624,7 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 		}
 	}
 	full := s
-	s.Container.Password, s.Container.Secret = "", "" // these are not written down here
+	s.Container.Password = "" // is not written down here
 	if fresh {
 		// Its folder has to be there before the image can come, and its page tells visitors to wait.
 		first := s

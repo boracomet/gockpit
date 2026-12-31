@@ -54,6 +54,25 @@ func TestImageAt(t *testing.T) {
 	}
 }
 
+// Folders come as text from forms and the command line, as a list from other programs, and as they are kept.
+func TestMountsAsText(t *testing.T) {
+	for _, in := range []string{`"data:/data\nx:/y:ro"`, `["data:/data","x:/y:ro"]`, `[{"folder":"data","path":"/data"},{"folder":"x","path":"/y","read":true}]`} {
+		c := Container{Mounts: Mounts{{Folder: "old", Path: "/old"}, {}, {}}}
+		if err := json.Unmarshal([]byte(`{"mounts":`+in+`}`), &c); err != nil || c.Mounts.String() != "data:/data\nx:/y:ro" {
+			t.Errorf("%s: %q %v", in, c.Mounts, err)
+		}
+	}
+	for _, in := range []string{`""`, `[]`, `null`} {
+		c := Container{Mounts: Mounts{{Folder: "old", Path: "/old"}}}
+		if err := json.Unmarshal([]byte(`{"mounts":`+in+`}`), &c); err != nil || len(c.Mounts) != 0 {
+			t.Errorf("%s: %q %v", in, c.Mounts, err)
+		}
+	}
+	if err := json.Unmarshal([]byte(`"data"`), &Mounts{}); err == nil {
+		t.Error("a folder without a place passed")
+	}
+}
+
 func TestMounts(t *testing.T) {
 	all, err := ParseMounts("data:/var/lib/data\n\n conf/site.conf : /etc/nginx/conf.d/default.conf : ro \n")
 	if err != nil || len(all) != 2 || all[0] != (Mount{Folder: "data", Path: "/var/lib/data"}) || all[1] != (Mount{Folder: "conf/site.conf", Path: "/etc/nginx/conf.d/default.conf", Read: true}) {

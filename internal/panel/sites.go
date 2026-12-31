@@ -94,6 +94,14 @@ type NewSite struct {
 	Email   string    `json:"email" form:"email"`
 	IonCube bool      `json:"ioncube" form:"ioncube"`
 
+	Image  string            `json:"image" form:"image"` // for a container
+	Inside int               `json:"inside" form:"inside"`
+	Mounts core.Mounts       `json:"mounts" form:"mounts"`
+	Env    map[string]string `json:"env" form:"env"`
+	Data   bool              `json:"data" form:"data"`
+	Login  string            `json:"registry_user" form:"registry_user"`
+	Secret string            `json:"registry_password" form:"registry_password"`
+
 	old  *core.OldSite // the site of another server it takes over
 	copy bool          // with its files, which lie on this server
 }
@@ -166,7 +174,8 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 	case s.Kind == core.KindPHP:
 		s.PHP = core.PHP{Version: in.Version, IonCube: in.IonCube}
 	case s.Kind.App():
-		s.App = core.App{Version: in.Version, Start: in.Start}
+		s.App = core.App{Version: in.Version, Start: in.Start, Env: in.Env}
+		s.Container = in.container()
 		if !t.Limits.Apps {
 			return m, nil, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
 		}
@@ -193,6 +202,9 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 	}
 	if err := s.Clean(); err != nil {
 		return m, nil, err
+	}
+	if s.Container.User != "" && s.Container.Password == "" {
+		return m, nil, errRegistry
 	}
 	if err := p.rules(ctx, u, &core.Site{}, &s); err != nil {
 		return m, nil, err
@@ -296,11 +308,13 @@ func (p *Panel) bringUp(ctx context.Context, t *User, s *core.Site, log func(str
 			return err
 		}
 	}
-	return c.Call(ctx, "site.apply", s, nil, log)
+	return p.sendSite(ctx, t.Server, s, log)
 }
 
 func keepSpec(ctx context.Context, tx *sql.Tx, s *core.Site) error {
-	raw, err := json.Marshal(s)
+	open := *s
+	open.Container.Password = "" // has a place of its own, see sendSite
+	raw, err := json.Marshal(open)
 	if err != nil {
 		return err
 	}
@@ -396,14 +410,16 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 	if err := p.claim(ctx, p.DB, &t, id, fresh); err != nil {
 		return 0, err
 	}
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
+	if s.Container.User != "" && p.registryPassword(ctx, &s.Site) == "" {
+		return 0, errRegistry
+	}
+	if _, err := p.Engine(ctx, s.Server); err != nil {
 		return 0, err
 	}
 	p.Audit(ctx, u, "site.edit", s.Domain)
 	named := !slices.Equal(s.Names(), old.Names())
 	work := func(ctx context.Context, log func(string)) error {
-		if err := c.Call(ctx, "site.apply", s.Site, nil, log); err != nil {
+		if err := p.sendSite(ctx, s.Server, &s.Site, log); err != nil {
 			return err
 		}
 		if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
@@ -423,7 +439,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		}
 		return nil
 	}
-	slow := s.Pictures && !old.Pictures || s.Kind != old.Kind || s.PHP.Version != old.PHP.Version || s.App.Version != old.App.Version || s.Web != old.Web || s.Cert == "acme" && (old.Cert != "acme" || named)
+	slow := crateChanged(&s.Site, &old.Site) || s.Pictures && !old.Pictures || s.Kind != old.Kind || s.PHP.Version != old.PHP.Version || s.App.Version != old.App.Version || s.Web != old.Web || s.Cert == "acme" && (old.Cert != "acme" || named)
 	if slow {
 		return p.Start(ctx, u, core.Tf("Change %s", "%s değiştiriliyor", s.Title()), siteLink(id), work)
 	}
@@ -451,11 +467,7 @@ func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) erro
 // setUp sends the settings of a site to its server.
 func (p *Panel) setUp(ctx context.Context, t *User, s *Site, log func(string)) error {
 	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
-	c, err := p.Engine(ctx, s.Server)
-	if err != nil {
-		return err
-	}
-	if err := c.Call(ctx, "site.apply", s.Site, nil, log); err != nil {
+	if err := p.sendSite(ctx, s.Server, &s.Site, log); err != nil {
 		return err
 	}
 	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keepSpec(ctx, tx, &s.Site) })
@@ -490,6 +502,7 @@ func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm strin
 	if _, err := p.DB.ExecContext(ctx, `DELETE FROM sites WHERE id = ?`, id); err != nil {
 		return err
 	}
+	_ = p.forgetRegistry(ctx, id)
 	p.Audit(ctx, u, "site.remove", s.Domain)
 	p.leaveCloud(ctx, &s)
 	return nil
@@ -520,6 +533,7 @@ type State struct {
 	Test   *engine.Test   `json:"test,omitempty"`  // an address for a while, see TestAddress
 
 	Small *engine.Pictures `json:"pictures,omitempty"` // what the smaller copies of its pictures bring
+	Image *core.Running    `json:"image,omitempty"`    // the version of the image a container runs
 }
 
 // RunCommand runs one line as the customer, inside the sandbox of the site.
@@ -565,7 +579,7 @@ func (p *Panel) deploy(ctx context.Context, s *Site, log func(string)) (k engine
 	}
 	if k.Root {
 		s.Public = "."
-		if err := c.Call(ctx, "site.apply", s.Site, nil, log); err != nil {
+		if err := p.sendSite(ctx, s.Server, &s.Site, log); err != nil {
 			return k, err
 		}
 		if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keepSpec(ctx, tx, &s.Site) }); err != nil {

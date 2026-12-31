@@ -43,9 +43,10 @@ func init() {
 	commands = []command{
 		{"status", core.T("the server and its services", "sunucu ve servisleri"), status},
 		{"sites", core.T("all websites", "bütün web siteleri"), sites},
-		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL]", core.T("make a website", "web sitesi oluştur"), siteAdd},
+		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL] | --image nginx:1.29 [--inside PORT] [--mount data:/data[:ro]]… [--env NAME=VALUE]… [--data on] [--registry-user NAME --registry-password P|-]", core.T("make a website; --image makes a container", "web sitesi oluştur; --image bir kapsayıcı oluşturur"), siteAdd},
 		{"sites show DOMAIN", core.T("everything about one site", "bir sitenin bütün bilgileri"), siteShow},
-		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--pictures on] [--http3 off] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…] [--targets \"http://10.0.0.2:3000 3,http://10.0.0.3:3000\"] [--stick on]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--pictures on] [--http3 off] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…] [--targets \"http://10.0.0.2:3000 3,http://10.0.0.3:3000\"] [--stick on] [--env NAME=VALUE]… [--stopped on] [--image IMAGE] [--inside PORT] [--mount data:/data… or off] [--data on] [--registry-user NAME --registry-password P|-]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites update DOMAIN [--back]", core.T("move a container to the newest version of its image, or back to the one before", "kapsayıcıyı imajının en yeni sürümüne geçir ya da öncekine dön"), siteUpdate},
 		{"sites redirect DOMAIN [FROM TO] [--temporary] [--name NAME] [--remove]", core.T("send visitors on; /old/* to /new/* takes everything below along", "ziyaretçileri yönlendir; /eski/* → /yeni/* altındaki her şeyi taşır"), siteRedirect},
 		{"sites folder DOMAIN [FOLDER USER] [--password P] [--remove]", core.T("a password in front of one folder", "tek bir klasörün önüne parola"), siteFolder},
 		{"sites gate DOMAIN [--only TR,DE | --except CN,RU | --open]", core.T("who gets in: countries and rules", "kimler girebilir: ülkeler ve kurallar"), siteGate},
@@ -415,6 +416,8 @@ func kind(s panel.Site) string {
 		return "Node.js " + s.App.Version
 	case core.KindPython:
 		return "Python " + s.App.Version
+	case core.KindContainer:
+		return s.Container.Title()
 	case core.KindStatic:
 		return tr("plain files", "düz dosyalar")
 	case core.KindProxy:
@@ -455,6 +458,16 @@ func siteAdd(c *cmd) error {
 		in.Kind = core.KindProxy
 	case c.on("other"):
 		in.Kind = core.KindOther
+	case c.on("image"):
+		in.Kind = core.KindContainer
+	}
+	x, _, err := container(c)
+	if err != nil {
+		return err
+	}
+	in.Image, in.Inside, in.Mounts, in.Data, in.Login, in.Secret = x.Image, x.Inside, x.Mounts, x.Data, x.User, x.Password
+	if in.Env, err = variables(c, nil); err != nil {
+		return err
 	}
 	if a, ok := panel.AppByName(in.App); ok && !c.on("php") && !c.on("node") && !c.on("python") {
 		in.Kind = a.Kind
@@ -483,6 +496,7 @@ func siteShow(c *cmd) error {
 	_ = c.Get(c, "/sites/"+id(s.ID), &v)
 	rows := [][]string{{tr("domain", "alan adı"), s.Title()}, {tr("also", "ayrıca"), strings.Join(s.Aliases, ", ")}, {tr("runs on", "tür"), kind(s)}, {tr("web server", "web sunucusu"), s.Web}, {tr("owner", "sahip"), s.Owner},
 		{tr("folder", "klasör"), "/home/" + s.Account + "/" + path.Join("sites", s.Dir)}, {tr("state", "durum"), v.State.State}, {tr("memory", "bellek"), size(v.State.Memory)}}
+	rows = append(rows, containerRows(s, v.State.Image)...)
 	if v.State.Cert != nil {
 		rows = append(rows, []string{tr("certificate", "sertifika"), v.State.Cert.Issuer + ", " + v.State.Cert.Until.Format("2006-01-02")})
 	}
@@ -603,6 +617,20 @@ func siteSet(c *cmd) error {
 	}
 	if c.on("git") {
 		in["git"] = map[string]string{"url": c.get("git"), "branch": c.get("branch")}
+	}
+	if c.on("env") {
+		if app["env"], err = variables(c, s.App.Env); err != nil {
+			return err
+		}
+	}
+	yes(app, "stopped", "stopped")
+	if x, err := containerSet(c); err != nil {
+		return err
+	} else if x != nil {
+		in["container"] = x
+		if c.on("image") {
+			in["kind"] = core.KindContainer
+		}
 	}
 	if len(php) > 0 {
 		in["php"] = php

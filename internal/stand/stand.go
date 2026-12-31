@@ -147,7 +147,7 @@ func (e *Engine) samples() {
 		Found:  []engine.Finding{{Path: "sites/kahve.example/public/wp-content/uploads/2026/12/x.php", Name: "Php.Webshell.Generic-9"}},
 		Locked: []engine.Finding{{Path: "sites/kahve.example/public/wp-content/plugins/slider/cache.php", Name: "Php.Trojan.Agent-37", File: "SAMPLE", At: now - 9*86400}}})
 	e.Say("scan.news", []engine.Scan{})
-	e.Say("site.state", panel.State{State: "active", Memory: 48 << 20, Cert: &core.CertInfo{Issuer: "Let's Encrypt", Until: time.Now().AddDate(0, 0, 71), Names: []string{"kahve.example", "www.kahve.example"}},
+	e.containers(panel.State{State: "active", Memory: 48 << 20, Cert: &core.CertInfo{Issuer: "Let's Encrypt", Until: time.Now().AddDate(0, 0, 71), Names: []string{"kahve.example", "www.kahve.example"}},
 		Small: &engine.Pictures{Result: pictures.Result{Count: 412, Copies: 388, Before: 96 << 20, After: 14 << 20, Used: 37 << 20, Left: 18}, At: now - 40, Busy: true}})
 	e.Say("tunnel.test", engine.Test{Address: "https://sample-words-stand-here.trycloudflare.com", Until: now + 3600})
 	e.Say("tunnel.state", engine.Tunnel{There: true, Up: true})
@@ -260,7 +260,7 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 		return err
 	}
 	var first int64
-	for i, s := range []panel.NewSite{{User: d.ID, Domain: "kahve.example", WWW: true, Kind: core.KindPHP, Version: "8.3"}, {User: d.ID, Domain: "api.kahve.example", Kind: core.KindNode, Version: "24", Start: "node server.js"}, {Domain: "panel-blog.example", WWW: true, Kind: core.KindStatic}, {User: d.ID, Domain: "rapor.example", Kind: core.KindPython, Version: "3.13", Start: "gunicorn app:app"}} {
+	for i, s := range []panel.NewSite{{User: d.ID, Domain: "kahve.example", WWW: true, Kind: core.KindPHP, Version: "8.3"}, {User: d.ID, Domain: "api.kahve.example", Kind: core.KindNode, Version: "24", Start: "node server.js"}, {Domain: "panel-blog.example", WWW: true, Kind: core.KindStatic}, {User: d.ID, Domain: "rapor.example", Kind: core.KindPython, Version: "3.13", Start: "gunicorn app:app"}, {Domain: "nabiz.example", Kind: core.KindContainer, Image: "louislam/uptime-kuma:2"}} {
 		m, err := p.AddSite(ctx, u, s)
 		if err != nil {
 			return err

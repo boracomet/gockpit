@@ -520,6 +520,9 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 			return err
 		}
 		if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key IN (SELECT 'registry:' || id FROM sites WHERE user = ?)`, t.ID); err != nil {
+				return err
+			}
 			for _, table := range []string{"databases", "jobs", "mailboxes", "mail_aliases", "mail_domains", "zones", "ftp", "sites"} {
 				if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user = ?`, t.ID); err != nil {
 					return err

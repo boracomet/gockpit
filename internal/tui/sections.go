@@ -80,6 +80,8 @@ func kindName(s panel.Site, l string) string {
 		return "Node.js " + s.App.Version
 	case core.KindPython:
 		return "Python " + s.App.Version
+	case core.KindContainer:
+		return s.Container.Title()
 	case core.KindStatic:
 		return core.T("plain files", "düz dosyalar").In(l)
 	case core.KindProxy:
@@ -192,7 +194,9 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				return api.Done{Message: saving(x.State.Small).In(l)}, nil
 			}})
 		}
-		if s.Kind.App() {
+		if s.Kind == core.KindContainer {
+			r.acts = append(r.acts, containerActs(c, s)...)
+		} else if s.Kind.App() {
 			r.acts = append(r.acts, action{title: core.T("Start command", "Başlatma komutu"), fields: []field{{key: "start", label: core.T("Command", "Komut"), value: s.App.Start, hint: core.T("It listens on the port in $PORT", "$PORT içindeki portu dinler")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b, map[string]any{"app": map[string]string{"start": v["start"]}})
 			}})
@@ -273,7 +277,7 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				in.Version = v["php"]
 			}
 			return c.Post(ctx, "/sites", in)
-		}}}
+		}}, newContainer(c)}
 	return []string{core.T("site", "site").In(l), core.T("runs on", "tür").In(l), "web", core.T("owner", "sahip").In(l)}, rows, news, nil
 }
 

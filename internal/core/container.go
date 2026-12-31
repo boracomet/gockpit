@@ -18,14 +18,38 @@ func init() { Kinds = append(Kinds, KindContainer) }
 // Container is the image a site runs and what it gets from the site. The port on this server, the variables and an own
 // start command stand in App, as for every other program.
 type Container struct {
-	Image  string  `json:"image,omitempty"`  // always with its registry, as in docker.io/library/nginx:1.29
-	Inside int     `json:"inside,omitempty"` // the port the program listens on inside; 0: the one the image names
-	Mounts []Mount `json:"mounts,omitempty"`
-	Data   bool    `json:"data,omitempty"` // it reaches MariaDB and PostgreSQL over their sockets
+	Image  string `json:"image,omitempty"`  // always with its registry, as in docker.io/library/nginx:1.29
+	Inside int    `json:"inside,omitempty"` // the port the program listens on inside; 0: the one the image names
+	Mounts Mounts `json:"mounts,omitempty"`
+	Data   bool   `json:"data,omitempty"` // it reaches MariaDB and PostgreSQL over their sockets
 
 	User     string `json:"user,omitempty"`     // for an image not everybody may fetch
-	Password string `json:"password,omitempty"` // only on its way from the form to the panel, and from the panel to the engine
-	Secret   string `json:"secret,omitempty"`   // the password as the panel keeps it: locked. The engine never gets this
+	Password string `json:"password,omitempty"` // only on its way: from the form to the panel, and from the panel to the engine
+}
+
+// Mounts can also be written as text, see ParseMounts.
+type Mounts []Mount
+
+func (m *Mounts) UnmarshalText(b []byte) (err error) {
+	*m, err = ParseMounts(string(b))
+	return err
+}
+
+func (m *Mounts) UnmarshalJSON(b []byte) error {
+	var text string
+	var lines []string
+	if json.Unmarshal(b, &text) == nil || json.Unmarshal(b, &lines) == nil {
+		return m.UnmarshalText([]byte(strings.Join(append(lines, text), "\n")))
+	}
+	return json.Unmarshal(b, (*[]Mount)(m))
+}
+
+func (m Mounts) String() string {
+	out := []string{}
+	for _, x := range m {
+		out = append(out, x.String())
+	}
+	return strings.Join(out, "\n")
 }
 
 // Mount shows a folder of the site to the container.
@@ -51,6 +75,12 @@ type Running struct {
 	Inside int      `json:"inside"`           // the port that is used inside
 	Lost   []string `json:"lost,omitempty"`   // folders the image wants to keep and that no folder of the site stands behind
 	Size   int64    `json:"size"`
+}
+
+// Short is a digest as people can compare it.
+func Short(digest string) string {
+	_, d, _ := strings.Cut(digest, ":")
+	return d[:min(12, len(d))]
 }
 
 var (
@@ -141,6 +171,11 @@ func ImageAt(image, digest string) (string, error) {
 	return image + "@" + digest, nil
 }
 
+// Title is the image as people call it.
+func (c Container) Title() string {
+	return strings.TrimPrefix(strings.TrimPrefix(c.Image, "docker.io/library/"), "docker.io/")
+}
+
 // Registry is the server an image comes from.
 func (c Container) Registry() string {
 	host, _, _ := strings.Cut(c.Image, "/")
@@ -159,7 +194,7 @@ func (c Container) Login() ([]byte, error) {
 }
 
 // ParseMounts reads one folder a line: data:/var/lib/data, or data:/var/lib/data:ro when the container may only read it.
-func ParseMounts(s string) (out []Mount, err error) {
+func ParseMounts(s string) (out Mounts, err error) {
 	for _, l := range Lines(s) {
 		folder, to, ok := strings.Cut(l, ":")
 		to, only, more := strings.Cut(to, ":")
@@ -211,7 +246,7 @@ func (c *Container) clean() (err error) {
 		return Bad("registry_password", T("This password cannot be used.", "Bu parola kullanılamaz."))
 	}
 	if c.User == "" {
-		c.Password, c.Secret = "", ""
+		c.Password = ""
 	}
 	return nil
 }

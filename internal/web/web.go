@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"encoding"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -485,6 +486,12 @@ func fill(v reflect.Value, prefix string, form url.Values) error {
 			}
 			at.SetInt(n)
 		case reflect.Slice:
+			if text, ok := at.Addr().Interface().(encoding.TextUnmarshaler); ok {
+				if err := text.UnmarshalText([]byte(s)); err != nil {
+					return err
+				}
+				continue
+			}
 			if at.Type().Elem().Kind() == reflect.String {
 				at.Set(reflect.ValueOf(core.Lines(strings.Join(form[name], "\n"))))
 			}
