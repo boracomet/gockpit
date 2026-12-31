@@ -767,7 +767,7 @@ func phpFiles(st *steps, s *core.Site) error {
 	if err := st.put(etc+"/php.d/00-ioncube.ini", loader, 0o644); err != nil {
 		return err
 	}
-	for name, line := range map[string]string{"php": `/usr/bin/php` + p.Version, "composer": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/composer.phar", "wp": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/wp.phar"} {
+	for name, line := range map[string]string{"php": `/usr/bin/php` + p.Version, "composer": "/usr/bin/php" + p.Version + " -d open_basedir= " + brand.Opt + "/bin/composer.phar", "wp": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/wp.phar"} {
 		if err := st.put(etc+"/bin/"+name, "#!/bin/sh\nPHP_INI_SCAN_DIR="+iniDirs(s)+" exec "+line+` "$@"`+"\n", 0o755); err != nil {
 			return err
 		}

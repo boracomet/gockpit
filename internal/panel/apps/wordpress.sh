@@ -1,3 +1,4 @@
+export WP_CLI_SYSTEM_SETTINGS_PATH="$T/none" WP_CLI_CONFIG_PATH="$T/none" # its usual places lie outside the sandbox
 install() {
 	mkdir -p "$AT"
 	cd "$AT"

@@ -23,7 +23,7 @@ import (
 type Release struct {
 	Version string `json:"version"`
 	File    string `json:"file,omitempty"`
-	Sum     string `json:"sum,omitempty"` // sha256:…, sha512:…, md5:… or gpg:address of the signature
+	Sum     string `json:"sum,omitempty"` // sha256:…, sha512:…, md5:…, sha256:address of a file with it, or gpg:address of the signature
 	PHP     string `json:"php,omitempty"` // only for this version of PHP
 }
 
@@ -34,11 +34,14 @@ type asker func(ctx context.Context, url string) ([]byte, error)
 type source func(ctx context.Context, get asker, want string, on machine) (Release, error)
 
 // machine is what a release has to run on.
-type machine struct{ Arch, PHP string }
+type machine struct {
+	Arch, PHP string
+	DB, Base  string // mariadb and its version
+}
 
 var (
 	makers     = &http.Client{Timeout: 40 * time.Second}
-	reSum      = regexp.MustCompile(`^(sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128}|md5:[0-9a-f]{32}|gpg:https://\S+)$`)
+	reSum      = regexp.MustCompile(`^(sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128}|md5:[0-9a-f]{32}|(?:gpg|sha256):https://\S+)$`)
 	reVersion  = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,40}$`)
 	reTrial    = regexp.MustCompile(`(?i)(alpha|beta|rc|dev|preview|nightly|[-.]a[0-9]|[-.]b[0-9])`)
 	reAddress  = regexp.MustCompile(`^https://[A-Za-z0-9.-]+/[A-Za-z0-9._~/%+@=?&-]+$`)
@@ -72,7 +75,7 @@ func askJSON(ctx context.Context, get asker, url string, out any) error {
 
 // github reads the releases of a project. file is a regular expression for the name of the file; {v} stands for the
 // version, {arch} for the processor and {php} for the version of PHP. GitHub keeps a sum of every file from the moment its maker put it there.
-func github(repo, file string) source {
+func github(repo, file string, line ...string) source { // line: only versions that begin with it
 	type release struct {
 		Tag    string `json:"tag_name"`
 		Draft  bool   `json:"draft"`
@@ -86,7 +89,7 @@ func github(repo, file string) source {
 	return func(ctx context.Context, get asker, want string, on machine) (r Release, err error) {
 		at := "https://api.github.com/repos/" + repo + "/releases"
 		var all []release
-		if want == "" {
+		if want == "" && line == nil {
 			var one release
 			if err := askJSON(ctx, get, at+"/latest", &one); err != nil {
 				return r, err
@@ -96,7 +99,7 @@ func github(repo, file string) source {
 		look := func() (Release, bool) {
 			for _, x := range all {
 				v := tagVersion(x.Tag)
-				if x.Draft || want == "" && (x.Pre || reTrial.MatchString(x.Tag)) || want != "" && v != want {
+				if x.Draft || want == "" && (x.Pre || reTrial.MatchString(x.Tag)) || want != "" && v != want || line != nil && !strings.HasPrefix(v, line[0]) {
 					continue
 				}
 				arch := map[string]string{"amd64": "(?:amd64|x86_64|x64|64bit)", "arm64": "(?:arm64|aarch64)"}[on.Arch]
@@ -115,7 +118,7 @@ func github(repo, file string) source {
 		if r, ok := look(); ok {
 			return r, nil
 		}
-		if err := askJSON(ctx, get, at+"?per_page=30", &all); err != nil {
+		if err := askJSON(ctx, get, at+"?per_page="+map[bool]string{true: "30", false: "100"}[line == nil], &all); err != nil {
 			return r, err
 		}
 		if r, ok := look(); ok {
@@ -303,24 +306,60 @@ func phpbbRelease(ctx context.Context, get asker, want string, _ machine) (r Rel
 	}
 	f := strings.Split(want+".", ".")
 	at := "https://download.phpbb.com/pub/release/" + f[0] + "." + f[1] + "/" + want + "/phpBB-" + want + ".tar.bz2"
-	sum, err := get(ctx, at+".sha256")
-	return Release{Version: want, File: at, Sum: "sha256:" + firstWord(sum)}, err
+	return Release{Version: want, File: at, Sum: "sha256:" + at + ".sha256"}, nil // their server only lets the script read it
 }
 
-var reMoodle = regexp.MustCompile(`/stable([0-9]+)/moodle-([0-9]+\.[0-9]+(?:\.[0-9]+)?)\.tgz\.sha256`)
+var (
+	reMoodle     = regexp.MustCompile(`/stable([0-9]+)/moodle-([0-9]+\.[0-9]+(?:\.[0-9]+)?)\.tgz\.sha256`)
+	reMoodleNeed = regexp.MustCompile(`(?s)<MOODLE version="([0-9.]+)".*?</MOODLE>`)
+	reMoodlePHP  = regexp.MustCompile(`<PHP version="([0-9.]+)"`)
+	reMoodleBase = regexp.MustCompile(`<VENDOR name="(mariadb|postgres)" version="([0-9.]+)"`)
+)
 
-func moodleRelease(ctx context.Context, get asker, want string, _ machine) (r Release, err error) {
+// moodleRelease finds the newest Moodle that gets along with the PHP and the database of this server: a new Moodle
+// often wants a newer database than the system brings.
+func moodleRelease(ctx context.Context, get asker, want string, on machine) (r Release, err error) {
 	branch := ""
 	if want == "" {
-		page, err := get(ctx, "https://download.moodle.org/releases/latest/")
+		type line struct{ branch, version string }
+		var all []line
+		for _, page := range []string{"latest", "supported"} {
+			raw, err := get(ctx, "https://download.moodle.org/releases/"+page+"/")
+			if err != nil {
+				return r, err
+			}
+			for _, m := range reMoodle.FindAllSubmatch(raw, -1) {
+				all = append(all, line{string(m[1]), string(m[2])})
+			}
+		}
+		if len(all) == 0 {
+			return r, errors.New("no version of Moodle")
+		}
+		slices.SortStableFunc(all, func(a, b line) int { return compare(b.version, a.version) })
+		needs, err := get(ctx, "https://raw.githubusercontent.com/moodle/moodle/MOODLE_"+all[0].branch+"_STABLE/public/admin/environment.xml")
 		if err != nil {
 			return r, err
 		}
-		m := reMoodle.FindSubmatch(page)
-		if m == nil {
-			return r, errors.New("no version of Moodle")
+		fits := map[string]bool{}
+		for _, m := range reMoodleNeed.FindAllSubmatch(needs, -1) {
+			php := reMoodlePHP.FindSubmatch(m[0])
+			ok := php != nil && (on.PHP == "" || compare(on.PHP, string(php[1])) >= 0)
+			for _, v := range reMoodleBase.FindAllSubmatch(m[0], -1) {
+				if on.Base != "" && strings.HasPrefix(on.DB, string(v[1])) && compare(on.Base, string(v[2])) < 0 {
+					ok = false
+				}
+			}
+			fits[string(m[1])] = ok
 		}
-		branch, want = string(m[1]), string(m[2])
+		for _, x := range all {
+			if f := strings.Split(x.version, "."); fits[f[0]+"."+f[1]] {
+				branch, want = x.branch, x.version
+				break
+			}
+		}
+		if want == "" {
+			return r, core.Bad("app", core.T("The database of this server is too old for every Moodle that still gets updates.", "Bu sunucunun veritabanı, hâlâ güncelleme alan bütün Moodle sürümleri için çok eski."))
+		}
 	} else {
 		f := strings.Split(want+".0", ".")
 		if branch = f[0] + "0" + f[1]; len(f[1]) > 1 {
@@ -483,13 +522,7 @@ func (p *Panel) release(ctx context.Context, a *App, want string, on machine) (r
 	if a.from == nil {
 		return Release{}, errRelease
 	}
-	key := a.Name
-	if a.arch {
-		key += "/" + on.Arch
-	}
-	if a.perPHP {
-		key += "/" + on.PHP
-	}
+	key := a.key(on)
 	if want != "" {
 		if !reVersion.MatchString(want) {
 			return r, core.Bad("release", core.T("Write a version such as 6.4.2.", "6.4.2 gibi bir sürüm yazın."))
@@ -513,6 +546,10 @@ func (p *Panel) release(ctx context.Context, a *App, want string, on machine) (r
 		if have && p.now()-at < 7*86400 {
 			slog.Warn("the maker of a program does not answer", "app", a.Name, "err", err)
 			return r, nil
+		}
+		var own *core.Error
+		if errors.As(err, &own) {
+			return r, err
 		}
 		return r, errRelease.With(err)
 	}
@@ -543,4 +580,34 @@ func (p *Panel) knownReleases(ctx context.Context) map[string]string {
 		}
 	}
 	return out
+}
+
+// AskRelease finds the release of a program without a panel around it. scripts/lab/releases looks with it whether every
+// program of the shop still has one that can be checked.
+func AskRelease(ctx context.Context, get asker, name, arch, php string) (key string, r Release, err error) {
+	a, ok := AppByName(name)
+	if !ok {
+		return "", r, core.ErrNotFound
+	}
+	on := machine{Arch: arch, PHP: cmp.Or(a.To, php)}
+	if r, err = a.from(ctx, get, "", on); err == nil {
+		err = r.check()
+	}
+	return a.key(on), r, err
+}
+
+// key is the name under which a release is kept.
+func (a *App) key(on machine) string {
+	key := a.Name
+	if a.arch {
+		key += "/" + on.Arch
+	}
+	if a.perPHP {
+		key += "/" + on.PHP
+	}
+	if a.perBase {
+		f := strings.Split(on.Base+".", ".")
+		key += "/" + on.DB + " " + f[0] + "." + f[1]
+	}
+	return key
 }

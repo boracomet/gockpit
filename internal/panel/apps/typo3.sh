@@ -1,11 +1,17 @@
-install() {
+# newest puts the program beside the public folder. The sandbox knows no folders that hand on their group.
+newest() {
 	program
-	mkdir -p "$AT"
+	rm -rf "$AT/typo3_src"
+	mkdir -p "$AT/public"
 	mv "$NEW" "$AT/typo3_src"
+	change "$AT/typo3_src/typo3/sysext/core/Configuration/DefaultConfiguration.php" "s/'folderCreateMask' => '2775'/'folderCreateMask' => '0755'/;s/'fileCreateMask' => '0664'/'fileCreateMask' => '0644'/"
+}
+install() {
+	newest
 	cd "$AT/public"
-	ln -s ../typo3_src/index.php index.php
-	ln -s ../typo3_src/typo3 typo3
-	link
+	ln -s ../typo3_src typo3_src
+	ln -s typo3_src/index.php index.php
+	ln -s typo3_src/typo3 typo3
 	cd "$AT"
 	driver=mysqli
 	[ "$DBTYPE" = mariadb ] || driver=postgres
@@ -14,12 +20,9 @@ install() {
 		TYPO3_SETUP_ADMIN_EMAIL=$EMAIL TYPO3_SETUP_ADMIN_USERNAME=$ADMIN TYPO3_SETUP_ADMIN_PASSWORD="$PASS" TYPO3_PROJECT_NAME="$TITLE" TYPO3_SERVER_TYPE=other TYPO3_SETUP_CREATE_SITE="$URL/" \
 		php typo3/sysext/core/bin/typo3 setup --no-interaction --force
 }
-link() { [ -e typo3_src ] || ln -s ../typo3_src typo3_src; }
 version() { sed -n "s/.*VERSION = '\([0-9.]*\)'.*/\1/p" "$AT/typo3_src/typo3/sysext/core/Classes/Information/Typo3Version.php"; }
 update() {
-	program
-	rm -rf "$AT/typo3_src"
-	mv "$NEW" "$AT/typo3_src"
+	newest
 	cd "$AT/public"
 	php typo3/sysext/core/bin/typo3 cache:flush
 	php typo3/sysext/core/bin/typo3 upgrade:run --no-interaction || true

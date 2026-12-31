@@ -1,0 +1,46 @@
+install() {
+	binary
+	kind=sqlite3
+	case $DBTYPE in mariadb) kind=mysql ;; postgresql) kind=postgres ;; esac
+	key=$(app/program generate secret SECRET_KEY)
+	token=$(app/program generate secret INTERNAL_TOKEN)
+	jwt=$(app/program generate secret JWT_SECRET)
+	{
+		echo "APP_NAME = $TITLE"
+		echo "RUN_MODE = prod"
+		echo "WORK_PATH = $S/data"
+		echo "[server]"
+		echo "HTTP_ADDR = 127.0.0.1"
+		echo "HTTP_PORT = $SPORT"
+		echo "ROOT_URL = $URL/"
+		echo "DOMAIN = $HOST"
+		echo "DISABLE_SSH = true"
+		echo "[database]"
+		echo "DB_TYPE = $kind"
+		echo "PATH = $S/data/gitea.db"
+		echo "HOST = 127.0.0.1:$([ $kind = postgres ] && echo 5432 || echo 3306)"
+		echo "NAME = $DBNAME"
+		echo "USER = $DBNAME"
+		echo "PASSWD = \`$DBPASS\`"
+		echo "[security]"
+		echo "INSTALL_LOCK = true"
+		echo "SECRET_KEY = $key"
+		echo "INTERNAL_TOKEN = $token"
+		echo "[oauth2]"
+		echo "JWT_SECRET = $jwt"
+		echo "[service]"
+		echo "DISABLE_REGISTRATION = true"
+		echo "[session]"
+		echo "COOKIE_SECURE = true"
+		echo "[log]"
+		echo "LEVEL = Warn"
+	} | private app.ini
+	quiet app/program --config app.ini migrate
+	quiet app/program --config app.ini admin user create --admin --username "$ADMIN" --password "$PASS" --email "$EMAIL" --must-change-password=false
+}
+version() { cd "$S" && app/program --version | sed -n 's/^[^0-9]*\([0-9][0-9.]*\).*/\1/p' | head -n 1; }
+update() {
+	binary
+	app/program --config app.ini migrate
+}
+password() { cd "$S" && quiet app/program --config app.ini admin user change-password --username "$ADMIN" --password "$PASS" --must-change-password=false; }

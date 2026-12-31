@@ -2,7 +2,7 @@ install() {
 	program
 	put "$AT"
 	cd "$AT"
-	php core/scripts/install.sh --root="$AT" --db-url="mysql://$DBNAME:$DBPASS@localhost/$DBNAME" --account-name="$ADMIN" --account-pass="$PASS" --account-mail="$EMAIL" --site-name="$TITLE" --site-mail="$EMAIL" --langcode=en --clean-url=1 >/dev/null
+	quiet php core/scripts/install.sh --root="$AT" --db-url="mysql://$DBNAME:$DBPASS@localhost/$DBNAME" --account-name="$ADMIN" --account-pass="$PASS" --account-mail="$EMAIL" --site-name="$TITLE" --site-mail="$EMAIL" --langcode=en --clean-url=1
 	chmod 640 settings.php
 	printf '\n$base_url = %s;\n' "'$URL'" >>settings.php
 }

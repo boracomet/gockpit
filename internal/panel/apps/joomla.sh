@@ -4,11 +4,11 @@ install() {
 	cd "$AT"
 	db=mysqli
 	[ "$DBTYPE" = mariadb ] || db=pgsql
-	php installation/joomla.php install --site-name="$TITLE" --admin-user="$ADMIN" --admin-username="$ADMIN" --admin-password="$PASS" --admin-email="$EMAIL" --db-type=$db --db-host="$DBHOST" --db-user="$DBNAME" --db-pass="$DBPASS" --db-name="$DBNAME" --db-prefix=jm_ --db-encryption=0 --public-folder='' -n >/dev/null
+	quiet php installation/joomla.php install --site-name="$TITLE" --admin-user="$ADMIN" --admin-username="$ADMIN" --admin-password="$PASS" --admin-email="$EMAIL" --db-type=$db --db-host="$DBHOST" --db-user="$DBNAME" --db-pass="$DBPASS" --db-name="$DBNAME" --db-prefix=jm_ --db-encryption=0 --public-folder='' -n
 	rm -rf installation
 	cp htaccess.txt .htaccess
 	[ -z "$SUB" ] || change .htaccess "s|^# *RewriteBase /.*|RewriteBase $SUB/|"
-	php cli/joomla.php config:set sef_rewrite=true force_ssl=2 -n >/dev/null
+	quiet php cli/joomla.php config:set sef_rewrite=true force_ssl=2 -n
 	chmod 640 configuration.php
 }
 version() { sed -n -e 's/.*MAJOR_VERSION *= *\([0-9]*\).*/\1/p' -e 's/.*MINOR_VERSION *= *\([0-9]*\).*/\1/p' -e 's/.*PATCH_VERSION *= *\([0-9]*\).*/\1/p' "$AT/libraries/src/Version.php" | paste -sd.; }

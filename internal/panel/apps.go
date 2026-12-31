@@ -64,11 +64,11 @@ func (i Installed) Shown() string { return core.ShowDomain(i.Domain) + i.Path }
 func appLink(id int64) string { return "/apps/" + itoa(id) }
 
 const appCols = `SELECT a.id, a.site, s.domain, a.path, a.app, s.user, u.email, a.version, a.size, a.auto, a.admin, coalesce(a.live, 0), coalesce((SELECT x.domain || l.path FROM apps l JOIN sites x ON x.id = l.site WHERE l.id = a.live), ''),
-	a.state, a.tried, a.looked, a.created, coalesce(a.db, 0), u.suspended OR u.over, s.server, json_extract(s.spec, '$.kind') FROM apps a JOIN sites s ON s.id = a.site JOIN users u ON u.id = s.user WHERE `
+	a.state, a.newest, a.tried, a.looked, a.created, coalesce(a.db, 0), u.suspended OR u.over, s.server, json_extract(s.spec, '$.kind') FROM apps a JOIN sites s ON s.id = a.site JOIN users u ON u.id = s.user WHERE `
 
 func (p *Panel) installed(ctx context.Context, where string, args ...any) ([]Installed, error) {
 	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (i Installed, err error) {
-		return i, scan(&i.ID, &i.Site, &i.Domain, &i.Path, &i.App, &i.User, &i.Owner, &i.Version, &i.Size, &i.Auto, &i.Admin, &i.Live, &i.LiveAt, &i.State, &i.Tried, &i.Looked, &i.Created, &i.DB, &i.Off, &i.server, &i.Kind)
+		return i, scan(&i.ID, &i.Site, &i.Domain, &i.Path, &i.App, &i.User, &i.Owner, &i.Version, &i.Size, &i.Auto, &i.Admin, &i.Live, &i.LiveAt, &i.State, &i.Newest, &i.Tried, &i.Looked, &i.Created, &i.DB, &i.Off, &i.server, &i.Kind)
 	}, appCols+where+` ORDER BY s.domain, a.path`, args...)
 	if err != nil {
 		return nil, err
@@ -78,8 +78,11 @@ func (p *Panel) installed(ctx context.Context, where string, args ...any) ([]Ins
 		i := &all[n]
 		i.Of, _ = AppByName(i.App)
 		i.Title = cmp.Or(i.Of.Title, i.App)
-		if v := known[i.App]; v != "" && i.Version != "" && !i.Of.Fixed && newer(v, i.Version) {
-			i.Newest = v
+		if !i.Of.perPHP && !i.Of.perBase { // the others depend on their server: lookApp wrote theirs down
+			i.Newest = known[i.App]
+		}
+		if i.Of.Fixed || i.Version == "" || !newer(i.Newest, i.Version) {
+			i.Newest = ""
 		}
 	}
 	return all, nil
@@ -507,7 +510,7 @@ func (p *Panel) vacant(ctx context.Context, s *Site, a *App, folder string, log 
 		}
 	}
 	var out string
-	line := "[ -d '" + at + "' ] || exit 0; cd '" + at + "' && find . -mindepth 1 ! -type d ! -path './.home/*' ! -path './.venv/*'" + others + " | head -n 3"
+	line := "[ -d '" + at + "' ] || exit 0; cd '" + at + "' && find . -mindepth 1 ! -type d ! -path './.home/*' ! -path './.venv/*'" + others + " 2>/dev/null | head -n 3"
 	if err := c.Call(ctx, "app.ask", map[string]any{"id": s.ID, "script": line, "fresh": true}, &out, log); err != nil {
 		return err
 	}
@@ -518,10 +521,16 @@ func (p *Panel) vacant(ctx context.Context, s *Site, a *App, folder string, log 
 	return nil
 }
 
-func (p *Panel) machineOf(ctx context.Context, c caller, s *Site) (machine, error) {
+func (p *Panel) machineOf(ctx context.Context, c caller, s *Site, a *App, db string) (on machine, err error) {
 	var i engine.Info
-	err := c.Call(ctx, "sys.info", struct{}{}, &i, nil)
-	return machine{Arch: cmp.Or(i.Arch, "amd64"), PHP: s.PHP.Version}, err
+	err = c.Call(ctx, "sys.info", struct{}{}, &i, nil)
+	on = machine{Arch: cmp.Or(i.Arch, "amd64"), PHP: s.PHP.Version, DB: db}
+	if err == nil && a.perBase {
+		all := map[string]string{}
+		err = c.Call(ctx, "app.base", struct{}{}, &all, nil)
+		on.Base = all[db]
+	}
+	return on, err
 }
 
 // putApp does the work. When it fails, nothing of the program stays behind.
@@ -531,7 +540,7 @@ func (p *Panel) putApp(ctx context.Context, t *User, s *Site, a *App, in *NewApp
 	if err != nil {
 		return 0, err
 	}
-	on, err := p.machineOf(ctx, c, s)
+	on, err := p.machineOf(ctx, c, s, a, in.DB)
 	if err != nil {
 		return 0, err
 	}
@@ -562,10 +571,10 @@ func (p *Panel) putApp(ctx context.Context, t *User, s *Site, a *App, in *NewApp
 	if id, err = res.LastInsertId(); err != nil {
 		return 0, err
 	}
-	x := &place{}
+	x, row := &place{}, id // an early return sets id to 0
 	defer func() {
 		if err != nil {
-			p.undo(context.WithoutCancel(ctx), id, x, log)
+			p.undo(context.WithoutCancel(ctx), row, x, log)
 		}
 	}()
 	pass := ""
@@ -808,7 +817,14 @@ func (p *Panel) lookApp(ctx context.Context, x *place, version string) {
 		size += sizes[x.db.Name]
 	}
 	x.Version, x.Size = version, size
-	if _, err := p.DB.ExecContext(ctx, `UPDATE apps SET version = ?, size = ?, looked = ? WHERE id = ?`, version, size, p.now(), x.ID); err != nil {
+	newest := ""
+	if x.Of.perPHP || x.Of.perBase {
+		if on, err := p.machineOf(ctx, x.c, &x.s, &x.Of, x.at.DB.Engine); err == nil {
+			r, _ := p.release(ctx, &x.Of, "", on)
+			newest = r.Version
+		}
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE apps SET version = ?, newest = ?, size = ?, looked = ? WHERE id = ?`, version, newest, size, p.now(), x.ID); err != nil {
 		slog.Error("a program was not written down", "app", x.ID, "err", err)
 	}
 }
@@ -865,7 +881,7 @@ func (p *Panel) UpdateApp(ctx context.Context, u *User, id int64, want string) (
 
 // update gets the newest version, or the one called want. parts says which plugins and themes come along: none, small or all.
 func (p *Panel) update(ctx context.Context, x *place, want, parts string, log func(string)) error {
-	on, err := p.machineOf(ctx, x.c, &x.s)
+	on, err := p.machineOf(ctx, x.c, &x.s, &x.Of, x.at.DB.Engine)
 	if err != nil {
 		return err
 	}
@@ -990,7 +1006,7 @@ func (p *Panel) oneNight(ctx context.Context, i Installed, log func(string)) err
 	if x.Of.Fixed {
 		return nil
 	}
-	on, err := p.machineOf(ctx, x.c, &x.s)
+	on, err := p.machineOf(ctx, x.c, &x.s, &x.Of, x.at.DB.Engine)
 	if err != nil {
 		return err
 	}

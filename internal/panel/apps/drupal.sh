@@ -1,12 +1,13 @@
 install() {
-	composer create-project --no-interaction --no-progress --quiet "drupal/recommended-project:$VERSION" "$T/new"
+	quiet composer create-project --no-interaction --no-progress "drupal/recommended-project:$VERSION" "$T/new"
 	NEW=$T/new
 	put "$AT"
 	cd "$AT"
-	composer require --no-interaction --no-progress --quiet drush/drush
+	# drush is what the panel talks to Drupal with. A new Drupal is sometimes ahead of a helper of it.
+	composer require --no-interaction --no-progress --with-all-dependencies drush/drush >"$T/said" 2>&1 || quiet composer require --no-interaction --no-progress --with-all-dependencies drush/drush 'chi-teck/drupal-code-generator:^4@dev'
 	cp web/sites/default/default.settings.php web/sites/default/settings.php
 	settings
-	vendor/bin/drush site:install standard -y --site-name="$TITLE" --account-name="$ADMIN" --account-mail="$EMAIL" >/dev/null
+	quiet vendor/bin/drush site:install standard -y --site-name="$TITLE" --account-name="$ADMIN" --account-mail="$EMAIL"
 	password
 }
 settings() {

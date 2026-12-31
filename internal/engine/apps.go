@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,8 @@ const (
 	maxSaid    = 4 << 20
 	copiesKept = 5
 )
+
+var reBase = regexp.MustCompile(`[0-9]+\.[0-9.]*[0-9]`)
 
 func (a *AppAt) site() (core.Site, error) {
 	s, err := siteByID(a.ID)
@@ -338,6 +341,17 @@ func (e *Engine) apps() {
 		b := &cut{left: maxSaid}
 		err = runAs(ctx, &s, in.Script, strings.NewReader(in.Input), b, log)
 		return strings.ToValidUTF8(b.String(), "\uFFFD"), err
+	})
+	// Some programs want a certain age of the database.
+	add(e, "app.base", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
+		out := map[string]string{}
+		for name, file := range map[string]string{"mariadb": "/usr/sbin/mariadbd", "postgresql": "/usr/bin/psql"} {
+			if exists(file) {
+				said, _ := output(ctx, file, "--version")
+				out[name] = reBase.FindString(said)
+			}
+		}
+		return out, nil
 	})
 	add(e, "app.clear", func(ctx context.Context, in AppAt, log func(string)) (any, error) {
 		s, err := in.site()
