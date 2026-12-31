@@ -225,7 +225,8 @@ func Rules(f core.Firewall, always, customers, closed []int, more ...string) str
 	b.WriteString("\tchain input {\n\t\ttype filter hook input priority -5; policy accept;\n\t\tiif lo accept\n" +
 		"\t\tip saddr @trust4 accept\n\t\tip6 saddr @trust6 accept\n\t\tip saddr @block4 drop\n\t\tip6 saddr @block6 drop\n\t\tip saddr @ban4 drop\n\t\tip6 saddr @ban6 drop\n")
 	if f.On {
-		b.WriteString("\t\tct state established,related accept\n\t\tct state invalid drop\n\t\tmeta l4proto { icmp, ipv6-icmp } accept\n\t\tudp dport { 68, 546 } accept\n")
+		// 1 and 58 are ICMP for v4 and v6. A small system has no /etc/protocols, and there nft does not know the names.
+		b.WriteString("\t\tct state established,related accept\n\t\tct state invalid drop\n\t\tmeta l4proto { 1, 58 } accept\n\t\tudp dport { 68, 546 } accept\n")
 		for _, p := range always {
 			fmt.Fprintf(&b, "\t\ttcp dport %d accept\n", p)
 		}

@@ -751,6 +751,7 @@ listener {{.Name}} {
   certFile {{$.Certs}}/full.pem
   certChain 1
   sslProtocol 24
+  enableQuic {{if $.Quic}}1{{else}}0{{end}}
   {{- template "maps" $}}
 }
 {{- end}}
@@ -1172,7 +1173,10 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 	}
 	add("nothing", brand.Etc+"/pages", brand.Etc+"/litespeed/nothing.conf", "*", "0")
 	listeners := in("listenerList", in("listener", n("name", "local"), n("address", fmt.Sprintf("127.0.0.1:%d", lsLocal)), n("secure", "0"), maps))
-	who := "127.0.0.1T"
+	who, quic := "127.0.0.1T", "0"
+	if alone && http3On() {
+		quic = "1"
+	}
 	if alone {
 		who = "ALL"
 		for _, t := range trust {
@@ -1182,13 +1186,9 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 		for _, l := range []lsListener{{"", "*"}, {"6", "[ANY]"}} {
 			if l.At == "*" || v6() {
 				listeners.Kids = append(listeners.Kids, in("listener", n("name", "http"+l.Name), n("address", l.At+":80"), n("secure", "0"), maps),
-					in("listener", n("name", "https"+l.Name), n("address", l.At+":443"), n("secure", "1"), maps, n("keyFile", certDir(0)+"/key.pem"), n("certFile", certDir(0)+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+					in("listener", n("name", "https"+l.Name), n("address", l.At+":443"), n("secure", "1"), maps, n("keyFile", certDir(0)+"/key.pem"), n("certFile", certDir(0)+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24"), n("enableQuic", quic)))
 			}
 		}
-	}
-	quic := "0"
-	if alone && http3On() {
-		quic = "1"
 	}
 	return asXML(in("httpServerConfig", n("serverName", host), n("user", "www-data"), n("group", "www-data"), n("mime", "$SERVER_ROOT/conf/mime.properties"), n("showVersionNumber", "0"), n("useIpInProxyHeader", "2"), n("indexFiles", "index.php, index.html, index.htm"),
 		in("logging", in("log", n("fileName", brand.Log+"/litespeed.log"), n("logLevel", "WARN"), n("debugLevel", "0"), n("rollingSize", "10M"))),

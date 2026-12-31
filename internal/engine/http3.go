@@ -173,6 +173,9 @@ func (e *Engine) setHTTP3(ctx context.Context, on bool) error {
 		_ = e.reloadWeb(context.WithoutCancel(ctx))
 		return core.Conflict(core.T("The web server refused these settings, so nothing was changed.", "Web sunucusu bu ayarları kabul etmedi, bu yüzden hiçbir şey değiştirilmedi.")).With(err)
 	}
+	if !on && (f == "openlitespeed" || f == "litespeed") { // when it only reads its settings anew it hands the open port on
+		return systemctl(ctx, "restart", webUnit(f))
+	}
 	return nil
 }
 
