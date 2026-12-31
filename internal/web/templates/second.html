@@ -1,0 +1,9 @@
+{{define "title"}}{{t "One more step" "Bir adım daha"}}{{end}}
+{{define "main"}}<div>{{template "mark" .}}<h1>{{t "One more step" "Bir adım daha"}}</h1><p class="dim">{{tx .D.why}}</p></div>
+{{if .D.passkey}}<div class="ways"><button type="button" class="main" data-passkey="/login/second" data-second hidden>{{icon "key"}}{{t "Use my passkey" "Geçiş anahtarımı kullan"}}</button></div>{{end}}
+<form method="post" action="/login/second" class="fields" data-plain>
+	{{with .D.error}}<p class="err" role="alert">{{tx .Msg}}</p>{{end}}
+	{{if .D.phone}}{{template "field" (dict "name" "code" "label" (t "Code from your phone" "Telefonunuzdaki kod") "auto" "one-time-code" "need" true "focus" (not .D.passkey) "hint" (t "Or one of your recovery codes" "Ya da kurtarma kodlarınızdan biri"))}}{{else}}{{template "field" (dict "name" "code" "label" (t "Recovery code" "Kurtarma kodu") "code" true "need" true "focus" (not .D.passkey))}}{{end}}
+	<button{{if not .D.passkey}} class="main"{{end}}>{{t "Continue" "Devam"}}</button>
+	<p class="dim"><a href="/login">{{t "Start again" "Baştan başla"}}</a></p>
+</form>{{end}}

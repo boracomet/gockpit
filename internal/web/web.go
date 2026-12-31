@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -41,12 +42,13 @@ type Server struct {
 	stamp   string
 	guard   *http.CrossOriginProtection
 	certs   *certs
+	more    addressCerts
 }
 
 func New(p *panel.Panel, program string, port int) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 	p.Port = port
-	s := &Server{P: p, Program: program, Port: port, router: gin.New(), stamp: strconv.FormatInt(time.Now().Unix(), 36), guard: http.NewCrossOriginProtection(), certs: panelCerts(p.Dir)}
+	s := &Server{P: p, Program: program, Port: port, router: gin.New(), stamp: strconv.FormatInt(time.Now().Unix(), 36), guard: http.NewCrossOriginProtection(), certs: panelCerts(p.Dir), more: addressCerts{dir: filepath.Join(p.Dir, "addresses"), known: map[string]*certs{}}}
 	if err := s.parse(); err != nil {
 		return nil, err
 	}
@@ -152,6 +154,18 @@ func (s *Server) address(c *gin.Context) string {
 	return net.JoinHostPort(host, strconv.Itoa(s.Port))
 }
 
+// addressFor is the same for somebody who belongs to a reseller with an address of their own. An administrator who looks
+// at it over the VPN does not hand the address inside to people who are not in there.
+func (s *Server) addressFor(c *gin.Context, u *panel.User) string {
+	if host, _ := s.P.PanelOf(c.Request.Context(), u.ID); host != s.P.Home(c.Request.Context()) {
+		return host
+	}
+	if u.Role != panel.Admin && s.P.Door() != core.DoorAll {
+		return s.outer(c)
+	}
+	return s.address(c)
+}
+
 // who finds out who asks, and whether they may ask from where they are.
 func (s *Server) who(c *gin.Context) (*panel.User, error) {
 	u, err := s.known(c)
@@ -182,6 +196,7 @@ func (s *Server) known(c *gin.Context) (*panel.User, error) {
 		if l := c.GetHeader("Accept-Language"); l == "tr" || l == "en" {
 			u.Locale = l // the person at the terminal reads the answer
 		}
+		u.Root = true
 		u.ReadOnly = c.GetHeader("X-Look") != ""
 		return &u, nil
 	}
@@ -214,6 +229,9 @@ func (s *Server) in(role string, f func(r *req) error) gin.HandlerFunc {
 		}
 		if err != nil {
 			s.fail(c, err)
+			return
+		}
+		if s.owes(c, u) {
 			return
 		}
 		c.Set("user", u)
@@ -363,7 +381,7 @@ func (s *Server) show(c *gin.Context, status int, page string, u *panel.User, d 
 	if err != nil {
 		return err
 	}
-	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host}
+	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host, Entrance: s.entrance(c), Bare: page == "duty"}
 	if u != nil {
 		v.Skin = u.Skin
 		v.Menu = menu(u, v.Path)

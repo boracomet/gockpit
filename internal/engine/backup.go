@@ -17,6 +17,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/s3"
 )
 
@@ -129,7 +130,7 @@ func makeBackup(ctx context.Context, s *core.Site, dbs []Database, log func(stri
 	log("› " + s.Dir)
 	// The customer packs the own files, so a link in them cannot bring in anything else.
 	if err := into("files.tar.gz", func(w io.Writer) error {
-		return runAs(ctx, s, "tar --warning=no-file-changed -czf - --exclude=./.home/.cache --exclude=./.home/.npm --exclude=./.pictures . || [ $? -eq 1 ]", nil, w, log)
+		return runAs(ctx, s, "tar --warning=no-file-changed -czf - --exclude=./.home/.cache --exclude=./.home/.npm --exclude=./"+pictures.Folder+" . || [ $? -eq 1 ]", nil, w, log)
 	}); err != nil {
 		return nil, err
 	}
@@ -229,7 +230,14 @@ func (e *Engine) restore(ctx context.Context, s *core.Site, in backupArgs, log f
 			return err
 		}
 		defer f.Close()
-		if err := runAs(ctx, s, "find . -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf {} + && tar -xzf -", f, nil, log); err != nil {
+		// The copies of the pictures are made anew from what comes back. None is made while that happens.
+		if s.Pictures {
+			defer e.albums.watch(s)
+			if err := e.dropPictures(ctx, s); err != nil {
+				return err
+			}
+		}
+		if err := runAs(ctx, s, "find . -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf {} + && tar -xzf - --exclude=./"+pictures.Folder, f, nil, log); err != nil {
 			return err
 		}
 	}

@@ -145,7 +145,12 @@ type Limits struct {
 	Shell     bool `json:"shell" form:"shell"`         // a command line over SSH
 	Soft      bool `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
 	Oversell  bool `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
+	Addresses bool `json:"addresses" form:"addresses"` // resellers only: may give the panel names of their own
 }
+
+// Signposts is where the numbers of signposts begin. A signpost is a site that only sends visitors on to the panel: it
+// stands at the ordinary port of a name whose panel answers at another one. Real sites never get such a high number.
+const Signposts = 1 << 40
 
 // Account is one Linux user with its limits. All sites of a customer live in it.
 type Account struct {

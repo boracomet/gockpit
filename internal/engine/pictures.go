@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -139,6 +140,31 @@ func (e *Engine) dropPictures(ctx context.Context, s *core.Site) error {
 	}
 	defer root.Close()
 	return root.RemoveAll(pictures.Folder)
+}
+
+// isCopies tells whether a path in the home folder of a customer is where the copies of a site lie.
+func isCopies(name string) bool {
+	ok, _ := path.Match("sites/*/"+pictures.Folder, name)
+	return ok
+}
+
+// copiesFree refuses a site that has a folder of that name for something else: what has no picture beside it is taken away.
+func copiesFree(s *core.Site) error {
+	root, err := os.OpenRoot(siteDir(s))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if _, err := root.Lstat(pictures.Folder); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if st, err := root.Lstat(pictures.Folder + "/index.json"); err == nil && st.Mode().IsRegular() {
+		return nil // left over from us
+	}
+	return core.Conflict(core.Tf("The site already has something with the name %s. Give it another name first, the copies would be put there.", "Sitede zaten %s adında bir şey var. Önce onun adını değiştirin, kopyalar oraya konur.", pictures.Folder))
 }
 
 // ruled tells whether the web server of a site gives out copies without looking into the .htaccess files first.

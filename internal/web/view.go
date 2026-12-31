@@ -21,18 +21,20 @@ import (
 
 // view is what every page gets.
 type view struct {
-	U      *panel.User
-	D      any
-	Path   string
-	Query  url.Values
-	Locale string
-	Page   string
-	Skin   string
-	Stamp  string
-	Host   string
-	Menu   []group
-	Used   []panel.Share
-	Sites  []panel.Site
+	U        *panel.User
+	D        any
+	Path     string
+	Query    url.Values
+	Locale   string
+	Page     string
+	Skin     string
+	Stamp    string
+	Host     string
+	Entrance panel.Entrance // whose name and logo stand at the top
+	Bare     bool           // without a menu
+	Menu     []group
+	Used     []panel.Share
+	Sites    []panel.Site
 }
 
 type group struct {
@@ -68,6 +70,7 @@ func menu(u *panel.User, at string) []group {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
 			{core.T("Accounts", "Hesaplar"), core.Text{}, "people", "/customers", false},
 			{core.T("Packages", "Paketler"), core.Text{}, "box", "/plans", false},
+			{core.T("Sign-in", "Giriş ayarları"), core.Text{}, "lock", "/signin", false},
 		}})
 	}
 	if u.Role == panel.Admin {
@@ -217,13 +220,18 @@ func helpers(locale string) template.FuncMap {
 			slices.Sort(keys)
 			return strings.Join(keys, "\n")
 		},
-		"join":     strings.Join,
-		"cut":      func(s, p string) string { return strings.TrimPrefix(s, p) },
-		"has":      func(l []string, s string) bool { return slices.Contains(l, s) },
-		"prefix":   strings.HasPrefix,
-		"add":      func(a, b int) int { return a + b },
-		"chart":    chart,
-		"bars":     bars,
+		"join":   strings.Join,
+		"cut":    func(s, p string) string { return strings.TrimPrefix(s, p) },
+		"has":    func(l []string, s string) bool { return slices.Contains(l, s) },
+		"prefix": strings.HasPrefix,
+		"add":    func(a, b int) int { return a + b },
+		"chart":  chart,
+		"bars":   bars,
+		"course": func(points []engine.Sample, of string, most any, days int) template.HTML {
+			return course(points, of, most, days, tr)
+		},
+		"daily":    daily,
+		"clock":    func(at int64) string { return clock(at, tr) },
 		"month":    func(m string) string { return monthName(m, tr) },
 		"share":    func(f panel.Share) string { return shareText(f, locale) },
 		"kind":     func(k core.Kind) string { return kindName(k).In(locale) },
@@ -569,7 +577,7 @@ var actions = map[string]core.Text{
 	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "scan.run": core.T("Scanned files for viruses", "Dosyalarda virüs taradı"), "scan_lock": core.T("Locked up a suspicious file", "Şüpheli dosyayı kilitledi"), "scan_back": core.T("Brought a locked file back", "Kilitli dosyayı geri koydu"), "scan_fine": core.T("Called a file harmless", "Bir dosyaya zararsız dedi"), "scan_remove": core.T("Deleted a locked file", "Kilitli dosyayı sildi"), "scan.nights": core.T("Changed the scan of every night", "Gece taramasını değiştirdi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"), "updates.self": core.T("Installed a new version of the panel", "Panelin yeni sürümünü kurdu"), "updates.selfauto": core.T("Changed whether new versions install themselves", "Yeni sürümlerin kendiliğinden kurulmasını değiştirdi"),
 	"watch.set": core.T("Changed how a site is watched", "Bir sitenin izlenmesini değiştirdi"), "place.add": core.T("Added a place for messages", "İletiler için yer ekledi"), "place.set": core.T("Changed a place for messages", "İletiler için bir yeri değiştirdi"), "place.remove": core.T("Removed a place for messages", "İletiler için bir yeri kaldırdı"), "place.secret": core.T("Made a new secret for messages", "İletiler için yeni gizli anahtar oluşturdu"),
-	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
+	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "doctor.aside": core.T("Put a piece of advice aside", "Bir öneriyi kenara koydu"), "doctor.mind": core.T("Took a piece of advice back", "Bir öneriyi geri aldı"), "server.levels": core.T("Changed when a server warns", "Sunucunun ne zaman uyaracağını değiştirdi"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"), "takeover": core.T("Took over sites of another server", "Başka sunucunun sitelerini aktardı"),
 	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
@@ -582,6 +590,8 @@ var actions = map[string]core.Text{
 	"cloud.site": core.T("Changed what Cloudflare keeps of a site", "Cloudflare'in siteden sakladıklarını değiştirdi"), "cloud.tunnel": core.T("Switched the tunnel of a site", "Sitenin tünelini açtı ya da kapattı"),
 	"ftp.add": core.T("Added an FTP account", "FTP hesabı ekledi"), "ftp.remove": core.T("Deleted an FTP account", "FTP hesabını sildi"), "key.add": core.T("Added an SSH key", "SSH anahtarı ekledi"), "key.remove": core.T("Deleted an SSH key", "SSH anahtarını sildi"), "access.password": core.T("Changed the SFTP password", "SFTP parolasını değiştirdi"),
 	"account.password": core.T("Changed the password", "Parolasını değiştirdi"), "account.2fa_on": core.T("Turned two-step sign-in on", "İki adımlı girişi açtı"), "account.2fa_off": core.T("Turned two-step sign-in off", "İki adımlı girişi kapattı"), "token.add": core.T("Made an access token", "Erişim anahtarı oluşturdu"), "token.remove": core.T("Deleted an access token", "Erişim anahtarını sildi"),
+	"person.second_off": core.T("Took away a second step", "İkinci adımı kaldırdı"), "login.google": core.T("Signed in with Google", "Google ile giriş yaptı"), "login.passkey": core.T("Signed in with a passkey", "Geçiş anahtarıyla giriş yaptı"), "login.copied": core.T("Refused a passkey that may have been copied", "Kopyalanmış olabilecek bir geçiş anahtarı reddedildi"), "passkey.add": core.T("Added a passkey", "Geçiş anahtarı ekledi"), "passkey.remove": core.T("Removed a passkey", "Geçiş anahtarını kaldırdı"), "google.connect": core.T("Connected Google", "Google hesabını bağladı"), "google.disconnect": core.T("Disconnected Google", "Google bağlantısını kaldırdı"), "account.codes": core.T("Made new recovery codes", "Yeni kurtarma kodları oluşturdu"),
+	"address.add": core.T("Added an address of the panel", "Panel adresi ekledi"), "address.remove": core.T("Removed an address of the panel", "Panel adresini kaldırdı"), "address.let": core.T("Changed who may add addresses", "Kimlerin adres ekleyebileceğini değiştirdi"), "brand.name": core.T("Changed the name on the sign-in page", "Giriş sayfasındaki adı değiştirdi"), "brand.logo": core.T("Changed the logo", "Logoyu değiştirdi"), "brand.no_logo": core.T("Removed the logo", "Logoyu kaldırdı"), "google.set": core.T("Set up sign-in with Google", "Google ile girişi kurdu"), "google.off": core.T("Turned sign-in with Google off", "Google ile girişi kapattı"), "duty.set": core.T("Changed who needs a second step", "İkinci adımın kime zorunlu olduğunu değiştirdi"), "duty.customers": core.T("Changed whether customers need a second step", "Müşteriler için ikinci adım zorunluluğunu değiştirdi"),
 	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"), "web.http3": core.T("Switched HTTP/3 on or off", "HTTP/3'ü açtı ya da kapattı"),
 	"vpn.make": core.T("Made the VPN of the panel", "Panelin VPN'ini kurdu"), "vpn.drop": core.T("Removed the VPN of the panel", "Panelin VPN'ini kaldırdı"), "vpn.device": core.T("Added a device to the VPN", "VPN'e bir cihaz ekledi"), "vpn.device_remove": core.T("Removed a device from the VPN", "VPN'den bir cihazı çıkardı"), "vpn.own": core.T("Named the VPN that leads to the panel", "Panele giden VPN'i belirledi"),
 	"vpn.close": core.T("Closed the panel to the outside, on trial", "Paneli deneme için dışarıya kapattı"), "vpn.keep": core.T("Closed the panel to the outside", "Paneli dışarıya kapattı"), "vpn.open": core.T("Opened the panel to everyone", "Paneli herkese açtı"),
@@ -651,6 +661,107 @@ func chart(points []engine.Sample, of string, most any) template.HTML {
 		k++
 	}
 	return template.HTML(fmt.Sprintf(`<svg class="chart" viewBox="0 0 %g %g" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="%sL%.1f %gL0 %gZ"/><path class="line" d="%s" vector-effect="non-scaling-stroke"/></svg>`, w, h, line.String(), last, h, h, line.String()))
+}
+
+// clock is a moment without its year: 5 Ocak 14:00.
+func clock(at int64, tr bool) string {
+	t := time.Unix(at, 0)
+	m, _, _ := strings.Cut(monthName(t.Format("2006-01"), tr), " ")
+	return t.Format("2 ") + m + t.Format(" 15:04")
+}
+
+// course draws one line over the last days. Where the server was off there is a hole, and the mouse shows what a place
+// of the line stands for. most is the top of the chart, 0 = a little above the largest value.
+func course(points []engine.Sample, of string, most any, days int, tr bool) template.HTML {
+	const w, h, low = 900.0, 150.0, 3.0
+	pick := map[string]func(engine.Sample) (float64, string){
+		"cpu":    func(s engine.Sample) (float64, string) { return s.CPU, fmt.Sprintf("%.0f %%", s.CPU) },
+		"memory": func(s engine.Sample) (float64, string) { return float64(s.Memory), size(float64(s.Memory)) },
+		"disk":   func(s engine.Sample) (float64, string) { return float64(s.Disk), size(float64(s.Disk)) },
+		"traffic": func(s engine.Sample) (float64, string) {
+			return float64(s.In + s.Out), size(float64(s.In+s.Out)) + "/s"
+		},
+	}[of]
+	if len(points) < 2 || pick == nil {
+		return ""
+	}
+	top := toFloat(most)
+	if top == 0 {
+		for _, p := range points {
+			v, _ := pick(p)
+			top = math.Max(top, v)
+		}
+		top = math.Max(top*1.1, 1)
+	}
+	end := points[len(points)-1].At
+	from := min(end-int64(days)*86400, points[0].At)
+	x := func(at int64) float64 { return float64(at-from) / float64(max(end-from, 1)) * w }
+	y := func(p engine.Sample) float64 { v, _ := pick(p); return h - math.Min(v/top, 1)*(h-6) - low }
+	gaps := make([]int64, 0, len(points))
+	for i := 1; i < len(points); i++ {
+		gaps = append(gaps, points[i].At-points[i-1].At)
+	}
+	slices.Sort(gaps)
+	hole := gaps[len(gaps)/2] * 3
+	var line, area, hits strings.Builder
+	open := -1
+	shut := func(i int) {
+		if open >= 0 {
+			fmt.Fprintf(&area, "L%.1f %gL%.1f %gZ", x(points[i].At), h, x(points[open].At), h)
+		}
+	}
+	for i, p := range points {
+		cmd := "L"
+		if i == 0 || p.At-points[i-1].At > hole {
+			if i > 0 {
+				shut(i - 1)
+			}
+			open, cmd = i, "M"
+		}
+		fmt.Fprintf(&line, "%s%.1f %.1f", cmd, x(p.At), y(p))
+		fmt.Fprintf(&area, "%s%.1f %.1f", cmd, x(p.At), y(p))
+	}
+	shut(len(points) - 1)
+	step := (len(points) + 99) / 100
+	for i := 0; i < len(points); i += step {
+		p := points[min(i+step/2, len(points)-1)]
+		left, right := x(points[i].At), w
+		if i+step < len(points) {
+			right = x(points[i+step].At)
+		}
+		_, said := pick(p)
+		fmt.Fprintf(&hits, `<g><title>%s: %s</title><rect class="hit" x="%.1f" y="0" width="%.1f" height="%g"/></g>`, clock(p.At, tr), said, left, math.Max(right-left, 1), h)
+	}
+	edge := func(at int64) string {
+		if days > 90 { // the same day of two years would look the same
+			t := time.Unix(at, 0)
+			return t.Format("2 ") + monthName(t.Format("2006-01"), tr)
+		}
+		return clock(at, tr)
+	}
+	return template.HTML(fmt.Sprintf(`<svg class="chart course" viewBox="0 0 %g %g" preserveAspectRatio="none" aria-hidden="true"><path class="rule" d="M0 %g H%g M0 %g H%g" vector-effect="non-scaling-stroke"/>%s<path class="area" d="%s"/><path class="line" d="%s" vector-effect="non-scaling-stroke"/></svg><p class="axis"><span>%s</span><span>%s</span></p>`,
+		w, h, low, w, h/2, w, hits.String(), area.String(), line.String(), edge(from), edge(end)))
+}
+
+// daily makes one line of a table for each day, the newest first.
+func daily(points []engine.Sample) (out []engine.Sample) {
+	n := 0.0
+	for _, p := range points {
+		day := time.Unix(p.At, 0).Format(time.DateOnly)
+		if len(out) == 0 || time.Unix(out[len(out)-1].At, 0).Format(time.DateOnly) != day {
+			out, n = append(out, p), 1
+			continue
+		}
+		n++
+		l := &out[len(out)-1]
+		near := func(have, next int64) int64 { return have + int64(float64(next-have)/n) }
+		l.CPU += (p.CPU - l.CPU) / n
+		l.Peak = max(l.Peak, p.Peak)
+		l.Memory, l.In, l.Out = near(l.Memory, p.Memory), near(l.In, p.In), near(l.Out, p.Out)
+		l.At, l.Disk, l.DiskAll, l.MemTotal = p.At, p.Disk, p.DiskAll, p.MemTotal
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // bars draws one bar for each day.
