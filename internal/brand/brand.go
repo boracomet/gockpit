@@ -4,6 +4,7 @@ package brand
 const (
 	Name = "Gockpit" // what people read
 	Bin  = "gockpit" // the program, its system user and its folders
+	Home = "https://github.com/boracomet/gockpit"
 )
 
 // Version is set by the build.
