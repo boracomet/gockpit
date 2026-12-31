@@ -57,6 +57,7 @@ func Serve(ctx context.Context) error {
 	}
 	go e.Refresh(ctx)
 	go e.Watch(ctx)
+	go e.Follow(ctx)
 	go e.Schedule(ctx)
 	go e.Guard(ctx)
 	go e.freshLists(ctx)

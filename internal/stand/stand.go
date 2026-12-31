@@ -144,7 +144,12 @@ func (e *Engine) samples() {
 	e.Say("cron.last", []engine.JobRun{{ID: 1, At: now - 240, OK: true}})
 	e.Say("site.run", map[string]any{"code": 0})
 	e.Say("files.list", []engine.File{{Name: "wp-admin", Dir: true, Mode: "755", At: now - 9e5}, {Name: "wp-content", Dir: true, Mode: "755", At: now - 9e4}, {Name: ".htaccess", Size: 520, Mode: "644", At: now - 7e5}, {Name: "index.php", Size: 405, Mode: "644", At: now - 9e5}, {Name: "logo.png", Size: 48213, Mode: "644", At: now - 3e4}, {Name: "yedek.zip", Size: 12 << 20, Mode: "644", At: now - 3600}, {Name: "wp-config.php", Size: 3120, Mode: "600", At: now - 9e5}})
-	e.Say("files.read", map[string]any{"text": "<?php\ndefine('WP_USE_THEMES', true);\nrequire __DIR__ . '/wp-blog-header.php';\n"})
+	e.On("files.read", func(in json.RawMessage) (any, error) {
+		if strings.Contains(string(in), "/.htaccess") {
+			return map[string]any{"text": "RewriteEngine On\nRewriteRule ^menu/(.*)$ /urunler/$1 [R=301,L]\nRewriteCond %{HTTP_USER_AGENT} semrush [NC]\nRewriteRule .* - [F]\nphp_value memory_limit 256M\nRewriteMap kucuk int:tolower\nRewriteRule ^index\\.php$ - [L]\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n"}, nil
+		}
+		return map[string]any{"text": "<?php\ndefine('WP_USE_THEMES', true);\nrequire __DIR__ . '/wp-blog-header.php';\n"}, nil
+	})
 }
 
 // Password is the one of everybody in the sample.

@@ -26,7 +26,7 @@ for system in "$@"; do
 	scripts/lab/up.sh "$name" "$system"
 	scripts/lab/up.sh "$name-more" "$system" -v "$name-home:/home"
 	docker exec "$name" bash /root/lab/check.sh >"dist/$name.log" 2>&1 & a=$!
-	docker exec "$name-more" bash -c 'bash /root/lab/disk.sh; a=$?; bash /root/lab/visitors.sh nginx apache openlitespeed || a=1; KINDS=st bash /root/lab/gate.sh nginx apache openlitespeed || a=1; bash /root/lab/cloudflare.sh nginx apache openlitespeed || a=1; exit $a' >"dist/$name-more.log" 2>&1 & b=$!
+	docker exec "$name-more" bash -c 'bash /root/lab/disk.sh; a=$?; bash /root/lab/visitors.sh nginx apache openlitespeed || a=1; KINDS=st bash /root/lab/gate.sh nginx apache openlitespeed || a=1; bash /root/lab/rules.sh nginx nginx+apache nginx+openlitespeed || a=1; bash /root/lab/mcp.sh || a=1; bash /root/lab/cloudflare.sh nginx apache openlitespeed || a=1; exit $a' >"dist/$name-more.log" 2>&1 & b=$!
 	for x in "$name $a" "$name-more $b"; do
 		n=${x% *}
 		if wait "${x#* }"; then

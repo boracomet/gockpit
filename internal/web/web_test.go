@@ -166,14 +166,14 @@ func TestBorders(t *testing.T) {
 		t.Fatal("the sample has no site of Defne")
 	}
 	kaan := enter(t, "kaan@yazilim.example")
-	for _, path := range []string{foreign, foreign + "/settings", foreign + "/logs", foreign + "/backups", foreign + "/gate", foreign + "/cloudflare", "/cloudflare/kahve.example", "/databases/1", "/mail/1", "/dns/1", "/customers", "/customers/1", "/plans", "/servers", "/servers/1", "/software", "/security", "/settings", "/files?site=" + strings.TrimPrefix(foreign, "/sites/")} {
+	for _, path := range []string{foreign, foreign + "/settings", foreign + "/logs", foreign + "/backups", foreign + "/gate", foreign + "/rules", foreign + "/cloudflare", "/cloudflare/kahve.example", "/databases/1", "/mail/1", "/dns/1", "/customers", "/customers/1", "/plans", "/servers", "/servers/1", "/software", "/security", "/settings", "/files?site=" + strings.TrimPrefix(foreign, "/sites/")} {
 		if code, body := kaan.get(path); code == 200 && !strings.HasPrefix(path, "/files") || strings.Contains(body, "wp-config") {
 			t.Errorf("Kaan sees %s: %d", path, code)
 		}
 	}
 	before := len(here.Engine.Calls(""))
 	for path, in := range map[string]string{
-		foreign: `{"php":{"version":"8.2"}}`, foreign + "/remove": `{"confirm":"kahve.example"}`, foreign + "/run": `{"command":"id"}`, foreign + "/backups": `{}`, foreign + "/do/restart": `{}`, foreign + "/certificate": `{}`, foreign + "/gate": `{"mode":""}`, foreign + "/gate/rules": `{"do":"allow"}`, foreign + "/gate/ready": `{"name":"ai"}`, foreign + "/gate/do/remove": `{"at":1}`,
+		foreign: `{"php":{"version":"8.2"}}`, foreign + "/remove": `{"confirm":"kahve.example"}`, foreign + "/run": `{"command":"id"}`, foreign + "/backups": `{}`, foreign + "/do/restart": `{}`, foreign + "/certificate": `{}`, foreign + "/gate": `{"mode":""}`, foreign + "/gate/rules": `{"do":"allow"}`, foreign + "/gate/ready": `{"name":"ai"}`, foreign + "/gate/do/remove": `{"at":1}`, foreign + "/rules/move": `{"path":"/x","code":403}`, foreign + "/rules/header": `{"name":"X-A","value":"b"}`, foreign + "/rules/keep": `{"files":"all"}`, foreign + "/rules/files": `{}`, foreign + "/rules/ready": `{"name":"shield"}`, foreign + "/rules/do/clear": `{}`, foreign + "/rules/read": `{"text":"RewriteEngine On"}`,
 		foreign + "/cloudflare": `{"only":true}`, foreign + "/cloudflare/point": `{}`, foreign + "/test": `{"minutes":60}`, foreign + "/test/end": `{}`,
 		"/cloudflare/kahve.example/purge": `{}`, "/cloudflare/kahve.example/records": `{"name":"@","type":"A","value":"192.0.2.1"}`, "/cloudflare/kahve.example/set/ssl": `{"value":"off"}`,
 		"/databases/1/query": `{"sql":"select 1"}`, "/databases/1/password": `{}`, "/databases/1/remove": `{"confirm":"defne_wp"}`, "/mail/1/boxes": `{"name":"x","password":"Abcdefg-123456"}`, "/dns/1/records": `{"name":"@","type":"A","value":"192.0.2.1"}`,

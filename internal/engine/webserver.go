@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -109,6 +110,7 @@ func webUnit(name string) string {
 
 // frontFiles writes what the program in front has to know about a site.
 func frontFiles(st *steps, s *core.Site) error {
+	s = followed(s)
 	if err := errors.Join(visitorFiles(st), landFiles(st, s)); err != nil {
 		return err
 	}
@@ -373,12 +375,7 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 {{- end}}
 {{- define "body"}}
 	RewriteEngine On
-	Header always set X-Content-Type-Options nosniff
-	Header always set X-Frame-Options SAMEORIGIN
-	Header always set Referrer-Policy strict-origin-when-cross-origin
-	{{- if .S.NoRobots}}
-	Header always set X-Robots-Tag "noindex, nofollow"
-	{{- end}}
+{{.W.ApacheHeads}}
 	{{- if .S.Suspended}}
 	ErrorDocument 503 /.panel/suspended.html
 	RewriteRule ^/(?!\.panel/|\.well-known/acme-challenge/) - [R=503,L]
@@ -399,6 +396,11 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	RewriteCond %{HTTP_REFERER} "!^https?://({{.X.Own}})(:[0-9]+)?(/|$)" [NC]
 	RewriteCond %{REQUEST_URI} "\.({{.X.Media}})$" [NC]
 	RewriteRule ^ - [F,L]
+	{{- end}}
+	{{- if .W.Apache}}
+	DocumentRoot {{.Root}}
+	RewriteRule ^/(\.well-known/acme-challenge|\.panel)/ - [L]
+{{.W.Apache}}
 	{{- end}}
 	{{- range $code, $page := .S.Pages}}
 	ErrorDocument {{$code}} {{$page}}
@@ -474,6 +476,11 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	ProxyPass "/" "balancer://app{{.S.ID}}/"
 	{{- else}}
 	ProxyPass "/" "{{.To}}/" upgrade=websocket timeout={{.Time}} connectiontimeout=5 retry=0
+	{{- if .S.PHP.Version}}
+	<If "%{HTTPS} == 'on'">
+		Header edit Location "^http://({{.X.Own}})(/|$)" "https://$1$2"
+	</If>
+	{{- end}}
 	{{- end}}
 	{{- if not .S.PHP.Version}}
 	{{- range $code := .X.Down}}
@@ -482,9 +489,9 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	{{- end}}
 	{{- else}}
 	DocumentRoot {{.Root}}
-	DirectoryIndex index.html index.htm
+{{.W.ApacheFiles}}
 	<Directory {{.Root}}>
-		Options SymLinksIfOwnerMatch
+		Options SymLinksIfOwnerMatch{{if .S.Rules.List}} Indexes{{end}}
 		AllowOverride None
 		Require all granted
 	</Directory>
@@ -509,16 +516,13 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	SSLEngine on
 	SSLCertificateFile {{.Certs}}/full.pem
 	SSLCertificateKeyFile {{.Certs}}/key.pem
-	{{- if .S.HSTS}}
-	Header always set Strict-Transport-Security "max-age=31536000"
-	{{- end}}
 	{{- template "body" .}}
 </VirtualHost>
 `)
 
 func apacheBase(st *steps) error {
 	text, err := render(apacheMain, map[string]any{"Run": brand.Run, "Log": brand.Log, "Acme": acmeDir, "Etc": brand.Etc, "Certs": certDir(0),
-		"Modules": []string{"mpm_event", "authz_core", "authz_host", "authn_core", "authn_file", "authz_user", "auth_basic", "dir", "mime", "alias", "rewrite", "headers", "setenvif", "filter", "deflate", "socache_shmcb", "ssl", "http2", "proxy", "proxy_http", "proxy_balancer", "lbmethod_byrequests", "slotmem_shm", "remoteip"}})
+		"Modules": []string{"mpm_event", "authz_core", "authz_host", "authn_core", "authn_file", "authz_user", "auth_basic", "dir", "mime", "alias", "rewrite", "headers", "expires", "autoindex", "setenvif", "filter", "deflate", "socache_shmcb", "ssl", "http2", "proxy", "proxy_http", "proxy_balancer", "lbmethod_byrequests", "slotmem_shm", "remoteip"}})
 	if err != nil {
 		return err
 	}
@@ -548,7 +552,8 @@ WantedBy=multi-user.target
 
 func apacheVhost(st *steps, s *core.Site) error {
 	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
-	d["X"], d["G"], d["Backs"] = extrasOf(s), gateOf(s), backsOf(s)
+	d["X"], d["G"], d["W"] = extrasOf(s), gateOf(s), rulesOf(s)
+	d["Backs"] = backsOf(s)
 	text, err := render(apacheSite, d)
 	if err != nil {
 		return err
@@ -747,9 +752,15 @@ docRoot {{.Root}}
 enableGzip 1
 index {
   useServer 0
-  indexFiles {{if .S.PHP.Version}}index.php, {{end}}index.html, index.htm
-  autoIndex 0
+  indexFiles {{.W.Index}}
+  autoIndex {{if .S.Rules.List}}1{{else}}0{{end}}
 }
+{{- if and .Alone .W.Expires}}
+expires {
+  enableExpires 1
+  expiresByType {{.W.Expires}}
+}
+{{- end}}
 errorlog {{.Log}}/error.log {
   useServer 0
   logLevel WARN
@@ -842,17 +853,13 @@ context /.panel/ {
 }
 {{- $d := .}}
 {{- define "lsheaders"}}
+  {{- if .Alone}}
   extraHeaders <<<END_headers
-X-Content-Type-Options nosniff
-X-Frame-Options SAMEORIGIN
-Referrer-Policy strict-origin-when-cross-origin
-{{- if .S.HSTS}}
-Strict-Transport-Security max-age=31536000
-{{- end}}
-{{- if .S.NoRobots}}
-X-Robots-Tag noindex, nofollow
+{{- range .W.Heads}}
+{{.Name}} {{.Value}}
 {{- end}}
   END_headers
+  {{- end}}
 {{- end}}
 {{- if .Alone}}
 {{- range .X.Folders}}
@@ -878,6 +885,13 @@ context / {
   {{- else}}
   location $DOC_ROOT/
   allowBrowse 1
+  {{- with .S.Rules.Charset}}
+  addDefaultCharset on
+  defaultCharsetCustomized {{.}}
+  {{- end}}
+  {{- with .W.Kinds}}
+  addMIMEType {{.}}
+  {{- end}}
   {{- end}}
   {{- if .S.Lock}}
   realm door
@@ -934,6 +948,10 @@ RewriteRule .* - [R=503,L]
 {{- end}}
 {{.G.LiteSpeed}}{{.X.LiteSpeed}}
 {{- end}}
+{{- if .W.Rewrite}}
+RewriteRule ^/?\.(well-known/acme-challenge|panel)/ - [L]
+{{.W.Rewrite}}
+{{- end}}
   END_rules
 }
 `)
@@ -947,6 +965,7 @@ type lsData struct {
 	Alone                                               bool
 	X                                                   extras
 	G                                                   gate
+	W                                                   rules
 }
 
 // Handler is the kind of program behind a proxy site.
@@ -990,7 +1009,7 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 			continue
 		}
 		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
-			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v), G: gateOf(v)}
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v), G: gateOf(v), W: rulesOf(v)}
 		if !v.LiteSpeed() {
 			d.Back = strings.TrimPrefix(backTo(v), "http://")
 			if d.Backs = backsOf(v); len(d.Backs) > 0 {
@@ -1112,7 +1131,7 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 }
 
 func lsXMLSite(d lsData) string {
-	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", "index.php, index.html, index.htm")))
+	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", cmp.Or(d.W.Index, "index.html"))))
 	rules := "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
 	contexts := in("contextList", in("context", n("type", "NULL"), n("uri", "/.well-known/acme-challenge/"), n("location", d.Acme+"/.well-known/acme-challenge/"), n("allowBrowse", "1")), in("context", n("type", "NULL"), n("uri", "/.panel/"), n("location", d.Pages+"/"), n("allowBrowse", "1")))
 	if d.S.ID == 0 {
@@ -1181,6 +1200,9 @@ func lsXMLSite(d lsData) string {
 		}
 		deny := strings.Join(d.S.Block, ", ")
 		v.Kids = append(v.Kids, in("security", in("accessControl", n("allow", "ALL"), n("deny", deny)), in("realmList", doors...)))
+	}
+	if d.W.Rewrite != "" {
+		rules += "RewriteRule ^/?\\.(well-known/acme-challenge|panel)/ - [L]\n" + d.W.Rewrite
 	}
 	pages := in("customErrorPages")
 	for _, code := range sortedKeys(d.S.Pages) {

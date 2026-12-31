@@ -135,6 +135,8 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 			return m, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
 		}
 	}
+	// People who come from other panels expect that a .htaccess file works.
+	s.Rules.Follow = s.Kind == core.KindPHP || s.Kind == core.KindStatic
 	if strings.TrimSpace(in.Domain) == "" {
 		// Somebody who has no domain yet gets a name that leads nowhere. A test address shows the site to others.
 		in.Domain, in.WWW = strings.ReplaceAll(t.Account, "_", "-")+"-"+strings.ToLower(rand.Text()[:4])+core.NoName, false
@@ -460,7 +462,8 @@ type State struct {
 	State  string         `json:"state"`
 	Memory int64          `json:"memory"`
 	Cert   *core.CertInfo `json:"cert"`
-	Test   *engine.Test   `json:"test,omitempty"` // an address for a while, see TestAddress
+	Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
+	Test   *engine.Test   `json:"test,omitempty"`  // an address for a while, see TestAddress
 }
 
 // RunCommand runs one line as the customer, inside the sandbox of the site.

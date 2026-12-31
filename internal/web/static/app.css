@@ -154,6 +154,7 @@ td.num, th.num { text-align: right; white-space: nowrap }
 .records td:nth-child(-n+2) { overflow-wrap: normal; white-space: nowrap }
 .records td:nth-child(3) { min-width: 11em }
 td.act { text-align: right; white-space: nowrap; padding-top: 5px; padding-bottom: 5px }
+.inline label { white-space: nowrap }
 td.act form, .inline { display: inline-flex; gap: 8px; align-items: center }
 .state { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; white-space: nowrap }
 .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; flex: none }
@@ -168,6 +169,8 @@ td.act form, .inline { display: inline-flex; gap: 8px; align-items: center }
 pre { margin: 0; padding: 14px 16px; background: var(--soft); border-radius: var(--r); overflow: auto; font-size: 13px; line-height: 1.55; white-space: pre-wrap; max-height: 60vh; tab-size: 4 }
 .copy { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--soft) }
 .copy code { flex: 1; min-width: 0; max-height: 9em; overflow: auto; white-space: pre-wrap; user-select: all }
+.copy.long { align-items: flex-start }
+.copy.long code { max-height: 26em; padding: 4px 0; tab-size: 3 }
 .copy button { min-height: 30px; padding: 3px 10px }
 
 /* Use of a limit */
@@ -220,6 +223,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--fill); outl
 .fix.after span { border: 1px solid var(--edge); border-left: 0; border-radius: 0 var(--r) var(--r) 0 }
 summary { cursor: pointer; font-weight: 550; padding: 4px 0 }
 details[open] > summary { margin-bottom: 14px }
+details.fold > summary { padding: 14px 18px }
+details.fold[open] > summary { margin-bottom: 0; border-bottom: 1px solid var(--line) }
+.more > .fields + .fields { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line) }
+.more > .fields + label { margin-top: 18px }
+.more > .check + .field { margin-top: 18px }
 details.more { border-top: 1px solid var(--line); padding-top: 12px }
 
 /* Windows */

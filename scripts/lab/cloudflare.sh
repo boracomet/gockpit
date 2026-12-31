@@ -22,7 +22,7 @@ echo '<?php echo "visitor=", $_SERVER["REMOTE_ADDR"];' > /home/ali/sites/php.lab
 from() { local a=$1 h=$2 p=$3; shift 3; ip netns exec out curl -sk -m 20 --interface $a --resolve "$h:443:$me" "https://$h$p" "$@"; }
 number() { from "$@" -o /dev/null -w '%{http_code}'; }
 site() { g sites show $1 --json | sed -n 's/^  "id": \([0-9]*\).*/\1/p' | head -1; }
-# logged HOST ADDRESS: the visit just now stands in the log under that address. LiteSpeed writes it a moment later, and an old process of it may still add lines
+# logged HOST ADDRESS: the visit just now stands in the log under that address; LiteSpeed writes it a few seconds later, and not always in order
 logged() { local f=/var/log/gockpit/$(site $1)/access.log; for _ in $(seq 40); do tail -20 $f | grep -q "^$2 .*mark=$mark" && { echo yes; return; }; sleep .3; done; tail -1 $f; }
 
 # back N: a program that says who it is and whom it sees
@@ -42,7 +42,6 @@ seen() { for _ in $(seq $1); do from $OTHER lb.lab.test / | cut -d' ' -f1; done 
 # crowd N: the same with N visitors at once. LiteSpeed looks who has most room left, so one after the other always gets the first.
 crowd() { ip netns exec out curl -sk -m 20 --no-progress-meter -Z --parallel-immediate --parallel-max $1 --interface $OTHER --resolve "lb.lab.test:443:$me" $(for i in $(seq $1); do echo "https://lb.lab.test/slow"; done) | cut -d' ' -f1 | sort | uniq -c | awk '{printf "%s=%s ", $2, $1}'; }
 
-proof=/var/lib/gockpit-acme/.well-known/acme-challenge/lab-proof; echo lab-proof > $proof; chmod 644 $proof
 for w in "$@"; do
 	one "$w" g web $w; late "$w ready" 200 number $OTHER st.lab.test /a.txt
 	for s in "st.lab.test /a.txt" "php.lab.test /who.php"; do
@@ -75,16 +74,17 @@ for w in "$@"; do
 	back 2
 	one "$w one target" g sites set lb.lab.test --targets ""; late "$w one target again" back1 from $OTHER lb.lab.test /
 
+	acme=/var/lib/gockpit-acme/.well-known/acme-challenge; mkdir -p $acme; echo stand-in > $acme/lab; chmod 644 $acme/lab
 	for h in st.lab.test php.lab.test lb.lab.test; do
 		p=/; [ $h = st.lab.test ] && p=/a.txt; [ $h = php.lab.test ] && p=/who.php
 		one "$w $h only" g api POST /sites/$(site $h) '{"only_cloud":true}'; n="$w $h only through Cloudflare"
 		late "$n: stranger" 403 number $OTHER $h $p; sleep 1 # until the last process with the old settings is gone
 		ok "$n: with a claim" 403 number $OTHER $h $p -H 'CF-Connecting-IP: 198.51.100.8' -H "X-Forwarded-For: $CF"
-		ok "$n: visitor" 200 number $CF $h $p -H 'CF-Connecting-IP: 198.51.100.7'; ok "$n: certificates" lab-proof from $OTHER $h /.well-known/acme-challenge/lab-proof
+		ok "$n: visitor" 200 number $CF $h $p -H 'CF-Connecting-IP: 198.51.100.7'; ok "$n: certificates" stand-in from $OTHER $h /.well-known/acme-challenge/lab
 		one "$w $h open" g api POST /sites/$(site $h) '{"only_cloud":false}'; late "$w $h is open again" 200 number $OTHER $h $p
 	done
 done
-rm $proof; [ "$w" = nginx ] || one back g web nginx
+[ "$w" = nginx ] || one back g web nginx
 
 # An account at the stand-in. Only the panel is told where that is; the server itself knows the real Cloudflare.
 systemctl is-active -q lab-cloudflare || systemd-run -q --collect -u lab-cloudflare /root/lab/cloudflare-stand-in lab.test

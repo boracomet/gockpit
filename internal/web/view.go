@@ -60,6 +60,7 @@ func menu(u *panel.User, at string) []group {
 		{core.Text{EN: "Cloudflare", TR: "Cloudflare"}, core.Text{}, "link", "/cloudflare", false},
 		{core.T("Schedule", "Zamanlama"), core.Text{}, "clock", "/cron", false},
 		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
+		{core.T("AI assistant", "Yapay zekâ"), core.Text{}, "spark", "/ai", false},
 	}}}
 	if u.Staff() {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
@@ -237,9 +238,12 @@ func helpers(locale string) template.FuncMap {
 		},
 		"crumbs":   crumbs,
 		"landname": func(code string) string { return landName(code, locale) },
+		"says":     func(m core.Move) string { return m.Says().In(locale) },
+		"filesay":  func(f string) string { return core.FilesSay(f).In(locale) },
+		"howlong":  func(n int) string { return core.Span(n).In(locale) },
 		"from":     func(r core.GateRule) string { return fromText(r, locale) },
 		"part": func(p string) string { // where a tile of another layout wants to go
-			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "gate", "speed", "cloudflare", "deploy", "backups", "logs", "stats", "terminal"}, p) {
+			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "gate", "rules", "speed", "cloudflare", "deploy", "backups", "logs", "stats", "terminal"}, p) {
 				return ""
 			}
 			return p

@@ -1,17 +1,18 @@
-// Memory as weight: every brick stands for 256 MB, and each plane carries what its panel needs.
+// Memory as weight: every brick stands for 128 MB, and each plane carries what a whole server with its panel takes at rest.
 import { Group } from 'three'
 import { Kit, clamp, colours, lens, lerp, part, smooth, stage, toon, v } from './kit.js'
 import { airframe, pilot } from './pilot.js'
 
-const BW = .98, BH = .7, BD = 1, GAP = .07, ROPE = 1, PLANE = .66
+export const REST = { all: 256, own: 45 } // our own measurement, in MB
+const BRICK = 128, BW = .98, BH = .7, BD = 1, GAP = .07, ROPE = 1, PLANE = .66
 export function weight(dark) {
   const c = colours(dark), s = stage(c, { at: [-5, 10, 11], reach: 9.5, far: 34 }), m = toon()
   const grey = dark ? { body: '#8294ab', wing: '#5c6c81', hub: '#94a3b6', steel: '#94a3b6' } : { body: '#c0d0e3', wing: '#93a9c2', hub: '#a9bbd0', steel: '#93a4b8' }
-  const bricks = { full: dark ? '#8fa2b9' : '#a9bdd4', swap: dark ? '#56667a' : '#e4ecf5', ours: c.apricot, own: dark ? '#6f9fd6' : '#3a6ea5' }
-  // [bricks of memory, bricks of swap, bricks in the 512 MB of the test]
-  const loads = [{ n: 8, swap: 0 }, { n: 4, swap: 4 }, { n: 2, swap: 0, ours: true }]
+  const bricks = { full: dark ? '#8fa2b9' : '#a9bdd4', more: dark ? '#56667a' : '#e4ecf5', ours: c.apricot, own: dark ? '#6f9fd6' : '#3a6ea5' }
+  // MB up to which each colour goes. Where the numbers come from stands on the page.
+  const loads = [{ to: [[920, bricks.full]] }, { to: [[500, bricks.full], [700, bricks.more]] }, { to: [[REST.own, bricks.own], [REST.all, bricks.ours]], ours: true }]
   const st = loads.map((l, i) => {
-    const g = new Group(), p = l.ours ? pilot() : airframe(grey, m), fly = new Group(), k = new Kit(), total = l.n + l.swap
+    const g = new Group(), p = l.ours ? pilot() : airframe(grey, m), fly = new Group(), k = new Kit(), all = l.to.at(-1)[0], total = all / BRICK
     fly.add(p.g); g.add(fly); s.add(g)
     if (!l.ours) { const d = new Kit(); d.ball(dark ? '#93a7bd' : '#dfe8f2', [.5, -.5, 0], [1, .62, .7], 0, 1); p.g.add(d.mesh(m)) } // an empty seat under glass
     const low = -ROPE - 4 * (BH + GAP) - .14, wide = BW * 2 + GAP + .3
@@ -20,9 +21,12 @@ export function weight(dark) {
     const hang = new Group(); hang.add(k.mesh(m)); hang.position.y = -1.15; fly.add(hang)
     const list = []
     for (let b = 0; b < total; b++) {
-      const q = new Kit(), swap = b >= l.n
-      if (l.ours && b == 0) { const part = 58 / 256; q.box(BW * part - .02, BH, BD, bricks.own, [-BW / 2 + BW * part / 2 - .01, 0, 0], 0, .05).box(BW * (1 - part) - .02, BH, BD, bricks.ours, [BW * part / 2 + .01, 0, 0], 0, .07) }
-      else q.box(BW, BH, BD, l.ours ? bricks.ours : swap ? bricks.swap : bricks.full, [0, 0, 0], 0, .07)
+      const q = new Kit(); let from = 0
+      for (const [to, colour] of l.to) { // the part of this brick that has this colour
+        const a = clamp(from / BRICK - b, 0, 1), z = clamp(to / BRICK - b, 0, 1), wide = (z - a) * BW
+        if (wide > .03) q.box(wide - (wide < BW ? .02 : 0), BH, BD, colour, [-BW / 2 + (a + z) / 2 * BW, 0, 0], 0, Math.min(.07, wide / 3))
+        from = to
+      }
       const o = q.mesh(m); o.position.x = (b % 2 - .5) * (BW + GAP); o.rest = low + .08 + BH / 2 + Math.floor(b / 2) * (BH + GAP); hang.add(o); list.push(o)
     }
     return { g, fly, p, hang, list, total, l }

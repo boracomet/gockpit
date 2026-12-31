@@ -247,7 +247,7 @@ func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string
 
 // Audit keeps who did what.
 func (p *Panel) Audit(ctx context.Context, u *User, action, detail string) {
-	by := ""
+	by := u.Via
 	if u.By != nil {
 		by = u.By.Email
 	}
