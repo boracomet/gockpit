@@ -282,7 +282,7 @@ var (
 	argFiles   = arg{name: "account", kind: "person", about: "E-mail address of the account whose files they are. Leave it out for your own", to: "?user", staff: true}
 	argInside  = "The port in the container. Leave it out first, most images say it themselves"
 	argMounts  = "Folders of the site and their place in the container, data:/var/lib/data, with :ro behind it only to read. Everything else in the container is new after every start"
-	argData    = "The container may reach the databases, over /run/mysqld/mysqld.sock and /run/postgresql. There is no port for them"
+	argData    = "The container may reach MariaDB, over /run/mysqld/mysqld.sock. There is no port for it, and PostgreSQL cannot be reached"
 	argExists  = one("exists", "When a name is already there: replace it, keep both, or skip. Without this nothing is done and the answer says so", "replace", "both", "skip")
 	argInto    = arg{name: "into_account", kind: "person", about: "E-mail address of the account the folder belongs to, when it is another one", to: "into", staff: true}
 	argConfirm = func(what string) arg {

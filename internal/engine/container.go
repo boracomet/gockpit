@@ -294,12 +294,10 @@ func runLine(s *core.Site, i image) ([]string, error) {
 		}
 		args = append(args, "--volume", fmt.Sprintf("%s/%d:%s:%s", crate.Shelf, n, m.Path, mode))
 	}
-	if s.Container.Data {
-		for _, d := range []string{"/run/mysqld", "/run/postgresql"} {
-			if exists(d) {
-				args = append(args, "--volume", d+":"+d+":ro")
-			}
-		}
+	// PostgreSQL is left out: over its socket it believes the name of the Linux user and asks for no password, so nobody
+	// but postgres and the panel gets in.
+	if d := "/run/mysqld"; s.Container.Data && exists(d) {
+		args = append(args, "--volume", d+":"+d+":ro")
 	}
 	words, err := core.Words("start", s.App.Start)
 	if err != nil {
