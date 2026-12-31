@@ -42,7 +42,7 @@ func (c *cmd) address(name string) (panelAddress, error) {
 			return a, nil
 		}
 	}
-	return panelAddress{}, none("The panel has no address %s.", "Panelin %s adresi yok.", name)
+	return panelAddress{}, none("The panel has no address", "Panelin böyle bir adresi yok:", name)
 }
 
 func (a panelAddress) state() string {
