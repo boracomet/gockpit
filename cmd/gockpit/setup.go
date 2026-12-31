@@ -286,6 +286,8 @@ func uninstall(ctx context.Context) error {
 		_ = sh(ctx, "systemctl", "disable", "--now", u)
 		_ = os.Remove("/etc/systemd/system/" + u)
 	}
+	// The VPN only led to the panel. Its rules and its key go with it, and the next panel begins with an open door.
+	gone := engine.EndVPN(ctx)
 	fmt.Println(tr("Its data is still in ", "Verileri hâlâ burada: ") + brand.Lib + ", " + brand.Etc)
-	return errors.Join(sh(ctx, "systemctl", "daemon-reload"), os.Remove(program))
+	return errors.Join(gone, sh(ctx, "systemctl", "daemon-reload"), os.Remove(program))
 }
