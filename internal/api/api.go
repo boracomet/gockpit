@@ -54,9 +54,13 @@ var ErrAway = &core.Error{Status: 503, Code: "away", Msg: core.Tf("The panel doe
 
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
-	if raw, ok := in.([]byte); ok {
-		body = bytes.NewReader(raw)
-	} else if in != nil {
+	switch v := in.(type) {
+	case nil:
+	case []byte: // a picture
+		body = bytes.NewReader(v)
+	case io.Reader: // a file, as it is
+		body = v
+	default:
 		raw, err := json.Marshal(in)
 		if err != nil {
 			return err
@@ -95,8 +99,12 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		}
 		return &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
 	}
-	if raw, ok := out.(*json.RawMessage); ok {
-		*raw, err = io.ReadAll(res.Body)
+	switch to := out.(type) {
+	case *json.RawMessage:
+		*to, err = io.ReadAll(res.Body)
+		return err
+	case io.Writer:
+		_, err = io.Copy(to, res.Body)
 		return err
 	}
 	if out == nil {

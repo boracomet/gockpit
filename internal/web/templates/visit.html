@@ -1,0 +1,2 @@
+{{define "title"}}{{.D.tool}}{{end}}
+{{define "main"}}<div class="none">{{icon "database"}}<h2>{{t "Opening" "Açılıyor:"}} {{.D.db.Name}}</h2><p>{{t "The tool answers at a port of its own" "Araç kendi portunda yanıt verir"}} ({{.D.port}}). {{t "If nothing comes, that port is closed on the way here, often at the provider of the server." "Bir şey gelmezse bu port yolda kapalıdır, çoğu zaman sunucunun sağlayıcısında."}}</p><a class="btn main" href="{{.D.url}}" rel="noreferrer">{{t "Open" "Aç"}} {{.D.tool}}</a></div>{{end}}

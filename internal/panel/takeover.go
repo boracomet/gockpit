@@ -234,7 +234,7 @@ func versionNear(have []engine.Software, want string) string {
 	}
 	best := ""
 	for _, s := range have {
-		if v, ok := strings.CutPrefix(s.Name, "php-"); ok && s.Group == "php" && !s.Missing && key(v) >= key(want) && (best == "" || key(v) < key(best)) {
+		if v, ok := strings.CutPrefix(s.Name, "php-"); ok && s.Group == "php" && s.Why == (core.Text{}) && key(v) >= key(want) && (best == "" || key(v) < key(best)) {
 			best = v
 		}
 	}

@@ -12,8 +12,10 @@ import (
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
+	"github.com/boracomet/gockpit/internal/stand/pgtest"
 	"github.com/boracomet/gockpit/internal/web"
 )
 
@@ -22,6 +24,7 @@ type Live struct {
 	Panel  *panel.Panel
 	Cloud  *cftest.API // stands in for Cloudflare
 	Web    *web.Server
+	Tools  http.Handler // what answers at the port of the tools
 	Stop   func()
 }
 
@@ -35,6 +38,15 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	e, stop, err := stand.Start(dir)
 	if err != nil {
 		return nil, err
+	}
+	place, drop, err := pgtest.New()
+	if err != nil {
+		return nil, err
+	}
+	if place != "" {
+		if err := panel.ChoosePlace(ctx, dir, place); err != nil {
+			return nil, err
+		}
 	}
 	auth.Quick()
 	p, err := panel.Open(ctx, dir)
@@ -64,6 +76,7 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	tools := s.Tools(core.ToolPort(port))
 	api.Socket = filepath.Join(dir, "p.sock")
 	l, err := net.Listen("unix", api.Socket)
 	if err != nil {
@@ -72,5 +85,5 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	local := &http.Server{Handler: s.Local()}
 	go func() { _ = local.Serve(l) }()
 	go p.Deliver(ctx)
-	return &Live{e, p, cloud, s, func() { _ = local.Close(); _ = far.Close(); stop(); _ = os.RemoveAll(dir) }}, nil
+	return &Live{e, p, cloud, s, tools, func() { _ = local.Close(); _ = far.Close(); stop(); drop(); _ = os.RemoveAll(dir) }}, nil
 }

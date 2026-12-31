@@ -301,19 +301,47 @@ func databases(ctx context.Context, c *api.Client) ([]string, []row, []action, e
 	l := c.Locale
 	var v struct {
 		Databases []panel.Database `json:"databases"`
+		Kinds     []core.DBKind    `json:"kinds"`
+		Caches    []core.Cache     `json:"caches"`
 	}
 	if err := c.Get(ctx, "/databases", &v); err != nil {
 		return nil, nil, nil, err
+	}
+	kinds := []option{}
+	for _, k := range v.Kinds {
+		kinds = append(kinds, option{k.Name, k.Title})
 	}
 	var rows []row
 	for _, d := range v.Databases {
 		b := "/databases/" + itoa(d.ID)
 		rows = append(rows, row{cells: []string{d.Name, d.Engine, d.Login, size(d.Size), d.Owner}, acts: []action{
+			{title: core.T("Address for phpMyAdmin or Adminer", "phpMyAdmin ya da Adminer için adres"), do: post(c, b+"/open", nil)},
 			{title: core.T("New password", "Yeni parola"), do: post(c, b+"/password", map[string]string{"password": ""})},
 			{title: core.T("Delete…", "Sil…"), ask: core.Tf("The database %s is deleted with all its data.", "%s veritabanı bütün verileriyle silinir.", d.Name), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
 		}})
 	}
-	news := []action{{title: core.T("New database", "Yeni veritabanı"), fields: []field{{key: "name", label: core.T("Name", "Ad")}, {key: "engine", label: core.T("Kind", "Tür"), options: []option{{"mariadb", "MariaDB (MySQL)"}, {"postgresql", "PostgreSQL"}}}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+	for i, x := range v.Caches {
+		k := core.CacheKinds[i]
+		r := row{cells: []string{k.Title, core.T("fast memory", "hızlı bellek").In(l), "", "", ""}, note: k.Note.In(l)}
+		set := func(ctx context.Context, v map[string]string) (api.Done, error) {
+			mb, err := strconv.Atoi(strings.TrimSpace(v["memory"]))
+			if err != nil || mb < 1 {
+				return api.Done{}, core.Bad("memory", core.T("Write the memory as a number of MB.", "Belleği MB olarak bir sayıyla yazın."))
+			}
+			return c.Post(ctx, "/databases/cache", map[string]any{"name": k.Name, "memory": mb})
+		}
+		switch {
+		case x.Memory > 0:
+			r.cells[3], r.note = strconv.Itoa(x.Memory)+" MB", k.Env+"="+x.URL
+			r.acts = []action{{title: core.T("Switch off…", "Kapat…"), ask: core.Tf("Your sites lose %s and start anew for a moment.", "Siteleriniz %s belleğini kaybeder ve kısa bir an yeniden başlar.", k.Title), do: post(c, "/databases/cache", map[string]any{"name": k.Name, "memory": 0})}}
+		case x.Installed:
+			r.acts = []action{{title: core.T("Switch on", "Aç"), fields: []field{{key: "memory", label: core.T("Memory in MB", "Bellek (MB)"), value: "64"}}, do: set}}
+		default:
+			continue
+		}
+		rows = append(rows, r)
+	}
+	news := []action{{title: core.T("New database", "Yeni veritabanı"), fields: []field{{key: "name", label: core.T("Name", "Ad")}, {key: "engine", label: core.T("Kind", "Tür"), options: kinds}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 		return c.Post(ctx, "/databases", panel.NewDatabase{Name: v["name"], Engine: v["engine"]})
 	}}}
 	return []string{core.T("name", "ad").In(l), core.T("kind", "tür").In(l), core.T("user", "kullanıcı").In(l), core.T("size", "boyut").In(l), core.T("owner", "sahip").In(l)}, rows, news, nil
@@ -703,12 +731,16 @@ func programs(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		return nil, nil, nil, err
 	}
 	var rows []row
-	for _, g := range []string{"php", "node", "python", "web", "database", "mail", "dns", "access", "other"} {
+	for _, g := range []string{"php", "node", "python", "web", "database", "tools", "mail", "dns", "access", "other"} {
 		for _, p := range v.Groups[g] {
-			r := row{cells: []string{map[bool]string{true: "● ", false: "  "}[p.Installed] + p.Title, map[bool]string{true: "ionCube"}[p.IonCube], map[bool]string{true: core.T("installed", "kurulu").In(l)}[p.Installed]}, note: p.Note.In(l)}
-			if p.Missing {
-				r.note = core.T("This version of the system does not have it.", "Sistemin bu sürümünde yok.").In(l)
-			} else if !p.Installed {
+			r := row{cells: []string{map[bool]string{true: "● ", false: "  "}[p.Installed] + p.Title, map[bool]string{true: "ionCube"}[p.IonCube] + p.Version, map[bool]string{true: core.T("installed", "kurulu").In(l)}[p.Installed]}, note: p.Note.In(l)}
+			switch {
+			case p.Removable:
+				r.acts = []action{{title: core.T("Remove…", "Kaldır…"), ask: core.Tf("Take %s away?", "%s kaldırılsın mı?", p.Title), do: post(c, "/software/"+p.Name+"/remove", nil)}}
+			case p.Installed:
+			case p.Why.EN != "":
+				r.note = p.Why.In(l)
+			default:
 				r.acts = []action{{title: core.T("Install", "Kur"), do: post(c, "/software/"+p.Name, nil)}}
 			}
 			rows = append(rows, r)

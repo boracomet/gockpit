@@ -75,6 +75,14 @@ func TestCommands(t *testing.T) {
 		{"databases password yonetici_cli", "Password"},
 		{"databases query yonetici_cli select * from x", "Merhaba"},
 		{"databases remove yonetici_cli --yes", "●"},
+		{"cache", "redis.sock"},
+		{"cache on memcached --memory 32", "Done."},
+		{"cache off redis --user defne@kahve.example", "Done."},
+		{"databases open defne_wp", ":8445/enter/"},
+		{"databases tool", "phpmyadmin, adminer"},
+		{"databases tool mysql adminer", "●"},
+		{"databases add kedi --engine mongodb --user kaan@yazilim.example", "mongodb://kaan_kedi:"},
+		{"databases add fil --engine mysql --user kaan@yazilim.example", "127.0.0.1:3307"},
 		{"mail", "info@kahve.example"},
 		{"mail add yeni.example", "●"},
 		{"mail box bora@yeni.example", "Password"},
@@ -143,6 +151,9 @@ func TestCommands(t *testing.T) {
 		{"web", "openlitespeed"},
 		{"software", "ionCube"},
 		{"software install php-8.1", "Done."},
+		{"software", "8.4.13.1"},
+		{"databases remove kaan_fil --yes", "●"},
+		{"software remove mysql --yes", "●"},
 		{"firewall", "80/tcp"},
 		{"firewall ban 203.0.113.9", "●"},
 		{"vpn", "Bora iPhone"},
@@ -251,7 +262,7 @@ func TestAccess(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
 		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {

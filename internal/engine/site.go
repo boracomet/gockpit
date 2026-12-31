@@ -415,10 +415,21 @@ func (e *Engine) Refresh(ctx context.Context) {
 			slog.Error("pages not refreshed", "err", err)
 		}
 	}
+	e.refresh(ctx, func(core.Site) bool { return true })
+	have, _ := loadAll[caches]("caches")
+	for _, c := range have {
+		if a, err := owned(c.Account); err == nil && !a.Suspended {
+			_ = followCaches(ctx, a)
+		}
+	}
+}
+
+func (e *Engine) refresh(ctx context.Context, which func(core.Site) bool) {
 	if err := shutBase(); err != nil {
 		slog.Error("settings and logs stay open to customers", "err", err)
 	}
 	all, err := loadAll[core.Site]("sites")
+	all = slices.DeleteFunc(all, func(s core.Site) bool { return !which(s) })
 	if err != nil || len(all) == 0 {
 		return
 	}
@@ -626,14 +637,17 @@ func sandbox(s *core.Site) []string {
 	return append([]string{
 		"User=" + s.Account, "Group=" + s.Account, "Slice=" + slice(s.Account), "UMask=0022",
 		"ProtectHome=tmpfs", "TemporaryFileSystem=" + brand.Etc + ":ro " + brand.Log + ":ro " + brand.Run + ":ro /dev/shm:mode=1777",
-		"BindPaths=" + own, "BindReadOnlyPaths=" + siteEtc(s.ID),
-		"ProtectSystem=strict", "ReadWritePaths=" + own,
+		"BindPaths=" + own, "BindReadOnlyPaths=" + siteEtc(s.ID), "ReadWritePaths=" + own,
 		"InaccessiblePaths=-" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
-		"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible",
-		"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
-		"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
-		"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
-	}, ownUsers()...)
+	}, append(ownUsers(), hardened...)...)
+}
+
+// hardened is what every program that runs as a customer has to live with.
+var hardened = []string{
+	"ProtectSystem=strict", "PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible",
+	"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
+	"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+	"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
 }
 
 // ownUsers gives a program its own list of users. Without it /proc/PID/root of a program of another site of the same
@@ -748,7 +762,8 @@ func siteFiles(st *steps, s *core.Site) error {
 	if s.Kind == core.KindPython {
 		env = append(env, `PYTHONUNBUFFERED="1"`)
 	}
-	for _, k := range sortedKeys(s.App.Env) {
+	env = append(env, cacheEnv(s.Account)...)
+	for _, k := range sortedKeys(s.App.Env) { // the customer's own come last and win
 		env = append(env, k+"="+quote(s.App.Env[k]))
 	}
 	if err := st.put(etc+"/env", strings.Join(env, "\n")+"\n", 0o600); err != nil {

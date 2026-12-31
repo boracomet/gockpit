@@ -33,8 +33,10 @@ type Software struct {
 	Note      core.Text `json:"note"`
 	Installed bool      `json:"installed"`
 	IonCube   bool      `json:"ioncube,omitempty"`
-	Old       bool      `json:"old,omitempty"`     // gets no security updates from its makers
-	Missing   bool      `json:"missing,omitempty"` // this version of the system does not have it
+	Old       bool      `json:"old,omitempty"` // gets no security updates from its makers
+	Version   string    `json:"version,omitempty"`
+	Why       core.Text `json:"why"`                 // why it cannot be installed on this server, empty when it can
+	Removable bool      `json:"removable,omitempty"` // the panel can take it away again
 }
 
 // notEverywhere are programs that some versions of the supported systems do not have.
@@ -60,8 +62,12 @@ type packet struct {
 var packets = []packet{
 	{"mariadb", "database", "MariaDB", core.T("The database WordPress and most PHP programs use. Works like MySQL.", "WordPress ve çoğu PHP programının kullandığı veritabanı. MySQL ile uyumludur."), []string{"mariadb-server"}, "/usr/sbin/mariadbd", (*Engine).afterMariaDB},
 	{"postgresql", "database", "PostgreSQL", core.T("A strong database, often used with Node.js and Python.", "Node.js ve Python ile sık kullanılan güçlü bir veritabanı."), []string{"postgresql"}, "/usr/bin/psql", starts("postgresql")},
+	{"mysql", "database", "MySQL", mysqlNote(), nil, ownBin("mysql", "mysqld"), installMaker("mysql")},
+	{"mongodb", "database", "MongoDB", mongoNote(), nil, ownBin("mongodb", "mongod"), installMaker("mongodb")},
 	{"redis", "database", "Redis", core.T("Keeps often used data in memory, so sites answer faster.", "Sık kullanılan verileri bellekte tutar, siteler daha hızlı yanıt verir."), []string{"redis-server"}, "/usr/bin/redis-server", starts("redis-server")},
 	{"memcached", "database", "Memcached", core.T("A simple memory cache for PHP programs.", "PHP programları için basit bir bellek önbelleği."), []string{"memcached"}, "/usr/bin/memcached", starts("memcached")},
+	{"phpmyadmin", "tools", "phpMyAdmin", core.T("Known from most hosting providers, for MariaDB and MySQL.", "Çoğu hosting firmasından tanıdık, MariaDB ve MySQL için."), nil, ownDir("phpmyadmin") + "/current/index.php", installMaker("phpmyadmin")},
+	{"adminer", "tools", "Adminer", core.T("Small and quick. Opens every kind of database; for MongoDB its maker still calls it a trial.", "Küçük ve hızlı. Her tür veritabanını açar; MongoDB desteğine yayıncısı hâlâ deneme diyor."), nil, ownDir("adminer") + "/current/index.php", installMaker("adminer")},
 	{"apache", "web", "Apache", core.T("For sites that need .htaccess files. Each site gets its own Apache behind Nginx.", ".htaccess dosyası gereken siteler için. Her site, Nginx'in arkasında kendi Apache'sini alır."), []string{"apache2"}, "/usr/sbin/apache2", func(_ *Engine, ctx context.Context, _ func(string)) error {
 		return systemctl(ctx, "disable", "--now", "apache2.service")
 	}},
@@ -118,9 +124,15 @@ func software(ctx context.Context) []Software {
 		out = append(out, Software{Name: "python-" + v, Group: "python", Title: "Python " + v, Installed: pythonBin(v) != "", Old: newer(v, "3.11") < 0})
 	}
 	for _, p := range packets {
-		x := Software{Name: p.name, Group: p.group, Title: p.title, Note: p.note, Installed: exists(p.program)}
-		x.Missing = !x.Installed && missing(ctx, p.name)
-		out = append(out, x)
+		one := Software{Name: p.name, Group: p.group, Title: p.title, Note: p.note, Installed: exists(p.program)}
+		if m, ok := makers[p.name]; ok {
+			if one.Version, one.Removable = ownVersion(p.name), one.Installed; !one.Installed {
+				one.Why = m.why()
+			}
+		} else if !one.Installed && missing(ctx, p.name) {
+			one.Why = core.T("This version of the system does not have it.", "Sistemin bu sürümünde yok.")
+		}
+		out = append(out, one)
 	}
 	return out
 }
@@ -331,8 +343,10 @@ func (e *Engine) install(ctx context.Context, name string, log func(string)) err
 			return err
 		}
 	}
-	if err := e.aptGet(ctx, log, append([]string{"install", "--no-install-recommends"}, p.packages...)...); err != nil {
-		return err
+	if len(p.packages) > 0 {
+		if err := e.aptGet(ctx, log, append([]string{"install", "--no-install-recommends"}, p.packages...)...); err != nil {
+			return err
+		}
 	}
 	if p.after != nil {
 		return p.after(e, ctx, log)
@@ -340,7 +354,7 @@ func (e *Engine) install(ctx context.Context, name string, log func(string)) err
 	return nil
 }
 
-var phpParts = []string{"cli", "fpm", "common", "mysql", "pgsql", "sqlite3", "curl", "gd", "mbstring", "xml", "zip", "intl", "bcmath", "soap", "opcache", "readline", "json", "redis", "memcached", "imagick", "gmp", "ldap", "imap", "xsl", "bz2", "apcu", "igbinary"}
+var phpParts = []string{"cli", "fpm", "common", "mysql", "pgsql", "sqlite3", "curl", "gd", "mbstring", "xml", "zip", "intl", "bcmath", "soap", "opcache", "readline", "json", "redis", "memcached", "imagick", "mongodb", "gmp", "ldap", "imap", "xsl", "bz2", "apcu", "igbinary"}
 
 func (e *Engine) installPHP(ctx context.Context, v string, log func(string)) error {
 	all, _ := output(ctx, "apt-cache", "pkgnames", "php"+v+"-")

@@ -78,7 +78,7 @@ type ServiceState struct {
 }
 
 var serviceNames = [][2]string{
-	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
+	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {dbUser("mysql"), "MySQL"}, {dbUser("mongodb"), "MongoDB"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
 	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"}, {VPNName, "VPN"},
 }
 
@@ -154,6 +154,9 @@ func (e *Engine) system() {
 	})
 	add(e, "sys.setup", func(ctx context.Context, _ struct{}, log func(string)) (any, error) { return nil, e.setup(ctx, log) })
 	add(e, "software.list", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) { return software(ctx), nil })
+	add(e, "software.remove", func(ctx context.Context, in Named, _ func(string)) (any, error) {
+		return nil, takeAway(ctx, in.Name)
+	})
 	add(e, "software.install", func(ctx context.Context, in Named, log func(string)) (any, error) {
 		return nil, e.install(ctx, in.Name, log)
 	})
@@ -463,7 +466,10 @@ func applyAccount(ctx context.Context, a core.Account) error {
 		}
 	}
 	a.Password = ""
-	return save("accounts", a.Name, a)
+	if err := save("accounts", a.Name, a); err != nil {
+		return err
+	}
+	return followCaches(ctx, a)
 }
 
 // disks are paths on the different disks that programs of customers write to. File systems without a disk of their own
@@ -578,6 +584,10 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 			}
 		}
 	}
+	endVisits(ctx, func(v *toolVisit) bool { return v.db.Account == name })
+	if err := removeCaches(ctx, name); err != nil {
+		return err
+	}
 	if err := e.putTunnel(ctx, name, "", quiet); err != nil {
 		return err
 	}
@@ -618,7 +628,7 @@ func measure(ctx context.Context) {
 			u.Disk = n << 10
 		}
 		for db, size := range sizes {
-			if strings.HasPrefix(db, a.Name+"_") {
+			if _, db, _ = strings.Cut(db, "/"); strings.HasPrefix(db, a.Name+"_") {
 				u.Disk += size
 			}
 		}

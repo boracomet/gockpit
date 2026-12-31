@@ -42,13 +42,16 @@ type Server struct {
 	stamp   string
 	guard   *http.CrossOriginProtection
 	certs   *certs
-	more    addressCerts
+
+	visits   dataVisits
+	toolPort int // 0 when it could not be opened
+	more     addressCerts
 }
 
 func New(p *panel.Panel, program string, port int) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 	p.Port = port
-	s := &Server{P: p, Program: program, Port: port, router: gin.New(), stamp: strconv.FormatInt(time.Now().Unix(), 36), guard: http.NewCrossOriginProtection(), certs: panelCerts(p.Dir), more: addressCerts{dir: filepath.Join(p.Dir, "addresses"), known: map[string]*certs{}}}
+	s := &Server{P: p, Program: program, Port: port, router: gin.New(), stamp: strconv.FormatInt(time.Now().Unix(), 36), guard: http.NewCrossOriginProtection(), certs: panelCerts(p.Dir), visits: dataVisits{open: map[string]*dataVisit{}, tickets: map[string]*dataVisit{}}, more: addressCerts{dir: filepath.Join(p.Dir, "addresses"), known: map[string]*certs{}}}
 	if err := s.parse(); err != nil {
 		return nil, err
 	}

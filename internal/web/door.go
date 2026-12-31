@@ -38,6 +38,21 @@ func (s *Server) door(c *gin.Context) {
 	}
 }
 
+// toolDoor is the same for the second port, where phpMyAdmin and Adminer answer. No program of others has business there.
+// Administrators from outside are found out with the first look at who is signed in, see visitor.
+func (s *Server) toolDoor(c *gin.Context) {
+	d := s.P.Door()
+	if d == core.DoorOpen || s.through(c) {
+		return
+	}
+	c.Request = c.Request.WithContext(panel.FromOutside(c.Request.Context()))
+	if d == core.DoorAll {
+		c.Abort() // first: headers goes on with whatever is left to do
+		s.headers(c)
+		s.toolError(c, panel.ErrOutside)
+	}
+}
+
 // pass keeps administrators out who come from outside, whoever acts for one, and everybody from the pages that are only for
 // administrators. u is nil as long as nobody knows who it is.
 func (s *Server) pass(c *gin.Context, role string, u *panel.User) error {

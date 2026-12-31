@@ -16,7 +16,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - HTTP/3 with Nginx (where the system's package has it: Debian 13 and newer, not Debian 12) and LiteSpeed, a switch for the server and one per site. Apache has none, and the page says so. A site that opens only through Cloudflare does not listen to it with Nginx. LiteSpeed has one port for all: a site that is switched off is no longer announced, but answers whoever insists, by the same rules
 - Smaller pictures: browsers that know AVIF or WebP get a small copy of a JPEG or PNG, made in the background by the customer's own user within the limits of the package. The copies count as disk space, go with the original, stay out of backups and archives and are made anew after a restore; the page says how much they save. Not for sites that hand out their files themselves, not for visitors through Cloudflare, not for pictures above 40 megapixels; with LiteSpeed not for pictures a rule in .htaccess could touch (not tested with LiteSpeed Enterprise)
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
-- MariaDB and PostgreSQL with a table view, SQL, import and export
+- MariaDB, MySQL 8.4, PostgreSQL and MongoDB 9 side by side, with a table view, own commands, import and export. MySQL and MongoDB come straight from their makers, checked and kept up to date; MongoDB needs a processor with AVX or ARMv8.2
+- phpMyAdmin and Adminer, chosen by the administrator: opened from the page of a database with a ticket that works once, run as the customer, see only that database, answer at port 8445 apart from the panel and behind the same door as it when the panel needs the VPN
+- A Redis and a Memcached of a customer's own: behind a socket only this customer can open, inside the memory limit, known to all sites as `REDIS_URL` and `MEMCACHED_SOCKET` and to WordPress
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox: it sees neither the files, settings, logs and programs of other customers nor those of the other sites of the same customer. A customer with a command line reads all their own sites, and sees the names of programs of others in the list of processes
@@ -33,6 +35,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A watchdog: services that crash come back, those that hang are restarted at most three times an hour, what you stop stays stopped
 - Updates of the system by hand or, for security, every night
 - New versions of the panel itself: signed, fetched from the page, the command line or at night, or from a file you bring; the old one comes back with its data when the new one does not answer. There is no published version yet
+- The panel's own data in SQLite or in PostgreSQL, moved from one to the other with one command
 - Test address for a site from Cloudflare, without an account and behind a home router; it ends by itself
 - Cloudflare with an own API token: domains and DNS records, records that follow the sites, wildcard certificates by DNS, encryption mode, clear the cache, development and attack mode, files and whole pages at Cloudflare, pools of its paid load balancing, a lasting tunnel for a server without open ports (all this is tested against a stand-in for its API, not with a real account)
 - The real address of visitors behind Cloudflare in nginx, Apache and OpenLiteSpeed, and sites that open only through Cloudflare
@@ -50,7 +53,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Backups with mail, DNS and settings; whole accounts; more places, own times, restore from there | C P Y L | backup branch |
 | Shared webmail, mail program set-up, certificate per mail domain, spam lists, queue, tracking, limits, relay | C P Y | mail branch |
 | Mailing lists, calendars and contacts | C P | mail branch |
-| MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |
+| Several users for one database | C P Y | next |
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
 | Terminal in the browser | C P | next |

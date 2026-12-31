@@ -57,6 +57,8 @@ func New() *Engine {
 	e.gates()
 	e.web()
 	e.databases()
+	e.dataVisits()
+	e.caches()
 	e.files()
 	e.scans()
 	e.services()
@@ -90,6 +92,7 @@ func (e *Engine) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/backup.put", e.backupPut)
 	mux.HandleFunc("PUT /v1/db.import", e.dbImport)
 	mux.HandleFunc("GET /v1/db.export", e.dbExport)
+	mux.HandleFunc("/v1/visit/{id}/{path...}", e.serveVisit)
 	return mux
 }
 
@@ -139,6 +142,7 @@ func (e *Engine) serveOp(w http.ResponseWriter, r *http.Request) {
 func fail(w http.ResponseWriter, err error) {
 	ce := core.AsError(err)
 	slog.Warn("transfer failed", "err", err)
+	w.Header().Set(wire.Refused, "1")
 	w.WriteHeader(ce.Status)
 	_ = json.NewEncoder(w).Encode(wire.Line{Done: true, Err: ce})
 }

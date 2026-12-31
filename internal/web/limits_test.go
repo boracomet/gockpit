@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
@@ -55,7 +56,13 @@ func TestDiskLimits(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT id, limits FROM users WHERE email = 'ege@ajans.example'`).Scan(&ege, &before); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE users SET limits = json_set(limits, '$.iops', 500) WHERE id = ?`, ege); err != nil {
+	var limits map[string]any // by hand, because SQLite and PostgreSQL have different words for it
+	if err := json.Unmarshal([]byte(before), &limits); err != nil {
+		t.Fatal(err)
+	}
+	limits["iops"] = 500
+	after, _ := json.Marshal(limits)
+	if _, err := db.ExecContext(ctx, `UPDATE users SET limits = ? WHERE id = ?`, string(after), ege); err != nil {
 		t.Fatal(err)
 	}
 	defer db.ExecContext(ctx, `UPDATE users SET limits = ? WHERE id = ?`, before, ege) //nolint:errcheck

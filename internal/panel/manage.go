@@ -28,6 +28,26 @@ func (p *Panel) Install(ctx context.Context, u *User, server int64, name string)
 	})
 }
 
+// Uninstall takes a program away again. The server refuses while somebody still has something in it.
+func (p *Panel) Uninstall(ctx context.Context, u *User, server int64, name string) error {
+	if u.Role != Admin {
+		return core.ErrDenied
+	}
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	var n int // nobody keeps anything in a tool, so its name is never one of these
+	if err := p.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM databases WHERE server = ? AND engine = ?`, server, name).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return core.Conflict(core.Tf("There are still %d databases in it. Delete them first.", "İçinde hâlâ %d veritabanı var. Önce onları silin.", n))
+	}
+	p.Audit(ctx, u, "software.remove", name)
+	return c.Call(ctx, "software.remove", map[string]string{"name": name}, nil, nil)
+}
+
 // Updates tells which packages of a server have a newer version.
 func (p *Panel) Updates(ctx context.Context, server int64, fresh bool) (u engine.Updates, err error) {
 	c, err := p.Engine(ctx, server)

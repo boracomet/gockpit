@@ -230,8 +230,10 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 		if err := p.claim(ctx, tx, &t, 0, s.Names()); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO sites (id, user, server, domain, spec, hook, backup, created)
-			VALUES (CASE WHEN ? > coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'sites'), 0) THEN ? + 1 END,?,?,?,'',?,?,?)`, last, last, t.ID, t.Server, s.Domain, core.Secret(20), t.Limits.Backups != 0, p.now())
+		if err := store.After(ctx, p.DB, tx, "sites", last); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO sites (user, server, domain, spec, hook, backup, created) VALUES (?,?,?,'',?,?,?)`, t.ID, t.Server, s.Domain, core.Secret(20), t.Limits.Backups != 0, p.now())
 		if err != nil {
 			return err
 		}

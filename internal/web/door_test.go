@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,7 +79,9 @@ func shut(t *testing.T, door string) {
 	look()
 	t.Cleanup(func() {
 		here.Engine.VPN.Set(func(s *engine.VPNState) { s.Door, s.Trial, s.Until, s.Slit = "", "", 0, false })
-		_, _ = here.Panel.LookVPN(context.Background()) // the test's own context has ended by now
+		if _, err := here.Panel.LookVPN(context.WithoutCancel(context.Background())); err != nil { // the context of a test ends before this // the test's own context has ended by now
+			t.Error(err)
+		}
 	})
 }
 
@@ -518,5 +521,106 @@ func TestOutsideAddress(t *testing.T) {
 	}
 	if d.Address != "https://10.71.12.1:8443/mcp" || strings.Contains(d.SSH, "10.71.12.1") {
 		t.Errorf("%+v", d)
+	}
+}
+
+// tool asks at the port where phpMyAdmin and Adminer answer.
+func (c caller) tool(path string, cookies ...*http.Cookie) (*http.Response, string) {
+	c.Helper()
+	r := httptest.NewRequest("GET", "https://panel.example:8445"+path, nil)
+	r.RemoteAddr = c.from
+	for _, k := range append(cookies, c.cookie) {
+		if k != nil {
+			r.AddCookie(k)
+		}
+	}
+	w := recorder{httptest.NewRecorder()}
+	here.Tools.ServeHTTP(w, r)
+	raw, _ := io.ReadAll(w.Result().Body)
+	return w.Result(), string(raw)
+}
+
+// recorder is what the relay to the engine needs in addition.
+type recorder struct{ *httptest.ResponseRecorder }
+
+func (recorder) CloseNotify() <-chan bool { return nil }
+
+// The second port has the same door as the first one.
+func TestDoorOfTheTools(t *testing.T) {
+	boss, defne := session(t, "bora@panel.example"), session(t, "defne@kahve.example")
+	var mine struct{ Databases []struct{ ID int64 } }
+	if err := json.Unmarshal([]byte(defne.want(200, "GET", "/databases", "")), &mine); err != nil || len(mine.Databases) == 0 {
+		t.Fatal("no database in the sample")
+	}
+	open := "/databases/" + strconv.FormatInt(mine.Databases[0].ID, 10) + "/open"
+	ticket := func(c caller) string {
+		t.Helper()
+		var d struct{ Data struct{ URL string } }
+		if err := json.Unmarshal([]byte(c.want(200, "POST", open, "{}")), &d); err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(d.Data.URL)
+		if err != nil || !strings.HasPrefix(u.Path, "/enter/") {
+			t.Fatalf("not a ticket: %q", d.Data.URL)
+		}
+		return u.Path
+	}
+	// visit opens a tool from inside and returns where it is, with its cookie.
+	visit := func(c caller) (string, *http.Cookie) {
+		t.Helper()
+		res, _ := c.at(device).tool(ticket(c.at(device)))
+		if res.StatusCode != http.StatusSeeOther || len(res.Cookies()) != 1 {
+			t.Fatalf("a visit from inside gave %d", res.StatusCode)
+		}
+		return res.Header.Get("Location"), res.Cookies()[0]
+	}
+	want := func(name string, code int, c caller, path string, cookies ...*http.Cookie) {
+		t.Helper()
+		if res, body := c.tool(path, cookies...); res.StatusCode != code {
+			t.Errorf("%s: %d instead of %d: %.200s", name, res.StatusCode, code, body)
+		}
+	}
+
+	t.Run("administrators", func(t *testing.T) {
+		before, key := visit(boss)
+		want("while the door is open", 200, boss, before, key)
+		shut(t, core.DoorAdmins)
+		want("an administrator outside with a ticket", http.StatusGone, boss, ticket(boss.at(device)))
+		home, k := visit(boss)
+		want("an administrator inside", 200, boss.at(device), home, k)
+		want("the visit from before, from outside", http.StatusGone, boss, before, key)
+		want("a new one taken outside", http.StatusGone, boss, home, k)
+		home, k = visit(defne)
+		want("a customer outside", 200, defne, home, k)
+	})
+	t.Run("everybody", func(t *testing.T) {
+		home, k := visit(defne)
+		shut(t, core.DoorAll)
+		for name, path := range map[string]string{"a ticket": ticket(defne.at(device)), "a visit": home, "a file": "/static/app.css", "nothing": "/", "a hook": "/hook/x"} {
+			want(name+" from outside", http.StatusForbidden, defne, path, k)
+		}
+		want("the visit goes on inside", 200, defne.at(device), home, k)
+		want("a file inside", 200, defne.at(device), "/static/app.css")
+	})
+}
+
+// The address of a visit is the one the person sees the panel at, also when that is an address in the VPN.
+func TestVisitOverTheVPN(t *testing.T) {
+	defne := session(t, "defne@kahve.example")
+	var mine struct{ Databases []struct{ ID int64 } }
+	if err := json.Unmarshal([]byte(defne.want(200, "GET", "/databases", "")), &mine); err != nil || len(mine.Databases) == 0 {
+		t.Fatal("no database in the sample")
+	}
+	for host, want := range map[string]string{"10.71.12.1:8443": "https://10.71.12.1:8445/enter/", "[fd7a:115c:a1e0::1]:8443": "https://[fd7a:115c:a1e0::1]:8445/enter/", "panel.example": "https://panel.example:8445/enter/"} {
+		r := httptest.NewRequest("POST", "https://"+host+"/databases/"+strconv.FormatInt(mine.Databases[0].ID, 10)+"/open", nil)
+		r.RemoteAddr = device
+		r.Header.Set("Accept", "application/json")
+		r.AddCookie(defne.cookie)
+		w := httptest.NewRecorder()
+		here.Web.Handler().ServeHTTP(w, r)
+		var d struct{ Data struct{ URL string } }
+		if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil || !strings.HasPrefix(d.Data.URL, want) {
+			t.Errorf("seen at %s, sent to %q", host, d.Data.URL)
+		}
 	}
 }

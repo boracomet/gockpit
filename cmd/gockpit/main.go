@@ -53,7 +53,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "tr", "en"} // these take no value, or on and off
 
 func parse(args []string) (f flags) {
 	f.opts = map[string]string{}
@@ -130,6 +130,8 @@ func main() {
 		err = update(ctx, f)
 	case "uninstall":
 		err = uninstall(ctx)
+	case "database-step":
+		err = databaseStep(ctx, f)
 	default:
 		err = cli(ctx, what, f)
 	}

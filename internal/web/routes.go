@@ -400,6 +400,19 @@ func (s *Server) sitePage(r *req, tab string, extra any) (any, error) {
 	return p, nil
 }
 
+// dbKinds are the kinds of databases a server has, all of them when it does not say.
+func dbKinds(programs []engine.Software) (out []core.DBKind) {
+	for _, k := range core.DBKinds {
+		if slices.ContainsFunc(programs, func(p engine.Software) bool { return p.Name == k.Name && p.Installed }) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
+		return core.DBKinds
+	}
+	return out
+}
+
 func (s *Server) versions(ctx context.Context, server int64) map[string][]engine.Software {
 	out := map[string][]engine.Software{}
 	var list []engine.Software
@@ -755,7 +768,25 @@ func (s *Server) data() {
 			return nil, err
 		}
 		sites, err := r.P.Sites(ctx, r.U, 0)
-		return gin.H{"databases": dbs, "sites": sites, "programs": s.versions(ctx, r.U.Server)["database"]}, err
+		programs := s.versions(ctx, r.U.Server)["database"]
+		who, _ := strconv.ParseInt(r.Query("user"), 10, 64)
+		caches, away := r.P.Caches(ctx, r.U, who) // without the server the list is still worth showing
+		if away != nil && who != 0 {
+			return nil, away
+		}
+		return gin.H{"databases": dbs, "sites": sites, "programs": programs, "kinds": dbKinds(programs), "caches": caches, "cache_kinds": core.CacheKinds}, err
+	})
+	s.do(anyone, "/databases/cache", func(r *req) (*Done, error) {
+		var in struct {
+			Name   string `json:"name"`
+			Memory int    `json:"memory"`
+			User   int64  `json:"user"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		id, err := r.P.SetCache(r.Request.Context(), r.U, in.User, in.Name, in.Memory)
+		return said("Your sites start anew for a moment.", "Siteleriniz kısa bir an yeniden başlar.").task(id), err
 	})
 	s.do(anyone, "/databases", func(r *req) (*Done, error) {
 		var in panel.NewDatabase
@@ -768,7 +799,7 @@ func (s *Server) data() {
 		}
 		l := r.U.Locale
 		return said("The database is ready. Copy the password now, it is not shown again.", "Veritabanı hazır. Parolayı şimdi kopyalayın, bir daha gösterilmez.").
-			secret(core.T("Server", "Sunucu").In(l), a.Host+":"+strconv.Itoa(a.Port), core.T("Database", "Veritabanı").In(l), a.Name, core.T("User", "Kullanıcı").In(l), a.Login, core.T("Password", "Parola").In(l), a.Password).with(a).to("/databases"), nil
+			secret(core.T("Server", "Sunucu").In(l), a.Host+":"+strconv.Itoa(a.Port), core.T("Database", "Veritabanı").In(l), a.Name, core.T("User", "Kullanıcı").In(l), a.Login, core.T("Password", "Parola").In(l), a.Password, core.T("All in one line", "Hepsi tek satırda").In(l), a.URL).with(a).to("/databases"), nil
 	})
 	s.do(anyone, "/databases/:id/password", func(r *req) (*Done, error) {
 		var in struct {
@@ -795,7 +826,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"db": d, "table": r.Query("table"), "at": 0}
+		out := gin.H{"db": d, "table": r.Query("table"), "at": 0, "tool": r.P.ToolFor(ctx, d.Engine, s.versions(ctx, d.Server)["tools"])}
 		if out["tables"], err = r.P.Tables(ctx, r.U, d.ID); err != nil {
 			return nil, err
 		}
@@ -808,6 +839,7 @@ func (s *Server) data() {
 		}
 		return out, nil
 	})
+	s.router.POST("/databases/:id/open", s.in(anyone, s.openVisit))
 	s.do(anyone, "/databases/:id/query", func(r *req) (*Done, error) {
 		var in struct {
 			SQL string `json:"sql"`
@@ -1449,11 +1481,35 @@ func (s *Server) server() {
 	})
 	s.get(admin, "/software", "software", func(r *req) (any, error) {
 		servers, err := r.P.Servers(r.Request.Context())
-		return gin.H{"groups": s.versions(r.Request.Context(), r.server()), "server": r.server(), "servers": servers}, err
+		return gin.H{"groups": s.versions(r.Request.Context(), r.server()), "server": r.server(), "servers": servers, "tools": r.P.Tools(r.Request.Context()), "kinds": core.DBKinds, "toolport": core.ToolPort(s.Port)}, err
+	})
+	s.do(admin, "/tools", func(r *req) (*Done, error) {
+		var in struct {
+			MariaDB string `json:"mariadb"`
+			MySQL   string `json:"mysql"`
+			PG      string `json:"postgresql"`
+			Mongo   string `json:"mongodb"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		want := map[string]string{}
+		for kind, tool := range map[string]string{"mariadb": in.MariaDB, "mysql": in.MySQL, "postgresql": in.PG, "mongodb": in.Mongo} {
+			if tool != "" {
+				want[kind] = tool
+			}
+		}
+		if len(want) == 0 {
+			return nil, core.Bad("", core.T("Choose a kind of database and a tool.", "Bir veritabanı türü ve bir araç seçin."))
+		}
+		return said("Saved.", "Kaydedildi."), r.P.SetTools(r.Request.Context(), r.U, want)
 	})
 	s.do(admin, "/software/:name", func(r *req) (*Done, error) {
 		id, err := r.P.Install(r.Request.Context(), r.U, r.server(), r.Param("name"))
 		return said("The program is being installed.", "Program kuruluyor.").task(id), err
+	})
+	s.do(admin, "/software/:name/remove", func(r *req) (*Done, error) {
+		return said("The program is gone.", "Program kaldırıldı.").to("/software?server=" + strconv.FormatInt(r.server(), 10)), r.P.Uninstall(r.Request.Context(), r.U, r.server(), r.Param("name"))
 	})
 	s.get(admin, "/security", "security", func(r *req) (any, error) {
 		var w struct {
@@ -1530,7 +1586,7 @@ func (s *Server) server() {
 		if err != nil {
 			return nil, err
 		}
-		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "post": post, "can_post": r.P.CanPost(ctx), "letters": letters, "door": r.P.Door()}, nil
+		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "database": r.P.Kept(), "post": post, "can_post": r.P.CanPost(ctx), "letters": letters, "door": r.P.Door()}, nil
 	})
 	s.do(admin, "/settings", func(r *req) (*Done, error) {
 		var in struct {
