@@ -66,5 +66,16 @@ ok still-there on=iki at $IP2 evim.test /tick.php; [ "$(mails "$two" once)" = 1 
 
 part "and back"
 ok back Done. g accounts move ali@lab.test panel.lab; ok back-page on=panel at $IP1 evim.test /tick.php; ok back-through on=panel at $IP2 evim.test /tick.php; [ "$(mails "$one" once)" = 1 ] || no "mail did not come back"
+
+part "the administrator moves, the way to the panel of a reseller does not"
+S='{"id":1099511627780,"account":"NAME","domain":"giris.bayi.test","kind":"static","redirects":[{"from":"/*","to":"https://panel.lab:8443/*","code":302}]}'
+N=$(g accounts --json | tr -d ' \n' | grep -o '"email":"admin@lab.test".*' | grep -o '"account":"[^"]*"' | head -1 | cut -d'"' -f4)
+post() { A curl -sk -m 25 -o /dev/null -w '%{redirect_url}' --resolve "giris.bayi.test:443:$IP1" https://giris.bayi.test/login; }
+ok boss-site Done. g sites add patron.test --static; A sh -c "echo patron > /home/$N/sites/patron.test/public/index.html"
+A curl -sN --unix-socket /run/gockpit/engine.sock -H 'Content-Type: application/json' -d "${S/NAME/$N}" http://e/v1/site.apply >/dev/null; ok post https://panel.lab:8443/login post
+ok boss-moves Done. g accounts move admin@lab.test iki; ok boss-there patron at $IP2 patron.test /; ok post-stays https://panel.lab:8443/login post; bad post-moved B test -e "/home/$N/sites/giris.bayi.test"
+ok boss-out "" g accounts old remove admin@lab.test --yes; ok post-still https://panel.lab:8443/login post; ok only-post giris.bayi.test A sh -c "ls -x /home/$N/sites"; bad boss-left A test -e "/home/$N/sites/patron.test"
+[ "$(A sh -c "ls /home/$N/sites | wc -l; chage -l $N | grep -c 'Account expires.*1970'" | tr -d ' \n')" = 11 ] && echo "ok   nobody-signs-in" || no "the rest of the account is open or not empty"
+ok boss-back Done. g accounts move admin@lab.test panel.lab; ok boss-page patron at $IP1 patron.test /; ok post-again https://panel.lab:8443/login post; ok boss-old "" g accounts old remove admin@lab.test --yes; bad boss-gone B id "$N"
 part done
 if [ -s "$fails" ]; then echo; echo "$(wc -l < "$fails") not as it should be:"; cat "$fails"; A journalctl -u gockpit -u gockpit-engine -n 40 --no-pager; B journalctl -u gockpit-engine -n 40 --no-pager; rm "$fails"; exit 1; fi; rm "$fails"

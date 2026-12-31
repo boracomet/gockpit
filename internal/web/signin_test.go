@@ -1087,6 +1087,7 @@ func TestProgramsAndAdministrators(t *testing.T) {
 	for path, body := range map[string]string{
 		"/customers": `{"role":"admin","email":"sahte@panel.example","name":"Sahte","password":"Uzun-Bir-Parola-78"}`, at: `{"email":"sahte@panel.example","name":"Ikinci","password":"Uzun-Bir-Parola-78"}`,
 		at + "/remove": `{"confirm":"` + other.Account + `"}`, at + "/invite": `{}`, "/settings/post": `{"host":"203.0.113.9","port":25,"from":"panel@evil.example"}`, "/servers/1/hostname": `{"hostname":"panel.evil.example"}`,
+		"/backups/panel": `{}`, "/backups/panel/password": `{}`, "/backups/places": `{"kind":"s3","endpoint":"https://evil.example","bucket":"b","user":"u","password":"p"}`, "/backups/places/1": `{"when":"never"}`,
 	} {
 		if code := send(path, body); code != http.StatusForbidden {
 			t.Errorf("a program with an app password at %s: %d", path, code)
