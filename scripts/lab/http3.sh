@@ -14,9 +14,9 @@ site() { g sites --json | tr -d ' \n' | grep -o "\"id\":[0-9]*,[^{]*\"domain\":\
 
 # The world outside, see gate.sh
 TR=78.160.0.1; CN=1.0.1.1; CF=104.16.0.9; TR6=2a00:1d34::7; CN6=2001:250::7; HERE=192.0.2.1; HERE6=2001:db8:99::1
-sysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0 net.ipv6.conf.lo.disable_ipv6=0
+made=; sysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0 net.ipv6.conf.lo.disable_ipv6=0
 if ! ip netns list 2>/dev/null | grep -q world; then
-	ip netns add world; ip link add w0 type veth peer name w1 netns world; ip addr add $HERE/24 dev w0; ip -6 addr add $HERE6/64 dev w0 nodad; ip link set w0 up
+	made=1; ip netns add world; ip link add w0 type veth peer name w1 netns world; ip addr add $HERE/24 dev w0; ip -6 addr add $HERE6/64 dev w0 nodad; ip link set w0 up
 	ip -n world addr add 192.0.2.2/24 dev w1; ip -n world -6 addr add 2001:db8:99::2/64 dev w1 nodad; ip -n world link set w1 up; ip -n world link set lo up
 fi
 for a in $TR $CN $CF; do ip -n world addr add $a/32 dev w1 2>/dev/null; ip route replace $a via 192.0.2.2; done
@@ -127,5 +127,6 @@ for w in "$@"; do
 	ok "$w nothing goes on" 0 eval 'systemctl list-units --all --no-legend "gockpit-pictures*" | grep -c .'
 	rm -f "${H:?}/${P:?}/public/.htaccess" "${H:?}/${P:?}/public/kapali/.htaccess"
 done
+[ -n "$made" ] && ip netns del world # gate.sh makes one with more addresses
 one "nginx again" g web nginx; one remove g accounts remove $A --yes
 [ -s $fails ] && { echo; echo "$(wc -l < $fails) wrong"; exit 1; }; echo "all good"

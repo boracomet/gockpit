@@ -174,14 +174,6 @@ func megabytes(s string) int {
 	return int(float64(n)*by + 0.999)
 }
 
-func (t *Taken) say(at int, text, state string, note Text) {
-	if i := slices.IndexFunc(t.Lines, func(l Taking) bool { return l.At == at }); i >= 0 {
-		t.Lines[i].State, t.Lines[i].Note = state, note
-		return
-	}
-	t.Lines = append(t.Lines, Taking{at, text, state, note})
-}
-
 var (
 	noteLeft    = T("This panel has nothing like it.", "Bu panelde karşılığı yok.")
 	noteAlready = T("The panel does this anyway.", "Panel bunu zaten yapıyor.")
@@ -222,12 +214,14 @@ type reader struct {
 	held   []int // the lines of these conditions
 	stack  []scope
 	text   map[int]string
-	skips  int // rules a rule with [S=n] would jump over
+	seen   map[int]int // the number of a line → its place in t.Lines
+	skips  int         // rules a rule with [S=n] would jump over
+	server bool        // stands in the settings of the server, where patterns see the whole path
 }
 
 // ReadHtaccess translates a .htaccess file that lies in folder ("" for the main folder of the site).
 func ReadHtaccess(text, folder string) *Taken {
-	r := &reader{folder: strings.TrimRight(folder, "/"), text: map[int]string{}, on: true, stack: []scope{{}}}
+	r := &reader{folder: strings.TrimRight(folder, "/"), text: map[int]string{}, seen: map[int]int{}, on: true, stack: []scope{{}}}
 	r.base = r.folder
 	raw := strings.Split(strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r", ""), "\n")
 	for i := 0; i < len(raw) && i < 5000; i++ {
@@ -250,8 +244,16 @@ func ReadHtaccess(text, folder string) *Taken {
 	return &r.t
 }
 
-func (r *reader) say(at int, state string, note Text) { r.t.say(at, r.text[at], state, note) }
-func (r *reader) top() *scope                         { return &r.stack[len(r.stack)-1] }
+func (r *reader) say(at int, state string, note Text) {
+	if i, ok := r.seen[at]; ok {
+		r.t.Lines[i].State, r.t.Lines[i].Note = state, note
+		return
+	}
+	r.seen[at] = len(r.t.Lines)
+	r.t.Lines = append(r.t.Lines, Taking{at, r.text[at], state, note})
+}
+
+func (r *reader) top() *scope { return &r.stack[len(r.stack)-1] }
 
 // words cuts a line the way Apache does.
 func words(l string) (out []string) {
@@ -434,6 +436,10 @@ func (r *reader) pathMatch(p string) string {
 	in := regexp.QuoteMeta(r.folder) + "/"
 	return each(p, func(a string) string {
 		switch {
+		case r.server && strings.HasPrefix(a, "^/?"):
+			return "^/" + a[3:]
+		case r.server && a != "" && a != "^":
+			return a
 		case a == "" || a == "^":
 			return "^" + in
 		case r.folder == "" && strings.HasPrefix(a, "(?:^|/)"):
@@ -780,6 +786,18 @@ func (r *reader) access(s *scope) {
 	if s.files != "" {
 		// A single file by its plain name
 		m := regexp.MustCompile(`^(?:/|\^` + regexp.QuoteMeta(regexp.QuoteMeta(r.folder)) + `/\(\?:\.\*/\)\?)((?:[A-Za-z0-9_-]|\\\.)+)\$$`).FindStringSubmatch(s.files)
+		if m == nil && len(s.allow) > 0 && (s.only || s.all == "deny") {
+			if one, ok := onlyFrom(Move{Match: s.files}, s.allow); ok {
+				r.t.Rules.Moves = append(r.t.Rules.Moves, one)
+				mark(taken, T("Becomes a rule for these addresses.", "Bu adresler için bir kural olur."))
+				return
+			}
+		}
+		if m == nil && r.server { // better too few visitors than too many
+			r.t.Rules.Moves = append(r.t.Rules.Moves, Move{Match: s.files, Code: 403})
+			mark(near, T("This network cannot be written here. So that nobody else gets in, these addresses are closed.", "Bu ağ burada yazılamıyor. Başkası girmesin diye bu adresler kapatılır."))
+			return
+		}
 		if m == nil {
 			mark(left, T("Addresses together with a pattern of files cannot be taken over. Write a rule for the page under “Who gets in”.", "Adres ile dosya kalıbı birlikte aktarılamıyor. “Kimler girebilir” altında o sayfa için kural yazın."))
 			return
@@ -926,7 +944,7 @@ func (r *reader) rule(at int, a []string) {
 	r.conds, r.held, r.odd = nil, nil, nil
 	mark := func(state string, note Text) {
 		for _, h := range held {
-			if r.t.Lines[slices.IndexFunc(r.t.Lines, func(l Taking) bool { return l.At == h })].State != already || state == left {
+			if r.t.Lines[r.seen[h]].State != already || state == left {
 				r.say(h, state, note)
 			}
 		}

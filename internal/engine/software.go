@@ -230,7 +230,9 @@ func baseFiles(ctx context.Context) error {
 			return err
 		}
 	}
-	if to, err := os.Readlink("/etc/nginx/sites-enabled/default"); err == nil && strings.HasSuffix(to, "sites-available/default") {
+	// It answers for all names nobody has, and so does the panel. A site somebody wrote into it stays when both can stand beside each other.
+	text, _ := oldText("/etc/nginx/sites-available/default")
+	if to, err := os.Readlink("/etc/nginx/sites-enabled/default"); err == nil && strings.HasSuffix(to, "sites-available/default") && (strings.Contains(text, "default_server") || !core.OldNamed(text)) {
 		if err := drop("/etc/nginx/sites-enabled/default"); err != nil {
 			return err
 		}

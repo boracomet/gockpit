@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,8 +110,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Php.Trojan", "Yapay zekâ", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "Virus scan", "AI assistant", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -188,6 +189,26 @@ func TestLogOfWork(t *testing.T) {
 	s.wants("terminal.example")
 }
 
+// The door of the panel: a device gets its settings once, and only somebody in the VPN could close the outside.
+func TestVPN(t *testing.T) {
+	s := open(t, "tr")
+	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Panel's VPN" })))
+	s.until(func() bool { return !s.m.loading })
+	s.wants("her yerden açık", "MacBook")
+	s.press("n")
+	s.wants("Cihaz ekle", "Dışarıyı kapat")
+	s.press("enter", "t", "u", "i", "enter", "enter")
+	s.wants("Bunları şimdi kopyalayın", "PrivateKey", "AllowedIPs = 10.71.12.1/32")
+	s.press("enter")
+	s.wants("tui")
+	before := len(here.Engine.Calls("vpn.close"))
+	s.press("n", "down", "down", "enter", "enter")
+	s.wants("▲", "10.71.12.1")
+	if len(here.Engine.Calls("vpn.close")) != before {
+		t.Error("closed although nobody came through")
+	}
+}
+
 func TestCloudflare(t *testing.T) {
 	c := api.New("en")
 	if _, err := c.Post(t.Context(), "/cloudflare", map[string]string{"token": cftest.Token}); err != nil {
@@ -209,4 +230,29 @@ func TestCloudflare(t *testing.T) {
 	s.until(func() bool {
 		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
 	})
+}
+
+// The sites of an nginx that was here first: a look, what is left out, and then one of them is made.
+func TestTakeover(t *testing.T) {
+	s := open(t, "en")
+	s.m.goTo(len(s.m.pages) - 2)
+	s.run(s.m.load())
+	s.until(func() bool { return !s.m.loading })
+	s.wants("Press n to read")
+	s.press("n")
+	s.wants("Read the nginx or Apache of this server")
+	s.press("enter")
+	s.wants("cicek.example", "api.cicek.example", "cicek.conf:6", "one line left out")
+	s.press("down", "enter", "down", "enter")
+	s.wants("PHP 8.2", "/var/www/cicek")
+	s.press("enter", "enter", "down", "down", "enter")
+	s.wants("sub_filter")
+	s.press("enter", "enter", "enter")
+	s.wants("For whom", "Copy the files too")
+	s.press("enter")
+	s.press("enter")
+	s.until(func() bool { return s.m.logEnd })
+	if len(here.Engine.Calls("old.copy")) != 1 {
+		t.Error("the files were not copied")
+	}
 }

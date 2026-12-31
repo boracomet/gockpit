@@ -225,8 +225,7 @@ func Rules(f core.Firewall, always, customers, closed []int, more ...string) str
 	b.WriteString("\tchain input {\n\t\ttype filter hook input priority -5; policy accept;\n\t\tiif lo accept\n" +
 		"\t\tip saddr @trust4 accept\n\t\tip6 saddr @trust6 accept\n\t\tip saddr @block4 drop\n\t\tip6 saddr @block6 drop\n\t\tip saddr @ban4 drop\n\t\tip6 saddr @ban6 drop\n")
 	if f.On {
-		// 1 and 58 are ICMP for v4 and v6. A small system has no /etc/protocols, and there nft does not know the names.
-		b.WriteString("\t\tct state established,related accept\n\t\tct state invalid drop\n\t\tmeta l4proto { 1, 58 } accept\n\t\tudp dport { 68, 546 } accept\n")
+		b.WriteString("\t\tct state established,related accept\n\t\tct state invalid drop\n\t\tmeta l4proto { icmp, icmpv6 } accept\n\t\tudp dport { 68, 546 } accept\n")
 		for _, p := range always {
 			fmt.Fprintf(&b, "\t\ttcp dport %d accept\n", p)
 		}
@@ -290,6 +289,9 @@ func putWall(ctx context.Context, f core.Firewall) error {
 	more := ""
 	if uid, there := relayUID(); there {
 		more = relayRules(uid)
+	}
+	if v, err := savedVPN(); err == nil && v.Port > 0 {
+		f.Open = append(slices.Clone(f.Open), core.Port{Number: v.Port, Proto: "udp"})
 	}
 	text := Rules(f, append(sshPorts(ctx), panelPort()), ids, closedPorts, more)
 	for _, b := range keep {
@@ -366,7 +368,15 @@ func Guesser(line string) string {
 func (e *Engine) raiseWall(ctx context.Context) error {
 	e.wall.mu.Lock()
 	defer e.wall.mu.Unlock()
+	return e.lift(ctx)
+}
+
+// lift writes the rules anew that stand at the moment, also when they are on trial.
+func (e *Engine) lift(ctx context.Context) error {
 	f, err := savedWall()
+	if e.wall.timer != nil {
+		f, err = load[core.Firewall]("firewall", "trial")
+	}
 	if err != nil {
 		return err
 	}

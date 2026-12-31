@@ -42,7 +42,11 @@ func rulesOf(s *core.Site) rules {
 	if s.Kind == core.KindPHP && backTo(s) != "" {
 		behind, front.Moves = s.Rules.Behind(), nil
 	}
-	w := rules{N: front.Nginx(s.ID, standard), r: &s.Rules, Index: "index.html index.htm", Behind: behind}
+	own := front
+	if n := len(own.Moves); s.Kind == core.KindPHP && !s.Rules.Follow && n > 0 && own.Moves[n-1].Front() {
+		own.Moves = own.Moves[:n-1] // nginx does this by itself, after it has closed hidden files and missing programs
+	}
+	w := rules{N: own.Nginx(s.ID, standard), r: &s.Rules, Index: "index.html index.htm", Behind: behind}
 	if s.Kind == core.KindPHP {
 		w.Index = "index.php index.html index.htm"
 	}
