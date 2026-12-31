@@ -249,8 +249,8 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if _, err = p.AddFTP(ctx, d, 0, "tasarimci", Password, "sites"); err != nil {
 		return err
 	}
-	// Nothing is ever sent to these: the names do not exist.
-	if _, _, err := p.AddPlace(ctx, u, panel.NewPlace{Kind: "telegram", Name: "Nöbetçi grubu", Token: "123456789:AAsampleSampleSampleSampleSampleSamp", Chat: "-1001234567890", Wants: []string{"site", "disk", "service"}, Others: true}); err != nil {
+	// Nothing ever arrives there: these names do not exist. That is why no chat is among them.
+	if _, _, err := p.AddPlace(ctx, u, panel.NewPlace{Kind: "address", Name: "Nöbetçi", URL: "https://nobet.example/panel", Wants: []string{"site", "disk", "service"}, Others: true}); err != nil {
 		return err
 	}
 	if _, _, err := p.AddPlace(ctx, d, panel.NewPlace{Kind: "address", Name: "Kahve", URL: "https://kahve.example/haber", Wants: []string{"site", "certificate"}}); err != nil {

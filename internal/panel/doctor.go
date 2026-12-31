@@ -288,7 +288,7 @@ func rescueReport(s *Server, r *engine.Rescue) report {
 		out.Lines = []core.Text{core.T("It ended with an error. The system started it again within seconds.", "Bir hatayla kapandı. Sistem onu birkaç saniye içinde yeniden başlattı.")}
 	case "hung":
 		out.Subject = core.Tf("%s did not answer on %s and was restarted", "%s, %s sunucusunda yanıt vermiyordu, yeniden başlatıldı", r.Title, s.Name)
-		out.Lines = []core.Text{core.T("It ran, but answered nobody for more than two minutes.", "Çalışıyordu ama iki dakikadan uzun süre kimseye yanıt vermedi.")}
+		out.Lines = []core.Text{core.T("It ran, but answered nobody for some minutes.", "Çalışıyordu ama birkaç dakika kimseye yanıt vermedi.")}
 	default:
 		out.Must = true
 		out.Subject = core.Tf("%s does not answer on %s", "%s, %s sunucusunda yanıt vermiyor", r.Title, s.Name)

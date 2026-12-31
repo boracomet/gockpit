@@ -139,8 +139,8 @@ func notices(c *cmd) error {
 	rows := [][]string{}
 	for _, l := range v.Places {
 		state := "●"
-		if l.Error != "" {
-			state = "▲ " + l.Error
+		if l.Error != nil {
+			state = "▲ " + l.Error.In(locale)
 		}
 		rows = append(rows, []string{id(l.ID), l.Kind, l.Name, strings.Join(l.Wants, ","), when(l.Sent), state})
 	}

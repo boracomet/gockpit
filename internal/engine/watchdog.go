@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
-	"github.com/boracomet/gockpit/internal/core"
 )
 
 // Services that end by themselves are started again by systemd; the panel only makes sure that it is told to. What
@@ -32,8 +31,10 @@ type Rescue struct {
 
 const (
 	dogEvery  = 30 * time.Second
-	dogMisses = 5 // about two minutes without an answer
-	dogMost   = 3 // new starts in an hour
+	dogRest   = 2 * time.Minute  // until a service that answered is asked again
+	dogRare   = 10 * time.Minute // for those that write a line in their log about every visit
+	dogMisses = 4                // about two minutes without an answer
+	dogMost   = 3                // new starts in an hour
 	dogKeep   = 50
 )
 
@@ -53,6 +54,9 @@ type pulse struct {
 	rest   time.Time // not asked before
 }
 
+// loud are services that write down every visit.
+var loud = []string{"postfix", "dovecot", "pure-ftpd"}
+
 // dog decides. What it needs to know and do is given to it, so that tests can play a server.
 type dog struct {
 	now     func() time.Time
@@ -62,8 +66,12 @@ type dog struct {
 	of      map[string]*pulse
 }
 
-// errNoPulse says that there is no way to ask this service.
-var errNoPulse = errors.New("cannot be asked")
+var (
+	// errNoPulse says that there is no way to ask this service.
+	errNoPulse = errors.New("cannot be asked")
+	// errBusy says that somebody is changing the server right now.
+	errBusy = errors.New("the server is being changed")
+)
 
 func (d *dog) look(ctx context.Context, units map[string]unitState) {
 	for name, u := range units {
@@ -83,14 +91,19 @@ func (d *dog) look(ctx context.Context, units map[string]unitState) {
 			continue
 		}
 		if p.stays || d.now().Before(p.rest) {
-			if p.stays && d.ask(ctx, name) == nil {
-				p.stays, p.misses = false, 0
+			if p.stays && !d.now().Before(p.rest) {
+				if p.rest = d.now().Add(dogRest - time.Second); d.ask(ctx, name) == nil {
+					p.stays, p.misses = false, 0
+				}
 			}
 			continue
 		}
 		err := d.ask(ctx, name)
 		if err == nil {
-			p.good, p.misses = true, 0
+			p.good, p.misses, p.rest = true, 0, d.now().Add(dogRest-time.Second)
+			if slices.Contains(loud, name) {
+				p.rest = d.now().Add(dogRare - time.Second)
+			}
 			continue
 		}
 		if errors.Is(err, errNoPulse) || !p.good || ctx.Err() != nil {
@@ -106,13 +119,19 @@ func (d *dog) look(ctx context.Context, units map[string]unitState) {
 			d.tell(name, "stays")
 			continue
 		}
-		slog.Warn("a service runs but does not answer", "service", name, "err", err)
-		if err := d.restart(ctx, name); err != nil {
+		why := err
+		err = d.restart(ctx, name)
+		if errors.Is(err, errBusy) { // the next round tries again
+			p.misses = dogMisses - 1
+			continue
+		}
+		if err != nil {
 			slog.Error("service not started again", "service", name, "err", err)
 			p.stays = true
 			d.tell(name, "stays")
 			continue
 		}
+		slog.Warn("a service ran but did not answer", "service", name, "err", why)
 		p.starts = append(p.starts, d.now())
 		p.rest = d.now().Add(time.Minute)
 		d.tell(name, "hung")
@@ -329,7 +348,7 @@ func (e *Engine) watchdog() {
 func (e *Engine) newDog() *dog {
 	return &dog{now: time.Now, ask: askService, tell: e.kennel.add, of: map[string]*pulse{}, restart: func(ctx context.Context, name string) error {
 		if !e.mu.TryLock() {
-			return core.Conflict(core.T("The server is being changed right now.", "Sunucuda şu anda değişiklik yapılıyor."))
+			return errBusy
 		}
 		defer e.mu.Unlock()
 		if name+".service" == webUnit(front()) {

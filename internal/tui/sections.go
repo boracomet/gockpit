@@ -619,8 +619,8 @@ func notices(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 			at = "/notices/mail"
 		}
 		r := row{cells: []string{x.Name, x.Kind, when(x.Sent)}, note: strings.Join(x.Wants, ", ")}
-		if x.Error != "" {
-			r.bad, r.note = true, "▲ "+x.Error
+		if x.Error != nil {
+			r.bad, r.note = true, "▲ "+x.Error.In(l)
 		}
 		r.acts = []action{{title: core.T("Send a try", "Deneme gönder"), do: post(c, at+"/try", nil)},
 			{title: core.T("What to write about", "Neler yazılsın"), fields: []field{{key: "wants", label: core.T("About", "Konular"), value: strings.Join(x.Wants, ", "), hint: about}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {

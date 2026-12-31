@@ -267,7 +267,7 @@ func (p *Panel) note(ctx context.Context, x *watched, in, out *core.Seen) string
 		if !g.bad() {
 			n, ms = 1, g.ms
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO looks (site, hour, secs, good, ms, n) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT (site, hour) DO UPDATE SET secs = looks.secs + ?3, good = looks.good + ?4, ms = looks.ms + ?5, n = looks.n + ?6`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO looks (site, hour, secs, good, ms, n) VALUES (?,?,?,?,?,?) ON CONFLICT (site, hour) DO UPDATE SET secs = looks.secs + excluded.secs, good = looks.good + excluded.good, ms = looks.ms + excluded.ms, n = looks.n + excluded.n`,
 			x.ID, now/3600, secs, good, ms, n); err != nil {
 			return err
 		}

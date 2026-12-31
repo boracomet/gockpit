@@ -60,14 +60,14 @@ func TopicsFor(u *User) []Topic {
 
 // Place is where messages go.
 type Place struct {
-	ID      int64    `json:"id"`
-	Kind    string   `json:"kind"` // mail, telegram, slack, discord or address
-	Name    string   `json:"name"`
-	Wants   []string `json:"wants"`
-	Others  bool     `json:"others"`          // also about the sites of customers
-	Sent    int64    `json:"sent,omitempty"`  // the last one that arrived
-	Error   string   `json:"error,omitempty"` // why the last one did not
-	Created int64    `json:"created"`
+	ID      int64      `json:"id"`
+	Kind    string     `json:"kind"` // mail, telegram, slack, discord or address
+	Name    string     `json:"name"`
+	Wants   []string   `json:"wants"`
+	Others  bool       `json:"others"`          // also about the sites of customers
+	Sent    int64      `json:"sent,omitempty"`  // the last one that arrived
+	Error   *core.Text `json:"error,omitempty"` // why the last one did not
+	Created int64      `json:"created"`
 	user    int64
 	address string // sealed
 }
@@ -89,11 +89,11 @@ const (
 )
 
 func scanPlace(scan func(...any) error) (l Place, err error) {
-	var wants string
-	if err = scan(&l.ID, &l.user, &l.Kind, &l.Name, &l.address, &wants, &l.Others, &l.Sent, &l.Error, &l.Created); errors.Is(err, sql.ErrNoRows) {
+	var wants, bad string
+	if err = scan(&l.ID, &l.user, &l.Kind, &l.Name, &l.address, &wants, &l.Others, &l.Sent, &bad, &l.Created); errors.Is(err, sql.ErrNoRows) {
 		err = core.ErrNotFound
 	}
-	l.Wants = strings.Fields(wants)
+	l.Wants, l.Error = strings.Fields(wants), decodeText(bad)
 	return l, err
 }
 
@@ -340,7 +340,8 @@ func (p *Panel) TryPlace(ctx context.Context, u *User, id int64) error {
 	n := News{ID: core.Secret(10), Kind: "try", State: "info", Title: core.T("It works", "Çalışıyor").In(u.Locale), Text: core.Tf("The messages of %s arrive here.", "%s iletileri buraya geliyor.", brand.Name).In(u.Locale), At: p.now()}
 	if err := p.carry(ctx, &l, &n); err != nil {
 		p.placeState(ctx, l.ID, err)
-		return (&core.Error{Status: 502, Code: "place", Msg: core.Tf("It did not arrive: %s", "Ulaşmadı: %s", said(err).EN)}).With(err)
+		why := said(err)
+		return (&core.Error{Status: 502, Code: "place", Msg: core.Text{EN: "It did not arrive: " + why.EN, TR: "Ulaşmadı: " + why.TR}}).With(err)
 	}
 	p.placeState(ctx, l.ID, nil)
 	return nil
@@ -352,7 +353,7 @@ func (p *Panel) placeState(ctx context.Context, id int64, err error) {
 		_, _ = p.DB.ExecContext(ctx, `UPDATE places SET sent = ?, error = '' WHERE id = ?`, p.now(), id)
 		return
 	}
-	_, _ = p.DB.ExecContext(ctx, `UPDATE places SET error = ? WHERE id = ?`, said(err).EN, id)
+	_, _ = p.DB.ExecContext(ctx, `UPDATE places SET error = ? WHERE id = ?`, encodeText(said(err)), id)
 }
 
 // What is sent
@@ -685,7 +686,7 @@ func deliverTo(ctx context.Context, kind, to string, raw []byte, head http.Heade
 			Description string `json:"description"`
 		}
 		_ = json.Unmarshal(answer, &a)
-		r.said = a.Description[:min(len(a.Description), 200)]
+		r.said = strings.Join(strings.Fields(strings.ToValidUTF8(a.Description[:min(len(a.Description), 200)], "")), " ")
 	}
 	r.final = r.code == http.StatusGone || kind != "address" && slices.Contains([]int{400, 401, 403, 404}, r.code)
 	return r
