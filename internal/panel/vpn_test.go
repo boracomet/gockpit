@@ -76,6 +76,9 @@ func TestSlit(t *testing.T) {
 	do(t, err)
 	_, err = p.DB.ExecContext(ctx, `UPDATE servers SET token = '', token_until = 0`)
 	do(t, err)
+	if n := p.GitSites(ctx); n != 0 {
+		t.Errorf("%d sites with a Git service that are not there", n)
+	}
 	do(t, p.CloseDoor(ctx, u, core.DoorAll, inVPN))
 	do(t, p.KeepDoor(ctx, u, inVPN))
 	if s := last("vpn.close"); !strings.Contains(s, `"slit":false`) {

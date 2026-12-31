@@ -14,7 +14,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Blocked addresses, request limit, ModSecurity with the OWASP rules, page cache
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB, MySQL 8.4, PostgreSQL and MongoDB 9 side by side, with a table view, own commands, import and export. MySQL and MongoDB come straight from their makers, checked and kept up to date; MongoDB needs a processor with AVX or ARMv8.2
-- phpMyAdmin and Adminer, chosen by the administrator: opened from the page of a database with a ticket that works once, run as the customer, see only that database, answer at port 8445 apart from the panel
+- phpMyAdmin and Adminer, chosen by the administrator: opened from the page of a database with a ticket that works once, run as the customer, see only that database, answer at port 8445 apart from the panel and behind the same door as it when the panel needs the VPN
 - A Redis and a Memcached of a customer's own: behind a socket only this customer can open, inside the memory limit, known to all sites as `REDIS_URL` and `MEMCACHED_SOCKET` and to WordPress
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3

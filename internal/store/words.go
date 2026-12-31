@@ -47,7 +47,7 @@ func pieces(q string, out func(s string, kind byte)) {
 var known sync.Map
 
 // pgQuery writes a statement of the panel the way PostgreSQL wants it: $1 for ? and ?1, and quotes around the column
-// "user", which is a word of its own there.
+// "user", which is a word of its own there. Two functions of SQLite for JSON are known, for a column and a path without [].
 func pgQuery(q string) string {
 	if v, ok := known.Load(q); ok {
 		return v.(string)
@@ -69,9 +69,19 @@ func pgQuery(q string) string {
 			b.WriteString(s)
 		}
 	})
-	known.Store(q, b.String()) // the statements are written in the program, there is a fixed number of them
-	return b.String()
+	out := reJSON.ReplaceAllStringFunc(b.String(), func(s string) string {
+		m := reJSON.FindStringSubmatch(s)
+		path := "'{" + strings.ReplaceAll(m[3], ".", ",") + "}'"
+		if m[1] == "remove" {
+			return "(" + m[2] + "::jsonb #- " + path + ")::text"
+		}
+		return "(" + m[2] + "::jsonb #>> " + path + ")"
+	})
+	known.Store(q, out) // the statements are written in the program, there is a fixed number of them
+	return out
 }
+
+var reJSON = regexp.MustCompile(`\bjson_(extract|remove)\(([a-z_.]+), '\$\.([A-Za-z_.]+)'\)`)
 
 var reInto = regexp.MustCompile(`^\s*INSERT INTO ([a-z_]+)`)
 

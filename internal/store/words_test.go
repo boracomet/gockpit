@@ -9,7 +9,9 @@ func TestPgQuery(t *testing.T) {
 	for in, want := range map[string]string{
 		`SELECT user, s.user FROM usage WHERE user = ? AND users = ?`:       `SELECT "user", s."user" FROM usage WHERE "user" = $1 AND users = $2`,
 		`UPDATE x SET a = ?2, b = ?, c = ?1 WHERE d = 'user ? ''?' -- ? no`: `UPDATE x SET a = $2, b = $3, c = $1 WHERE d = 'user ? ''?' -- ? no`,
-		`SELECT "user", 'şu?'`: `SELECT "user", 'şu?'`,
+		`SELECT "user", 'şu?'`:                                  `SELECT "user", 'şu?'`,
+		`SELECT json_extract(s.spec, '$.git.url') FROM sites s`: `SELECT (s.spec::jsonb #>> '{git,url}') FROM sites s`,
+		`UPDATE sites SET spec = json_remove(spec, '$.git')`:    `UPDATE sites SET spec = (spec::jsonb #- '{git}')::text`,
 	} {
 		if got := pgQuery(in); got != want {
 			t.Errorf("%s\n got %s\nwant %s", in, got, want)
