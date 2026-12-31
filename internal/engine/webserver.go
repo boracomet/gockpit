@@ -33,6 +33,7 @@ const (
 type Web struct {
 	Front   string      `json:"front"`
 	Choices []WebChoice `json:"choices"`
+	HTTP3   HTTP3       `json:"http3"`
 }
 
 type WebChoice struct {
@@ -70,7 +71,7 @@ func hasWeb(name string) bool {
 
 func (e *Engine) web() {
 	add(e, "web.get", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
-		w := Web{Front: front()}
+		w := Web{Front: front(), HTTP3: http3Now()}
 		for _, c := range []WebChoice{
 			{Name: "nginx", Title: "Nginx", Note: core.T("Fast and light. Right for almost everybody.", "Hızlı ve hafif. Neredeyse herkes için doğru seçim.")},
 			{Name: "apache", Title: "Apache", Note: core.T("Understands .htaccess files completely.", ".htaccess dosyalarını eksiksiz anlar.")},
@@ -87,6 +88,9 @@ func (e *Engine) web() {
 			return nil, core.ErrNotFound
 		}
 		return nil, e.setFront(ctx, in.Front, in.Key, log)
+	})
+	add(e, "web.http3", func(ctx context.Context, in struct{ On bool }, _ func(string)) (any, error) {
+		return nil, e.setHTTP3(ctx, in.On)
 	})
 }
 
@@ -118,7 +122,7 @@ func frontFiles(st *steps, s *core.Site) error {
 	case "apache":
 		return apacheVhost(st, s)
 	case "nginx":
-		if err := nginxFile(st, s); err != nil {
+		if err := errors.Join(nginxMain(st), nginxFile(st, s)); err != nil {
 			return err
 		}
 	default:
@@ -180,6 +184,7 @@ func liteSpeedUsed(also *core.Site) (bool, error) {
 
 func (e *Engine) setFront(ctx context.Context, name, key string, log func(string)) error {
 	was := front()
+	defer e.albums.again()
 	if name == "litespeed" && !hasWeb(name) {
 		if err := installLiteSpeed(ctx, key, log); err != nil {
 			return err
@@ -213,6 +218,11 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 		}
 		if err := visitorFiles(st); err != nil {
 			return err
+		}
+		if name == "nginx" {
+			if err := nginxMain(st); err != nil {
+				return err
+			}
 		}
 		for _, s := range sites {
 			v := seen(s)
@@ -421,6 +431,11 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	RewriteRule ^/(\.well-known/acme-challenge|\.panel)/ - [L]
 {{.W.Apache}}
 	{{- end}}
+	{{- if not .To}}
+	{{- with .Small}}
+{{.Apache}}
+	{{- end}}
+	{{- end}}
 	{{- range $code, $page := .S.Pages}}
 	ErrorDocument {{$code}} {{$page}}
 	{{- end}}
@@ -555,7 +570,7 @@ func apacheBase(st *steps) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(brand.Etc+"/apache/sites", 0o755); err != nil {
+	if err := errors.Join(os.MkdirAll(brand.Etc+"/apache/sites", 0o700), shutBase()); err != nil {
 		return err
 	}
 	if err := st.put(brand.Etc+"/apache/apache.conf", text, 0o644); err != nil {
@@ -582,7 +597,7 @@ WantedBy=multi-user.target
 func apacheVhost(st *steps, s *core.Site) error {
 	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
 	d["X"], d["G"], d["W"] = extrasOf(s), gateOf(s), rulesOf(s)
-	d["Backs"] = backsOf(s)
+	d["Backs"], d["Small"] = backsOf(s), copiesOf(s)
 	d["TLS"] = strings.HasPrefix(backTo(s), "https://")
 	d["Old"], d["Known"] = oldOnes(s), believed()
 	text, err := render(apacheSite, d)
@@ -687,7 +702,7 @@ tuning {
   enableDynGzipCompress 1
   gzipCompressLevel 6
   sslSessionCache 1
-  quicEnable 0
+  quicEnable {{if .Quic}}1{{else}}0{{end}}
 }
 fileAccessControl {
   followSymbolLink 2
@@ -764,6 +779,7 @@ listener {{.Name}} {
   certFile {{$.Certs}}/full.pem
   certChain 1
   sslProtocol 24
+  enableQuic {{if $.Quic}}1{{else}}0{{end}}
   {{- template "maps" $}}
 }
 {{- end}}
@@ -872,12 +888,36 @@ vhssl {
   certFile {{.Certs}}/full.pem
   certChain 1
   sslProtocol 24
+  enableQuic {{if .Quic}}1{{else}}0{{end}}
 }
 {{- end}}
 context /.well-known/acme-challenge/ {
   location {{.Acme}}/.well-known/acme-challenge/
   allowBrowse 1
 }
+{{- range .Small.LsFolders}}
+context {{$.Small.At}}{{index . 0}}/ {
+  location {{index . 1}}
+  allowBrowse 1
+  {{- with index . 2}}
+  addMIMEType {{.}}
+  {{- end}}
+  {{- with $.Small.Realm}}
+  realm {{.}}
+  {{- end}}
+  extraHeaders <<<END_headers
+{{- if $.Alone}}
+{{- range $.W.Heads}}
+{{.Name}} {{.Value}}
+{{- end}}
+{{- end}}
+Vary Accept
+  END_headers
+  rewrite {
+    enable 0
+  }
+}
+{{- end}}
 context /.panel/ {
   location {{.Pages}}/
   allowBrowse 1
@@ -965,6 +1005,10 @@ rewrite {
   enable 1
   autoLoadHtaccess {{if .S.PHP.Version}}1{{else}}0{{end}}
   rules <<<END_rules
+{{.Dots}}
+{{- with .Small.LsGuard}}
+{{.}}
+{{- end}}
 {{- if not .Alone}}
 RewriteCond %{HTTP:X-Forwarded-Proto} =https
 RewriteRule .* - [E=HTTPS:on]
@@ -987,6 +1031,9 @@ RewriteRule .* - [R=503,L]
 RewriteRule ^/?\.(well-known/acme-challenge|panel)/ - [L]
 {{.W.Rewrite}}
 {{- end}}
+{{- with .Small.LsRules}}
+{{.}}
+{{- end}}
   END_rules
 }
 `)
@@ -997,11 +1044,18 @@ type lsData struct {
 	Back                                                string
 	Backs                                               []back
 	Time                                                int
-	Alone                                               bool
+	Alone, Quic                                         bool
+	Small                                               *copies
 	X                                                   extras
 	G                                                   gate
 	W                                                   rules
 }
+
+// OpenLiteSpeed shows rules the address as it was written, but opens the file it means: /.panel/../page would pass a rule
+// that leaves out /.panel/. No browser asks like that, so nobody gets anything that way.
+const lsDots = "RewriteCond %{REQUEST_URI} \"/\\.\\.?(/|$)\"\nRewriteRule .* - [F,L]\n"
+
+func (d lsData) Dots() string { return lsDots }
 
 // Handler is the kind of program behind a proxy site.
 func (d lsData) Handler() string {
@@ -1066,7 +1120,15 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 			continue
 		}
 		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
-			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, X: extrasOf(v), G: gateOf(v), W: rulesOf(v)}
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, Quic: alone && http3For(v), X: extrasOf(v), G: gateOf(v), W: rulesOf(v), Small: copiesOf(v)}
+		if d.Small != nil && alone { // with Nginx in front it asks for the passwords
+			for _, f := range d.X.Folders {
+				d.Small.Skip = append(d.Small.Skip, f.Match)
+			}
+			if len(v.Lock) > 0 {
+				d.Small.Realm = "door"
+			}
+		}
 		if !v.LiteSpeed() {
 			d.Back = strings.TrimPrefix(backTo(v), "http://")
 			if d.Backs = backsOf(v); len(d.Backs) > 0 {
@@ -1077,7 +1139,7 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 		sites = append(sites, d)
 	}
 	host, _ := os.Hostname()
-	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Trust": slices.Concat(believed(), behind(sites))}
+	main := map[string]any{"Host": host, "Log": brand.Log, "Etc": brand.Etc, "Certs": certDir(0), "Alone": alone, "Port": lsLocal, "Sites": sites, "V6": v6(), "Quic": alone && http3On(), "Trust": slices.Concat(believed(), behind(sites))}
 	if tls := []lsListener{{"https", "*"}, {"https6", "[ANY]"}}; v6() {
 		main["TLS"] = tls
 	} else {
@@ -1165,7 +1227,10 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 	}
 	add("nothing", brand.Etc+"/pages", brand.Etc+"/litespeed/nothing.conf", "*", "0")
 	listeners := in("listenerList", in("listener", n("name", "local"), n("address", fmt.Sprintf("127.0.0.1:%d", lsLocal)), n("secure", "0"), maps))
-	who := "127.0.0.1T"
+	who, quic := "127.0.0.1T", "0"
+	if alone && http3On() {
+		quic = "1"
+	}
 	if alone {
 		who = "ALL"
 		for _, t := range trust {
@@ -1175,13 +1240,13 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 		for _, l := range []lsListener{{"", "*"}, {"6", "[ANY]"}} {
 			if l.At == "*" || v6() {
 				listeners.Kids = append(listeners.Kids, in("listener", n("name", "http"+l.Name), n("address", l.At+":80"), n("secure", "0"), maps),
-					in("listener", n("name", "https"+l.Name), n("address", l.At+":443"), n("secure", "1"), maps, n("keyFile", certDir(0)+"/key.pem"), n("certFile", certDir(0)+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+					in("listener", n("name", "https"+l.Name), n("address", l.At+":443"), n("secure", "1"), maps, n("keyFile", certDir(0)+"/key.pem"), n("certFile", certDir(0)+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24"), n("enableQuic", quic)))
 			}
 		}
 	}
 	return asXML(in("httpServerConfig", n("serverName", host), n("user", "www-data"), n("group", "www-data"), n("mime", "$SERVER_ROOT/conf/mime.properties"), n("showVersionNumber", "0"), n("useIpInProxyHeader", "2"), n("indexFiles", "index.php, index.html, index.htm"),
 		in("logging", in("log", n("fileName", brand.Log+"/litespeed.log"), n("logLevel", "WARN"), n("debugLevel", "0"), n("rollingSize", "10M"))),
-		in("tuning", n("maxConnections", "10000"), n("connTimeout", "300"), n("keepAliveTimeout", "5"), n("maxReqBodySize", "2047M"), n("maxDynRespSize", "2047M"), n("enableGzipCompress", "1"), n("enableDynGzipCompress", "1")),
+		in("tuning", n("maxConnections", "10000"), n("connTimeout", "300"), n("keepAliveTimeout", "5"), n("maxReqBodySize", "2047M"), n("maxDynRespSize", "2047M"), n("enableGzipCompress", "1"), n("enableDynGzipCompress", "1"), n("quicEnable", quic)),
 		in("security", in("fileAccessControl", n("followSymbolLink", "2"), n("checkSymbolLink", "1")), in("accessControl", n("allow", who))),
 		in("cache", in("storage", n("cacheStorePath", lsRoot+"/cachedata"))),
 		in("htAccess", n("allowOverride", "0"), n("accessFileName", ".htaccess")), hosts, listeners))
@@ -1189,7 +1254,7 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 
 func lsXMLSite(d lsData) string {
 	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", cmp.Or(d.W.Index, "index.html"))))
-	rules := "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
+	rules := lsDots + d.Small.LsGuard() + "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
 	contexts := in("contextList", in("context", n("type", "NULL"), n("uri", "/.well-known/acme-challenge/"), n("location", d.Acme+"/.well-known/acme-challenge/"), n("allowBrowse", "1")), in("context", n("type", "NULL"), n("uri", "/.panel/"), n("location", d.Pages+"/"), n("allowBrowse", "1")))
 	if d.S.ID == 0 {
 		v.Kids = append(v.Kids, in("customErrorPages", in("errorPage", n("errCode", "404"), n("url", "/nothing.html"))), contexts,
@@ -1199,7 +1264,11 @@ func lsXMLSite(d lsData) string {
 	logs := []node{in("log", n("useServer", "0"), n("fileName", d.Log+"/error.log"), n("logLevel", "WARN"), n("rollingSize", "0"))}
 	if d.Alone {
 		logs = append(logs, in("accessLog", n("useServer", "0"), n("fileName", d.Log+"/access.log"), n("rollingSize", "0")))
-		v.Kids = append(v.Kids, in("vhssl", n("keyFile", d.Certs+"/key.pem"), n("certFile", d.Certs+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24")))
+		quic := "0"
+		if d.Quic {
+			quic = "1"
+		}
+		v.Kids = append(v.Kids, in("vhssl", n("keyFile", d.Certs+"/key.pem"), n("certFile", d.Certs+"/full.pem"), n("certChain", "1"), n("sslProtocol", "24"), n("enableQuic", quic)))
 	} else {
 		rules += "RewriteCond %{HTTP:X-Forwarded-Proto} =https\nRewriteRule .* - [E=HTTPS:on]\n"
 	}
@@ -1272,7 +1341,17 @@ func lsXMLSite(d lsData) string {
 	if len(pages.Kids) > 0 && !d.S.Suspended {
 		v.Kids = append(v.Kids, pages)
 	}
-	v.Kids = append(v.Kids, contexts, in("rewrite", n("enable", "1"), n("rules", rules)))
+	for i, f := range d.Small.LsFolders() {
+		c := in("context", n("type", "NULL"), n("uri", d.Small.At+f[0]+"/"), n("location", f[1]), n("allowBrowse", "1"), n("extraHeaders", "Vary: Accept"), in("rewrite", n("enable", "0")))
+		if f[2] != "" {
+			c.Kids = append(c.Kids, n("addMIMEType", f[2]))
+		}
+		if d.Small.Realm != "" {
+			c.Kids = append(c.Kids, n("realm", d.Small.Realm))
+		}
+		contexts.Kids = slices.Insert(contexts.Kids, i, c)
+	}
+	v.Kids = append(v.Kids, contexts, in("rewrite", n("enable", "1"), n("rules", rules+d.Small.LsRules())))
 	return asXML(v)
 }
 

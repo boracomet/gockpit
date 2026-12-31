@@ -19,6 +19,9 @@ var nginxBase = tmpl("base", `# Written by the panel. Changes in this file are l
 log_format panel '$remote_addr - $remote_user [$time_iso8601] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" $request_time';
 map $http_upgrade $panel_upgrade { default upgrade; '' ''; }
 map $https $panel_https { default off; on on; }
+# Which copy of a picture a browser wants. Cloudflare keeps one for everybody, so it gets the original.
+map "$http_cf_ray|$http_accept" $panel_picture { default plain; "~^\|.*image/avif" avif; "~^\|.*image/webp" webp; }
+map "$http_cf_ray|$http_accept" $panel_picture2 { default plain; "~^\|.*image/webp" webp; }
 map $http_cookie$arg_nocache $panel_skip { default 0; ~*(wordpress_logged_in|wp-postpass|comment_author|woocommerce_items_in_cart|PHPSESSID|session) 1; }
 
 server {
@@ -27,6 +30,16 @@ server {
 {{- if .V6}}
 	listen [::]:80 default_server;
 	listen [::]:443 ssl default_server;
+{{- end}}
+{{- if .Quic}}
+	# The only listeners with reuseport. Nginx refuses a second one for the same address.
+	listen 443 quic reuseport default_server;
+	{{- if .V6}}
+	listen [::]:443 quic reuseport default_server;
+	{{- end}}
+	ssl_protocols TLSv1.2 TLSv1.3;
+	ssl_early_data off;
+	ssl_session_tickets off;
 {{- end}}
 	server_name _;
 	server_tokens off;
@@ -93,6 +106,43 @@ map $uri $panel_list{{.S.ID}} {
 	{{.}}
 	{{- end}}
 {{- end}}
+{{- define "copy"}}
+		add_header Vary Accept always;
+		{{- template "headers" .}}
+		{{- if .S.PHP.Version}}
+		expires {{or .W.N.Keep "7d"}};
+		{{- end}}
+{{- end}}
+{{- define "gone"}}{{if .S.PHP.Version}}rewrite ^ /index.php last;{{else}}return 404;{{end}}{{end}}
+{{- define "copies"}}
+	{{- if .Small}}
+
+	# Smaller copies of the pictures lie beside the site under the same names. One is given out only while its original is there.
+	location ~* \.(?:jpe?g|png)$ { try_files /.panel/none @panel_$panel_picture; }
+	location @panel_avif {
+		root {{.Small.To}}/avif;
+		disable_symlinks if_not_owner from={{.Small.Dir}};
+		types { }
+		default_type image/avif;
+		{{- template "copy" .}}
+		if (!-f "{{.Root}}$uri") { {{template "gone" .}} }
+		try_files $uri @panel_$panel_picture2;
+	}
+	location @panel_webp {
+		root {{.Small.To}}/webp;
+		disable_symlinks if_not_owner from={{.Small.Dir}};
+		types { }
+		default_type image/webp;
+		{{- template "copy" .}}
+		if (!-f "{{.Root}}$uri") { {{template "gone" .}} }
+		try_files $uri @panel_plain;
+	}
+	location @panel_plain {
+		{{- template "copy" .}}
+		try_files $uri {{if .S.PHP.Version}}/index.php?$args{{else}}=404{{end}};
+	}
+	{{- end}}
+{{- end}}
 {{- define "acme"}}
 	location ^~ /.well-known/acme-challenge/ { root {{.Acme}}; default_type text/plain; auth_basic off; }
 {{- end}}
@@ -127,6 +177,14 @@ server {
 	{{- if .V6}}
 	listen [::]:443 ssl http2;
 	{{- end}}
+	{{- end}}
+	{{- if .Quic}}
+	listen 443 quic;
+	{{- if .V6}}
+	listen [::]:443 quic;
+	{{- end}}
+	# What comes along with the first packet could be sent a second time by somebody else.
+	ssl_early_data off;
 	{{- end}}
 	server_name {{.Names}};
 	server_tokens off;
@@ -274,6 +332,9 @@ server {
 		include fastcgi_params;
 		fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
 		fastcgi_param HTTP_PROXY "";
+		{{- if .Quic}}
+		fastcgi_param HTTP_HOST $host; # HTTP/3 has no line of this name
+		{{- end}}
 		fastcgi_pass unix:{{.Run}}/php.sock;
 		fastcgi_index index.php;
 		fastcgi_read_timeout {{.Time}}s;
@@ -294,11 +355,13 @@ server {
 		add_header X-Cache $upstream_cache_status always;
 		{{- end}}
 	}
+	{{- template "copies" .}}
 	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires {{or .W.N.Keep "7d"}}; try_files $uri /index.php?$args; }
 	{{- else}}
 	index {{.W.Index}};
 
 	location / { try_files $uri $uri/ $uri.html =404; }
+	{{- template "copies" .}}
 	{{- end}}
 }
 {{- end}}
@@ -313,6 +376,9 @@ StartLimitBurst=10
 
 [Service]
 Type={{.Type}}
+{{- if .Sessions}}
+ExecStartPre=-/bin/mkdir -p -m 0700 {{.Sessions}}
+{{- end}}
 ExecStart={{.Start}}
 {{- if .S.Apache}}
 ExecStartPost=/usr/sbin/apache2 -f {{.Etc}}/apache.conf -k start
@@ -410,6 +476,9 @@ RewriteEngine On
 </Directory>
 {{- range $code, $page := .S.Pages}}
 ErrorDocument {{$code}} {{$page}}
+{{- end}}
+{{- with .Small}}
+{{.Apache}}
 {{- end}}
 <FilesMatch "^\.ht">
 	Require all denied

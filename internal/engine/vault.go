@@ -25,6 +25,7 @@ import (
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/bridge"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/pictures"
 )
 
 // A backup of an account has three folders: /home is its home folder, /mail holds a folder for every mail domain, and
@@ -111,6 +112,22 @@ func (e *Engine) vault() {
 		return nil, restoreMeta(ctx, in)
 	})
 	add(e, "vault.files", func(ctx context.Context, in filesArgs, log func(string)) (any, error) {
+		if len(in.Clean) == 0 { // single files are noticed like every other change
+			return nil, restoreFiles(ctx, in, log)
+		}
+		// The smaller copies of pictures are made anew from what comes back. None is made while that happens.
+		small, err := smallPictures(in.Account)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range small {
+			if slices.Contains(in.Clean, "sites/"+s.Dir) {
+				defer e.albums.watch(&s)
+				if err := e.dropPictures(ctx, &s); err != nil {
+					return nil, err
+				}
+			}
+		}
 		return nil, restoreFiles(ctx, in, log)
 	})
 	add(e, "vault.database", func(ctx context.Context, in dbArgs, log func(string)) (any, error) {
@@ -186,6 +203,13 @@ func saveAccount(ctx context.Context, in saveArgs, log func(string)) (any, error
 	}
 	for _, d := range posts {
 		args = append(args, "--exclude", "/home/sites/"+d)
+	}
+	small, err := smallPictures(a)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range small { // they can be made again at any time
+		args = append(args, "--exclude", "/home/sites/"+s.Dir+"/"+pictures.Folder)
 	}
 	for _, p := range in.Leave {
 		if p, err = core.PlainPath("path", p); err != nil {
@@ -594,7 +618,13 @@ type filesArgs struct {
 	Clean   []string // folders that are emptied first
 }
 
-// inside runs a line of our own as somebody else, who sees only one folder of all homes and mailboxes.
+// smallPictures are the sites of an account that keep smaller copies of their pictures.
+func smallPictures(account string) ([]core.Site, error) {
+	all, err := loadAll[core.Site]("sites")
+	return slices.DeleteFunc(all, func(s core.Site) bool { return s.Account != account || !s.Pictures }), err
+}
+
+// within runs a line of our own as somebody else, who sees only one folder of all homes and mailboxes.
 func within(ctx context.Context, name, dir, line string, args []string, in io.Reader) error {
 	run := []string{"--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--uid=" + name, "--gid=" + name, "--working-directory=" + dir}
 	if name != "vmail" {

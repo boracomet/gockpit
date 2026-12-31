@@ -33,6 +33,20 @@ echo '<?php echo "v=", PHP_VERSION, " ", function_exists("ioncube_loader_version
 ok ioncube-8.3 "ioncube" page php.lab.test /v.php
 for v in 5.6 8.5; do ok "php-$v" Done. g sites set php.lab.test --php $v; late "php-$v-page" "v=$v" page php.lab.test /v.php; done
 
+echo '<?php echo session_start() ? "n=" : "-", $_SESSION["n"] = ($_SESSION["n"] ?? 0) + 1;' > $H/php.lab.test/public/s.php; chown ali: $H/php.lab.test/public/s.php
+in_a_session() { curl -sk -m 25 -b /tmp/cook -c /tmp/cook --resolve php.lab.test:443:127.0.0.1 https://php.lab.test/s.php; }; rm -f /tmp/cook; in_a_session >/dev/null; ok php-session n=2 in_a_session
+
+part "sites keep away from each other"
+ok neighbour Password g accounts add veli@lab.test --role customer --name Veli --account veli; ok neighbour-site Done. g sites add veli.lab.test --static --user veli@lab.test
+number() { g sites show $1 --json | sed -n 's/^  "id": \([0-9]*\).*/\1/p' | head -1; }
+A=$(number php.lab.test); B=$(number node.lab.test); B1=$(systemctl show -p MainPID --value gockpit-site-$B.service)
+ok own-files "" g run php.lab.test "test -r /etc/gockpit/sites/$A/fpm.conf && test -S /run/gockpit/site-$A/php.sock && test -w /var/log/gockpit/$A/app.log && test -w $H/php.lab.test/public"
+for f in /var/log/gockpit/$A/access.log /var/log/gockpit/$A/app.log /etc/gockpit/sites/$A/php.d/99-site.ini /etc/gockpit/sites/$A/logins /etc/gockpit/sites/$B/start.sh /etc/gockpit/nginx/$A.conf /run/gockpit/site-$A/php.sock $H/php.lab.test/public/s.php /proc/$B1/root/etc/passwd; do
+	[ -e $f ] || no "$f is not there at all"
+	for w in veli.lab.test wp.lab.test; do bad "$w looks at $f" g run $w "test -e $f"; done
+	case $f in /run/*|/proc/*) ;; *) bad "a command line looks at $f" runuser -u veli -- head -c 1 $f;; esac
+done
+
 part "git and hidden files"
 ok git "" g sites set st.lab.test --git https://github.com/octocat/Spoon-Knife
 ok deploy Done. g deploy st.lab.test; late git-page "Fork me" page st.lab.test
@@ -113,9 +127,9 @@ ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; o
 ok remove-site "" g sites remove py.lab.test --yes --files; [ -e $H/py.lab.test ] && no "the files of a deleted site are still there"
 
 part "sites of another server"
-echo 'server { listen 80; server_name eski.lab.test; root /srv/eski; location = /a { return 302 /b; } mirror /x; }' > /tmp/eski.conf
-ok takeover-look "mirror /x" sh -c 'gockpit takeover - --en < /tmp/eski.conf'; ok takeover-only-looks 0 sh -c 'gockpit sites | grep -c eski.lab.test'
-ok takeover Done. sh -c 'gockpit takeover - --user ali@lab.test --yes --en < /tmp/eski.conf'; late takeover-rule "eski.lab.test/b" curl -sk -o /dev/null -w '%{redirect_url}' --resolve eski.lab.test:443:127.0.0.1 https://eski.lab.test/a
+echo 'server { listen 80; server_name eski.test; root /srv/eski; location = /a { return 302 /b; } mirror /x; }' > /tmp/eski.conf
+ok takeover-look "mirror /x" sh -c 'gockpit takeover - --en < /tmp/eski.conf'; ok takeover-only-looks 0 sh -c 'gockpit sites | grep -c eski.test'
+ok takeover Done. sh -c 'gockpit takeover - --user ali@lab.test --yes --en < /tmp/eski.conf'; late takeover-rule "eski.test/b" curl -sk -o /dev/null -w '%{redirect_url}' --resolve eski.test:443:127.0.0.1 https://eski.test/a
 systemctl --failed --no-legend | grep -E 'gockpit|nginx|apache|lsws|mariadb|postfix|dovecot|named|rspamd' && no "a service is broken"
 
 part done

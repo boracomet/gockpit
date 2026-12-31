@@ -90,6 +90,18 @@ func kindName(s panel.Site, l string) string {
 	return core.T("program", "program").In(l)
 }
 
+func saving(p *engine.Pictures) core.Text {
+	switch {
+	case p == nil:
+		return core.T("The server does not answer.", "Sunucu yanıt vermiyor.")
+	case p.Why != core.Text{}:
+		return p.Why
+	case p.Copies == 0 && p.Busy:
+		return core.T("The first copies are being made.", "İlk kopyalar hazırlanıyor.")
+	}
+	return core.Tf("%d of %d pictures: %s → %s, %d %% less. %d are waiting.", "%d / %d resim: %s → %s, %% %d daha az. %d tanesi bekliyor.", p.Copies, p.Count, size(p.Before), size(p.After), p.Percent(), p.Left)
+}
+
 func pick(l []engine.Software, prefix string) (out []option) {
 	for _, p := range l {
 		out = append(out, option{strings.TrimPrefix(p.Name, prefix), p.Title})
@@ -152,6 +164,34 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 					in["web"] = w
 				}
 				return c.Post(ctx, b, in)
+			}})
+		}
+		var speed []field
+		if s.OpensFiles() {
+			speed = append(speed, field{key: "pictures", label: core.T("Send smaller copies of the pictures (WebP, AVIF)", "Resimlerin küçük kopyalarını gönder (WebP, AVIF)"), value: map[bool]string{true: "on"}[s.Pictures], options: yesNo(l), hint: core.T("They are made in the background", "Arka planda hazırlanırlar")})
+		}
+		if forms.Webs.HTTP3.On {
+			speed = append(speed, field{key: "http3", label: core.T("Offer HTTP/3", "HTTP/3 sun"), value: map[bool]string{false: "on"}[s.NoHTTP3], options: yesNo(l)})
+		}
+		if len(speed) > 0 {
+			r.acts = append(r.acts, action{title: core.T("Speed", "Hız"), fields: speed, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				in := map[string]any{}
+				if p, ok := v["pictures"]; ok {
+					in["pictures"] = p == "on"
+				}
+				if h, ok := v["http3"]; ok {
+					in["no_http3"] = h != "on"
+				}
+				return c.Post(ctx, b, in)
+			}})
+		}
+		if s.Pictures {
+			r.acts = append(r.acts, action{title: core.T("What smaller pictures save", "Küçük resimlerin kazancı"), do: func(ctx context.Context, _ map[string]string) (api.Done, error) {
+				var x struct{ State panel.State }
+				if err := c.Get(ctx, b, &x); err != nil {
+					return api.Done{}, err
+				}
+				return api.Done{Message: saving(x.State.Small).In(l)}, nil
 			}})
 		}
 		if s.Kind.App() {
@@ -560,6 +600,13 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 			r.acts = append(r.acts, action{title: core.T("Change the web server", "Web sunucusunu değiştir"), ask: core.T("All sites are away for a few seconds.", "Bütün siteler birkaç saniye kapalı kalır."), fields: []field{{key: "front", label: core.T("Web server", "Web sunucusu"), value: s.State.Web.Front, options: webs}, {key: "key", label: core.T("Licence key, only for LiteSpeed Enterprise", "Lisans anahtarı, yalnızca LiteSpeed Enterprise için")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/web", map[string]string{"front": v["front"], "key": v["key"]})
 			}})
+		}
+		if h := s.State.Web.HTTP3; h.Can {
+			t := core.T("Switch HTTP/3 off", "HTTP/3'ü kapat")
+			if !h.On {
+				t = core.T("Switch HTTP/3 on", "HTTP/3'ü aç")
+			}
+			r.acts = append(r.acts, action{title: t, do: post(c, b+"/http3", map[string]bool{"on": !h.On})})
 		}
 		if s.State.Away == "" {
 			r.acts = append(r.acts,
