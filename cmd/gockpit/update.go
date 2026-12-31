@@ -117,6 +117,7 @@ func replace(ctx context.Context, raw []byte, want string) error {
 	}
 	start := func() error {
 		for _, u := range units {
+			_ = sh(ctx, "systemctl", "reset-failed", u) // a program that ended again and again would not be started any more
 			if err := sh(ctx, "systemctl", "restart", u); err != nil {
 				return err
 			}
