@@ -22,8 +22,8 @@ echo '<?php echo "visitor=", $_SERVER["REMOTE_ADDR"];' > /home/ali/sites/php.lab
 from() { local a=$1 h=$2 p=$3; shift 3; ip netns exec out curl -sk -m 20 --interface $a --resolve "$h:443:$me" "https://$h$p" "$@"; }
 number() { from "$@" -o /dev/null -w '%{http_code}'; }
 site() { g sites show $1 --json | sed -n 's/^  "id": \([0-9]*\).*/\1/p' | head -1; }
-# logged HOST ADDRESS: the visit just now stands in the log under that address; LiteSpeed writes it a few seconds later
-logged() { local f=/var/log/gockpit/$(site $1)/access.log; for _ in $(seq 40); do tail -1 $f | grep -q "^$2 .*mark=$mark" && { echo yes; return; }; sleep .3; done; tail -1 $f; }
+# logged HOST ADDRESS: the visit just now stands in the log under that address; LiteSpeed writes it a few seconds later, and not always in order
+logged() { local f=/var/log/gockpit/$(site $1)/access.log; for _ in $(seq 40); do tail -20 $f | grep -q "^$2 .*mark=$mark" && { echo yes; return; }; sleep .3; done; tail -1 $f; }
 
 # back N: a program that says who it is and whom it sees
 back() {
@@ -74,11 +74,12 @@ for w in "$@"; do
 	back 2
 	one "$w one target" g sites set lb.lab.test --targets ""; late "$w one target again" back1 from $OTHER lb.lab.test /
 
+	acme=/var/lib/gockpit-acme/.well-known/acme-challenge; mkdir -p $acme; echo stand-in > $acme/lab; chmod 644 $acme/lab
 	for h in st.lab.test php.lab.test lb.lab.test; do
 		p=/; [ $h = st.lab.test ] && p=/a.txt; [ $h = php.lab.test ] && p=/who.php
 		one "$w $h only" g api POST /sites/$(site $h) '{"only_cloud":true}'; n="$w $h only through Cloudflare"
 		late "$n: stranger" 403 number $OTHER $h $p; ok "$n: with a claim" 403 number $OTHER $h $p -H 'CF-Connecting-IP: 198.51.100.8' -H "X-Forwarded-For: $CF"
-		ok "$n: visitor" 200 number $CF $h $p -H 'CF-Connecting-IP: 198.51.100.7'; ok "$n: certificates" 404 number $OTHER $h /.well-known/acme-challenge/none
+		ok "$n: visitor" 200 number $CF $h $p -H 'CF-Connecting-IP: 198.51.100.7'; ok "$n: certificates" stand-in from $OTHER $h /.well-known/acme-challenge/lab
 		one "$w $h open" g api POST /sites/$(site $h) '{"only_cloud":false}'; late "$w $h is open again" 200 number $OTHER $h $p
 	done
 done
