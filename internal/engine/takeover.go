@@ -122,10 +122,10 @@ func waysFor(all []imap.Folder, bins bool) (out []way) {
 	return out
 }
 
-type mark [16]byte
+type letterMark [16]byte
 
 // markOf knows a letter again. Most carry a number of their own.
-func markOf(l imap.Letter) (m mark) {
+func markOf(l imap.Letter) (m letterMark) {
 	s := l.ID
 	if len(s) < 5 {
 		at, _ := time.Parse("_2-Jan-2006 15:04:05 -0700", l.Date)
@@ -155,14 +155,14 @@ type carrier struct {
 	pause       time.Duration // before it connects again
 	bins        bool
 	got         Fetched
-	seen        map[mark]bool // in all folders so far
+	seen        map[letterMark]bool // in all folders so far
 	said        time.Time
 }
 
 var errBoxFull = errors.New("the mailbox is full")
 
 func (c *carrier) run(ctx context.Context) error {
-	c.seen = map[mark]bool{}
+	c.seen = map[letterMark]bool{}
 	var todo []way
 	planned, at, tries := false, 0, 0
 	for {
@@ -249,7 +249,7 @@ func (c *carrier) folder(from, into *imap.Client, w way) error {
 	if err != nil {
 		return err
 	}
-	known := map[mark]bool{}
+	known := map[letterMark]bool{}
 	for i := 1; i <= have; i += atOnce {
 		all, err := into.Letters(i, min(i+atOnce-1, have))
 		if err != nil {

@@ -34,6 +34,7 @@ type Engine struct {
 	count   *counting
 	stale   map[string]bool // mail programs whose settings changed since they read them; for mu
 	follows follows
+	known   knownSelf
 	since   time.Time
 }
 

@@ -49,7 +49,7 @@ type Sending struct {
 	Held    int64  `json:"held,omitempty"`    // since when
 }
 
-type count struct {
+type sentCount struct {
 	minute  int64 // the last one that is counted
 	minutes [60]int32
 	refused [60]int32
@@ -57,7 +57,7 @@ type count struct {
 }
 
 // to moves the hour and the day on.
-func (c *count) to(minute int64) {
+func (c *sentCount) to(minute int64) {
 	if minute <= c.minute {
 		return
 	}
@@ -70,13 +70,13 @@ func (c *count) to(minute int64) {
 	c.minute = minute
 }
 
-func (c *count) add(n int) {
+func (c *sentCount) add(n int) {
 	c.minutes[c.minute%60] += int32(n)
 	c.hours[c.minute/60%24] += int32(n)
 }
 
 // last counts the last minutes, at most 60.
-func (c *count) last(minutes int64) (n int) {
+func (c *sentCount) last(minutes int64) (n int) {
 	for m := c.minute - minutes + 1; m <= c.minute; m++ {
 		if m >= 0 {
 			n += int(c.minutes[m%60])
@@ -95,7 +95,7 @@ func sum(all []int32) (n int) {
 // counting is what the engine remembers about senders. It begins anew with the engine, apart from who is held.
 type counting struct {
 	mu     sync.Mutex
-	by     map[string]*count
+	by     map[string]*sentCount
 	held   map[string]int64
 	limits core.MailLimits
 	owner  map[string]string // which account a mail domain belongs to
@@ -115,10 +115,10 @@ func (c *counting) learn(m core.MailState) {
 	}
 }
 
-func (c *counting) of(key string) *count {
+func (c *counting) of(key string) *sentCount {
 	x := c.by[key]
 	if x == nil {
-		x = &count{}
+		x = &sentCount{}
 		c.by[key] = x
 	}
 	x.to(c.now().Unix() / 60)
@@ -142,7 +142,7 @@ func (c *counting) judge(n int, keys ...string) (why string, hold string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n = max(n, 1)
-	minute := func(x *count) *int32 { return &x.refused[x.minute%60] }
+	minute := func(x *sentCount) *int32 { return &x.refused[x.minute%60] }
 	for _, k := range keys {
 		if _, ok := c.held[k]; ok {
 			*minute(c.of(k)) += int32(n)
@@ -200,7 +200,7 @@ func (c *counting) list() []Sending {
 }
 
 func newCounting() *counting {
-	return &counting{by: map[string]*count{}, held: map[string]int64{}, owner: map[string]string{}, now: time.Now}
+	return &counting{by: map[string]*sentCount{}, held: map[string]int64{}, owner: map[string]string{}, now: time.Now}
 }
 
 func (e *Engine) limitOps() {

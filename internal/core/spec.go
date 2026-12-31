@@ -44,6 +44,7 @@ type Site struct {
 	Public    string   `json:"public"`        // what visitors see, below Dir
 	Web       string   `json:"web,omitempty"` // nginx, apache, openlitespeed or litespeed: who runs the PHP of the site
 	Suspended bool     `json:"suspended,omitempty"`
+	Over      bool     `json:"over,omitempty"` // suspended because the traffic of the month is used up
 
 	PHP   PHP    `json:"php"`
 	App   App    `json:"app"`
@@ -129,8 +130,9 @@ type Limits struct {
 	RAM       int  `json:"ram" form:"ram"`   // MB
 	CPU       int  `json:"cpu" form:"cpu"`   // percent of one core
 	Procs     int  `json:"procs" form:"procs"`
-	IOPS      int  `json:"iops" form:"iops"` // reads a second, and as many writes
-	IO        int  `json:"io" form:"io"`     // MB a second read, and as many written
+	IOPS      int  `json:"iops" form:"iops"`       // reads a second, and as many writes
+	IO        int  `json:"io" form:"io"`           // MB a second read, and as many written
+	Traffic   int  `json:"traffic" form:"traffic"` // MB a month that visitors get
 	Databases int  `json:"databases" form:"databases"`
 	Mailboxes int  `json:"mailboxes" form:"mailboxes"`
 	FTP       int  `json:"ftp" form:"ftp"`
@@ -139,6 +141,7 @@ type Limits struct {
 	Customers int  `json:"customers" form:"customers"` // resellers only
 	Apps      bool `json:"apps" form:"apps"`           // Node.js, Python and other programs
 	Shell     bool `json:"shell" form:"shell"`         // a command line over SSH
+	Soft      bool `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
 	Oversell  bool `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
 }
 

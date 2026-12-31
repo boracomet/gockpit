@@ -102,6 +102,21 @@ type Made struct {
 	Password string `json:"password,omitempty"`
 }
 
+// usual is the version a site gets when nobody chose one: the newest that is installed and still looked after.
+func (p *Panel) usual(ctx context.Context, server int64, kind core.Kind) string {
+	best := map[core.Kind]string{core.KindPHP: "8.4", core.KindNode: "24", core.KindPython: "3.13"}[kind]
+	var list []engine.Software
+	if c, err := p.Engine(ctx, server); best == "" || err != nil || c.Call(ctx, "software.list", struct{}{}, &list, nil) != nil {
+		return best
+	}
+	for _, x := range list { // the newest comes first
+		if v, ok := strings.CutPrefix(x.Name, string(kind)+"-"); ok && x.Installed && !x.Old {
+			return v
+		}
+	}
+	return best
+}
+
 func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err error) {
 	t, err := p.Person(ctx, u, in.User)
 	if err != nil {
@@ -109,6 +124,9 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 	}
 	if t.Suspended {
 		return m, errPaused
+	}
+	if t.Over {
+		return m, core.Conflict(core.T("The traffic of this month is used up, so new websites wait too. A larger package opens them at once.", "Bu ayın trafiği bitti, yeni siteler de bekliyor. Daha büyük bir paket hemen açar."))
 	}
 	if err := p.room(ctx, &t, "domains"); err != nil {
 		return m, err
@@ -125,6 +143,9 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 				return m, err
 			}
 		}
+	}
+	if in.Version == "" {
+		in.Version = p.usual(ctx, t.Server, s.Kind)
 	}
 	switch {
 	case s.Kind == core.KindPHP:
@@ -326,7 +347,8 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		return 0, err
 	}
 	// These do not change here, whatever the request says.
-	s.ID, s.Account, s.Dir, s.User, s.Server, s.Suspended, s.Cloud = old.ID, old.Account, old.Dir, old.User, old.Server, t.Suspended, old.Cloud
+	s.ID, s.Account, s.Dir, s.User, s.Server, s.Cloud = old.ID, old.Account, old.Dir, old.User, old.Server, old.Cloud
+	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
 	if s.Kind != old.Kind && s.Kind.App() && !t.Limits.Apps {
 		return 0, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
 	}
@@ -394,7 +416,7 @@ func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) erro
 	var bad error
 	for _, s := range sites {
 		log("› " + s.Domain)
-		s.Suspended = t.Suspended
+		s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
 		c, err := p.Engine(ctx, s.Server)
 		if err == nil {
 			err = c.Call(ctx, "site.apply", s.Site, nil, log)
