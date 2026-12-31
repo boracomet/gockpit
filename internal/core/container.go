@@ -219,6 +219,9 @@ func (c *Container) clean() (err error) {
 	}
 	seen := []string{}
 	for i, m := range c.Mounts {
+		if slices.Contains(strings.Split(m.Folder, "/"), "..") {
+			return Bad("mounts", Tf("%s leads out of the site. Only its own folders can be given.", "%s sitenin dışına çıkıyor. Yalnızca sitenin kendi klasörleri verilebilir.", m.Folder))
+		}
 		if m.Folder, err = PlainPath("mounts", m.Folder); err != nil {
 			return err
 		}

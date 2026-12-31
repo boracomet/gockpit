@@ -91,12 +91,11 @@ func TestMounts(t *testing.T) {
 		err := c.clean()
 		return c.Mounts, err
 	}
-	// ".." cannot leave the folder of the site: what is left of it lies below.
-	if got, err := clean(Mount{Folder: "../../etc/passwd", Path: "/x/../y//z/"}); err != nil || got[0].Folder != "etc/passwd" || got[0].Path != "/y/z" {
+	if got, err := clean(Mount{Folder: "/a//b/", Path: "/x/../y//z/"}); err != nil || got[0].Folder != "a/b" || got[0].Path != "/y/z" {
 		t.Error(got, err)
 	}
 	for _, m := range []Mount{
-		{Folder: "", Path: "/x"}, {Folder: ".", Path: "/x"}, {Folder: "/", Path: "/x"}, {Folder: "..", Path: "/x"}, {Folder: ".home", Path: "/x"}, {Folder: "a/.git", Path: "/x"}, {Folder: "a b", Path: "/x"}, {Folder: "a,b", Path: "/x"}, {Folder: "a\nb", Path: "/x"},
+		{Folder: "", Path: "/x"}, {Folder: ".", Path: "/x"}, {Folder: "/", Path: "/x"}, {Folder: "..", Path: "/x"}, {Folder: "../../etc/passwd", Path: "/x"}, {Folder: "a/../../b", Path: "/x"}, {Folder: ".home", Path: "/x"}, {Folder: "a/.git", Path: "/x"}, {Folder: "a b", Path: "/x"}, {Folder: "a,b", Path: "/x"}, {Folder: "a\nb", Path: "/x"},
 		{Folder: "a", Path: ""}, {Folder: "a", Path: "/"}, {Folder: "a", Path: "x"}, {Folder: "a", Path: "/x/../.."}, {Folder: "a", Path: "/proc"}, {Folder: "a", Path: "/x/../proc/sys"}, {Folder: "a", Path: "/dev/shm"}, {Folder: "a", Path: "/sys"}, {Folder: "a", Path: "/x:rw"}, {Folder: "a", Path: "/x,exec"}, {Folder: "a", Path: "/x y"},
 	} {
 		if got, err := clean(m); err == nil {
