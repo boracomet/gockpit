@@ -16,5 +16,6 @@
 	<dt>{{t "Exact version" "Tam sürüm"}}</dt><dd><code title="{{.Digest}}">{{digest .Digest}}</code> · {{when .At}}</dd>
 	<dt>{{t "Size" "Boyut"}}</dt><dd>{{bytes .Size}}</dd>
 	<dt>{{t "Port in the container" "Kapsayıcıdaki port"}}</dt><dd>{{.Inside}}</dd></dl>
+<p class="dim">{{t "Backups and moves take the folders of the site and this exact version. The image itself is fetched again." "Yedekler ve taşıma, sitenin klasörlerini ve bu tam sürümü alır. İmajın kendisi yeniden indirilir."}}</p>
 {{if .Before}}<form method="post" action="{{$b}}/image" data-confirm="{{t "The site goes back to the version it had before. Files in its folders stay as they are now." "Site önceki sürümüne döner. Klasörlerindeki dosyalar şimdiki gibi kalır."}}" data-yes="{{t "Go back" "Geri dön"}}"><input type="hidden" name="back" value="true"><button class="bare">{{t "Go back to the version before" "Önceki sürüme dön"}} ({{digest .Before}})</button></form>{{end}}
 {{else}}<p class="dim">{{t "The image is not here yet." "İmaj henüz burada değil."}}</p>{{end}}</div></section>{{end}}

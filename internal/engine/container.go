@@ -653,7 +653,11 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 			log("▲ " + core.AsError(err).Msg.EN) // it is off, and it comes when somebody switches it on
 			next = had
 		case err != nil && had.Now.ID != "":
-			return err // from a backup, or it ran before: nothing is thrown away
+			// It ran before, or it comes from a backup: nothing is thrown away. What is here goes on.
+			if s.Container.Image == had.Now.Name && had.Before.there(&s) {
+				err = errors.Join(err, images{Now: had.Before, Before: had.Now}.save(s.ID))
+			}
+			return err
 		case err != nil:
 			return undo(err)
 		default:

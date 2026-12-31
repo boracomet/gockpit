@@ -140,3 +140,26 @@ func (p *Panel) withoutImage(ctx context.Context, b *back, s *Site, why error) e
 	b.log("! " + s.Domain + ": " + core.AsError(why).Msg.In(b.u.Locale) + " " + core.T("The site is switched off for now. Switch it on to try again.", "Site şimdilik kapalı. Yeniden denemek için açın.").In(b.u.Locale))
 	return nil
 }
+
+// backImages brings containers back to the version of their image from the backup when only files come back, because that
+// one knows the files. Without it the site goes on with the version it has.
+func (p *Panel) backImages(ctx context.Context, b *back, sites []core.ParcelSite) {
+	for _, old := range sites {
+		id := b.ids[old.ID]
+		if old.Kind != core.KindContainer || id == 0 {
+			continue
+		}
+		s, err := scanSite(p.DB.QueryRowContext(ctx, `SELECT `+siteCols+` WHERE s.id = ?`, id).Scan)
+		if err == nil && s.Kind != core.KindContainer {
+			continue
+		}
+		if err == nil {
+			err = b.call(ctx, "vault.meta", map[string]any{"account": b.t.Account, "images": map[string]int64{itoa(old.ID): id}})
+		}
+		if err == nil {
+			s.Suspended, s.Over = b.t.Suspended || b.t.Over, b.t.Over && !b.t.Suspended
+			err = p.sendSite(ctx, s.Server, &s.Site, b.log)
+		}
+		b.step(ctx, old.Domain, err)
+	}
+}

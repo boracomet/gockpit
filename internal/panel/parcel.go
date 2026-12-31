@@ -449,6 +449,9 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 			}
 		}
 	}
+	if k.Content && !k.Settings {
+		p.backImages(ctx, b, sites)
+	}
 	p.backFiles(ctx, b, sites)
 	for _, d := range dbs {
 		b.log("› " + d.Name)

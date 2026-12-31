@@ -472,6 +472,7 @@ type metaArgs struct {
 	Account string
 	Shadow  bool             // the password for SSH and SFTP
 	Sites   map[string]int64 // the number of a site in the backup and here
+	Images  map[string]int64 // sites of which only the version of the image comes back, because their settings stay
 	Mail    []string         // domains
 	Zones   []string
 }
@@ -502,6 +503,17 @@ func restoreMeta(ctx context.Context, in metaArgs) error {
 			}
 		}
 	}
+	for old, id := range in.Images {
+		if s, err := siteByID(id); err != nil || s.Account != in.Account {
+			return core.ErrDenied
+		}
+		if n, err := strconv.ParseInt(old, 10, 64); err != nil || n < 1 {
+			return core.ErrNotFound
+		}
+		if err := restoreImage(root, old, id, true); err != nil {
+			return err
+		}
+	}
 	for old, id := range in.Sites {
 		if n, err := strconv.ParseInt(old, 10, 64); err != nil || n < 1 || id < 1 {
 			return core.ErrNotFound
@@ -509,7 +521,7 @@ func restoreMeta(ctx context.Context, in metaArgs) error {
 		if s, err := siteByID(id); err == nil && s.Account != in.Account {
 			return core.ErrDenied
 		}
-		if err := restoreImage(root, old, id); err != nil {
+		if err := restoreImage(root, old, id, false); err != nil {
 			return err
 		}
 		key, err1 := root.ReadFile("sites/" + old + "/key.pem")

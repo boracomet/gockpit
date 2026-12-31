@@ -120,11 +120,11 @@ ok "the neighbour notices nothing" "version 1" page komsu.lab.test
 g plans set Kutu --ram 1G --procs 300 --cpu 200 >/dev/null; g sites restart $K >/dev/null; late "again" "version 2" page $K
 
 part backups
-ok backup Done. g backup kutu; ok "a backup of one site" Done. g backup $K
+ok "a backup of one site" Done. g backup $K; sleep 1; ok "of the account" Done. g backup kutu
 rm -f "${H:?}/${K:?}/data/yetmis" "${H:?}/${K:?}/data/a"; g sites update $K --back >/dev/null; late "another version" "version 1" page $K
 ok "restore of the site" Done. g restore $K latest --yes; late "the version of then" "version 2" page $K; ok "its files" kalir ask $K '/read?p=/data/a'
 ok "also those of other users in it" $((F + 69)) stat -c %u $H/$K/data/yetmis; ok "with what stands in them" yetmis cat $H/$K/data/yetmis; ok "the program in it can read them" yetmis ask $K '/read?p=/data/yetmis'
-rm -f "${H:?}/${K:?}/data/yetmis"; ok "one file of another user" Done. g restore kutu latest --yes --path sites/$K/data/yetmis; ok "it is his again" "$((F + 69)) kutu" eval "stat -c %u $H/$K/data/yetmis; stat -c %U $H/$K/data/a"
+rm -f "${H:?}/${K:?}/data/yetmis"; ok "one file of another user" Done. g restore kutu latest --yes --path sites/$K/data/yetmis; ok "it is his again" "$((F + 69)) kutu" eval "echo \$(stat -c %u $H/$K/data/yetmis; stat -c %U $H/$K/data/a)"
 ok "the account goes" "" g accounts remove $U --yes; ok "all of it" 0 eval "ls -d /home/kutu 2>/dev/null | wc -l"
 ok "and comes back whole" Done. g restore kutu latest --yes; N=$(number $K); I=$G/gockpit-kutu.slice/gockpit-site-$N.service; F=$(awk -F: '$1=="kutu" && $2>=1879048192{print $2}' /etc/subuid)
 late "its container runs" "version 2" page $K; ok "a file of the customer" kalir ask $K '/read?p=/data/a'; ok "a file of another user, by its number here" $((F + 69)) stat -c %u $H/$K/data/yetmis; ok "and in the other site" $((F + 999)) stat -c %u $H/b.lab.test/veri/a

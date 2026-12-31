@@ -69,8 +69,8 @@ func packCrates(ctx context.Context, dir string, p *core.Parcel) error {
 }
 
 // restoreImage says which version of its image a site shall run, before the site is told about its settings. The image
-// itself is fetched then.
-func restoreImage(root *os.Root, old string, id int64) error {
+// itself is fetched then. alone is for a site whose settings stay: another image may stand in them by now.
+func restoreImage(root *os.Root, old string, id int64, alone bool) error {
 	raw, err := root.ReadFile("sites/" + old + "/images.json")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -86,7 +86,7 @@ func restoreImage(root *os.Root, old string, id int64) error {
 		return nil //nolint:nilerr // it never had one
 	}
 	now := imagesOf(id)
-	if now.Now.ID == then.Now.ID {
+	if now.Now.ID == then.Now.ID || alone && now.Now.Name != then.Now.Name {
 		return nil
 	}
 	if now.Now.ID == "" {
