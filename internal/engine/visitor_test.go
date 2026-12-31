@@ -66,6 +66,33 @@ func TestTargetsInNginx(t *testing.T) {
 	}
 }
 
+func TestTargetsInLiteSpeed(t *testing.T) {
+	site := core.Site{ID: 7, Account: "ali", Domain: "a.example", Dir: "a.example", Kind: core.KindProxy, Proxy: "http://203.0.113.1:3000", Targets: []string{"http://203.0.113.2:3000 3", "http://203.0.113.3:3000 0"}}
+	if err := site.Clean(); err != nil {
+		t.Fatal(err)
+	}
+	d := lsData{S: &site, Alone: true, X: extrasOf(&site), Back: "203.0.113.1:3000", Backs: backsOf(&site)}
+	for name, made := range map[string]func() (string, error){"open": func() (string, error) { return render(lsSite, d) }, "paid": func() (string, error) { return lsXMLSite(d), nil }} {
+		text, err := made()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The page has to ask for the same kind as the program is, or the free one refuses everything.
+		for _, want := range []string{"loadbalancer", "proxy::app7t1, proxy::app7t2", "203.0.113.2:3000", "300"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: %q is missing in\n%s", name, want, text)
+			}
+		}
+		if strings.Contains(text, "proxy::app7t3") {
+			t.Errorf("%s: a target that rests is used\n%s", name, text)
+		}
+	}
+	d.Backs = nil
+	if text, err := render(lsSite, d); err != nil || strings.Contains(text, "loadbalancer") || !strings.Contains(text, "handler app7") {
+		t.Errorf("a plain proxy changed: %v\n%s", err, text)
+	}
+}
+
 func TestTunnelNames(t *testing.T) {
 	for _, bad := range []string{"", "short", strings.Repeat("a", 40) + "\nExecStart=/bin/sh", strings.Repeat("a", 40) + " x", "'" + strings.Repeat("a", 40)} {
 		if reTunnelToken.MatchString(bad) {
