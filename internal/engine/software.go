@@ -70,6 +70,7 @@ var packets = []packet{
 	{"dns", "dns", "DNS", core.T("Lets this server answer for your domains itself (BIND).", "Bu sunucunun alan adlarınız için kendisinin yanıt vermesini sağlar (BIND)."), []string{"bind9", "bind9-dnsutils"}, "/usr/sbin/named", (*Engine).afterDNS},
 	{"ftp", "access", "FTP", core.T("For old programs that cannot do SFTP. Encrypted when the program can.", "SFTP bilmeyen eski programlar için. Program destekliyorsa şifreli çalışır."), []string{"pure-ftpd"}, "/usr/sbin/pure-ftpd", (*Engine).afterFTP},
 	{"cloudflared", "access", "Cloudflare Tunnel", core.T("Gives sites a test address, and leads visitors to a server without open ports.", "Sitelere test adresi verir, açık portu olmayan sunucuya ziyaretçi getirir."), []string{"cloudflared"}, cloudflared, (*Engine).afterCloudflared},
+	{"clamav", "other", "ClamAV", core.T("Looks for viruses in the files of the websites. Needs about 1.3 GB of free memory while it runs, and nothing in between.", "Web sitelerinin dosyalarında virüs arar. Çalışırken yaklaşık 1,3 GB boş bellek ister, arada hiçbir şey."), []string{"clamav", "clamav-freshclam"}, clamscan, afterClamAV},
 	{"golang", "other", "Go", core.T("To build and run Go programs.", "Go programlarını derlemek ve çalıştırmak için."), []string{"golang-go"}, "/usr/bin/go", nil},
 	{"ruby", "other", "Ruby", core.T("For Ruby on Rails and other Ruby programs.", "Ruby on Rails ve diğer Ruby programları için."), []string{"ruby-full", "bundler", "build-essential", "libyaml-dev"}, "/usr/bin/ruby", nil},
 	{"java", "other", "Java", core.T("For Java programs such as Spring Boot.", "Spring Boot gibi Java programları için."), []string{"default-jre-headless"}, "/usr/bin/java", nil},
@@ -227,7 +228,9 @@ func baseFiles(ctx context.Context) error {
 			return err
 		}
 	}
-	if to, err := os.Readlink("/etc/nginx/sites-enabled/default"); err == nil && strings.HasSuffix(to, "sites-available/default") {
+	// It answers for all names nobody has, and so does the panel. A site somebody wrote into it stays when both can stand beside each other.
+	text, _ := oldText("/etc/nginx/sites-available/default")
+	if to, err := os.Readlink("/etc/nginx/sites-enabled/default"); err == nil && strings.HasSuffix(to, "sites-available/default") && (strings.Contains(text, "default_server") || !core.OldNamed(text)) {
 		if err := drop("/etc/nginx/sites-enabled/default"); err != nil {
 			return err
 		}
@@ -238,11 +241,11 @@ func baseFiles(ctx context.Context) error {
 	if err := writePages(); err != nil {
 		return err
 	}
-	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
+	conf, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
 	if err != nil {
 		return err
 	}
-	if _, err := write("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644); err != nil {
+	if _, err := write("/etc/nginx/conf.d/"+brand.Bin+".conf", conf, 0o644); err != nil {
 		return err
 	}
 	if _, err := write("/etc/logrotate.d/"+brand.Bin, brand.Log+"/*/*.log {\n\tdaily\n\trotate 30\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcopytruncate\n\tsu root root\n}\n", 0o644); err != nil {

@@ -32,10 +32,19 @@ type ParcelOwner struct {
 
 type ParcelSite struct {
 	Site
-	Hook   string `json:"hook,omitempty"`
-	Commit string `json:"commit,omitempty"`
-	Backup bool   `json:"backup"`
-	Files  bool   `json:"files"` // false: its owner leaves it out of the backups, only the settings are here
+	Hook   string   `json:"hook,omitempty"`
+	Commit string   `json:"commit,omitempty"`
+	Backup bool     `json:"backup"`
+	Files  bool     `json:"files"` // false: its owner leaves it out of the backups, only the settings are here
+	Watch  *Watched `json:"watch,omitempty"`
+}
+
+// Watched is how the panel looks whether a site is up.
+type Watched struct {
+	Every int    `json:"every"`
+	Path  string `json:"path"`
+	Word  string `json:"word,omitempty"`
+	Slow  int    `json:"slow"`
 }
 
 type ParcelDB struct {

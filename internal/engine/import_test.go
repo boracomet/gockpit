@@ -66,7 +66,7 @@ func stageWith(t *testing.T, files map[string]string) string {
 	return word
 }
 
-func lookAt(t *testing.T, domain string, files map[string]string) (string, Found) {
+func unpackAndLook(t *testing.T, domain string, files map[string]string) (string, Found) {
 	t.Helper()
 	word := stageWith(t, files)
 	out, err := lookImport(t.Context(), word, domain, func(string) {})
@@ -219,7 +219,7 @@ func TestCPanel(t *testing.T) {
 	}
 	const wp = "<?php\r\ndefine( 'DB_NAME', 'eski_wp' );\r\ndefine('DB_USER', 'eski_u');\ndefine('DB_PASSWORD', 'gizli\\'pw');\n$dir = '/home/eski/public_html/wp-content'; $x = '/home/eski/public_html2';\n$other = 'eski_wp_backup';\n"
 	top := "cpmove-eski/"
-	word, f := lookAt(t, "", map[string]string{"archive": packed(t, []entry{
+	word, f := unpackAndLook(t, "", map[string]string{"archive": packed(t, []entry{
 		{name: top + "version", body: "pkgacct version: 10\n"},
 		{name: top + "cp/eski", body: "CONTACTEMAIL=ali@posta.example\nDNS=kahve.example\nIP=192.0.2.7\nPLAN=gold\n"},
 		{name: top + "homedir_paths", body: "/home/eski\n"},
@@ -391,7 +391,7 @@ func TestCyberPanel(t *testing.T) {
 <Aliases><alias>kahve2.example</alias></Aliases>
 <dnsrecords><dnsrecord><type>SOA</type><name>kahve.example</name><content>x</content></dnsrecord><dnsrecord><type>A</type><name>kahve.example</name><content>192.0.2.9</content><priority>0</priority></dnsrecord><dnsrecord><type>MX</type><name>kahve.example</name><content>mail.kahve.example</content><priority>10</priority></dnsrecord><dnsrecord><type>TXT</type><name>_dmarc.kahve.example</name><content>"v=DMARC1; p=none"</content></dnsrecord></dnsrecords>
 <emails><emailAccount><email>info@kahve.example</email><password>{CRYPT}$2b$12$abc</password></emailAccount><emailAccount><email>../../../etc@kahve.example</email><password>x</password></emailAccount></emails></metaFile>`
-	word, f := lookAt(t, "", map[string]string{"archive": packed(t, []entry{
+	word, f := unpackAndLook(t, "", map[string]string{"archive": packed(t, []entry{
 		{name: "meta.xml", body: meta},
 		{name: "public_html/public_html/index.php", body: "<?php"},
 		{name: "public_html/cay.example/index.html", body: "çay"},
@@ -423,7 +423,7 @@ func TestPlesk(t *testing.T) {
 <mailsystem><mailusers><mailuser name="info"><properties><password type="sym">$AES-128-CBC$x</password></properties><preferences><mailbox enabled="true" type="mdir"><content><cid type="mailbox"><content-file size="1">backup_mail_info_2601010000.tgz</content-file></cid></content></mailbox><alias>bilgi</alias></preferences></mailuser><mailuser name="satis"><preferences><mailbox enabled="false"/><forwarding enabled="true">ali@posta.example</forwarding></preferences></mailuser></mailusers></mailsystem>
 <databases><database name="wp_1" type="mysql"><content><cid type="sqldump"><content-file>backup_wp_1_2601010000.tgz</content-file></cid></content><dbuser name="wp_u"><password type="sym">x</password></dbuser></database><database name="ms" type="mssql"/></databases>
 <phosting www-root="httpdocs"><content><cid type="user-data"><content-file>backup_user-data_2601010000.tgz</content-file></cid></content><limits-and-permissions><scripting php="true" php_handler_id="plesk-php83-fpm"/></limits-and-permissions><sites><site name="cay.example"><phosting www-root="cay.example"/></site></sites></phosting></domain></domains></client></migration-dump>`
-	word, f := lookAt(t, "", map[string]string{"archive": packed(t, []entry{
+	word, f := unpackAndLook(t, "", map[string]string{"archive": packed(t, []entry{
 		{name: "backup_info_2601010000.xml", body: info},
 		{name: "domains/kahve.example/backup_user-data_2601010000.tgz", body: packed(t, []entry{
 			{name: "httpdocs/wp-config.php", body: "<?php define('DB_NAME','wp_1'); \ndefine('DB_USER','wp_u');\ndefine('DB_PASSWORD','abc123');"},
@@ -458,7 +458,7 @@ func TestPlainFiles(t *testing.T) {
 	const conf = "<?php\n$db_name = 'dukkan';\n$db_user = 'dukkan_u';\n$db_pass = 'x1';\n"
 	check := func(name string, files map[string]string, want map[string]string, public string, dbs int) {
 		t.Run(name, func(t *testing.T) {
-			word, f := lookAt(t, "Dükkan.example", files)
+			word, f := unpackAndLook(t, "Dükkan.example", files)
 			got := tree(t, word)
 			for at, s := range want {
 				if got["home/sites/xn--dkkan-kva.example/"+at] != s {
@@ -489,7 +489,7 @@ func TestPlainFiles(t *testing.T) {
 		t.Errorf("no domain: %v", err)
 	}
 	// Programs written by hand keep what they need for the database in any file.
-	word, f := lookAt(t, "el.example", map[string]string{"archive": packed(t, []entry{{name: "index.php", body: "<?php include 'baglan.php';"}, {name: "inc/baglan.php", body: "<?php\n$db = new mysqli('localhost', 'el_u', 'par\"ola', 'el_db');\n$user = 'el_db';\n"}, {name: "d.sql", body: "SELECT 1;\n"}})})
+	word, f := unpackAndLook(t, "el.example", map[string]string{"archive": packed(t, []entry{{name: "index.php", body: "<?php include 'baglan.php';"}, {name: "inc/baglan.php", body: "<?php\n$db = new mysqli('localhost', 'el_u', 'par\"ola', 'el_db');\n$user = 'el_db';\n"}, {name: "d.sql", body: "SELECT 1;\n"}})})
 	if d := f.Parcel.Databases; len(d) != 1 || d[0].Name != "el_db" || d[0].User != "el_u" || d[0].Site != 1 || len(f.Notes) != 0 {
 		t.Errorf("%+v %v", d, english(f.Notes))
 	}
@@ -499,7 +499,7 @@ func TestPlainFiles(t *testing.T) {
 		t.Error(s)
 	}
 	// A database may come later.
-	word, _ = lookAt(t, "dukkan.example", map[string]string{"archive": packed(t, []entry{{name: "index.php", body: "i"}, {name: "config.php", body: conf}})})
+	word, _ = unpackAndLook(t, "dukkan.example", map[string]string{"archive": packed(t, []entry{{name: "index.php", body: "i"}, {name: "config.php", body: conf}})})
 	for n := range 2 {
 		if err := os.WriteFile(stageDir+"/"+word+"/dump", []byte("USE `dukkan`;\nSELECT 1;\n"), 0o600); err != nil {
 			t.Fatal(err)

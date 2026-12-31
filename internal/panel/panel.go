@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/auth"
@@ -39,8 +40,16 @@ type Panel struct {
 	life    context.Context
 	post    chan struct{} // a letter waits
 	away    map[int64]int // answers a server did not give
-	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
+	hosts   map[int64]known
+	looking sync.Mutex // a round of looks at the sites
+	tending sync.Mutex // a round of the slow work
+	passing sync.Mutex // a round of messages
+	asking  sync.Mutex // a round of questions to the watchdogs
+	clouds  sync.Map   // the domains somebody has at Cloudflare, for a few minutes
+	vpn     atomic.Pointer[core.VPN]
+	came    atomic.Int64  // when an administrator last came through the VPN
 	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
+	reading sync.Mutex    // one archive of another server at a time
 	saving  [2]sync.Mutex // a round of backups runs: to the administrators' places, and to those of others
 	gates   sync.Map      // one for every account
 	byHand  sync.Map      // accounts somebody backs up right now
@@ -71,6 +80,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err == nil {
 		_, err = db.ExecContext(ctx, `UPDATE imports SET error = ?, state = CASE found WHEN '' THEN 'new' ELSE 'ready' END WHERE state IN ('looking', 'importing')`, string(b))
 	}
+	p.recallVPN(ctx)
 	return p, err
 }
 

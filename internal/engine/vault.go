@@ -177,7 +177,7 @@ func saveAccount(ctx context.Context, in saveArgs, log func(string)) (any, error
 			see = append(see, vmail+"/"+m.Domain+":/mail/"+m.Domain)
 		}
 	}
-	args := []string{"backup", "--host", a, "--exclude", "/home/.cache", "--exclude", "/home/.npm", "--exclude", "/home/sites/*/.home/.cache", "--exclude", "/home/sites/*/.home/.npm"}
+	args := []string{"backup", "--host", a, "--exclude", "/home/.cache", "--exclude", "/home/.npm", "--exclude", "/home/" + locked, "--exclude", "/home/sites/*/.home/.cache", "--exclude", "/home/sites/*/.home/.npm"}
 	for _, t := range in.Tags {
 		args = append(args, "--tag", t)
 	}

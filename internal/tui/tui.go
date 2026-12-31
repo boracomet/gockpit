@@ -32,6 +32,7 @@ type action struct {
 	ask    core.Text // a question before something that cannot be undone
 	fields []field
 	do     func(ctx context.Context, v map[string]string) (api.Done, error)
+	told   bool // what comes back is only to read, nothing to keep
 }
 
 // A field is one line of a form. With options it is a choice.
@@ -100,6 +101,7 @@ type model struct {
 	bad      bool
 	show     []string
 	showOpen bool
+	told     bool
 	round    int
 }
 
@@ -234,11 +236,14 @@ func (m *model) finished(a acted) tea.Cmd {
 		}
 		return nil
 	}
+	m.told = m.form != nil && m.form.told
 	m.form, m.menu, m.message, m.bad = nil, nil, a.done.Message, false
 	if len(a.done.Show) > 0 {
 		m.show = nil
 		for _, s := range a.done.Show {
-			m.show = append(m.show, s.Name, s.Value)
+			if s.Image == "" { // a terminal shows the text it stands for
+				m.show = append(m.show, s.Name, s.Value+s.Link)
+			}
 		}
 		m.showOpen = true
 	}
@@ -501,7 +506,7 @@ func (m *model) draw() string {
 	var body []string
 	switch {
 	case m.showOpen:
-		body = m.secrets(warm, dim)
+		body = m.secrets(w, warm, dim)
 	case m.sure:
 		body = append(body, "", warm.Render(m.form.title.In(m.c.Locale)), "")
 		body = append(body, strings.Split(ansi.Wordwrap(m.form.ask.In(m.c.Locale), w, ""), "\n")...)
@@ -581,10 +586,19 @@ func (m *model) keys() string {
 	return s + m.t("   q quit", "   q çık")
 }
 
-func (m *model) secrets(bold, dim lipgloss.Style) []string {
+func (m *model) secrets(w int, bold, dim lipgloss.Style) []string {
 	out := []string{"", bold.Render(m.t("Copy this now", "Bunları şimdi kopyalayın")), ""}
+	if m.told {
+		out = out[:1]
+	}
 	for i := 0; i+1 < len(m.show); i += 2 {
-		out = append(out, dim.Render(m.show[i]))
+		for l := range strings.SplitSeq(ansi.Wordwrap(m.show[i], max(30, w), ""), "\n") {
+			out = append(out, dim.Render(l))
+		}
+		if m.told {
+			out = append(out, strings.Split(ansi.Wordwrap("  "+m.show[i+1], w, ""), "\n")...)
+			continue
+		}
 		out = append(out, strings.Split(m.show[i+1], "\n")...)
 		out = append(out, "")
 	}

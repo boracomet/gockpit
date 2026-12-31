@@ -62,7 +62,12 @@ func (p *Panel) parcel(ctx context.Context, t *User, site int64, planned bool) (
 		}
 		files := s.Backup || !planned
 		left[s.ID] = !files
-		out.Sites = append(out.Sites, core.ParcelSite{Site: s.Site, Hook: s.hook, Commit: s.Commit, Backup: s.Backup, Files: files})
+		x := core.ParcelSite{Site: s.Site, Hook: s.hook, Commit: s.Commit, Backup: s.Backup, Files: files}
+		var w core.Watched
+		if p.DB.QueryRowContext(ctx, `SELECT every, path, word, slow FROM watches WHERE site = ?`, s.ID).Scan(&w.Every, &w.Path, &w.Word, &w.Slow) == nil {
+			x.Watch = &w
+		}
+		out.Sites = append(out.Sites, x)
 	}
 	if site != 0 && len(out.Sites) == 0 {
 		return nil, core.ErrNotFound
@@ -430,6 +435,15 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 		b.step(ctx, "FTP", p.backFTP(ctx, b))
 	}
 	p.backCloud(ctx, b, sites)
+	if k.Settings {
+		for _, s := range sites {
+			if id := b.ids[s.ID]; id != 0 && s.Watch != nil {
+				b.step(ctx, s.Domain, p.SetWatch(ctx, b.u, id, func(w *Watch) {
+					w.Every, w.Path, w.Word, w.Slow = s.Watch.Every, s.Watch.Path, s.Watch.Word, s.Watch.Slow
+				}))
+			}
+		}
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

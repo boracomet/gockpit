@@ -368,6 +368,10 @@ func (x *mover) run(ctx context.Context) (started bool, err error) {
 	// From here on the account lives on the new server. What fails now does not undo the move and is tried again.
 	bad := errors.Join(x.catchUp(ctx), p.leave(ctx, &x.m))
 	x.log("✓ " + core.Tf("The sites were away for %s.", "Siteler %s kapalı kaldı.", time.Since(began).Round(time.Second).String()).In(x.t.Locale))
+	var scan engine.Scan
+	if x.from.Call(ctx, "scan.get", engine.Named{Name: x.t.Account}, &scan, nil) == nil && len(scan.Locked) > 0 {
+		x.log("! " + core.Tf("Files that the virus scan locked up stay on the old server: %d.", "Virüs taramasının kilitlediği dosyalar eski sunucuda kalıyor: %d.", len(scan.Locked)).In(x.t.Locale))
+	}
 	if bad = errors.Join(bad, p.settle(ctx, &x.m), x.tidy(ctx, disks, kept > 0)); bad != nil {
 		slog.Error("after a move", "account", x.t.Account, "err", bad)
 		x.log("! " + core.AsError(bad).Msg.In(x.t.Locale))

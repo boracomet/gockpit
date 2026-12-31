@@ -57,6 +57,7 @@ ok trigger-there "$((yes + 1))" g databases query ali_eski "select count(*) from
 bad old-session A pgrep -u ali; ok same-files same sh -c "[ \"\$(docker exec $one md5sum < /dev/null /home/ali/sites/evim.test/open.txt)\" = \"\$(docker exec $two md5sum < /dev/null /home/ali/sites/evim.test/open.txt)\" ] && echo same"
 ok pg-there armut g databases query ali_peski "select * from t"; [ "$(cert $IP2)" = "$C" ] && echo "ok   same-certificate" || no "another certificate"
 ok login "auth succeeded" B doveadm auth test info@evim.test Kutu-Parola-2026x; [ "$(mails "$two" once)" = 1 ] && echo "ok   mail-there" || no "$(mails "$two" once) mails instead of 1"
+for s in panel.lab iki; do g doctor --server $s | grep -A2 "^▲" && no "the doctor finds something on $s"; done; g watch now evim.test > /dev/null; ok watched online g watch evim.test
 for s in $IP1 $IP2; do ok "dns at $s" $IP2 A dig +short @$s evim.test A; [ "$(A dig +short @$s TXT panel._domainkey.evim.test)" = "$K" ] || no "another key signs mail at $s"; done
 ok cron-there "php -v" B sh -c 'cat /etc/gockpit/state/cron/*'; bad cron-gone A sh -c 'cat /etc/gockpit/state/cron/* | grep "php -v"'; late ftp-there evim.test A curl -sk --ssl-reqd -u ali-dosya:Dosya-Parola-2026x "ftp://$IP2/"
 A sh -c "printf 'Subject: late\n\nmerhaba\n' | gockpit sendmail -f info@lab.test info@evim.test"

@@ -97,6 +97,7 @@ func TestRestoreTellsCloudflare(t *testing.T) {
 	if x.end(m.Task, err).State != "done" {
 		t.Fatal("no site")
 	}
+	do(t, p.SetWatch(t.Context(), &defne, m.ID, func(w *panel.Watch) { w.Every, w.Path, w.Word = 5, "/ana", "Merhaba" }))
 	v, err := p.VaultFor(t.Context(), &defne, defne.ID)
 	do(t, err)
 	before, err := p.Snaps(t.Context(), &defne, &v, 0)
@@ -126,5 +127,8 @@ func TestRestoreTellsCloudflare(t *testing.T) {
 	// The copy is from before the traffic was used up. The site waits for the next month all the same.
 	if s := lastSites(x.Engine)["geri.kahve.example"]; !s.Suspended || !s.Over {
 		t.Errorf("a backup opened the site: %+v", s)
+	}
+	if w, err := p.Watch(t.Context(), &defne, m.ID); err != nil || w.Every != 5 || w.Path != "/ana" || w.Word != "Merhaba" {
+		t.Errorf("how it was watched is lost: %+v %v", w, err)
 	}
 }

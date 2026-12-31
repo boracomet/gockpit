@@ -300,10 +300,10 @@ type placesPage struct {
 	Panel  *panel.PanelBackup `json:"panel"`
 }
 
-func (c *cmd) places() (out placesPage, err error) { return out, c.Get(c, "/backups/places", &out) }
+func (c *cmd) depots() (out placesPage, err error) { return out, c.Get(c, "/backups/places", &out) }
 
 func backupPlaces(c *cmd) error {
-	all, err := c.places()
+	all, err := c.depots()
 	if err != nil {
 		return err
 	}
@@ -342,7 +342,7 @@ func backupPlaces(c *cmd) error {
 
 // placeOf finds one of the own places by its name or number.
 func (c *cmd) placeOf(name string) (p panel.Depot, all placesPage, err error) {
-	if all, err = c.places(); err != nil {
+	if all, err = c.depots(); err != nil {
 		return p, all, err
 	}
 	for _, p := range all.Places {
@@ -418,7 +418,7 @@ func backupPlaceAdd(c *cmd) error {
 	if err != nil {
 		return err
 	}
-	all, err := c.places()
+	all, err := c.depots()
 	if err != nil {
 		return err
 	}

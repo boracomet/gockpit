@@ -369,7 +369,7 @@ func (i *importer) sites(h moved, all []foundSite) (string, error) {
 		d, err := core.Domain("domain", s.domain)
 		if err != nil || used[d] {
 			if err != nil {
-				i.note("The website %q has a name that cannot be used.", "%q sitesinin adı kullanılamıyor.", clip(s.domain))
+				i.note("The website %q has a name that cannot be used.", "%q sitesinin adı kullanılamıyor.", brief(s.domain))
 			}
 			continue
 		}
@@ -533,7 +533,7 @@ func pems(s string) (cert, key string) {
 	}
 }
 
-func clip(s string) string {
+func brief(s string) string {
 	if r := []rune(s); len(r) > 60 {
 		return string(r[:60]) + "…"
 	}
@@ -542,9 +542,9 @@ func clip(s string) string {
 
 func few(names []string) string {
 	if len(names) > 6 {
-		return clip(strings.Join(names[:6], ", ")) + " …"
+		return brief(strings.Join(names[:6], ", ")) + " …"
 	}
-	return clip(strings.Join(names, ", "))
+	return brief(strings.Join(names, ", "))
 }
 
 // Databases
@@ -583,7 +583,7 @@ func (i *importer) databases(all []foundDB) error {
 	}
 	for _, d := range all {
 		if !reOldDB.MatchString(d.name) {
-			i.note("The database %q has a name that cannot be used.", "%q veritabanının adı kullanılamıyor.", clip(d.name))
+			i.note("The database %q has a name that cannot be used.", "%q veritabanının adı kullanılamıyor.", brief(d.name))
 			continue
 		}
 		n := len(i.st.Found.Parcel.Databases)
@@ -853,7 +853,7 @@ var reCrypt = regexp.MustCompile(`^\$6\$(rounds=[0-9]{4,6}\$)?[./A-Za-z0-9]{1,16
 func (i *importer) mailbox(m *core.ParcelMail, local, hash string, quota int) string {
 	local = strings.ToLower(local)
 	if core.MailLocal(local) != nil || len(m.Boxes) >= 5000 || slices.ContainsFunc(m.Boxes, func(b core.Mailbox) bool { return b.Address == local+"@"+m.Domain }) {
-		i.note("The mailbox %q has a name that cannot be used.", "%q posta kutusunun adı kullanılamıyor.", clip(local+"@"+m.Domain))
+		i.note("The mailbox %q has a name that cannot be used.", "%q posta kutusunun adı kullanılamıyor.", brief(local+"@"+m.Domain))
 		return ""
 	}
 	a := local + "@" + m.Domain
@@ -894,7 +894,7 @@ func (i *importer) forward(m *core.ParcelMail, from string, to []string) {
 		if a, err := core.Email("to", t); err == nil {
 			good = append(good, a)
 		} else {
-			i.note("Mail to %s went to %q. The panel cannot do that.", "%s adresine gelen postalar %q hedefine gidiyordu. Panel bunu yapamıyor.", from, clip(t))
+			i.note("Mail to %s went to %q. The panel cannot do that.", "%s adresine gelen postalar %q hedefine gidiyordu. Panel bunu yapamıyor.", from, brief(t))
 		}
 	}
 	local, ok := strings.CutSuffix(from, "@"+m.Domain)
@@ -943,7 +943,7 @@ func (i *importer) cron(text string) {
 		rest = strings.ReplaceAll(rest, `\%`, "%") // only cron itself wants it written like this
 		rest, err := core.Line("command", rePHPBin.ReplaceAllString(rest, "${1}php$3"), 4000)
 		if _, e := core.ParseCron(when); e != nil || err != nil || rest == "" || n >= 500 {
-			i.note("The scheduled job %q cannot come along.", "%q zamanlanmış işi gelemiyor.", clip(l))
+			i.note("The scheduled job %q cannot come along.", "%q zamanlanmış işi gelemiyor.", brief(l))
 			continue
 		}
 		site := i.st.Found.Parcel.Sites[0].ID
@@ -1091,7 +1091,7 @@ func (i *importer) record(z *core.Zone, name, kind string, ttl int, v []string, 
 		}
 	}
 	if _, err := recordLine(r); err != nil || len(z.Records) >= 5000 {
-		i.note("The DNS record %s %s of %s cannot come along.", "%[3]s alan adının %[1]s %[2]s DNS kaydı gelemiyor.", clip(name), clip(kind), z.Name)
+		i.note("The DNS record %s %s of %s cannot come along.", "%[3]s alan adının %[1]s %[2]s DNS kaydı gelemiyor.", brief(name), brief(kind), z.Name)
 		return
 	}
 	z.Records = append(z.Records, r)

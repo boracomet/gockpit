@@ -348,7 +348,7 @@ func (i *importer) ftp(name, hash, dir string) {
 	short, _, _ := strings.Cut(name, "@")
 	short = strings.Trim(reNotFTP.ReplaceAllString(strings.ToLower(short), "-"), "-")
 	if !ok || short == "" || !reCrypt.MatchString(hash) || len(i.st.Found.Parcel.FTP) >= 500 {
-		i.note("The FTP access %q cannot come along. Make a new one under Files.", "%q FTP erişimi gelemiyor. Dosyalar bölümünden yenisini oluşturun.", clip(name))
+		i.note("The FTP access %q cannot come along. Make a new one under Files.", "%q FTP erişimi gelemiyor. Dosyalar bölümünden yenisini oluşturun.", brief(name))
 		return
 	}
 	i.st.Found.Parcel.FTP = append(i.st.Found.Parcel.FTP, core.FTPUser{Name: short[:min(len(short), 20)], Hash: hash, Path: at})
@@ -433,7 +433,7 @@ func (i *importer) cyberPanel() error {
 	for _, e := range x.all("emailAccount") {
 		local, d, _ := strings.Cut(strings.ToLower(e.get("email")), "@")
 		if d != domain || tame(local) != local || strings.Contains(local, "/") {
-			i.note("The mailbox %q has a name that cannot be used.", "%q posta kutusunun adı kullanılamıyor.", clip(e.get("email")))
+			i.note("The mailbox %q has a name that cannot be used.", "%q posta kutusunun adı kullanılamıyor.", brief(e.get("email")))
 			continue
 		}
 		if a := i.mailbox(&m, local, e.get("password"), 0); a != "" {
@@ -451,7 +451,7 @@ func (i *importer) cyberPanel() error {
 		for _, d := range all.kids {
 			name := d.get("dbName")
 			if !reOldDB.MatchString(name) {
-				i.note("The database %q has a name that cannot be used.", "%q veritabanının adı kullanılamıyor.", clip(name))
+				i.note("The database %q has a name that cannot be used.", "%q veritabanının adı kullanılamıyor.", brief(name))
 				continue
 			}
 			one := foundDB{name: name, logins: map[string]string{}}
@@ -716,7 +716,7 @@ func (i *importer) pleskDomain(tmp, domain string, d *xmlNode, files map[string]
 	for n, u := range d.all("mailuser") {
 		local := strings.ToLower(u.attr["name"])
 		if core.MailLocal(local) != nil {
-			i.note("The mailbox %q has a name that cannot be used.", "%q posta kutusunun adı kullanılamıyor.", clip(local+"@"+domain))
+			i.note("The mailbox %q has a name that cannot be used.", "%q posta kutusunun adı kullanılamıyor.", brief(local+"@"+domain))
 			continue
 		}
 		if x := first(u.all("mailbox")); x == nil || x.attr["enabled"] != "false" {
@@ -764,7 +764,7 @@ func (i *importer) pleskDomain(tmp, domain string, d *xmlNode, files map[string]
 	for n, x := range d.all("database") {
 		name := x.attr["name"]
 		if t := x.attr["type"]; t != "" && t != "mysql" && t != "mariadb" {
-			i.note("The database %s (%s) cannot come along. Export it as SQL and load it under Databases.", "%s veritabanı (%s) gelemiyor. SQL olarak dışa aktarıp Veritabanları bölümünden yükleyin.", clip(name), clip(t))
+			i.note("The database %s (%s) cannot come along. Export it as SQL and load it under Databases.", "%s veritabanı (%s) gelemiyor. SQL olarak dışa aktarıp Veritabanları bölümünden yükleyin.", brief(name), brief(t))
 			continue
 		}
 		file := ""
@@ -772,7 +772,7 @@ func (i *importer) pleskDomain(tmp, domain string, d *xmlNode, files map[string]
 			file = cmp.Or(file, i.sqlIn(p, tmp+"/db"+strconv.Itoa(n)))
 		}
 		if file == "" {
-			i.note("The database %s is not in the archive.", "%s veritabanı arşivde yok.", clip(name))
+			i.note("The database %s is not in the archive.", "%s veritabanı arşivde yok.", brief(name))
 			continue
 		}
 		one := foundDB{name: name, file: file, logins: map[string]string{}}

@@ -225,10 +225,17 @@ func (p *Panel) noteCopy(ctx context.Context, v *Vault, pl *Depot, err error) {
 		Subject: core.Tf("Backups do not reach %s", "Yedekler %s konumuna ulaşmıyor", pl.Title("en")),
 		Lines:   []core.Text{core.Tf("The backup of %s failed three times.", "%s hesabının yedeği üç kez başarısız oldu.", v.Account), msg, core.T("The panel goes on trying.", "Panel denemeye devam ediyor.")},
 		Button:  core.T("Look at the backups", "Yedeklere bak"), Path: "/backups/places"}
-	if pl.Owner == 0 {
-		p.tellAdmins(ctx, l)
-	} else if o, err := p.user(ctx, p.DB, pl.Owner); err == nil {
-		p.tell(ctx, &o, l)
+	r := report{Letter: l, topic: "backup", state: "warn", letter: true}
+	if pl.Owner != 0 {
+		p.about(ctx, pl.Owner, r)
+		return
+	}
+	p.aboutServer(ctx, r)
+	if u, err := p.user(ctx, p.DB, v.User); err == nil && u.Role != Admin { // they cannot do anything about it, but they should know
+		r.Mark, r.Path = "backup:own:"+p.day(), "/backups"
+		r.Subject = core.T("Your backup did not work", "Yedeğiniz alınamadı")
+		r.Lines = []core.Text{core.T("The older backups are still there. The panel goes on trying, and an administrator knows about it.", "Eski yedekler duruyor. Panel denemeye devam ediyor ve yöneticinin haberi var.")}
+		p.give(ctx, &u, true, r)
 	}
 }
 
