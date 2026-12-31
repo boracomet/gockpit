@@ -310,7 +310,13 @@ type job struct {
 	log    func(string)
 	uid    string // somebody else than root
 	most   time.Duration
+	tries  int // give up after so many answers that failed; 0 waits as long as restic does, which is 15 minutes
 }
+
+const (
+	hurry = 2 // somebody sits in front of the page and waits
+	soon  = 3
+)
 
 const cacheDir = "/var/cache/" + brand.Bin + "/restic"
 
@@ -391,7 +397,9 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 		// systemd-run wants to see the program out here too, so it has the same name in both places.
 		program = append([]string{self, "bridge", "room"}, program...)
 		// Whoever owns the place can also make it answer with nonsense, for ever or without an end.
-		extra = []string{"PrivateNetwork=yes", "RestrictAddressFamilies=AF_NETLINK", "MemoryMax=1536M", "MemorySwapMax=0"}
+		most := readerMemory(memInfo()["MemTotal"])
+		extra = []string{"PrivateNetwork=yes", "RestrictAddressFamilies=AF_NETLINK", fmt.Sprintf("MemoryMax=%d", most), "MemorySwapMax=0"}
+		env["GOMEMLIMIT"] = fmt.Sprint(most / 5 * 4)
 	}
 	// Everybody can ask systemd for the variables of a unit, but not read this file.
 	var lines strings.Builder
@@ -415,7 +423,7 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 		run = append(run, "--uid="+j.uid, "--gid="+j.uid, "-p", "AmbientCapabilities=CAP_DAC_READ_SEARCH")
 	}
 	for _, x := range append([]string{who, "EnvironmentFile=" + file, "TemporaryFileSystem=/", "BindReadOnlyPaths=" + strings.Join(see, " "), "BindPaths=" + strings.Join(change, " "),
-		fmt.Sprintf("RuntimeMaxSec=%d", int(j.most.Seconds())), "Nice=10", "CPUWeight=30", "IOWeight=30", "IOSchedulingClass=idle"}, append(slices.Clone(lockedDown), extra...)...) {
+		fmt.Sprintf("RuntimeMaxSec=%d", int(j.most.Seconds())), firstToGo, "Nice=10", "CPUWeight=30", "IOWeight=30", "IOSchedulingClass=idle"}, append(slices.Clone(lockedDown), extra...)...) {
 		if x != "BindPaths=" {
 			run = append(run, "-p", x)
 		}
@@ -423,11 +431,11 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 	begin := time.Now()
 	work, giveUp := context.WithCancel(ctx)
 	defer giveUp()
-	w := watch{log: j.log, stop: giveUp}
+	w := watch{log: j.log, stop: giveUp, tries: j.tries}
 	err = cmd{name: "systemd-run", args: append(append(append(run, program...), "--json"), args...), in: j.in, out: j.out, log: w.line}.run(work)
 	switch {
 	case w.said == "":
-	case w.seen >= 3 && ctx.Err() == nil:
+	case w.over && ctx.Err() == nil:
 		err = &toolError{name: "restic", err: errHopeless, said: w.said}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded): // the time is up; say what it was waiting for
 		err = &toolError{name: "restic", err: ctx.Err(), said: w.said}
@@ -448,31 +456,36 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 }
 
 var (
-	errHopeless = errors.New("the place refuses this key")
+	errHopeless = errors.New("the place does not work")
 	reHopeless  = regexp.MustCompile(`request signature we calculated|SignatureDoesNotMatch|InvalidAccessKeyId|Access Key Id you provided|AuthenticationFailed|invalid_grant|invalid_client|[Ss]pecified bucket does not exist|NoSuchBucket|Access ?Denied|x509: |30[1278] (?:Moved|Found|Temporary|Permanent)`)
 )
 
 // watch reads along. restic tries everything again for a quarter of an hour, also what will never work: a wrong key stays
-// wrong. The third answer of that kind ends it.
+// wrong. The third answer of that kind ends it, and any answer when there are only so many tries.
 type watch struct {
-	log  func(string)
-	stop func()
-	seen int    // how often the answer was one that stays
-	said string // the last answer to a try that failed
+	log   func(string)
+	stop  func()
+	tries int
+	all   int    // how many tries failed
+	seen  int    // how often the answer was one that stays
+	said  string // the last answer to a try that failed
+	over  bool
 }
 
 func (w *watch) line(s string) {
 	if w.log != nil {
 		w.log(s)
 	}
-	if !strings.Contains(s, "retrying after") || w.seen >= 3 {
+	if !strings.Contains(s, "retrying after") || w.over {
 		return
 	}
 	w.said = s
+	w.all++
 	if reHopeless.MatchString(s) {
-		if w.seen++; w.seen == 3 {
-			w.stop()
-		}
+		w.seen++
+	}
+	if w.over = w.seen == 3 || w.all == w.tries; w.over {
+		w.stop()
 	}
 }
 
@@ -530,7 +543,7 @@ func (r Repo) do(ctx context.Context, first bool, j job, args ...string) error {
 		if !first {
 			return core.ErrNotFound.With(err)
 		}
-		if err = r.once(ctx, job{out: io.Discard, most: 10 * time.Minute}, "init"); err == nil {
+		if err = r.once(ctx, job{out: io.Discard, most: 10 * time.Minute, tries: j.tries}, "init"); err == nil {
 			err = r.once(ctx, j, args...)
 		}
 	case resticLocked:
@@ -544,7 +557,7 @@ func (r Repo) do(ctx context.Context, first bool, j job, args ...string) error {
 // knock makes sure that a place answers and has a collection. With a backup itself restic would go on trying for a
 // quarter of an hour before it says so.
 func (r Repo) knock(ctx context.Context) error {
-	return r.do(ctx, true, job{out: io.Discard, most: 3 * time.Minute}, "cat", "config")
+	return r.do(ctx, true, job{out: io.Discard, most: 3 * time.Minute, tries: soon}, "cat", "config")
 }
 
 // explain says in plain words why a place did not do what it should. What the place itself answered is shown only to the
@@ -615,7 +628,7 @@ type Snap struct {
 
 func (r Repo) list(ctx context.Context) ([]Snap, error) {
 	var b bytes.Buffer
-	if err := r.do(ctx, false, job{out: &b, most: 10 * time.Minute}, "snapshots", "--no-lock"); err != nil {
+	if err := r.do(ctx, false, job{out: &b, most: 10 * time.Minute, tries: soon}, "snapshots", "--no-lock"); err != nil {
 		if errors.Is(err, core.ErrNotFound) || core.AsError(err).Code == core.ErrNotFound.Code {
 			return []Snap{}, nil
 		}
@@ -697,7 +710,7 @@ func (r Repo) look(ctx context.Context, snap, at string) (all []Entry, dir bool,
 	at = path.Clean("/" + at)
 	pr, pw := io.Pipe()
 	go func() {
-		pw.CloseWithError(r.do(ctx, false, job{out: pw, most: 10 * time.Minute}, "ls", "--no-lock", snap, at))
+		pw.CloseWithError(r.do(ctx, false, job{out: pw, most: 10 * time.Minute, tries: soon}, "ls", "--no-lock", snap, at))
 	}()
 	defer pr.Close()
 	all = []Entry{}

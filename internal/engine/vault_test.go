@@ -246,4 +246,24 @@ func TestWatch(t *testing.T) {
 	if x := core.AsError(p.explain(&toolError{name: "restic", err: errHopeless, said: w.said})).Msg.EN; x != "The access key or the secret key is wrong." {
 		t.Error(x)
 	}
+	// Whoever waits for a test hears soon that nobody answers.
+	stopped, w = 0, watch{stop: func() { stopped++ }, tries: hurry}
+	w.line("Stat(<config/>) returned error, retrying after 1.09s: Stat: dial tcp: connection refused")
+	if stopped != 0 {
+		t.Error("gave up after the first try")
+	}
+	for range 3 {
+		w.line("Stat(<config/>) returned error, retrying after 1.09s: Stat: dial tcp: connection refused")
+	}
+	if x := core.AsError(p.explain(&toolError{name: "restic", err: errHopeless, said: w.said})).Msg.EN; stopped != 1 || x != "This place does not answer. Check the address." {
+		t.Errorf("stopped %d times: %s", stopped, x)
+	}
+}
+
+func TestReaderMemory(t *testing.T) {
+	for server, want := range map[int64]int64{0: 256, 512: 256, 1024: 341, 2048: 682, 8192: 1536, 65536: 1536} {
+		if got := readerMemory(server<<20) >> 20; got != want {
+			t.Errorf("%d MB on a server with %d MB, not %d", got, server, want)
+		}
+	}
 }

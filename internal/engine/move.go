@@ -199,6 +199,9 @@ func syncFiles(ctx context.Context, s Source, account string) error {
 	if err != nil {
 		return err
 	}
+	if a.Shell {
+		args = append(args, "--exclude", "/"+locked)
+	}
 	for _, d := range posts { // not in the backup, and not too much either
 		args = append(args, "--exclude", strings.TrimPrefix("/home/sites/", from)+d)
 	}

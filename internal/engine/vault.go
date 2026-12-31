@@ -193,7 +193,7 @@ func saveAccount(ctx context.Context, in saveArgs, log func(string)) (any, error
 			see = append(see, vmail+"/"+m.Domain+":/mail/"+m.Domain)
 		}
 	}
-	args := []string{"backup", "--host", a, "--exclude", "/home/.cache", "--exclude", "/home/.npm", "--exclude", "/home/sites/*/.home/.cache", "--exclude", "/home/sites/*/.home/.npm"}
+	args := []string{"backup", "--host", a, "--exclude", "/home/" + locked, "--exclude", "/home/.cache", "--exclude", "/home/.npm", "--exclude", "/home/sites/*/.home/.cache", "--exclude", "/home/sites/*/.home/.npm"}
 	for _, t := range in.Tags {
 		args = append(args, "--tag", t)
 	}
@@ -696,7 +696,7 @@ func (s *Source) beside(ctx context.Context, account string, clean bool) error {
 			return err
 		}
 		for _, x := range now {
-			if x.Name() != "sites" {
+			if x.Name() != "sites" && x.Name() != locked {
 				if err := b.RemoveAll(x.Name()); err != nil {
 					return err
 				}
@@ -704,7 +704,7 @@ func (s *Source) beside(ctx context.Context, account string, clean bool) error {
 		}
 	}
 	for _, x := range all {
-		if x.Name == "sites" || x.Link {
+		if x.Name == "sites" || x.Name == locked || x.Link {
 			continue
 		}
 		line, read := `cat > "$1"`, s.file
@@ -894,9 +894,9 @@ func testPlace(ctx context.Context, r Repo) (any, error) {
 	}
 	defer r.alone()()
 	short := 80 * time.Second
-	err := r.do(ctx, true, job{in: strings.NewReader(time.Now().String()), out: io.Discard, most: short}, "backup", "--stdin", "--stdin-filename", "test", "--host", "test")
+	err := r.do(ctx, true, job{in: strings.NewReader(time.Now().String()), out: io.Discard, most: short, tries: hurry}, "backup", "--stdin", "--stdin-filename", "test", "--host", "test")
 	if err == nil {
-		err = r.do(ctx, false, job{out: io.Discard, most: short}, "forget", "--host", "test", "--group-by", "host", "--keep-last", "1", "--prune")
+		err = r.do(ctx, false, job{out: io.Discard, most: short, tries: hurry}, "forget", "--host", "test", "--group-by", "host", "--keep-last", "1", "--prune")
 	}
 	if te := (*toolError)(nil); errors.Is(err, context.DeadlineExceeded) && !errors.As(err, &te) {
 		err = (&core.Error{Status: 502, Code: "place", Msg: core.T("This place does not answer. Check the address.", "Bu yer yanıt vermiyor. Adresi kontrol edin.")}).With(err)
