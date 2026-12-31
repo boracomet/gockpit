@@ -18,6 +18,7 @@ func tmpl(name, text string) *template.Template {
 var nginxBase = tmpl("base", `# Written by the panel. Changes in this file are lost.
 log_format panel '$remote_addr - $remote_user [$time_iso8601] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" $request_time';
 map $http_upgrade $panel_upgrade { default upgrade; '' ''; }
+map $https $panel_https { default off; on on; }
 map $http_cookie$arg_nocache $panel_skip { default 0; ~*(wordpress_logged_in|wp-postpass|comment_author|woocommerce_items_in_cart|PHPSESSID|session) 1; }
 
 server {
@@ -59,6 +60,9 @@ map "$panel_land {{range .G.Nets}}$panel_net{{.Name}}{{end}} $request_method\n$h
 	{{- end}}
 }
 {{- end}}
+{{- with .W.N.Beside}}
+{{.}}
+{{- end}}
 {{- if .S.Folders}}
 map $uri $panel_door{{.S.ID}} {
 	default {{if .S.Lock}}"{{.S.Domain}}"{{else}}off{{end}};
@@ -74,14 +78,8 @@ map $uri $panel_list{{.S.ID}} {
 }
 {{- end}}
 {{- define "headers"}}
-	add_header X-Content-Type-Options nosniff always;
-	add_header X-Frame-Options SAMEORIGIN always;
-	add_header Referrer-Policy strict-origin-when-cross-origin always;
-	{{- if .S.HSTS}}
-	add_header Strict-Transport-Security "max-age=31536000" always;
-	{{- end}}
-	{{- if .S.NoRobots}}
-	add_header X-Robots-Tag "noindex, nofollow" always;
+	{{- range lines .W.N.Heads}}
+	{{.}}
 	{{- end}}
 {{- end}}
 {{- define "acme"}}
@@ -146,12 +144,15 @@ server {
 	location / { return 503; }
 }
 	{{- else}}
-	{{- if .G.On}}
-	error_page 418 =403 {{.G.Page}};
+	{{- if or .G.On .W.N.Inside}}
 	# Only what the visitor asked for is judged, not where the site leads it afterwards (index.php, error pages).
 	uninitialized_variable_warn off;
-	set $panel_stop $panel_in$panel_gate{{.S.ID}};
+	set $panel_first "$panel_in";
 	set $panel_in 1;
+	{{- end}}
+	{{- if .G.On}}
+	error_page 418 =403 {{.G.Page}};
+	set $panel_stop "$panel_first$panel_gate{{.S.ID}}";
 	if ($panel_stop = 1) { return 418; }
 	{{- end}}
 	{{- range .S.Block}}
@@ -198,10 +199,20 @@ server {
 	{{.}}
 	{{- end}}
 	{{- end}}
+	{{- if .W.N.Inside}}
+
+	# Rules of the site
+	{{- range lines .W.N.Inside}}
+	{{.}}
+	{{- end}}
+	{{- end}}
 	{{- if .To}}
 
 	location / {
 		proxy_pass {{.To}};
+		{{- if .S.PHP.Version}}
+		proxy_redirect http://$host/ $scheme://$host/;
+		{{- end}}
 		proxy_http_version 1.1;
 		proxy_set_header Host $host;
 		proxy_set_header X-Real-IP $remote_addr;
@@ -220,7 +231,7 @@ server {
 	{{- end}}
 	{{- end}}
 	{{- else if .S.PHP.Version}}
-	index index.php index.html index.htm;
+	index {{.W.Index}};
 
 	location / { try_files $uri $uri/ /index.php?$args; }
 	location ~ \.php$ {
@@ -248,9 +259,9 @@ server {
 		add_header X-Cache $upstream_cache_status always;
 		{{- end}}
 	}
-	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires 7d; access_log off; try_files $uri /index.php?$args; }
+	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires {{or .W.N.Keep "7d"}}; access_log off; try_files $uri /index.php?$args; }
 	{{- else}}
-	index index.html index.htm;
+	index {{.W.Index}};
 
 	location / { try_files $uri $uri/ $uri.html =404; }
 	{{- end}}
@@ -342,17 +353,23 @@ MaxRequestWorkers 48
 Timeout {{.S.PHP.Time}}
 TypesConfig /etc/mime.types
 AccessFileName .htaccess
-DirectoryIndex index.php index.html index.htm
-DocumentRoot {{.Root}}
+{{.W.ApacheFiles}}DocumentRoot {{.Root}}
 RemoteIPHeader X-Real-IP
 RemoteIPInternalProxy 127.0.0.1
 SetEnvIf X-Forwarded-Proto https HTTPS=on
+{{- with .W.Behind}}
+RewriteEngine On
+{{.}}
+{{- end}}
+<LocationMatch "/\.(?!well-known/)">
+	Require all denied
+</LocationMatch>
 <Directory />
 	AllowOverride None
 	Require all denied
 </Directory>
 <Directory {{.Root}}>
-	Options SymLinksIfOwnerMatch
+	Options SymLinksIfOwnerMatch{{if .S.Rules.List}} Indexes{{end}}
 	AllowOverride All
 	Require all granted
 </Directory>

@@ -52,7 +52,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "off", "trash", "tr", "en"} // these take no value
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "off", "trash", "change", "look", "tr", "en"} // these take no value
 
 func parse(args []string) (f flags) {
 	f.opts = map[string]string{}

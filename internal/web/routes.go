@@ -36,6 +36,8 @@ func (s *Server) routes() {
 	s.mailServer()
 	s.staff()
 	s.server()
+	s.ai()
+	s.mcp()
 }
 
 // Signing in, the own account and the first page
@@ -348,7 +350,7 @@ func (s *Server) account() {
 		return said("Copy the token now. It is not shown again.", "Anahtarı şimdi kopyalayın. Bir daha gösterilmez.").secret(in.Name, t).to("/account"), err
 	})
 	s.do(anyone, "/account/tokens/:id/remove", func(r *req) (*Done, error) {
-		return said("The token no longer works.", "Anahtar artık çalışmıyor.").to("/account"), r.P.RemoveToken(r.Request.Context(), r.U, r.id())
+		return said("The token no longer works.", "Anahtar artık çalışmıyor."), r.P.RemoveToken(r.Request.Context(), r.U, r.id())
 	})
 	s.get(anyone, "/activity", "activity", func(r *req) (any, error) { return r.P.Activity(r.Request.Context(), r.U, 300) })
 	s.get(anyone, "/tasks", "tasks", func(r *req) (any, error) { return r.P.Tasks(r.Request.Context(), r.U, 50) })
@@ -469,8 +471,8 @@ func (s *Server) sites() {
 	s.do(anyone, "/sites/:id", func(r *req) (*Done, error) {
 		task, err := r.P.EditSite(r.Request.Context(), r.U, r.id(), func(x *panel.Site) error {
 			// JSON would mix new lines into the old ones, so each list is empty first and comes back when nobody sent it.
-			gate := x.Gate
-			defer func() { x.Gate = gate }() // has pages of its own
+			gate, rules := x.Gate, x.Rules
+			defer func() { x.Gate, x.Rules = gate, rules }() // have pages of their own
 			lists := []*map[string]string{&x.App.Env, &x.PHP.Ini, &x.Pages}
 			var old []map[string]string
 			for _, m := range lists {
@@ -541,6 +543,7 @@ func (s *Server) sites() {
 		return said("Saved.", "Kaydedildi."), r.P.SetFolder(r.Request.Context(), r.U, r.id(), in.Path, in.Name, in.Password)
 	})
 	s.gates()
+	s.rules()
 	s.do(anyone, "/sites/:id/do/:what", func(r *req) (*Done, error) {
 		d := said("Restarted.", "Yeniden başlatıldı.")
 		if r.Param("what") == "purge" {

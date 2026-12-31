@@ -143,7 +143,8 @@ func (e *Engine) sites() {
 			State  string         `json:"state"` // active, failed, inactive or "" when nothing runs
 			Memory int64          `json:"memory"`
 			Cert   *core.CertInfo `json:"cert"`
-		}{Cert: certInfo(in.ID)}
+			Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
+		}{Cert: certInfo(in.ID), Rules: e.follows.trouble(in.ID)}
 		if s.Kind == core.KindPHP || s.Kind.App() {
 			out.State, _ = output(ctx, "systemctl", "show", s.Unit(), "-p", "ActiveState", "--value")
 			m, _ := output(ctx, "systemctl", "show", s.Unit(), "-p", "MemoryCurrent", "--value")
@@ -367,6 +368,7 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 	if err := save("sites", siteName(s.ID), s); err != nil {
 		return err
 	}
+	e.follows.set(&s)
 	if err := e.moveDoors(ctx); err != nil { // the site may use a name that mail had
 		return err
 	}
@@ -389,6 +391,7 @@ func (e *Engine) Refresh(ctx context.Context) {
 	st := &steps{changed: map[string]bool{}}
 	var again []core.Site
 	for _, s := range all {
+		e.follows.set(&s)
 		before := st.programs()
 		s = *seen(s)
 		if err := siteFiles(st, &s); err != nil {
@@ -780,7 +783,7 @@ func phpFiles(st *steps, s *core.Site) error {
 	if !s.Apache() {
 		return nil
 	}
-	if text, err = render(apacheFile, map[string]any{"S": s, "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "Port": s.App.Port}); err != nil {
+	if text, err = render(apacheFile, map[string]any{"S": s, "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "Port": s.App.Port, "W": rulesOf(s)}); err != nil {
 		return err
 	}
 	return st.put(etc+"/apache.conf", text, 0o644)
@@ -800,7 +803,7 @@ func nginxFile(st *steps, s *core.Site) error {
 		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
-		"X": extrasOf(s), "G": gateOf(s),
+		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s),
 	}
 	switch {
 	case s.Kind == core.KindProxy:
@@ -823,6 +826,7 @@ func (e *Engine) removeSite(ctx context.Context, id int64, files bool) error {
 	if err != nil {
 		return err
 	}
+	e.follows.drop(id)
 	if exists(unitPath(&s)) {
 		_ = systemctl(ctx, "disable", "--now", s.Unit())
 	}

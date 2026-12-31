@@ -2,6 +2,6 @@
 {{define "lines"}}{{if .D.Extra.lines}}<pre>{{range .D.Extra.lines}}{{.}}
 {{end}}</pre>{{else}}<div class="body dim">{{t "Nothing here yet." "Burada henüz bir şey yok."}}</div>{{end}}{{end}}
 {{define "main"}}{{template "sitehead" .}}{{$b := printf "/sites/%d" .D.S.ID}}{{$at := .D.Extra.which}}
-<nav class="acts">{{range $w := list "access" "error" "app" "cron"}}<a class="btn{{if eq $w $at}} main{{end}}" href="{{$b}}/logs?which={{$w}}">{{if eq $w "access"}}{{t "Visits" "Ziyaretler"}}{{else if eq $w "error"}}{{t "Errors" "Hatalar"}}{{else if eq $w "app"}}{{t "Program" "Program"}}{{else}}{{t "Scheduled jobs" "Zamanlanmış işler"}}{{end}}</a>{{end}}</nav>
+<nav class="acts">{{range $w := list "access" "app" "error" "cron"}}<a class="btn{{if eq $w $at}} main{{end}}" href="{{$b}}/logs?which={{$w}}">{{if eq $w "access"}}{{t "Visits" "Ziyaretler"}}{{else if eq $w "error"}}{{t "Web server" "Web sunucusu"}}{{else if eq $w "app"}}{{if eq $.D.S.Kind "php"}}{{t "PHP errors" "PHP hataları"}}{{else}}{{t "Program" "Program"}}{{end}}{{else}}{{t "Scheduled jobs" "Zamanlanmış işler"}}{{end}}</a>{{end}}</nav>
 <section class="card" data-refresh="5" data-part="lines">{{template "lines" .}}</section>
 <small>{{t "The last 300 lines, always up to date." "Son 300 satır, kendini yeniler."}}</small>{{end}}

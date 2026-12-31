@@ -35,7 +35,7 @@ for v in 5.6 8.5; do ok "php-$v" Done. g sites set php.lab.test --php $v; late "
 
 part "git and hidden files"
 ok git "" g sites set st.lab.test --git https://github.com/octocat/Spoon-Knife
-ok deploy Done. g deploy st.lab.test; ok git-page "Fork me" page st.lab.test
+ok deploy Done. g deploy st.lab.test; late git-page "Fork me" page st.lab.test
 mkdir -p $H/php.lab.test/public/.git; echo gizli > $H/php.lab.test/public/.git/config; echo SIR=1 > $H/php.lab.test/public/.env; chown -R ali: $H/php.lab.test/public/.git $H/php.lab.test/public/.env
 for w in apache openlitespeed nginx; do
 	g web $w > /tmp/web 2>&1 || no "web server $w: $(tail -3 /tmp/web)"

@@ -132,6 +132,8 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 			return m, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
 		}
 	}
+	// People who come from other panels expect that a .htaccess file works.
+	s.Rules.Follow = s.Kind == core.KindPHP || s.Kind == core.KindStatic
 	if s.Domain, err = core.Domain("domain", in.Domain); err != nil {
 		return m, err
 	}
@@ -442,6 +444,7 @@ type State struct {
 	State  string         `json:"state"`
 	Memory int64          `json:"memory"`
 	Cert   *core.CertInfo `json:"cert"`
+	Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
 }
 
 // RunCommand runs one line as the customer, inside the sandbox of the site.

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -121,6 +122,10 @@ func TestCommands(t *testing.T) {
 		{"software install php-8.1", "Done."},
 		{"firewall", "80/tcp"},
 		{"firewall ban 203.0.113.9", "●"},
+		{"ai add My laptop --for claude", "claude mcp add"},
+		{"ai add --for codex --change --as defne@kahve.example", "http_headers"},
+		{"ai", "only looks"},
+		{"ai --as defne@kahve.example", "Codex"},
 		{"tasks", "php-8.1"},
 		{"api GET /sites", `"kahve.example"`},
 		{"sites remove yeni.example --yes --files", "●"},
@@ -157,5 +162,32 @@ func TestHelpNames(t *testing.T) {
 		if c.help.EN == "" || c.help.TR == "" {
 			t.Errorf("%q has no explanation", c.use)
 		}
+	}
+}
+
+// An AI program that comes over SSH writes one message in a line and reads one line for each question.
+func TestSpeak(t *testing.T) {
+	ask := func(c *cmd, lines ...string) string {
+		var out strings.Builder
+		if err := speak(c, strings.NewReader(strings.Join(lines, "\n")), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	c := &cmd{t.Context(), parse(nil), api.New("en")}
+	got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, "", `{"jsonrpc":"2.0","method":"notifications/initialized"}`, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_sites"}}`)
+	if strings.Count(got, "\n") != 2 || !strings.Contains(got, "2025-11-25") || !strings.Contains(got, "kahve.example") {
+		t.Errorf("the old words: %s", got)
+	}
+	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
+	if got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"show_site","arguments":{"site":"kahve.example"},`+meta+`}}`); !strings.Contains(got, `"resultType":"complete"`) || strings.Contains(got, `"isError":true`) {
+		t.Errorf("the new words: %s", got)
+	}
+	c.flags = parse([]string{"--look"})
+	if got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+meta+`}}`); strings.Contains(got, "remove_site") || !strings.Contains(got, "show_site") {
+		t.Errorf("a program that may only look gets more: %.200s", got)
+	}
+	if got := ask(c, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"site_do","arguments":{"site":"kahve.example","what":"restart"},`+meta+`}}`); !strings.Contains(got, `"error"`) {
+		t.Errorf("a program that may only look restarts a site: %s", got)
 	}
 }

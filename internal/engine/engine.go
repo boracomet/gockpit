@@ -26,14 +26,15 @@ import (
 )
 
 type Engine struct {
-	mu    sync.Mutex // one change to the machine at a time
-	apt   sync.Mutex
-	ops   map[string]op
-	jobs  scheduler
-	wall  wall
-	count *counting
-	stale map[string]bool // mail programs whose settings changed since they read them; for mu
-	since time.Time
+	mu      sync.Mutex // one change to the machine at a time
+	apt     sync.Mutex
+	ops     map[string]op
+	jobs    scheduler
+	wall    wall
+	count   *counting
+	stale   map[string]bool // mail programs whose settings changed since they read them; for mu
+	follows follows
+	since   time.Time
 }
 
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
