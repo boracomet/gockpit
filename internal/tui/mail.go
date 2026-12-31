@@ -4,10 +4,14 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
 )
 
@@ -31,6 +35,7 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 				return c.Post(ctx, b+"/aliases", map[string]string{"name": v["name"], "to": v["to"]})
 			}},
 			spamForm(c, b+"/spam", d.Spam, false),
+			findLetter(c, b),
 			{title: core.T("Get its certificate now", "Sertifikasını şimdi al"), do: post(c, b+"/certificate", nil)},
 			{title: core.T("Turn mail off…", "E-postayı kapat…"), ask: core.Tf("All mailboxes of %s and their mail are deleted.", "%s adresindeki bütün posta kutuları ve postalar silinir.", title), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
 		}})
@@ -92,10 +97,104 @@ func spamForm(c *api.Client, path string, now core.SpamRules, box bool) action {
 		}}
 }
 
-func serverMail(c *api.Client, b string, now core.MailSwitches) action {
+func serverMail(c *api.Client, b string, now panel.MailServer) action {
 	l := c.Locale
 	on := func(off bool) string { return map[bool]string{false: "on"}[off] }
-	return action{title: core.T("Mail settings", "E-posta ayarları"), fields: []field{{key: "lists", label: core.T("Ask the block lists of the internet", "İnternetteki engel listelerine sor"), value: on(now.NoLists), options: yesNo(l)}, {key: "grey", label: core.T("Make doubtful strangers try again", "Şüpheli göndericiler bir kez daha göndersin"), value: on(now.NoGrey), options: yesNo(l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-		return c.Post(ctx, b+"/mail", map[string]bool{"lists": v["lists"] == "on", "grey": v["grey"] == "on"})
+	usual := core.T("Empty is the usual number, -1 no limit", "Boş: olağan sayı, -1: sınırsız")
+	number := func(n int) string {
+		if n == 0 {
+			return ""
+		}
+		return strconv.Itoa(n)
+	}
+	return action{title: core.T("Mail settings", "E-posta ayarları"), fields: []field{{key: "lists", label: core.T("Ask the block lists of the internet", "İnternetteki engel listelerine sor"), value: on(now.NoLists), options: yesNo(l)}, {key: "grey", label: core.T("Make doubtful strangers try again", "Şüpheli göndericiler bir kez daha göndersin"), value: on(now.NoGrey), options: yesNo(l)},
+		{key: "box", label: core.T("Receivers within an hour, each mailbox", "Saatte alıcı, her posta kutusu"), value: number(now.Limits.Box), hint: usual}, {key: "domain", label: core.T("…all mailboxes of a domain", "…bir alan adının bütün kutuları"), value: number(now.Limits.Domain), hint: usual}, {key: "site", label: core.T("…each website", "…her web sitesi"), value: number(now.Limits.Site), hint: usual}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+		in := map[string]any{"lists": v["lists"] == "on", "grey": v["grey"] == "on"}
+		for _, k := range []string{"box", "domain", "site"} {
+			n, err := strconv.Atoi(cmp.Or(strings.TrimSpace(v[k]), "0"))
+			if err != nil {
+				return api.Done{}, core.Bad(k, core.T("Write a number.", "Bir sayı yazın."))
+			}
+			in[k] = n
+		}
+		return c.Post(ctx, b+"/mail", in)
+	}}
+}
+
+// findLetter tells what happened to the letters of an address. b is a server or a mail domain.
+func findLetter(c *api.Client, b string) action {
+	l := c.Locale
+	return action{title: core.T("What happened to a letter?", "Bir postaya ne oldu?"), fields: []field{{key: "who", label: core.T("Address or a part of it", "Adres ya da bir parçası")}, {key: "day", label: core.T("Day", "Gün"), hint: core.T("2026-12-31, or empty for the last three days", "2026-12-31 gibi, son üç gün için boş")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+		var out struct {
+			Letters []engine.Trail `json:"letters"`
+		}
+		if err := c.Get(ctx, b+"/trace?"+url.Values{"who": {v["who"]}, "day": {v["day"]}}.Encode(), &out); err != nil {
+			return api.Done{}, err
+		}
+		d := api.Done{Message: core.Tf("%d letters", "%d posta", len(out.Letters)).In(l)}
+		for i, t := range out.Letters {
+			if i == 12 {
+				break
+			}
+			for _, f := range t.To {
+				d = d.With(time.Unix(t.At, 0).Format("02.01. 15:04"), t.From+" → "+f.Address+": "+f.Words().In(l))
+			}
+		}
+		return d, nil
+	}}
+}
+
+// whoSends lists who sent how much, the ones that were stopped first.
+func whoSends(c *api.Client, b string) action {
+	l := c.Locale
+	return action{title: core.T("Who sends how much", "Kim ne kadar gönderiyor"), do: func(ctx context.Context, _ map[string]string) (api.Done, error) {
+		var out struct {
+			Senders []engine.Sending `json:"senders"`
+		}
+		if err := c.Get(ctx, b+"/sending", &out); err != nil {
+			return api.Done{}, err
+		}
+		d := api.Done{Message: core.Tf("%d senders within a day", "Bir günde %d gönderici", len(out.Senders)).In(l)}
+		for i, s := range out.Senders {
+			if i == 15 {
+				break
+			}
+			line := core.Tf("%d within an hour, %d within a day", "son bir saatte %d, bir günde %d", s.Hour, s.Day).In(l)
+			if s.Held != 0 {
+				line = "▲ " + core.T("stopped", "durduruldu").In(l) + " · " + line
+			}
+			d = d.With(s.Name, line)
+		}
+		return d, nil
+	}}
+}
+
+// stopped are rows for the senders of a server that were stopped.
+func stopped(ctx context.Context, c *api.Client, b string) (rows []row) {
+	var out struct {
+		Senders []engine.Sending `json:"senders"`
+	}
+	if c.Get(ctx, b+"/sending", &out) != nil {
+		return nil
+	}
+	for _, s := range out.Senders {
+		if s.Held != 0 {
+			rows = append(rows, row{bad: true, cells: []string{"  " + s.Name, "", "", "", ""}, note: "▲ " + core.T("may not send mail at the moment", "şu anda posta gönderemiyor").In(c.Locale), acts: []action{{title: core.T("Let it send again", "Yeniden göndersin"), do: post(c, b+"/sending/release", map[string]string{"key": s.Key})}}})
+		}
+	}
+	return rows
+}
+
+func ownLimit(c *api.Client, b string) action {
+	return action{title: core.T("Limit for one sender", "Tek bir göndericinin sınırı"), fields: []field{{key: "who", label: core.T("Mailbox or mail domain", "Posta kutusu ya da alan adı")}, {key: "limit", label: core.T("Receivers within an hour", "Bir saatte alıcı sayısı"), hint: core.T("0 is the usual number, -1 no limit", "0: olağan sayı, -1: sınırsız")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+		n, err := strconv.Atoi(strings.TrimSpace(v["limit"]))
+		if err != nil {
+			return api.Done{}, core.Bad("limit", core.T("Write a number.", "Bir sayı yazın."))
+		}
+		kind := "domain:"
+		if strings.Contains(v["who"], "@") {
+			kind = "box:"
+		}
+		return c.Post(ctx, b+"/sending/limit", map[string]any{"key": kind + strings.ToLower(strings.TrimSpace(v["who"])), "limit": n})
 	}}
 }

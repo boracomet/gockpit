@@ -1,7 +1,6 @@
 package panel
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -223,6 +222,9 @@ func (p *Panel) clearMail(ctx context.Context, server int64, boxes, domains []st
 	if len(boxes)+len(domains) == 0 {
 		return nil
 	}
+	if err := p.forgetSenders(ctx, server, boxes, domains); err != nil {
+		return err
+	}
 	c, err := p.Engine(ctx, server)
 	if err != nil {
 		return err
@@ -421,27 +423,27 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 		return err
 	}
 	st := core.MailState{Hostname: p.Hostname(ctx, server), Server: server, Panel: "https://" + p.Home(ctx), Domains: []core.MailDomain{}, Boxes: []core.Mailbox{}, Aliases: []core.MailAlias{}}
-	if err := json.Unmarshal([]byte(cmp.Or(p.Setting(ctx, mailSwitches(server)), "{}")), &st.Filter); err != nil {
-		return err
-	}
+	set := p.MailServer(ctx, server)
+	st.Filter, st.Limits = set.MailSwitches, set.Limits
 	type line struct {
 		id     int64
 		name   string
+		user   string
 		paused bool
 		set    domainSettings
 	}
 	all, err := store.Query(ctx, db, func(scan func(...any) error) (l line, err error) {
 		var set string
-		if err = scan(&l.id, &l.name, &l.paused, &set); err == nil {
+		if err = scan(&l.id, &l.name, &l.user, &l.paused, &set); err == nil {
 			err = json.Unmarshal([]byte(set), &l.set)
 		}
 		return l, err
-	}, `SELECT d.id, d.name, u.suspended, d.settings FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
+	}, `SELECT d.id, d.name, u.account, u.suspended, d.settings FROM mail_domains d JOIN users u ON u.id = d.user WHERE d.server = ? ORDER BY d.name`, server)
 	if err != nil {
 		return err
 	}
 	for _, d := range all {
-		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Spam: d.set.Spam})
+		st.Domains = append(st.Domains, core.MailDomain{ID: d.id, Name: d.name, Account: d.user, Spam: d.set.Spam})
 		boxes, err := store.Query(ctx, db, scanBox, boxCols+`domain = ?`, d.id)
 		if err != nil {
 			return err

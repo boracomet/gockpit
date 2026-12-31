@@ -59,6 +59,7 @@ func Serve(ctx context.Context) error {
 	go e.refreshMail(ctx)
 	go e.keepCube(ctx)
 	go e.keepMail(ctx)
+	go e.Count(ctx)
 	go e.Watch(ctx)
 	go e.Schedule(ctx)
 	go e.Guard(ctx)

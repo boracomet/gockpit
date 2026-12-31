@@ -38,6 +38,8 @@ func (e *Engine) mail() {
 	e.queue()
 	e.doorOps()
 	e.webmailOps()
+	e.limitOps()
+	e.traceOps()
 	add(e, "mail.apply", func(ctx context.Context, in core.MailState, _ func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -147,7 +149,7 @@ func mailFiles(dovecot string) map[string]string {
 		conf = dovecot24
 	}
 	files := map[string]string{
-		"/etc/rspamd/local.d/dkim_signing.conf":     "path = \"" + dkimDir + "/$domain.key\";\nselector = \"panel\";\nallow_username_mismatch = true;\nuse_domain = \"header\";\nallow_hdrfrom_mismatch_sign_networks = true;\n",
+		"/etc/rspamd/local.d/dkim_signing.conf":     "path = \"" + dkimDir + "/$domain.key\";\nselector = \"panel\";\nallow_username_mismatch = true;\nuse_domain = \"header\";\nallow_hdrfrom_mismatch_sign_networks = false;\nallow_envfrom_empty = false;\n",
 		"/etc/rspamd/local.d/redis.conf":            "servers = \"127.0.0.1\";\n",
 		"/etc/rspamd/local.d/worker-proxy.inc":      "bind_socket = \"127.0.0.1:11332\";\nmilter = yes;\ntimeout = 120s;\nupstream \"local\" { default = yes; self_scan = yes; }\n",
 		"/etc/rspamd/local.d/worker-normal.inc":     "enabled = false;\n",
@@ -170,7 +172,8 @@ func postfixSettings() []string {
 		"smtpd_recipient_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination, reject_unknown_recipient_domain",
 		"smtpd_relay_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination",
 		"smtpd_sender_login_maps = texthash:" + postfixDir + "/senders", "smtpd_milters = inet:127.0.0.1:11332", "non_smtpd_milters = $smtpd_milters", "milter_default_action = accept",
-		"mynetworks = 127.0.0.0/8 [::1]/128", "maximal_queue_lifetime = 2d", "smtpd_client_connection_rate_limit = 60", "anvil_rate_time_unit = 60s",
+		"mynetworks = 127.0.0.0/8 [::1]/128", "maximal_queue_lifetime = 2d", "smtpd_client_connection_rate_limit = 60",
+		"smtpd_end_of_data_restrictions = check_policy_service unix:" + limitSocket, "smtpd_policy_service_default_action = DUNNO", "authorized_submit_users = root, vmail", "anvil_rate_time_unit = 60s",
 	}
 }
 
@@ -358,6 +361,7 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 	} else if changed {
 		e.staleMail("dovecot", "postfix")
 	}
+	e.count.learn(m)
 	if err := e.moveDoors(ctx); err != nil {
 		return err
 	}
@@ -367,6 +371,14 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 	// Whoever is signed in stays so until they leave. A mailbox that is gone, off or has a new password must not wait for that.
 	gone := signedOut(string(before), users.String())
 	if err := dropTickets(m, gone); err != nil {
+		return err
+	}
+	// Most of the time a stolen password is why a mailbox is held, so a new one ends it.
+	var free []string
+	for _, a := range gone {
+		free = append(free, "box:"+a)
+	}
+	if err := e.release(free...); err != nil {
 		return err
 	}
 	for _, a := range gone {
@@ -541,6 +553,7 @@ plugin {
   sieve_before = file:/etc/dovecot/panel/%d/%n.sieve
   sieve_max_redirects = 20
   sieve_redirect_envelope_from = recipient
+  sieve_vacation_send_from_recipient = yes
   sieve_plugins = sieve_imapsieve sieve_extprograms
   sieve_pipe_bin_dir = /etc/dovecot/sieve/bin
   sieve_global_extensions = +vnd.dovecot.pipe +vnd.dovecot.environment
@@ -603,6 +616,7 @@ sieve_script rules {
 }
 sieve_max_redirects = 20
 sieve_redirect_envelope_from = recipient
+sieve_vacation_send_from_recipient = yes
 sieve_plugins {
   sieve_imapsieve = yes
   sieve_extprograms = yes

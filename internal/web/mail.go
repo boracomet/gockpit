@@ -35,7 +35,7 @@ func (s *Server) mail() {
 	})
 	s.get(anyone, "/mail/:id", "mail-domain", func(r *req) (any, error) {
 		d, err := r.P.MailDomain(r.Request.Context(), r.U, r.id())
-		return gin.H{"domain": d, "tab": "", "webmail": r.P.HasWebmail(r.Request.Context(), d.Server)}, err
+		return gin.H{"domain": d, "tab": "", "webmail": r.P.HasWebmail(r.Request.Context(), d.Server), "held": r.P.HeldBoxes(r.Request.Context(), &d)}, err
 	})
 	s.get(anyone, "/mail/:id/setup", "mail-setup", func(r *req) (any, error) {
 		ctx := r.Request.Context()

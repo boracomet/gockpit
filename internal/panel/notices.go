@@ -242,6 +242,7 @@ func (p *Panel) watchServer(ctx context.Context, s Server) {
 		return
 	}
 	p.missed(s.ID, 0)
+	p.watchMail(ctx, s)
 	for _, v := range list {
 		if v.State == "failed" {
 			p.tellAdmins(ctx, Letter{Must: true, Mark: "service:" + key + ":" + v.Name + ":" + p.day(), Subject: core.Tf("%s stopped on %s", "%s, %s sunucusunda durdu", v.Title, s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{

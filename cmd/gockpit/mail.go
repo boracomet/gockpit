@@ -3,9 +3,11 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
@@ -220,17 +222,133 @@ func mailServer(c *cmd) error {
 			in[k] = c.get(k) != "off"
 		}
 	}
+	for _, k := range []string{"box", "domain", "site"} {
+		if c.on("per-" + k) {
+			n, err := strconv.Atoi(c.get("per-" + k))
+			if err != nil {
+				return say("Write a number.", "Bir sayı yazın.")
+			}
+			in[k] = n
+		}
+	}
 	if len(in) > 0 {
 		return c.done(c.Post(c, at, in))
 	}
 	var v struct {
-		Switches core.MailSwitches `json:"switches"`
+		Settings panel.MailServer `json:"settings"`
 	}
 	if err := c.Get(c, at, &v); err != nil {
 		return err
 	}
 	word := map[bool]string{true: tr("on", "açık"), false: tr("off", "kapalı")}
-	return c.show(v.Switches, nil, [][]string{{"lists", word[!v.Switches.NoLists]}, {"grey", word[!v.Switches.NoGrey]}})
+	l := v.Settings.Limits
+	return c.show(v.Settings, nil, [][]string{{"lists", word[!v.Settings.NoLists]}, {"grey", word[!v.Settings.NoGrey]}, {"per-box", limitWord(l.Of("box:"))}, {"per-domain", limitWord(l.Of("domain:"))}, {"per-site", limitWord(l.Of("site:"))}})
+}
+
+func limitWord(n int) string {
+	if n < 0 {
+		return tr("no limit", "sınırsız")
+	}
+	return strconv.Itoa(n)
+}
+
+func mailTrace(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	var v struct {
+		Letters []engine.Trail `json:"letters"`
+	}
+	if err := c.Get(c, "/servers/"+id(s)+"/trace?"+url.Values{"who": {c.args[0]}, "day": {c.get("day")}}.Encode(), &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, l := range v.Letters {
+		rows = append(rows, []string{time.Unix(l.At, 0).Format("2006-01-02 15:04"), cmp.Or(l.From, "-"), "", l.Origin().In(locale)})
+		for _, f := range l.To {
+			rows = append(rows, []string{"", "", "→ " + f.Address, f.Words().In(locale)})
+			if f.Why != "" && f.State != "sent" {
+				rows = append(rows, []string{"", "", "", f.Why})
+			}
+		}
+	}
+	return c.show(v.Letters, []string{tr("when", "ne zaman"), tr("from", "gönderen"), tr("to", "alıcı"), tr("what happened", "ne oldu")}, rows)
+}
+
+func (c *cmd) senders() (at string, all []engine.Sending, err error) {
+	s, err := c.server()
+	if err != nil {
+		return "", nil, err
+	}
+	at = "/servers/" + id(s) + "/sending"
+	var v struct {
+		Senders []engine.Sending `json:"senders"`
+	}
+	err = c.Get(c, at, &v)
+	return at, v.Senders, err
+}
+
+func mailSending(c *cmd) error {
+	_, all, err := c.senders()
+	if err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, s := range all {
+		held := ""
+		if s.Held != 0 {
+			held = tr("stopped", "durduruldu")
+		}
+		rows = append(rows, []string{s.Kind, s.Name, strconv.Itoa(s.Hour), limitWord(s.Limit), strconv.Itoa(s.Day), held})
+	}
+	return c.show(all, []string{"", tr("sender", "gönderen"), tr("this hour", "bu saat"), tr("limit", "sınır"), tr("this day", "bugün"), ""}, rows)
+}
+
+func mailRelease(c *cmd) error {
+	at, all, err := c.senders()
+	if err != nil {
+		return err
+	}
+	for _, s := range all {
+		if s.Held != 0 && (s.Name == c.args[0] || s.Key == c.args[0]) {
+			return c.done(c.Post(c, at+"/release", map[string]string{"key": s.Key}))
+		}
+	}
+	return say("This sender was not stopped.", "Bu gönderici durdurulmamış.")
+}
+
+func mailLimit(c *cmd) error {
+	if len(c.args) < 2 {
+		return say("Write the number too.", "Sayıyı da yazın.")
+	}
+	n, err := strconv.Atoi(c.args[1])
+	if err != nil {
+		return say("Write a number.", "Bir sayı yazın.")
+	}
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	key := c.args[0]
+	switch {
+	case strings.Contains(key, ":"):
+	case strings.Contains(key, "@"):
+		key = "box:" + key
+	case c.on("site"):
+		x, err := c.site(key)
+		if err != nil {
+			return err
+		}
+		key = "site:" + id(x.ID)
+	default:
+		d, err := c.mailDomain(key)
+		if err != nil {
+			return err
+		}
+		key = "domain:" + d.Name
+	}
+	return c.done(c.Post(c, "/servers/"+id(s)+"/sending/limit", map[string]any{"key": key, "limit": n}))
 }
 
 func mailForward(c *cmd) error {

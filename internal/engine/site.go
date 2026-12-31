@@ -739,7 +739,7 @@ func phpFiles(st *steps, s *core.Site) error {
 		ini += core.IniLine(k, p.Ini[k])
 	}
 	// The own mail program passes messages on over SMTP, because sendmail of Postfix needs rights a site does not have.
-	ini += "sendmail_path = /usr/local/bin/" + brand.Bin + " sendmail -t -i\n"
+	ini += "sendmail_path = /usr/local/bin/" + brand.Bin + " sendmail --site=" + strconv.FormatInt(s.ID, 10) + " -t -i\n"
 	if err := st.put(etc+"/php.d/99-site.ini", ini, 0o644); err != nil {
 		return err
 	}

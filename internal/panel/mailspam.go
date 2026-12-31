@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
-	"strconv"
 
 	"github.com/boracomet/gockpit/internal/core"
 )
@@ -71,30 +70,4 @@ func (p *Panel) DomainSpam(ctx context.Context, u *User, id int64, in core.SpamR
 		return err
 	}
 	return p.changeDomain(ctx, u, id, "mail.spam", func(s *domainSettings) error { s.Spam = in; return nil })
-}
-
-func mailSwitches(server int64) string { return "mail.switches:" + strconv.FormatInt(server, 10) }
-
-// MailSwitches are the settings of the mail of a whole server.
-func (p *Panel) MailSwitches(ctx context.Context, server int64) (s core.MailSwitches) {
-	_ = json.Unmarshal([]byte(p.Setting(ctx, mailSwitches(server))), &s)
-	return s
-}
-
-func (p *Panel) SetMailSwitches(ctx context.Context, u *User, server int64, s core.MailSwitches) error {
-	defer p.lock(-server)()
-	was := p.Setting(ctx, mailSwitches(server))
-	raw, err := json.Marshal(s)
-	if err != nil {
-		return err
-	}
-	if err := p.SetSetting(ctx, mailSwitches(server), string(raw)); err != nil {
-		return err
-	}
-	if err := p.sendMail(ctx, p.DB, server); err != nil {
-		_ = p.SetSetting(ctx, mailSwitches(server), was)
-		return err
-	}
-	p.Audit(ctx, u, "mail.switches", "")
-	return nil
 }

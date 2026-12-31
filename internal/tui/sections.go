@@ -441,14 +441,16 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 				return c.Post(ctx, b+"/web", map[string]string{"front": v["front"], "key": v["key"]})
 			}})
 		}
+		var more []row
 		var m struct {
-			Switches core.MailSwitches `json:"switches"`
+			Settings panel.MailServer `json:"settings"`
 		}
 		if s.State.Away == "" && c.Get(ctx, b+"/mail", &m) == nil {
-			r.acts = append(r.acts, serverMail(c, b, m.Switches))
+			r.acts = append(r.acts, serverMail(c, b, m.Settings), findLetter(c, b), whoSends(c, b), ownLimit(c, b))
+			more = stopped(ctx, c, b)
 		}
 		r.acts = append(r.acts, action{title: core.T("Restart the server…", "Sunucuyu yeniden başlat…"), ask: core.T("All sites are away for a minute or two.", "Bütün siteler bir iki dakika kapalı kalır."), do: post(c, b+"/reboot", nil)})
-		rows = append(rows, r)
+		rows = append(append(rows, r), more...)
 	}
 	return []string{core.T("name", "ad").In(l), "os", "web", core.T("processor", "işlemci").In(l), core.T("memory", "bellek").In(l)}, rows, []action{{title: core.T("Add a server", "Sunucu ekle"), fields: []field{{key: "name", label: core.T("Name", "Ad")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 		return c.Post(ctx, "/servers", map[string]string{"name": v["name"]})

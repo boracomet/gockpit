@@ -1,6 +1,9 @@
 package core
 
 import (
+	"cmp"
+	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -10,6 +13,7 @@ import (
 type MailState struct {
 	Hostname string       `json:"hostname"`
 	Filter   MailSwitches `json:"filter,omitzero"`
+	Limits   MailLimits   `json:"limits,omitzero"`
 	Server   int64        `json:"server,omitempty"` // the number of this server in the panel
 	Panel    string       `json:"panel,omitempty"`  // https://…:8443, where the owner of a mailbox finds the small page of the panel
 	Domains  []MailDomain `json:"domains"`
@@ -18,9 +22,10 @@ type MailState struct {
 }
 
 type MailDomain struct {
-	ID   int64     `json:"id"`
-	Name string    `json:"name"`
-	Spam SpamRules `json:"spam,omitzero"` // for mailboxes that say nothing themselves
+	ID      int64     `json:"id"`
+	Name    string    `json:"name"`
+	Account string    `json:"account,omitempty"` // the user of the system it belongs to
+	Spam    SpamRules `json:"spam,omitzero"`     // for mailboxes that say nothing themselves
 }
 
 // MailSwitches are for the whole server.
@@ -45,6 +50,55 @@ type MailRules struct {
 	Until   string       `json:"until,omitempty"`
 	Spam    SpamRules    `json:"spam,omitzero"`
 	Filters []MailFilter `json:"filters,omitempty"`
+}
+
+// MailLimits say how many receivers a sender may write to within an hour. 0 is the usual number, -1 no limit.
+type MailLimits struct {
+	Box    int            `json:"box,omitempty"`
+	Domain int            `json:"domain,omitempty"`
+	Site   int            `json:"site,omitempty"`
+	Own    map[string]int `json:"own,omitempty"` // for single senders: box:ada@example.com, domain:example.com, site:12, account:ada
+}
+
+// The usual numbers. Nobody writes to so many people by hand, and a mailing list has its own way.
+const (
+	BoxLimit    = 200
+	DomainLimit = 400
+	SiteLimit   = 200
+)
+
+// Of returns the limit of a sender.
+func (l MailLimits) Of(key string) int {
+	if n := l.Own[key]; n != 0 {
+		return n
+	}
+	switch kind, _, _ := strings.Cut(key, ":"); kind {
+	case "box":
+		return cmp.Or(l.Box, BoxLimit)
+	case "domain":
+		return cmp.Or(l.Domain, DomainLimit)
+	}
+	return cmp.Or(l.Site, SiteLimit)
+}
+
+var reSender = regexp.MustCompile(`^(box|domain|site|account):[a-z0-9._+=@-]{1,250}$`)
+
+func (l *MailLimits) Check() error {
+	small := func(field string, n int) error {
+		if n < -1 || n > 1000000 {
+			return Bad(field, T("Write a number, or nothing for the usual one.", "Bir sayı yazın; olağan sayı için boş bırakın."))
+		}
+		return nil
+	}
+	for k, n := range l.Own {
+		if !reSender.MatchString(k) || len(l.Own) > 5000 {
+			return ErrNotFound
+		}
+		if err := small("limit", n); err != nil {
+			return err
+		}
+	}
+	return errors.Join(small("box", l.Box), small("domain", l.Domain), small("site", l.Site))
 }
 
 // SpamRules say what goes into the spam folder. The lists hold addresses and @domains.

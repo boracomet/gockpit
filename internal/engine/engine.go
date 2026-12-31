@@ -31,6 +31,7 @@ type Engine struct {
 	ops   map[string]op
 	jobs  scheduler
 	wall  wall
+	count *counting
 	stale map[string]bool // mail programs whose settings changed since they read them; for mu
 	since time.Time
 }
@@ -38,7 +39,7 @@ type Engine struct {
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
 
 func New() *Engine {
-	e := &Engine{ops: map[string]op{}, stale: map[string]bool{}, since: time.Now()}
+	e := &Engine{ops: map[string]op{}, stale: map[string]bool{}, count: newCounting(), since: time.Now()}
 	e.system()
 	e.sites()
 	e.web()
