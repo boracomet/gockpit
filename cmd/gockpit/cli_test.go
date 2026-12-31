@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"strings"
@@ -137,6 +138,77 @@ func TestCommands(t *testing.T) {
 		} else if !strings.Contains(got, c.want) {
 			t.Errorf("%s: %q is missing in\n%s", c.line, c.want, got)
 		}
+	}
+}
+
+func TestFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := errors.Join(os.MkdirAll(dir+"/klasör/boş", 0o755), os.WriteFile(dir+"/klasör/bir.txt", []byte("bir\n"), 0o644), os.WriteFile(dir+"/iki.html", []byte("<h1>iki</h1>"), 0o644), os.Symlink("/etc/passwd", dir+"/klasör/dışarı")); err != nil {
+		t.Fatal(err)
+	}
+	const defne, site = " --as defne@kahve.example", "kahve.example/public"
+	for _, c := range []struct{ line, want string }{
+		{"files", "panel-blog.example/"},
+		{"files " + site, "wp-content/"},
+		{"files sites" + defne, "kahve.example/"},
+		{"files sites --user defne@kahve.example", "kahve.example/"},
+		{"files " + site + " --all", ".htaccess"},
+		{"files show " + site + "/index.php", "<?php"},
+		{"files info " + site + "/wp-content", "in it"},
+		{"files find " + site + " *.css", "style.css"},
+		{"files find " + site + " --text DB_NAME", "wp-config.php:"},
+		{"files put " + dir + "/klasör " + dir + "/iki.html " + site, "1 links or special files"},
+		{"files " + site + "/klasör", "boş/"},
+		{"files get " + site + "/klasör/bir.txt --to " + dir + "/zurück.txt", "zurück.txt"},
+		{"files get " + site + "/klasör --to " + dir, "klasör.zip"},
+		{"files get " + site + "/klasör " + site + "/iki.html --to " + dir + "/alles.tar.gz", "alles.tar.gz"},
+		{"files get " + site + "/klasör/bir.txt --to -", "bir"},
+		{"files folder " + site + "/yeni", "●"},
+		{"files copy " + site + "/klasör " + site + "/iki.html " + site + "/yeni", "●"},
+		{"files copy " + site + "/iki.html " + site + "/yeni --exists both", "●"},
+		{"files " + site + "/yeni", "iki (2).html"},
+		{"files copy " + site + "/iki.html panel-blog.example/public", "Done."},
+		{"files show panel-blog.example/public/iki.html", "<h1>iki</h1>"},
+		{"files find sites/panel-blog.example iki.html", "public/iki.html"},
+		{"files rename " + site + "/yeni en yeni" + defne, "●"},
+		{"files move " + site + "/iki.html " + site + "/klasör", "●"},
+		{"files pack " + site + "/paket.zip " + site + "/klasör", "●"},
+		{"files look " + site + "/paket.zip", "klasör/bir.txt"},
+		{"files unpack " + site + "/paket.zip " + site + "/açık", "●"},
+		{"files show " + site + "/açık/klasör/bir.txt", "bir"},
+		{"files rights " + site + "/açık 700 --deep", "●"},
+		{"files own " + site + "/açık", "●"},
+		{"files remove " + site + "/açık " + site + "/paket.zip", "bin"},
+		{"files bin" + defne, "paket.zip"},
+		{"files bin restore 1" + defne, "back where it was"},
+		{"files bin empty --yes" + defne, "●"},
+		{"files remove " + site + "/klasör --forever --yes", "●"},
+	} {
+		got, err := run(t, strings.Fields(c.line)...)
+		if err != nil {
+			t.Errorf("%s: %v", c.line, err)
+		} else if !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q is missing in\n%s", c.line, c.want, got)
+		}
+	}
+	if raw, err := os.ReadFile(dir + "/zurück.txt"); err != nil || string(raw) != "bir\n" {
+		t.Errorf("it came back as %q %v", raw, err)
+	}
+	if err := os.Symlink(dir+"/klasör/bir.txt", dir+"/link.txt"); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"files " + site + "/yok", "files yok.example", "files " + site + " --as kaan@yazilim.example", "files sites --user defne@kahve.example --as kaan@yazilim.example", "files get " + site + "/index.php --to " + dir + "/link.txt", "files get " + site + "/index.php --to " + dir + "/iki.html",
+		"files put " + dir + "/yok.txt " + site, "files put " + dir + "/iki.html " + site + "/wp-content/../index.php/x", "files remove " + site + "/index.php --forever", "files remove kahve.example", "files rename " + site + "/index.php ../x.php", "files pack " + site + "/x " + site + "/index.php", "files load http://example.com/x " + site,
+		"files load https://127.0.0.1/x " + site, "files rights " + site + "/index.php 999", "files bin restore 99" + defne, "files copy " + site + "/index.php", "files copy " + site + "/index.php " + site, "tasks stop 999999"} {
+		if got, err := run(t, strings.Fields(line)...); err == nil {
+			t.Errorf("%s works: %s", line, got)
+		}
+	}
+	if raw, _ := os.ReadFile(dir + "/klasör/bir.txt"); string(raw) != "bir\n" {
+		t.Errorf("a download went through a link: %q", raw)
+	}
+	if got := calm("a\x1b]0;x\x07\r\nb\tş\u009b"); got != "a\uFFFD]0;x\uFFFD\nb\tş\uFFFD" {
+		t.Errorf("a terminal would obey %q", got)
 	}
 }
 

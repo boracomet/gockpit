@@ -115,11 +115,14 @@ func init() {
 		{"ai remove NUMBER", core.T("take its app password away", "uygulama parolasını geri al"), aiRemove},
 		{"mcp [--look]", core.T("speak MCP over this terminal, for AI programs that come by SSH", "SSH ile gelen yapay zekâ programları için bu terminal üzerinden MCP konuş"), mcpLines},
 		{"tasks", core.T("what runs or ran in the background", "arka plandaki işler"), tasks},
+		{"tasks stop NUMBER", core.T("stop work that can be stopped, such as copying files", "durdurulabilen bir işi durdur, örneğin dosya kopyalama"), taskStop},
 		{"api METHOD PATH [JSON]", core.T("any address of the panel, answered in JSON", "panelin her adresi, JSON yanıtla"), raw},
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
 	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
 	commands = slices.Insert(commands, at, cloudCommands()...)
+	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "databases" })
+	commands = slices.Insert(commands, at, fileCommands()...)
 }
 
 func help() {
@@ -235,11 +238,14 @@ func (c *cmd) done(d api.Done, err error) error {
 		return err
 	}
 	if d.Task != 0 {
-		if err := c.Watch(c, d.Task, func(s string) {
+		tell := meter()
+		c.Step = func(t api.Task) { tell(t.Done, t.All, t.What) }
+		err := c.Watch(c, d.Task, func(s string) {
 			if !c.on("json") {
 				fmt.Print(s)
 			}
-		}); err != nil {
+		})
+		if tell(0, 0, ""); err != nil {
 			return err
 		}
 	}
@@ -1662,9 +1668,20 @@ func tasks(c *cmd) error {
 		if t.Error != nil {
 			note = t.Error.In(locale)
 		}
-		rows = append(rows, []string{mark, when(t.Created), t.Title.In(locale), note})
+		if t.State == "running" && t.All > 0 {
+			note = strconv.FormatInt(min(100*t.Done/t.All, 100), 10) + " %"
+		}
+		rows = append(rows, []string{mark, id(t.ID), when(t.Created), t.Title.In(locale), note})
 	}
 	return c.show(all, nil, rows)
+}
+
+func taskStop(c *cmd) error {
+	n, err := strconv.ParseInt(c.args[0], 10, 64)
+	if err != nil {
+		return say("Say its number.", "Numarasını yazın.")
+	}
+	return c.done(c.Post(c, "/tasks/"+id(n)+"/stop", nil))
 }
 
 func raw(c *cmd) error {

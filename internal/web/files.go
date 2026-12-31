@@ -199,6 +199,9 @@ func (s *Server) fileDo(r *req, op string, in fileForm) (*Done, error) {
 	} else if op == "move" && in.Path != "" && in.To == "" && in.Name != "" {
 		in.To = path.Join(path.Dir(in.Path), in.Name)
 	}
+	if op == "unpack" && in.To == "" {
+		in.To = path.Dir(in.Path)
+	}
 	ok := said("Done.", "Tamam.")
 	switch op {
 	case "write":
