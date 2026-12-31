@@ -15,6 +15,7 @@ type extras struct {
 	Moves   []move
 	Folders []door
 	Closed  bool     // only this site shows its pictures
+	Through bool     // only visitors who come through Cloudflare
 	Media   string   // endings of files other sites like to borrow
 	Own     string   // names that may show them
 	Down    []string // errors that say that the program is not running and have no page of their own
@@ -23,6 +24,10 @@ type extras struct {
 // LiteSpeed writes the rules for LiteSpeed when it stands in front.
 func (x extras) LiteSpeed() string {
 	var b strings.Builder
+	if x.Through {
+		// Whoever Cloudflare names a visitor for has the address of Cloudflare in PROXY_REMOTE_ADDR.
+		b.WriteString("RewriteCond %{ENV:PROXY_REMOTE_ADDR} ^$\nRewriteCond %{REMOTE_ADDR} !^(127\\.|::1$)\nRewriteCond %{REQUEST_URI} !^/\\.(panel|well-known)/\nRewriteRule .* - [F,L]\n")
+	}
 	for _, m := range x.Moves {
 		if m.Host != "" {
 			b.WriteString("RewriteCond %{HTTP_HOST} ^" + m.Host + "(:[0-9]+)?$ [NC]\n")
@@ -73,7 +78,7 @@ const media = "jpe?g|png|gif|webp|avif|svg|ico|mp4|webm|mp3|ogg|pdf|zip"
 const kept = `(?!\.well-known/acme-challenge/|\.panel/)`
 
 func extrasOf(s *core.Site) extras {
-	x := extras{Media: media, Closed: s.Hotlink}
+	x := extras{Media: media, Closed: s.Hotlink, Through: s.OnlyCloud}
 	if other := s.Other(); s.Main != "" && other != "" {
 		main := strings.TrimPrefix(other, "www.")
 		if main == other {

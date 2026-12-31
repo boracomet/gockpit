@@ -144,6 +144,7 @@ label.tile:has(:disabled) { opacity: .5; cursor: not-allowed }
 .note { display: flex; gap: 12px; padding: 12px 16px; border-radius: var(--r); background: var(--sand) }
 .note svg.icon { margin-top: 2px; color: var(--warm-ink) }
 .note p + p { margin-top: 4px }
+.note p + form { margin-top: 10px }
 .facts { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 10px 24px }
 .facts dt { color: var(--dim) }
 .scroll { overflow-x: auto }
@@ -153,12 +154,15 @@ th { font-weight: 550; color: var(--dim); font-size: 13.5px; white-space: nowrap
 tbody tr + tr td { border-top: 1px solid var(--line) }
 .kind { white-space: nowrap }
 td.num, th.num { text-align: right; white-space: nowrap }
+.records td:nth-child(-n+2) { overflow-wrap: normal; white-space: nowrap }
+.records td:nth-child(3) { min-width: 11em }
 td.act { text-align: right; white-space: nowrap; padding-top: 5px; padding-bottom: 5px }
 .inline label { white-space: nowrap }
 td.act form, .inline { display: inline-flex; gap: 8px; align-items: center }
 .state { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; white-space: nowrap }
 .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; flex: none }
 .state.on::before { background: var(--good); border-color: var(--good) }
+.state.here::before { background: var(--warm); border-color: var(--warm) }
 .state.bad { color: var(--bad) }
 .state.bad::before { border: 0; border-radius: 0; width: 11px; height: 10px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%) }
 .state.busy::before { border-color: var(--warm) transparent var(--warm) var(--warm); animation: turn 1s linear infinite }

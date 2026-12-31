@@ -199,7 +199,8 @@ func set(name string, a netip.Addr) string {
 //
 // closed are ports of the server's own services on localhost, such as the spam filter: they ask for no password,
 // so the programs of customers may not talk to them.
-func Rules(f core.Firewall, always, customers, closed []int) string {
+// more are rules for programs with a user of their own, such as the tunnels.
+func Rules(f core.Firewall, always, customers, closed []int, more ...string) string {
 	var b strings.Builder
 	b.WriteString("table " + table + " {}\ndelete table " + table + "\ntable " + table + " {\n")
 	for _, s := range []struct {
@@ -242,7 +243,7 @@ func Rules(f core.Firewall, always, customers, closed []int) string {
 	if len(customers) > 0 {
 		b.WriteString(" elements = { " + numbers(customers) + " }")
 	}
-	b.WriteString(" }\n\tchain output {\n\t\ttype filter hook output priority 0; policy accept;\n")
+	b.WriteString(" }\n\tchain output {\n\t\ttype filter hook output priority 0; policy accept;\n" + strings.Join(more, ""))
 	if len(closed) > 0 {
 		b.WriteString("\t\toif lo meta skuid @customers tcp dport { " + numbers(closed) + " } reject with tcp reset\n")
 	}
@@ -286,7 +287,11 @@ func putWall(ctx context.Context, f core.Firewall) error {
 			ids = append(ids, uid)
 		}
 	}
-	text := Rules(f, append(sshPorts(ctx), panelPort()), ids, closedPorts)
+	more := ""
+	if uid, there := relayUID(); there {
+		more = relayRules(uid)
+	}
+	text := Rules(f, append(sshPorts(ctx), panelPort()), ids, closedPorts, more)
 	for _, b := range keep {
 		if a, err := netip.ParseAddr(b.IP); err == nil && b.Left > 0 {
 			text += fmt.Sprintf("add element %s %s { %s timeout %ds }\n", table, set("ban", a), a, b.Left)

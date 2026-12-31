@@ -280,7 +280,7 @@ func (p *Panel) certifyMail(ctx context.Context, d MailDomain, log func(string))
 		_, err = p.DB.ExecContext(ctx, `UPDATE mail_domains SET cert_until = ?, cert_names = ? WHERE id = ?`, at.Until, strings.Join(at.Names, " "), d.ID)
 		return err
 	}
-	cert, key, err := p.order(ctx, d.Server, yes, log)
+	cert, key, err := p.order(ctx, d.User, d.Server, yes, log)
 	if err != nil {
 		return err
 	}

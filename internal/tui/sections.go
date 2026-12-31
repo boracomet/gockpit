@@ -20,6 +20,7 @@ func sections() []section {
 		{title: core.T("Databases", "Veritabanları"), empty: core.T("No database yet. Press n to make one.", "Henüz veritabanı yok. Oluşturmak için n'ye basın."), load: databases},
 		{title: core.T("E-mail", "E-posta"), empty: core.T("No domain with mail yet. Press n to add one.", "Henüz e-postalı alan adı yok. Eklemek için n'ye basın."), load: mail},
 		{title: core.T("Domains", "Alan adları"), empty: core.T("No DNS is kept here. Press n to add a domain.", "Burada tutulan DNS yok. Alan adı eklemek için n'ye basın."), load: domains},
+		{title: core.Text{EN: "Cloudflare", TR: "Cloudflare"}, empty: core.T("No account is linked. Press n to enter a token.", "Bağlı hesap yok. Anahtar girmek için n'ye basın."), load: cloudDomains},
 		{title: core.T("Schedule", "Zamanlama"), empty: core.T("No job yet.", "Henüz iş yok."), load: schedule},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
@@ -143,6 +144,11 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				return c.Post(ctx, b, map[string]any{"app": map[string]string{"start": v["start"]}})
 			}})
 		}
+		if s.Kind == core.KindProxy {
+			r.acts = append(r.acts, action{title: core.T("Share between several addresses", "Birkaç adrese dağıt"), fields: []field{{key: "targets", label: core.T("Addresses, with a comma between them", "Adresler, aralarında virgülle"), value: strings.Join(s.Targets, ", "), hint: core.T("http://10.0.0.2:3000 3, http://10.0.0.3:3000 1", "http://10.0.0.2:3000 3, http://10.0.0.3:3000 1")}, {key: "stick", label: core.T("A visitor stays at the same address", "Ziyaretçi hep aynı adreste kalsın"), value: map[bool]string{true: "on"}[s.Stick], options: yesNo(l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b, map[string]any{"targets": strings.Split(v["targets"], ","), "stick": v["stick"] == "on"})
+			}})
+		}
 		r.acts = append(r.acts,
 			action{title: core.T("Restart", "Yeniden başlat"), do: post(c, b+"/do/restart", nil)},
 			action{title: core.T("Get a certificate", "Sertifika al"), do: post(c, b+"/certificate", nil)},
@@ -180,6 +186,7 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			action{title: core.T("Run a command", "Komut çalıştır"), fields: []field{{key: "command", label: core.T("Command", "Komut")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/run", map[string]string{"command": v["command"]})
 			}})
+		r.acts = append(r.acts, cloudOf(c, s)...)
 		if s.Git.URL != "" {
 			r.acts = append(r.acts, action{title: core.T("Update from git", "Git'ten güncelle"), do: post(c, b+"/deploy", nil)})
 		}

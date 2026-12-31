@@ -522,6 +522,9 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 			}
 		}
 	}
+	if err := e.putTunnel(ctx, name, "", quiet); err != nil {
+		return err
+	}
 	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
 	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
 	// Root never follows a link here: RemoveAll removes the links themselves.

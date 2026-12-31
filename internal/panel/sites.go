@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,7 @@ type Site struct {
 	Backup    bool       `json:"backup"` // every night
 	CertError *core.Text `json:"cert_error,omitempty"`
 	CertUntil int64      `json:"cert_until,omitempty"`
+	Cloud     Edge       `json:"cloud"` // what Cloudflare does for it
 	Created   int64      `json:"created"`
 	hook      string
 }
@@ -38,18 +40,19 @@ func (s Site) Title() string { return core.ShowDomain(s.Domain) }
 
 func scanSite(scan func(...any) error) (s Site, err error) {
 	var spec, domain string
-	var bad string
-	if err = scan(&s.ID, &s.User, &s.Owner, &s.Server, &domain, &spec, &s.Commit, &s.Backup, &bad, &s.CertUntil, &s.Created, &s.hook); err != nil {
+	var bad, cloud string
+	if err = scan(&s.ID, &s.User, &s.Owner, &s.Server, &domain, &spec, &s.Commit, &s.Backup, &bad, &s.CertUntil, &s.Created, &s.hook, &cloud); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
 		return s, err
 	}
 	s.CertError = decodeText(bad)
+	_ = json.Unmarshal([]byte(cloud), &s.Cloud)
 	return s, json.Unmarshal([]byte(spec), &s.Site)
 }
 
-const siteCols = `s.id, s.user, u.email, s.server, s.domain, s.spec, s.version, s.backup, s.cert_error, s.cert_until, s.created, s.hook FROM sites s JOIN users u ON u.id = s.user`
+const siteCols = `s.id, s.user, u.email, s.server, s.domain, s.spec, s.version, s.backup, s.cert_error, s.cert_until, s.created, s.hook, s.cloud FROM sites s JOIN users u ON u.id = s.user`
 
 // Sites lists what u may see. user limits it to one person.
 func (p *Panel) Sites(ctx context.Context, u *User, user int64) ([]Site, error) {
@@ -134,8 +137,15 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 	}
 	// People who come from other panels expect that a .htaccess file works.
 	s.Rules.Follow = s.Kind == core.KindPHP || s.Kind == core.KindStatic
+	if strings.TrimSpace(in.Domain) == "" {
+		// Somebody who has no domain yet gets a name that leads nowhere. A test address shows the site to others.
+		in.Domain, in.WWW = strings.ReplaceAll(t.Account, "_", "-")+"-"+strings.ToLower(rand.Text()[:4])+core.NoName, false
+	}
 	if s.Domain, err = core.Domain("domain", in.Domain); err != nil {
 		return m, err
+	}
+	if s.Nameless() {
+		s.Cert, s.ForceHTTPS = "self", false
 	}
 	if in.WWW && !strings.HasPrefix(s.Domain, "www.") {
 		s.Aliases = []string{"www." + s.Domain}
@@ -203,6 +213,7 @@ func (p *Panel) AddSite(ctx context.Context, u *User, in NewSite) (m Made, err e
 		if err != nil {
 			return err
 		}
+		p.cloudNames(ctx, &site, nil, log)
 		log("› SSL")
 		if err := p.certify(ctx, &site, log); err != nil {
 			log(core.AsError(err).Msg.In(u.Locale))
@@ -315,12 +326,15 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		return 0, err
 	}
 	// These do not change here, whatever the request says.
-	s.ID, s.Account, s.Dir, s.User, s.Server, s.Suspended = old.ID, old.Account, old.Dir, old.User, old.Server, t.Suspended
+	s.ID, s.Account, s.Dir, s.User, s.Server, s.Suspended, s.Cloud = old.ID, old.Account, old.Dir, old.User, old.Server, t.Suspended, old.Cloud
 	if s.Kind != old.Kind && s.Kind.App() && !t.Limits.Apps {
 		return 0, core.Conflict(core.T("The package of this account has no Node.js, Python or other programs.", "Bu hesabın paketinde Node.js, Python ve diğer programlar yok."))
 	}
 	if err := s.Clean(); err != nil {
 		return 0, err
+	}
+	if old.Nameless() && !s.Nameless() && s.Cert == "self" {
+		s.Cert, s.ForceHTTPS = "acme", true // now there is a real name, so there can be a real certificate
 	}
 	if err := p.rules(ctx, u, &old.Site, &s.Site); err != nil {
 		return 0, err
@@ -338,6 +352,7 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		return 0, err
 	}
 	p.Audit(ctx, u, "site.edit", s.Domain)
+	named := !slices.Equal(s.Names(), old.Names())
 	work := func(ctx context.Context, log func(string)) error {
 		if err := c.Call(ctx, "site.apply", s.Site, nil, log); err != nil {
 			return err
@@ -350,14 +365,16 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 		}); err != nil {
 			return err
 		}
-		if s.Cert == "acme" && (old.Cert != "acme" || !slices.Equal(s.Names(), old.Names())) {
+		p.cloudNames(ctx, &s, old.Names(), log)
+		p.stale(s)
+		if s.Cert == "acme" && (old.Cert != "acme" || named) {
 			if err := p.certify(ctx, &s, log); err != nil && log != nil {
 				log(core.AsError(err).Msg.In(u.Locale)) // the change itself is done; the certificate is tried again by itself
 			}
 		}
 		return nil
 	}
-	slow := s.Kind != old.Kind || s.PHP.Version != old.PHP.Version || s.App.Version != old.App.Version || s.Web != old.Web || s.Cert == "acme" && (old.Cert != "acme" || !slices.Equal(s.Names(), old.Names()))
+	slow := s.Kind != old.Kind || s.PHP.Version != old.PHP.Version || s.App.Version != old.App.Version || s.Web != old.Web || s.Cert == "acme" && (old.Cert != "acme" || named)
 	if slow {
 		return p.Start(ctx, u, core.Tf("Change %s", "%s değiştiriliyor", s.Title()), siteLink(id), work)
 	}
@@ -420,6 +437,7 @@ func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm strin
 		return err
 	}
 	p.Audit(ctx, u, "site.remove", s.Domain)
+	p.leaveCloud(ctx, &s)
 	return nil
 }
 
@@ -445,6 +463,7 @@ type State struct {
 	Memory int64          `json:"memory"`
 	Cert   *core.CertInfo `json:"cert"`
 	Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
+	Test   *engine.Test   `json:"test,omitempty"`  // an address for a while, see TestAddress
 }
 
 // RunCommand runs one line as the customer, inside the sandbox of the site.
@@ -497,6 +516,7 @@ func (p *Panel) deploy(ctx context.Context, s *Site, log func(string)) (k engine
 			return k, err
 		}
 	}
+	p.stale(*s)
 	_, err = p.DB.ExecContext(ctx, `UPDATE sites SET version = ? WHERE id = ?`, strings.TrimSpace(k.ID+" "+k.Subject), s.ID)
 	return k, err
 }
@@ -727,7 +747,22 @@ func (p *Panel) FileCall(ctx context.Context, u *User, user int64, op string, in
 		in["most"] = most
 	}
 	in["account"] = t.Account
-	return c.Call(ctx, "files."+op, in, out, nil)
+	if err := c.Call(ctx, "files."+op, in, out, nil); err != nil {
+		return err
+	}
+	if op != "list" && op != "read" {
+		changed := []string{}
+		for _, k := range []string{"path", "to"} {
+			if f, ok := in[k].(string); ok {
+				changed = append(changed, f)
+			}
+		}
+		if more, ok := in["paths"].([]string); ok {
+			changed = append(changed, more...)
+		}
+		p.staleFiles(ctx, t.ID, changed...)
+	}
+	return nil
 }
 
 func (p *Panel) homeOf(ctx context.Context, u *User, user int64) (*User, *wire.Client, error) {
@@ -760,7 +795,11 @@ func (p *Panel) FilePut(ctx context.Context, u *User, user int64, path string, r
 	if err != nil {
 		return err
 	}
-	return c.Put(ctx, "files.put", url.Values{"account": {t.Account}, "path": {path}, "most": {strconv.FormatInt(most, 10)}}, r)
+	if err := c.Put(ctx, "files.put", url.Values{"account": {t.Account}, "path": {path}, "most": {strconv.FormatInt(most, 10)}}, r); err != nil {
+		return err
+	}
+	p.staleFiles(ctx, t.ID, path)
+	return nil
 }
 
 // Backups
@@ -837,7 +876,11 @@ func (p *Panel) RestoreBackup(ctx context.Context, u *User, id int64, name strin
 	}
 	p.Audit(ctx, u, "backup.restore", s.Domain+" "+name)
 	return p.Start(ctx, u, core.Tf("Restore %s", "%s geri yükleniyor", s.Title()), siteLink(id)+"/backups", func(ctx context.Context, log func(string)) error {
-		return c.Call(ctx, "backup.restore", args, nil, log)
+		if err := c.Call(ctx, "backup.restore", args, nil, log); err != nil {
+			return err
+		}
+		p.stale(s)
+		return nil
 	})
 }
 

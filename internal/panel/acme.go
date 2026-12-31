@@ -116,8 +116,9 @@ func reaches(ctx context.Context, c *wire.Client, names []string) (yes, no []str
 	return yes, no, nil
 }
 
-// order gets one certificate for names. Names with a star need the DNS of this panel.
-func (p *Panel) order(ctx context.Context, server int64, names []string, log func(string)) (cert, key string, err error) {
+// order gets one certificate for names. Names with a star need the DNS of this panel or the Cloudflare account of user.
+// Names in that account are always proved there, so it does not matter where their visitors go.
+func (p *Panel) order(ctx context.Context, user, server int64, names []string, log func(string)) (cert, key string, err error) {
 	c, err := p.Engine(ctx, server)
 	if err != nil {
 		return "", "", err
@@ -139,7 +140,8 @@ func (p *Panel) order(ctx context.Context, server int64, names []string, log fun
 			continue
 		}
 		kind := "http-01"
-		if z.Wildcard {
+		_, _, cloud := p.cloudFor(ctx, user, z.Identifier.Value)
+		if z.Wildcard || cloud {
 			kind = "dns-01"
 		}
 		i := slices.IndexFunc(z.Challenges, func(c *acme.Challenge) bool { return c.Type == kind })
@@ -149,12 +151,17 @@ func (p *Panel) order(ctx context.Context, server int64, names []string, log fun
 		ch := z.Challenges[i]
 		log("› " + z.Identifier.Value)
 		undo := func() {}
-		if z.Wildcard {
+		if kind == "dns-01" {
 			value, err := a.DNS01ChallengeRecord(ch.Token)
 			if err != nil {
 				return "", "", err
 			}
-			if undo, err = p.dnsWord(ctx, z.Identifier.Value, value); err != nil {
+			if cloud {
+				undo, err = p.cloudWord(ctx, user, z.Identifier.Value, value)
+			} else {
+				undo, err = p.dnsWord(ctx, z.Identifier.Value, value)
+			}
+			if err != nil {
 				return "", "", err
 			}
 		} else {
@@ -239,7 +246,7 @@ func (p *Panel) dnsWord(ctx context.Context, name, value string) (func(), error)
 			})
 		}, nil
 	}
-	return nil, core.Conflict(core.Tf("*.%s needs the DNS of %s on this panel.", "*.%s için %s DNS'i bu panelde olmalı.", name, name))
+	return nil, core.Conflict(core.Tf("*.%s needs the DNS of %s on this panel, or a linked Cloudflare account that has it.", "*.%s için %s DNS'i bu panelde ya da bağlı bir Cloudflare hesabında olmalı.", name, name))
 }
 
 // readableACME turns the answers of the service into sentences.
@@ -277,10 +284,12 @@ func (p *Panel) certify(ctx context.Context, s *Site, log func(string)) (err err
 	if err != nil {
 		return err
 	}
-	var plain, stars []string
+	var plain, stars, sure []string
 	for _, n := range s.Names() {
 		if strings.HasPrefix(n, "*.") {
 			stars = append(stars, n)
+		} else if _, _, cloud := p.cloudFor(ctx, s.User, n); cloud {
+			sure = append(sure, n)
 		} else {
 			plain = append(plain, n)
 		}
@@ -289,6 +298,7 @@ func (p *Panel) certify(ctx context.Context, s *Site, log func(string)) (err err
 	if err != nil {
 		return err
 	}
+	yes = append(sure, yes...)
 	away := core.Text{}
 	if len(no) > 0 {
 		var i engine.Info
@@ -300,7 +310,7 @@ func (p *Panel) certify(ctx context.Context, s *Site, log func(string)) (err err
 	if !slices.Contains(yes, s.Domain) {
 		return core.Conflict(away)
 	}
-	cert, key, err := p.order(ctx, s.Server, append(yes, stars...), log)
+	cert, key, err := p.order(ctx, s.User, s.Server, append(yes, stars...), log)
 	if err != nil {
 		return err
 	}
@@ -433,7 +443,7 @@ func (p *Panel) certifyServer(ctx context.Context, id int64, host string) error 
 	if len(yes) == 0 {
 		return core.Conflict(core.Tf("%s does not lead to this server yet.", "%s henüz bu sunucuya gelmiyor.", host))
 	}
-	cert, key, err := p.order(ctx, id, []string{host}, func(string) {})
+	cert, key, err := p.order(ctx, 0, id, []string{host}, func(string) {})
 	if err != nil {
 		return readableACME(err)
 	}
