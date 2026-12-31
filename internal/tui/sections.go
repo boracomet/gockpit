@@ -26,6 +26,7 @@ func sections() []section {
 		{title: core.T("Servers", "Sunucular"), load: servers},
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
 		{title: core.T("Programs", "Programlar"), load: programs},
+		{title: core.T("AI assistant", "Yapay zekâ"), empty: core.T("No AI program is connected. Press n to connect one.", "Bağlı yapay zekâ programı yok. Bağlamak için n'ye basın."), load: helpers},
 		{title: core.T("Work", "İşler"), empty: core.T("Nothing yet.", "Henüz bir şey yok."), load: work, every: 3 * time.Second},
 	}
 }
@@ -564,6 +565,42 @@ func programs(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		}
 	}
 	return nil, rows, nil, nil
+}
+
+// helpers are the AI programs that may use the panel.
+func helpers(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
+	l := c.Locale
+	var v struct {
+		Programs []panel.Token `json:"programs"`
+		Kinds    []struct {
+			Name  string `json:"name"`
+			Title string `json:"title"`
+		} `json:"kinds"`
+	}
+	if err := c.Get(ctx, "/ai", &v); err != nil {
+		return nil, nil, nil, err
+	}
+	var kinds []option
+	for _, k := range v.Kinds {
+		if k.Title == "" {
+			k.Title = core.T("another one", "başka biri").In(l)
+		}
+		kinds = append(kinds, option{k.Name, k.Title})
+	}
+	news := []action{{title: core.T("Connect an AI program", "Yapay zekâ programı bağla"), fields: []field{
+		{key: "program", label: core.T("Program", "Program"), options: kinds},
+		{key: "may", label: core.T("What may it do?", "Ne yapabilsin?"), options: []option{{"look", core.T("only look", "yalnızca baksın").In(l)}, {"change", core.T("look and change", "baksın ve değiştirsin").In(l)}}},
+		{key: "name", label: core.T("Name, if you like", "Ad, isterseniz")},
+	}, do: func(ctx context.Context, v map[string]string) (api.Done, error) { return c.Post(ctx, "/ai", v) }}}
+	var rows []row
+	for _, t := range v.Programs {
+		may := core.T("looks and changes", "bakar ve değiştirir")
+		if t.ReadOnly {
+			may = core.T("only looks", "yalnızca bakar")
+		}
+		rows = append(rows, row{cells: []string{t.Name, may.In(l), when(t.Used)}, acts: []action{{title: core.T("Remove", "Kaldır"), ask: core.T("It can no longer use the panel.", "Artık paneli kullanamaz."), do: post(c, "/account/tokens/"+itoa(t.ID)+"/remove", nil)}}})
+	}
+	return []string{core.T("Name", "Ad").In(l), core.T("May", "Yetki").In(l), core.T("Last used", "Son kullanım").In(l)}, rows, news, nil
 }
 
 func work(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {

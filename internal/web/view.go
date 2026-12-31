@@ -59,6 +59,7 @@ func menu(u *panel.User, at string) []group {
 		{core.T("Domains", "Alan adları"), core.Text{}, "signpost", "/dns", false},
 		{core.T("Schedule", "Zamanlama"), core.Text{}, "clock", "/cron", false},
 		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
+		{core.T("AI assistant", "Yapay zekâ"), core.Text{}, "spark", "/ai", false},
 	}}}
 	if u.Staff() {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{

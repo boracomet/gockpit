@@ -1,0 +1,485 @@
+package web
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/panel"
+)
+
+// tool is something an AI program can do. It is an address of the panel with a name and an explanation; who may use it
+// and what it checks stands there, not here.
+type tool struct {
+	name, about string
+	role        string // who has it at all
+	method      string
+	path        string // {site} is filled in from the fields
+	args        []arg
+	with        map[string]any // sent along every time
+	danger      bool           // deletes or overwrites something
+	shape       func(r *req, raw []byte, args map[string]any) (any, error)
+}
+
+type arg struct {
+	name  string
+	kind  string // text, number, yes, list, pairs, site, person, database, mail, zone or package
+	about string
+	to    string // its name in the request: php.version, {site}, ?user; "-" stays here
+	need  bool
+	staff bool // only for those who look after others
+	of    []string
+}
+
+func (t *tool) allows(u *panel.User) bool {
+	if t.role == panel.Admin && u.Role != panel.Admin || t.role == panel.Reseller && !u.Staff() {
+		return false
+	}
+	return !u.ReadOnly || t.method == http.MethodGet
+}
+
+// schema describes a tool in the words of the protocol.
+func (t *tool) schema(u *panel.User) map[string]any {
+	props, need := map[string]any{}, []string{}
+	for _, a := range t.args {
+		if a.staff && !u.Staff() {
+			continue
+		}
+		p := map[string]any{"description": a.about}
+		switch a.kind {
+		case "number":
+			p["type"] = "integer"
+		case "yes":
+			p["type"] = "boolean"
+		case "list":
+			p["type"], p["items"] = "array", map[string]any{"type": "string"}
+		case "pairs":
+			p["type"], p["additionalProperties"] = "object", map[string]any{"type": "string"}
+		default:
+			p["type"] = "string"
+		}
+		if len(a.of) > 0 {
+			p["enum"] = a.of
+		}
+		props[a.name] = p
+		if a.need {
+			need = append(need, a.name)
+		}
+	}
+	in := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
+	if len(need) > 0 {
+		in["required"] = need
+	}
+	look := t.method == http.MethodGet
+	return map[string]any{"name": t.name, "description": t.about, "inputSchema": in,
+		"annotations": map[string]any{"readOnlyHint": look, "destructiveHint": t.danger, "openWorldHint": false}}
+}
+
+// fits turns what an AI wrote into what the panel wants. Things have names here and numbers there.
+func (r *req) fits(a *arg, v any) (any, error) {
+	bad := func(en, tr string) (any, error) { return nil, core.Bad(a.name, core.T(en, tr)) }
+	s := strings.TrimSpace(fmt.Sprint(v))
+	switch a.kind {
+	case "number":
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return bad("Write a number.", "Bir sayı yazın.")
+		}
+		return n, nil
+	case "yes":
+		switch strings.ToLower(s) {
+		case "true", "1", "yes", "on":
+			return true, nil
+		case "false", "0", "no", "off":
+			return false, nil
+		}
+		return bad("Say true or false.", "true ya da false yazın.")
+	case "list":
+		l, ok := v.([]any)
+		if !ok {
+			return core.Lines(strings.ReplaceAll(s, ",", "\n")), nil
+		}
+		out := []string{}
+		for _, x := range l {
+			out = append(out, fmt.Sprint(x))
+		}
+		return out, nil
+	case "pairs":
+		m, ok := v.(map[string]any)
+		if !ok {
+			return bad("Write names with their values.", "Adları değerleriyle yazın.")
+		}
+		out := map[string]string{}
+		for k, x := range m {
+			out[k] = fmt.Sprint(x)
+		}
+		return out, nil
+	case "text":
+		if len(a.of) > 0 && !slices.Contains(a.of, s) {
+			return nil, core.Bad(a.name, core.Tf("Choose one of these: %s", "Bunlardan birini seçin: %s", strings.Join(a.of, ", ")))
+		}
+		if x, ok := v.(string); ok {
+			return x, nil
+		}
+		if _, ok := v.(json.Number); ok {
+			return s, nil
+		}
+		return bad("Write a text.", "Bir metin yazın.")
+	}
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return n, nil
+	}
+	return r.find(a, s)
+}
+
+// find looks for something by the name people use for it, among what this person may see.
+func (r *req) find(a *arg, name string) (any, error) {
+	where := map[string][2]string{"site": {"/sites", ""}, "person": {"/customers", "people"}, "database": {"/databases", "databases"}, "mail": {"/mail", "domains"}, "zone": {"/dns", "zones"}, "package": {"/plans", "plans"}}[a.kind]
+	code, raw, err := r.inside(http.MethodGet, where[0], nil, nil)
+	if err != nil || code != http.StatusOK {
+		return nil, cmp.Or(err, error(core.ErrDenied))
+	}
+	if where[1] != "" {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return nil, err
+		}
+		raw = m[where[1]]
+	}
+	var all []struct {
+		ID      int64    `json:"id"`
+		Domain  string   `json:"domain"`
+		Aliases []string `json:"aliases"`
+		Name    string   `json:"name"`
+		Email   string   `json:"email"`
+		Account string   `json:"account"`
+	}
+	if a.kind == "mail" || a.kind == "zone" { // their other lists have another shape
+		var some []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(raw, &some); err != nil {
+			return nil, err
+		}
+		for _, x := range some {
+			if strings.EqualFold(x.Name, name) || strings.EqualFold(core.ShowDomain(x.Name), name) {
+				return x.ID, nil
+			}
+		}
+	} else if err := json.Unmarshal(raw, &all); err != nil {
+		return nil, err
+	}
+	var found []int64
+	for _, x := range all {
+		same := false
+		switch a.kind {
+		case "site":
+			d, err := core.Domain("site", name)
+			same = err == nil && (x.Domain == d || slices.Contains(x.Aliases, d))
+		case "person":
+			same = strings.EqualFold(x.Email, name) || x.Account == name
+		default:
+			same = strings.EqualFold(x.Name, name)
+		}
+		if same {
+			found = append(found, x.ID)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return nil, core.Bad(a.name, core.Tf("There is no %q here.", "Burada %q yok.", name))
+	case 1:
+		return found[0], nil
+	}
+	return nil, core.Bad(a.name, core.Tf("There is more than one %q. Use its number.", "Birden fazla %q var. Numarasını kullanın.", name))
+}
+
+// wait stays a moment with work that goes on in the background, because most of it is done in seconds.
+func (r *req) wait(raw []byte) any {
+	var d struct {
+		Task int64 `json:"task"`
+	}
+	var out map[string]any
+	if json.Unmarshal(raw, &d) != nil || json.Unmarshal(raw, &out) != nil {
+		return json.RawMessage(raw)
+	}
+	delete(out, "go")
+	if d.Task == 0 {
+		return out
+	}
+	end := time.NewTimer(25 * time.Second)
+	defer end.Stop()
+	tick := time.NewTicker(300 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		t, err := r.P.Task(r.Request.Context(), r.U, d.Task)
+		if err != nil {
+			return out
+		}
+		w := map[string]any{"state": t.State, "log": tail(t.Log, 4000)}
+		if t.Error != nil {
+			w["error"] = t.Error.In(r.U.Locale)
+		}
+		if t.State == "running" {
+			w["note"] = "Still going on. Ask show_work with this number."
+		}
+		out["work"] = w
+		if t.State != "running" {
+			return out
+		}
+		select {
+		case <-end.C:
+			return out
+		case <-r.Request.Context().Done():
+			return out
+		case <-tick.C:
+		}
+	}
+}
+
+func tail(s string, n int) string {
+	if len(s) > n {
+		return "…" + strings.ToValidUTF8(s[len(s)-n:], "")
+	}
+	return s
+}
+
+// The fields many tools share.
+var (
+	argSite    = arg{name: "site", kind: "site", about: "The domain of the website", to: "site", need: true}
+	argFor     = arg{name: "account", kind: "person", about: "E-mail address of the account it is for. Leave it out for yourself", to: "user", staff: true}
+	argFiles   = arg{name: "account", kind: "person", about: "E-mail address of the account whose files they are. Leave it out for your own", to: "?user", staff: true}
+	argConfirm = func(what string) arg {
+		return arg{name: "confirm", kind: "text", about: what + " again, letter by letter. The panel deletes nothing without it", need: true}
+	}
+)
+
+func text(name, about string) arg { return arg{name: name, kind: "text", about: about} }
+func need(name, about string) arg { return arg{name: name, kind: "text", about: about, need: true} }
+func num(name, about string) arg  { return arg{name: name, kind: "number", about: about} }
+func yes(name, about string) arg  { return arg{name: name, kind: "yes", about: about} }
+func list(name, about string) arg { return arg{name: name, kind: "list", about: about} }
+func one(name, about string, of ...string) arg {
+	return arg{name: name, kind: "text", about: about, of: of}
+}
+func (a arg) as(to string) arg { a.to = to; return a }
+func (a arg) must() arg        { a.need = true; return a }
+
+const (
+	look = http.MethodGet
+	act  = http.MethodPost
+)
+
+var tools = []tool{
+	{name: "overview", about: "Who you are, your websites, how much of the limits is used, and the last work.", method: look, path: "/", shape: overview},
+	{name: "list_sites", about: "All websites with their domain, kind and state.", method: look, path: "/sites", shape: shortSites},
+	{name: "show_site", about: "Everything about one website: its settings, whether it runs, its certificate and its databases.", method: look, path: "/sites/{site}", args: []arg{argSite}},
+	{name: "site_choices", about: "Which versions of PHP, Node.js and other languages, which web servers and which programs to install (WordPress and others) a new website can have here.", method: look, path: "/sites/new"},
+	{name: "make_site", about: "Makes a website. With \"app\" it also installs a program such as WordPress and answers with its login. The domain has to lead to this server for a certificate.", method: act, path: "/sites", args: []arg{
+		need("domain", "The domain, without www"), one("kind", "php when left out; other is any program that listens on a port", "php", "node", "python", "static", "other", "proxy"), text("version", "Version of the language, see site_choices"), yes("www", "Also answer at www."),
+		text("app", "A program to install, by its name in site_choices"), text("title", "Title of the website, for \"app\""), text("admin", "Login name for \"app\""), text("email", "E-mail address for \"app\""),
+		text("start", "The command that starts a program, for node, python and the like"), text("proxy", "Where a proxy leads, http://127.0.0.1:3000"), text("git_url", "A git address the files come from"), text("git_branch", "Branch"), argFor}},
+	{name: "change_site", about: "Changes settings of a website. Only the fields you send change; a list replaces the old list.", method: act, path: "/sites/{site}", danger: true, args: []arg{argSite,
+		text("php_version", "8.4").as("php.version"), num("php_memory", "MB a request may use").as("php.memory"), num("php_upload", "Largest upload in MB").as("php.upload"), num("php_time", "Seconds a request may take").as("php.time"),
+		yes("php_errors", "Show errors to visitors. Only while looking for a mistake").as("php.errors"), yes("ioncube", "Load ionCube").as("php.ioncube"), {name: "php_ini", kind: "pairs", about: "Other settings of PHP, all of them", to: "php.ini"},
+		text("program_version", "Version of Node.js, Python …").as("app.version"), text("install", "The command that prepares the program, npm install").as("app.install"), text("start", "The command that starts it").as("app.start"), {name: "env", kind: "pairs", about: "Environment variables, all of them", to: "app.env"}, yes("stopped", "Keep the program off").as("app.stopped"),
+		one("web", "Which web server runs the PHP", "nginx", "apache", "openlitespeed", "litespeed"), text("public", "The folder visitors see, below the folder of the site"), text("proxy", "Where a proxy leads"),
+		list("aliases", "Other domains that show the same website"), one("main", "Send everybody to this form of the domain, empty for neither", "www", "bare", ""), yes("force_https", "Send visitors to https"), yes("hsts", "Browsers use https only from now on. Hard to take back"),
+		yes("cache", "Keep finished pages and answer from there"), yes("waf", "Keep known attacks out"), yes("hotlink", "Other websites may not show the pictures of this one"), yes("no_robots", "Ask search engines to stay away"),
+		text("git_url", "A git address the files come from").as("git.url"), text("git_branch", "Branch").as("git.branch"), yes("backup", "Back it up every night")}},
+	{name: "site_do", about: "restart starts the program or the PHP of a website again; purge empties its stored pages.", method: act, path: "/sites/{site}/do/{what}", args: []arg{argSite, one("what", "", "restart", "purge").must()}},
+	{name: "remove_site", about: "Deletes a website for good.", method: act, path: "/sites/{site}/remove", danger: true, args: []arg{argSite, argConfirm("The domain"), yes("files", "Delete its files too"), yes("databases", "Delete its databases too")}},
+	{name: "get_certificate", about: "Gets a free certificate for the domains of a website now.", method: act, path: "/sites/{site}/certificate", args: []arg{argSite}},
+	{name: "site_logs", about: "The last 300 lines of a log: access (visits), app (what PHP or the program says, with its mistakes), error (what the web server could not do) or cron (scheduled jobs). A white page or a 500 is explained in app.", method: look, path: "/sites/{site}/logs", args: []arg{argSite, one("which", "access when left out", "access", "error", "app", "cron")}, shape: logLines},
+	{name: "site_visitors", about: "Visits, traffic, pages and answers of a website lately.", method: look, path: "/sites/{site}/stats", args: []arg{argSite}},
+	{name: "run_command", about: "Runs one line in the folder of a website as its owner, for instance \"composer install\", \"wp plugin list\" or \"npm run build\". It cannot leave the account.", method: act, path: "/sites/{site}/run", danger: true, args: []arg{argSite, need("command", "One line for the shell")}},
+	{name: "deploy_site", about: "Brings the newest version of a website from its git address.", method: act, path: "/sites/{site}/deploy", danger: true, args: []arg{argSite}},
+
+	{name: "list_backups", about: "The backups of a website.", method: look, path: "/sites/{site}/backups", args: []arg{argSite}, shape: extra},
+	{name: "make_backup", about: "Makes a backup of the files and databases of a website now.", method: act, path: "/sites/{site}/backups", args: []arg{argSite}},
+	{name: "restore_backup", about: "Puts a backup back. What is there now is overwritten.", method: act, path: "/sites/{site}/backups/{name}/restore", danger: true, args: []arg{argSite, need("name", "Its name from list_backups"), yes("files", "Put the files back"), yes("databases", "Put the databases back")}},
+	{name: "remove_backup", about: "Deletes a backup.", method: act, path: "/sites/{site}/backups/{name}/remove", danger: true, args: []arg{argSite, need("name", "Its name from list_backups")}},
+
+	{name: "show_address_rules", about: "What a website does with addresses and files: redirects, rewrites, headers. Also the names of the ready rules, and the same rules written as .htaccess, nginx or LiteSpeed.", method: look, path: "/sites/{site}/rules", args: []arg{argSite, one("as", "htaccess when left out", "htaccess", "nginx", "litespeed")}, shape: extra},
+	{name: "add_address_rule", about: "Sends an address somewhere else, shows another file, or refuses it.", method: act, path: "/sites/{site}/rules/move", args: []arg{argSite,
+		need("path", "The address, beginning with /"), one("how", "same: exactly this address, begins, ends, like: a regular expression", "same", "begins", "ends", "like").must(),
+		{name: "code", kind: "number", about: "301 moved for good, 302 for now, 0 show \"to\" without changing the address, 403 forbidden, 404 not there, 410 gone", need: true}, text("to", "Where it leads: /new or https://…"), text("note", "What the rule is for")}},
+	{name: "add_ready_rule", about: "Adds a set of address rules many websites want.", method: act, path: "/sites/{site}/rules/ready", args: []arg{argSite, need("name", "Its name from show_address_rules")}},
+	{name: "address_rule_do", about: "Moves, switches or deletes an address rule by its place in the list. The first one is 0.", method: act, path: "/sites/{site}/rules/do/{what}", danger: true, args: []arg{argSite, one("what", "", "up", "down", "on", "off", "remove").must(), {name: "at", kind: "number", about: "Its place, from 0", need: true}}},
+	{name: "read_server_rules", about: "Translates the rules of a .htaccess file or an nginx configuration for this website. With \"take\" they are put to work, otherwise it only shows what they mean.", method: act, path: "/sites/{site}/rules/read", args: []arg{argSite, need("text", "The file"), text("folder", "The folder it was in, / when left out"), yes("take", "Use them")}},
+
+	{name: "show_gate", about: "Who gets into a website: the lock on countries and the rules for addresses.", method: look, path: "/sites/{site}/gate", args: []arg{argSite}, shape: extra},
+	{name: "lock_countries", about: "Lets only visitors from some countries in, or keeps some out. An empty mode opens the website for everybody.", method: act, path: "/sites/{site}/gate", args: []arg{argSite, one("mode", "only: nobody else gets in, not: everybody but them, empty: no lock", "", "only", "not").must(), list("countries", "Two letters each: TR, DE").as("lands")}},
+	{name: "add_gate_rule", about: "Allows or blocks visitors for a part of a website. Rules are read from the top.", method: act, path: "/sites/{site}/gate/rules", args: []arg{argSite, one("do", "", "allow", "block").must(), list("from", "Addresses, networks or countries. Leave it out for everybody"), text("path", "/wp-admin with everything below it"), text("method", "GET, POST …"), list("agents", "Parts of the name of a browser or robot"), text("note", "What the rule is for")}},
+
+	{name: "list_files", about: "What is in a folder. The websites are in \"sites\".", method: look, path: "/files", args: []arg{text("path", "The folder, \"sites\" when left out"), argFiles}},
+	{name: "read_file", about: "The text of a file. Long files come in parts.", method: look, path: "/files/edit", args: []arg{need("path", "sites/example.com/public/index.php"), {name: "from", kind: "number", about: "The first line, 1 when left out", to: "-"}, {name: "lines", kind: "number", about: "How many lines, 1000 when left out", to: "-"}, argFiles}, shape: fileLines},
+	{name: "write_file", about: "Writes a whole text file. What was in it is gone.", method: act, path: "/files/write", danger: true, args: []arg{need("path", "The file"), {name: "text", kind: "text", about: "All of its text"}, argFiles}},
+	{name: "make_folder", about: "Makes a folder.", method: act, path: "/files/mkdir", args: []arg{need("path", "The folder"), argFiles}},
+	{name: "move_file", about: "Moves or renames a file or folder.", method: act, path: "/files/move", danger: true, args: []arg{need("path", "What to move"), need("to", "Its new place and name"), argFiles}},
+	{name: "file_rights", about: "Changes who may read or write a file or folder.", method: act, path: "/files/chmod", args: []arg{need("path", "The file or folder"), need("mode", "644, 755 …"), argFiles}},
+	{name: "remove_files", about: "Deletes files and folders for good.", method: act, path: "/files/remove", danger: true, args: []arg{list("paths", "What to delete").must(), argFiles}},
+	{name: "pack_files", about: "Packs files and folders into a zip file.", method: act, path: "/files/zip", args: []arg{list("paths", "What to pack").must(), need("to", "The zip file"), argFiles}},
+	{name: "unpack_file", about: "Unpacks an archive. Files with the same names are overwritten.", method: act, path: "/files/unzip", danger: true, args: []arg{need("path", "The archive"), text("to", "The folder it goes to"), argFiles}},
+
+	{name: "list_databases", about: "All databases with their size and login name.", method: look, path: "/databases", shape: part("databases")},
+	{name: "show_database", about: "The tables of a database, or 50 rows of one table.", method: look, path: "/databases/{database}", args: []arg{argDatabase, text("table", "Show the rows of this table"), num("page", "Which 50 rows, from 0")}},
+	{name: "make_database", about: "Makes a database and a user for it. The password is in the answer and is not shown again.", method: act, path: "/databases", args: []arg{need("name", "A short name"), one("engine", "mariadb when left out", "mariadb", "postgresql"), {name: "site", kind: "site", about: "The website it belongs to"}, argFor}},
+	{name: "query_database", about: "Runs SQL in a database. It can change and delete everything in there.", method: act, path: "/databases/{database}/query", danger: true, args: []arg{argDatabase, need("sql", "The statement")}},
+	{name: "database_password", about: "Gives the user of a database a new password. Programs that still have the old one stop working.", method: act, path: "/databases/{database}/password", danger: true, args: []arg{argDatabase, text("password", "Leave it out and the panel makes one")}},
+	{name: "remove_database", about: "Deletes a database for good.", method: act, path: "/databases/{database}/remove", danger: true, args: []arg{argDatabase, argConfirm("Its name")}},
+
+	{name: "list_jobs", about: "Commands that run at fixed times, and how the last run went.", method: look, path: "/cron", shape: part("jobs")},
+	{name: "save_job", about: "Runs a command at fixed times. With an id it changes that job.", method: act, path: "/cron", args: []arg{{name: "site", kind: "site", about: "The website it runs in", need: true}, need("when", "Five fields as in cron: \"0 3 * * *\" is every night at three"), need("command", "One line"), num("id", "The job to change"), yes("off", "Keep it, but do not run it")}},
+	{name: "run_job", about: "Runs a job now.", method: act, path: "/cron/{id}/run", args: []arg{num("id", "Its number from list_jobs").must()}},
+	{name: "remove_job", about: "Deletes a job.", method: act, path: "/cron/{id}/remove", danger: true, args: []arg{num("id", "Its number from list_jobs").must()}},
+
+	{name: "list_mail", about: "The domains with e-mail, their mailboxes and forwards.", method: look, path: "/mail", shape: part("domains")},
+	{name: "show_mail", about: "One domain with e-mail: mailboxes, forwards, and the DNS records it needs.", method: look, path: "/mail/{domain}", args: []arg{argMail}},
+	{name: "add_mail_domain", about: "Switches e-mail on for a domain.", method: act, path: "/mail", args: []arg{need("domain", "The domain"), argFor}},
+	{name: "save_mailbox", about: "Makes a mailbox, or changes one with its id: password, size, automatic answer.", method: act, path: "/mail/{domain}/boxes", args: []arg{argMail, num("id", "The mailbox to change"), text("name", "The part before the @"), text("password", "Its password"), num("quota", "MB"), yes("off", "No letters go in or out"), text("subject", "Subject of the automatic answer"), text("reply", "The automatic answer; empty means none")}},
+	{name: "remove_mailbox", about: "Deletes a mailbox with all its letters.", method: act, path: "/mail/{domain}/boxes/{box}/remove", danger: true, args: []arg{argMail, num("box", "Its number from show_mail").must()}},
+	{name: "add_forward", about: "Sends letters for one address on to another.", method: act, path: "/mail/{domain}/aliases", args: []arg{argMail, need("name", "The part before the @"), need("to", "The address they go to")}},
+	{name: "remove_forward", about: "Deletes a forward.", method: act, path: "/mail/{domain}/aliases/{forward}/remove", danger: true, args: []arg{argMail, num("forward", "Its number from show_mail").must()}},
+
+	{name: "list_domains", about: "The domains whose DNS is kept here.", method: look, path: "/dns"},
+	{name: "show_domain", about: "The DNS records of a domain.", method: look, path: "/dns/{domain}", args: []arg{argZone}},
+	{name: "add_domain", about: "Keeps the DNS of a domain here.", method: act, path: "/dns", args: []arg{need("domain", "The domain"), argFor}},
+	{name: "save_record", about: "Adds a DNS record, or changes one with its id.", method: act, path: "/dns/{domain}/records", danger: true, args: []arg{argZone, num("id", "The record to change"), need("name", "@ for the domain itself, or the part in front of it"), one("type", "", "A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA").must(), need("value", "What it says"), num("prio", "For MX and SRV"), num("ttl", "Seconds it may be remembered")}},
+	{name: "remove_record", about: "Deletes a DNS record.", method: act, path: "/dns/{domain}/records/{record}/remove", danger: true, args: []arg{argZone, num("record", "Its number from show_domain").must()}},
+
+	{name: "list_work", about: "What runs in the background or ran lately.", method: look, path: "/tasks"},
+	{name: "show_work", about: "How far one piece of work is, with its log.", method: look, path: "/tasks/{id}", args: []arg{num("id", "Its number").must()}},
+	{name: "activity", about: "Who changed what lately.", method: look, path: "/activity"},
+	{name: "read_page", about: "Any other page of the panel as data, for what no other tool shows: /access (FTP and SSH), /account/usage, /sites/NUMBER/settings.", method: look, path: "/", args: []arg{need("path", "The address, beginning with /").as("/")}},
+
+	{name: "list_accounts", about: "The accounts you look after: resellers and customers with their packages.", role: panel.Reseller, method: look, path: "/customers", shape: part("people")},
+	{name: "show_account", about: "One account: its websites and how much of its limits is used.", role: panel.Reseller, method: look, path: "/customers/{account}", args: []arg{argPerson}},
+	{name: "make_account", about: "Makes an account. Without \"invite\" the answer holds the password.", role: panel.Reseller, method: act, path: "/customers", args: []arg{need("email", "E-mail address"), text("name", "Name of the person"), one("role", "customer when left out", panel.Customer, panel.Reseller), {name: "package", kind: "package", about: "Name of the package", to: "plan"}, yes("invite", "Send a letter with a link to choose the password"), one("locale", "Language of the panel", "tr", "en")}},
+	{name: "pause_account", about: "Switches an account and its websites off, or on again.", role: panel.Reseller, method: act, path: "/customers/{account}/pause", danger: true, args: []arg{argPerson, yes("on", "true switches it off, false on again").must()}},
+	{name: "remove_account", about: "Deletes an account with its websites, databases and letters for good.", role: panel.Reseller, method: act, path: "/customers/{account}/remove", danger: true, args: []arg{argPerson, argConfirm("Its e-mail address")}},
+	{name: "list_packages", about: "The packages and their limits. -1 means no limit; disk and RAM are in MB.", role: panel.Reseller, method: look, path: "/plans", shape: part("plans")},
+
+	{name: "list_servers", about: "The servers of this panel.", role: panel.Admin, method: look, path: "/servers"},
+	{name: "show_server", about: "How a server is: load, memory, disk and its services.", role: panel.Admin, method: look, path: "/servers/{server}", args: []arg{argServer}},
+	{name: "service", about: "Starts, stops or restarts a service of a server.", role: panel.Admin, method: act, path: "/servers/{server}/services/{name}/{what}", danger: true, args: []arg{argServer, need("name", "Its name from show_server"), one("what", "", "start", "stop", "restart").must()}},
+	{name: "show_updates", about: "Programs of a server with a newer version.", role: panel.Admin, method: look, path: "/servers/{server}/updates", args: []arg{argServer}},
+	{name: "install_updates", about: "Installs the updates of a server.", role: panel.Admin, method: act, path: "/servers/{server}/updates/install", args: []arg{argServer, yes("safety", "Only the ones that close holes")}},
+	{name: "list_programs", about: "What is installed on a server and what can be.", role: panel.Admin, method: look, path: "/software", args: []arg{num("server", "Its number, 1 when left out")}},
+	{name: "install_program", about: "Installs a program on a server: php-8.4, node-24, mail, dns, ftp …", role: panel.Admin, method: act, path: "/software/{name}", args: []arg{need("name", "Its name from list_programs"), num("server", "Its number, 1 when left out").as("?server")}},
+	{name: "show_security", about: "The firewall, locked out addresses and the last attacks.", role: panel.Admin, method: look, path: "/security", args: []arg{num("server", "Its number, 1 when left out")}},
+	{name: "ban_address", about: "Locks an address out of the server, or lets it in again.", role: panel.Admin, method: act, path: "/security/{what}", args: []arg{one("what", "", "ban", "unban").must(), need("ip", "The address"), num("server", "Its number, 1 when left out").as("?server")}},
+}
+
+var (
+	argDatabase = arg{name: "database", kind: "database", about: "Its name", need: true}
+	argMail     = arg{name: "domain", kind: "mail", about: "The domain", need: true}
+	argZone     = arg{name: "domain", kind: "zone", about: "The domain", need: true}
+	argPerson   = arg{name: "account", kind: "person", about: "E-mail address of the account", need: true}
+	argServer   = arg{name: "server", kind: "number", about: "Its number from list_servers", need: true}
+)
+
+// What some answers look like for an AI: shorter than the page, because it has to remember all of it.
+
+func overview(r *req, raw []byte, _ map[string]any) (any, error) {
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	sites, err := json.Marshal(m["sites"])
+	if err != nil {
+		return nil, err
+	}
+	if m["sites"], err = shortSites(r, sites, nil); err != nil {
+		return nil, err
+	}
+	m["you"] = map[string]any{"email": r.U.Email, "name": r.U.Name, "role": r.U.Role, "language": r.U.Locale, "may_change": !r.U.ReadOnly}
+	return m, nil
+}
+
+func shortSites(_ *req, raw []byte, _ map[string]any) (any, error) {
+	var all []panel.Site
+	if err := json.Unmarshal(raw, &all); err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, s := range all {
+		m := map[string]any{"id": s.ID, "domain": s.Domain, "kind": s.Kind, "version": cmp.Or(s.PHP.Version, s.App.Version), "owner": s.Owner, "folder": "sites/" + s.Dir, "certificate": s.Cert}
+		if s.Suspended {
+			m["paused"] = true
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// extra is what a page of a website shows apart from the website.
+func extra(_ *req, raw []byte, _ map[string]any) (any, error) {
+	var p struct {
+		Site struct {
+			Rules json.RawMessage `json:"rules,omitempty"`
+			Gate  json.RawMessage `json:"gate,omitempty"`
+		} `json:"site"`
+		Extra json.RawMessage `json:"extra"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, err
+	}
+	if p.Site.Rules == nil && p.Site.Gate == nil {
+		return p.Extra, nil
+	}
+	return map[string]any{"rules": p.Site.Rules, "gate": p.Site.Gate, "more": p.Extra}, nil
+}
+
+func part(name string) func(*req, []byte, map[string]any) (any, error) {
+	return func(_ *req, raw []byte, _ map[string]any) (any, error) {
+		var m map[string]json.RawMessage
+		err := json.Unmarshal(raw, &m)
+		return m[name], err
+	}
+}
+
+func logLines(_ *req, raw []byte, _ map[string]any) (any, error) {
+	var p struct {
+		Extra struct {
+			Lines []string `json:"lines"`
+		} `json:"extra"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, err
+	}
+	if len(p.Extra.Lines) == 0 {
+		return "The log is empty.", nil
+	}
+	return strings.Join(p.Extra.Lines, "\n"), nil
+}
+
+func fileLines(_ *req, raw []byte, args map[string]any) (any, error) {
+	var p struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, err
+	}
+	at := func(name string, other int) int {
+		if n, err := strconv.Atoi(fmt.Sprint(args[name])); err == nil && n > 0 {
+			return n
+		}
+		return other
+	}
+	all := strings.SplitAfter(p.Text, "\n")
+	from := min(at("from", 1)-1, len(all))
+	to := min(from+min(at("lines", 1000), 100_000), len(all))
+	out := strings.Join(all[from:to], "")
+	if to < len(all) && all[to] != "" {
+		out += fmt.Sprintf("\n[the file has %d lines, these are %d to %d]", len(all), from+1, to)
+	}
+	return out, nil
+}

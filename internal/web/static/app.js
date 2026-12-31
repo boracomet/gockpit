@@ -83,7 +83,7 @@ function secrets(answer) {
 	box.replaceChildren(...answer.show.map(s => {
 		const f = el("div", null, "field")
 		if (s.name) f.append(el("span", s.name, "label"))
-		const c = el("div", null, "copy"), b = el("button", words.copy)
+		const c = el("div", null, s.value.includes("\n") ? "copy long" : "copy"), b = el("button", words.copy)
 		b.type = "button"
 		b.dataset.copy = ""
 		c.append(el("code", s.value), b)

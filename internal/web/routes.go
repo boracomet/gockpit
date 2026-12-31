@@ -34,6 +34,8 @@ func (s *Server) routes() {
 	s.data()
 	s.staff()
 	s.server()
+	s.ai()
+	s.mcp()
 }
 
 // Signing in, the own account and the first page
@@ -346,7 +348,7 @@ func (s *Server) account() {
 		return said("Copy the token now. It is not shown again.", "Anahtarı şimdi kopyalayın. Bir daha gösterilmez.").secret(in.Name, t).to("/account"), err
 	})
 	s.do(anyone, "/account/tokens/:id/remove", func(r *req) (*Done, error) {
-		return said("The token no longer works.", "Anahtar artık çalışmıyor.").to("/account"), r.P.RemoveToken(r.Request.Context(), r.U, r.id())
+		return said("The token no longer works.", "Anahtar artık çalışmıyor."), r.P.RemoveToken(r.Request.Context(), r.U, r.id())
 	})
 	s.get(anyone, "/activity", "activity", func(r *req) (any, error) { return r.P.Activity(r.Request.Context(), r.U, 300) })
 	s.get(anyone, "/tasks", "tasks", func(r *req) (any, error) { return r.P.Tasks(r.Request.Context(), r.U, 50) })
