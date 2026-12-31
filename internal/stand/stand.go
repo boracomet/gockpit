@@ -28,7 +28,7 @@ import (
 )
 
 //go:embed *.json
-var files embed.FS
+var samples embed.FS
 
 type Call struct {
 	Op string
@@ -40,13 +40,14 @@ type Engine struct {
 	mu      sync.Mutex
 	Answers map[string]func(in json.RawMessage) (any, error)
 	calls   []Call
+	homes   homes
 }
 
 // Start listens where the panel looks for its engine. dir is an empty folder.
 func Start(dir string) (*Engine, func(), error) {
 	e := &Engine{Answers: map[string]func(json.RawMessage) (any, error){}}
 	for _, n := range []string{"software.list", "web.get", "sys.info", "sys.services", "firewall.get"} {
-		raw, err := files.ReadFile(n + ".json")
+		raw, err := samples.ReadFile(n + ".json")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -55,6 +56,7 @@ func Start(dir string) (*Engine, func(), error) {
 	e.samples()
 	e.vpn()
 	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, Self: engine.Self{Now: brand.Version, New: "0.2.0", Date: "2026-12-31", Safety: true, Notes: core.T("Traffic a month as a limit, and a repair tool.", "Aylık trafik sınırı ve onarma aracı.")}, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
+	e.homes.dir = filepath.Join(dir, "home")
 	engine.Socket = filepath.Join(dir, "e.sock")
 	l, err := net.Listen("unix", engine.Socket)
 	if err != nil {
@@ -95,11 +97,22 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in json.RawMessage
-	_ = json.NewDecoder(r.Body).Decode(&in)
+	if r.Method == http.MethodPost {
+		_ = json.NewDecoder(r.Body).Decode(&in)
+	} else {
+		in, _ = json.Marshal(r.URL.Query())
+	}
 	e.mu.Lock()
 	e.calls = append(e.calls, Call{op, in})
 	f := e.Answers[op]
 	e.mu.Unlock()
+	if op == "site.apply" {
+		e.homes.add(in)
+	}
+	if f == nil && strings.HasPrefix(op, "files.") {
+		e.homes.serve(w, r, in)
+		return
+	}
 	var out any
 	var err error
 	if f != nil {
@@ -217,13 +230,6 @@ func (e *Engine) samples() {
 	})
 	e.Say("cron.last", []engine.JobRun{{ID: 1, At: now - 240, OK: true}})
 	e.Say("site.run", map[string]any{"code": 0})
-	e.Say("files.list", []engine.File{{Name: "wp-admin", Dir: true, Mode: "755", At: now - 9e5}, {Name: "wp-content", Dir: true, Mode: "755", At: now - 9e4}, {Name: ".htaccess", Size: 520, Mode: "644", At: now - 7e5}, {Name: "index.php", Size: 405, Mode: "644", At: now - 9e5}, {Name: "logo.png", Size: 48213, Mode: "644", At: now - 3e4}, {Name: "yedek.zip", Size: 12 << 20, Mode: "644", At: now - 3600}, {Name: "wp-config.php", Size: 3120, Mode: "600", At: now - 9e5}})
-	e.On("files.read", func(in json.RawMessage) (any, error) {
-		if strings.Contains(string(in), "/.htaccess") {
-			return map[string]any{"text": "RewriteEngine On\nRewriteRule ^menu/(.*)$ /urunler/$1 [R=301,L]\nRewriteCond %{HTTP_USER_AGENT} semrush [NC]\nRewriteRule .* - [F]\nphp_value memory_limit 256M\nRewriteMap kucuk int:tolower\nRewriteRule ^index\\.php$ - [L]\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . /index.php [L]\n"}, nil
-		}
-		return map[string]any{"text": "<?php\ndefine('WP_USE_THEMES', true);\nrequire __DIR__ . '/wp-blog-header.php';\n"}, nil
-	})
 }
 
 // Password is the one of everybody in the sample.

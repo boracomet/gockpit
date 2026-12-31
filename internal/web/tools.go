@@ -264,6 +264,8 @@ var (
 	argSite    = arg{name: "site", kind: "site", about: "The domain of the website", to: "site", need: true}
 	argFor     = arg{name: "account", kind: "person", about: "E-mail address of the account it is for. Leave it out for yourself", to: "user", staff: true}
 	argFiles   = arg{name: "account", kind: "person", about: "E-mail address of the account whose files they are. Leave it out for your own", to: "?user", staff: true}
+	argExists  = one("exists", "When a name is already there: replace it, keep both, or skip. Without this nothing is done and the answer says so", "replace", "both", "skip")
+	argInto    = arg{name: "into_account", kind: "person", about: "E-mail address of the account the folder belongs to, when it is another one", to: "into", staff: true}
 	argConfirm = func(what string) arg {
 		return arg{name: "confirm", kind: "text", about: what + " again, letter by letter. The panel deletes nothing without it", need: true}
 	}
@@ -346,14 +348,24 @@ var tools = []tool{
 	{name: "add_gate_rule", about: "Allows or blocks visitors for a part of a website. Rules are read from the top.", method: act, path: "/sites/{site}/gate/rules", args: []arg{argSite, one("do", "", "allow", "block").must(), list("from", "Addresses, networks or countries. Leave it out for everybody"), text("path", "/wp-admin with everything below it"), text("method", "GET, POST …"), list("agents", "Parts of the name of a browser or robot"), text("note", "What the rule is for")}},
 
 	{name: "list_files", about: "What is in a folder. The websites are in \"sites\".", method: look, path: "/files", args: []arg{text("path", "The folder, \"sites\" when left out"), argFiles}},
+	{name: "find_files", about: "Looks for files by name or by the text in them, in a folder and everything below it.", method: look, path: "/files/find", args: []arg{text("path", "The folder, \"sites\" when left out"), text("name", "A part of the name; * stands for anything"), text("text", "Text the file has in it"), argFiles}},
+	{name: "folder_size", about: "What a file or a folder with everything below it takes.", method: look, path: "/files/size", args: []arg{need("path", "The file or folder"), argFiles}},
 	{name: "read_file", about: "The text of a file. Long files come in parts.", method: look, path: "/files/edit", args: []arg{need("path", "sites/example.com/public/index.php"), {name: "from", kind: "number", about: "The first line, 1 when left out", to: "-"}, {name: "lines", kind: "number", about: "How many lines, 1000 when left out", to: "-"}, argFiles}, shape: fileLines},
-	{name: "write_file", about: "Writes a whole text file. What was in it is gone.", method: act, path: "/files/write", danger: true, args: []arg{need("path", "The file"), {name: "text", kind: "text", about: "All of its text"}, argFiles}},
+	{name: "write_file", about: "Writes a whole text file. What was in it is gone.", method: act, path: "/files/write", danger: true, args: []arg{need("path", "The file"), {name: "text", kind: "text", about: "All of its text"}, yes("check", "Look at the grammar of PHP and JSON first and save nothing with a mistake"), argFiles}},
 	{name: "make_folder", about: "Makes a folder.", method: act, path: "/files/mkdir", args: []arg{need("path", "The folder"), argFiles}},
-	{name: "move_file", about: "Moves or renames a file or folder.", method: act, path: "/files/move", danger: true, args: []arg{need("path", "What to move"), need("to", "Its new place and name"), argFiles}},
-	{name: "file_rights", about: "Changes who may read or write a file or folder.", method: act, path: "/files/chmod", args: []arg{need("path", "The file or folder"), need("mode", "644, 755 …"), argFiles}},
-	{name: "remove_files", about: "Deletes files and folders for good.", method: act, path: "/files/remove", danger: true, args: []arg{list("paths", "What to delete").must(), argFiles}},
-	{name: "pack_files", about: "Packs files and folders into a zip file.", method: act, path: "/files/zip", args: []arg{list("paths", "What to pack").must(), need("to", "The zip file"), argFiles}},
-	{name: "unpack_file", about: "Unpacks an archive. Files with the same names are overwritten.", method: act, path: "/files/unzip", danger: true, args: []arg{need("path", "The archive"), text("to", "The folder it goes to"), argFiles}},
+	{name: "copy_files", about: "Copies files and folders into another folder.", method: act, path: "/files/copy", danger: true, args: []arg{list("paths", "What to copy").must(), need("to", "The folder they go to"), argExists, argInto, argFiles}},
+	{name: "move_files", about: "Moves files and folders into another folder.", method: act, path: "/files/move", danger: true, args: []arg{list("paths", "What to move").must(), need("to", "The folder they go to"), argExists, argInto, argFiles}},
+	{name: "move_file", about: "Moves or renames one file or folder.", method: act, path: "/files/move", danger: true, args: []arg{need("path", "What to move"), need("to", "Its new place and name"), argExists, argFiles}},
+	{name: "file_rights", about: "Changes who may read or write a file or folder.", method: act, path: "/files/chmod", args: []arg{need("path", "The file or folder"), need("mode", "644, 755 …"), yes("deep", "Everything below it as well; files do not become programs by this"), argFiles}},
+	{name: "repair_owner", about: "Gives files that belong to somebody else back to the account, for instance after work as root.", method: act, path: "/files/own", args: []arg{list("paths", "The files and folders").must(), argFiles}},
+	{name: "remove_files", about: "Puts files and folders into the bin. They leave it by themselves after 30 days.", method: act, path: "/files/remove", danger: true, args: []arg{list("paths", "What to delete").must(), yes("forever", "Delete them at once, without the bin"), argFiles}},
+	{name: "list_bin", about: "What is in the bin of the file manager, each thing with its id.", method: look, path: "/files/bin", args: []arg{argFiles}, shape: part("files")},
+	{name: "restore_files", about: "Puts things from the bin back where they were.", method: act, path: "/files/restore", args: []arg{list("ids", "Their ids from list_bin").must().as("paths"), argExists, argFiles}},
+	{name: "empty_bin", about: "Deletes things in the bin for good.", method: act, path: "/files/empty", danger: true, args: []arg{list("ids", "Their ids from list_bin. Without them the whole bin is emptied").as("paths"), argFiles}},
+	{name: "pack_files", about: "Packs files and folders into an archive.", method: act, path: "/files/pack", args: []arg{list("paths", "What to pack").must(), need("to", "The archive: name.zip, name.tar.gz or name.tar.zst"), argExists, argFiles}},
+	{name: "look_into_archive", about: "What is in an archive, without unpacking it.", method: look, path: "/files/peek", args: []arg{need("path", "The archive"), argFiles}},
+	{name: "unpack_file", about: "Unpacks an archive.", method: act, path: "/files/unpack", danger: true, args: []arg{need("path", "The archive"), text("to", "The folder it goes to"), argExists, argFiles}},
+	{name: "fetch_file", about: "Loads a file from an https address on the internet into a folder.", method: act, path: "/files/fetch", args: []arg{need("url", "https://…"), need("to", "The folder it goes to"), text("name", "What it is called, the name it has there when left out"), argExists, argFiles}},
 
 	{name: "show_scan", about: "What the last virus scan found: suspicious files, and files that are locked up.", method: look, path: "/scan", args: []arg{argFiles}, shape: part("scan")},
 	{name: "run_scan", about: "Looks for viruses in all files of an account. It runs in the background: show_work tells how far it is.", method: act, path: "/scan", args: []arg{argFiles}},
@@ -403,6 +415,7 @@ var tools = []tool{
 
 	{name: "list_work", about: "What runs in the background or ran lately.", method: look, path: "/tasks"},
 	{name: "show_work", about: "How far one piece of work is, with its log.", method: look, path: "/tasks/{id}", args: []arg{num("id", "Its number").must()}},
+	{name: "stop_work", about: "Stops work that can be stopped, such as copying or unpacking files. What was done until then stays.", method: act, path: "/tasks/{id}/stop", args: []arg{num("id", "Its number").must()}},
 	{name: "activity", about: "Who changed what lately.", method: look, path: "/activity"},
 	{name: "read_page", about: "Any other page of the panel as data, for what no other tool shows: /access (FTP and SSH), /account/usage, /sites/NUMBER/settings.", method: look, path: "/", args: []arg{need("path", "The address, beginning with /").as("/")}},
 

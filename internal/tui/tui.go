@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/files"
 )
 
 // A row is one thing of a section. Enter shows what can be done with it.
@@ -32,7 +34,10 @@ type action struct {
 	ask    core.Text // a question before something that cannot be undone
 	fields []field
 	do     func(ctx context.Context, v map[string]string) (api.Done, error)
-	told   bool // what comes back is only to read, nothing to keep
+	here   func(v map[string]string) tea.Cmd // instead of do, for what only changes the view
+	exists bool                              // when a name is taken, ask what to do with it
+	or     []action                          // what else can be done when it does not work
+	told   bool                              // what comes back is only to read, nothing to keep
 }
 
 // A field is one line of a form. With options it is a choice.
@@ -52,6 +57,7 @@ type section struct {
 	empty core.Text
 	load  func(ctx context.Context, c *api.Client) ([]string, []row, []action, error) // heads, rows and what can be made new
 	every time.Duration
+	files bool // two windows with files instead of a list
 }
 
 type (
@@ -69,6 +75,7 @@ type (
 	line  string
 	ended struct{ err error }
 	turn  int
+	step  api.Task
 )
 
 type model struct {
@@ -103,6 +110,13 @@ type model struct {
 	showOpen bool
 	told     bool
 	round    int
+	duo      windows
+	head     string // of the menu, when it is not the row
+	reading  *read  // a text that is open
+	readAt   int
+	work     int64 // the task whose log is open
+	how      api.Task
+	drafts   []*api.Draft // texts that were with an editor
 }
 
 type input struct {
@@ -125,6 +139,9 @@ func Run(ctx context.Context, c *api.Client, in io.Reader, out io.Writer) error 
 	defer cancel()
 	m := newModel(ctx, c)
 	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out)).Run()
+	for _, d := range m.drafts {
+		d.Close()
+	}
 	if err != nil && ctx.Err() != nil {
 		return nil
 	}
@@ -132,7 +149,17 @@ func Run(ctx context.Context, c *api.Client, in io.Reader, out io.Writer) error 
 }
 
 func newModel(ctx context.Context, c *api.Client) *model {
-	return &model{ctx: ctx, c: c, pages: sections(), lines: make(chan tea.Msg, 64), dark: true}
+	m := &model{ctx: ctx, c: c, pages: sections(), lines: make(chan tea.Msg, 64), dark: true, duo: newWindows()}
+	c.Step = func(t api.Task) { m.tell(step(t)) }
+	return m
+}
+
+// tell hands on what happens in the background, unless the program is over.
+func (m *model) tell(msg tea.Msg) {
+	select {
+	case m.lines <- msg:
+	case <-m.ctx.Done():
+	}
 }
 
 func (m *model) t(en, tr string) string { return core.T(en, tr).In(m.c.Locale) }
@@ -141,6 +168,9 @@ func (m *model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, m.
 
 func (m *model) load() tea.Cmd {
 	page, s := m.page, m.pages[m.page]
+	if s.files {
+		return m.fillBoth()
+	}
 	m.loading = true
 	return func() tea.Msg {
 		heads, rows, news, err := s.load(m.ctx, m.c)
@@ -191,6 +221,28 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.at = max(0, min(m.at, len(m.seen())-1))
 		return m, m.again()
+	case filled:
+		return m, m.filled(msg)
+	case placed:
+		if m.duo.places = msg.all; msg.open {
+			m.busy = false
+			return m, m.offer(m.t("Where to", "Nereye"), m.placeActs())
+		}
+	case read:
+		if m.busy = false; msg.err != nil {
+			m.say(msg.err)
+			return m, nil
+		}
+		m.reading, m.readAt = &msg, 0
+	case found:
+		m.found(msg)
+	case drafted:
+		return m, m.drafted(msg)
+	case written:
+		return m, m.written(msg)
+	case step:
+		m.how = api.Task(msg)
+		return m, m.wait()
 	case turn:
 		if int(msg) == m.round {
 			return m, m.load()
@@ -213,6 +265,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			in.insert([]rune(strings.NewReplacer("\r", "", "\n", " ").Replace(msg.Content)))
 		}
 	case tea.MouseWheelMsg:
+		if m.here() && m.menu == nil && m.form == nil && m.log == nil {
+			return m, m.key(tea.KeyPressMsg{Code: map[bool]rune{true: tea.KeyUp, false: tea.KeyDown}[msg.Mouse().Button == tea.MouseWheelUp]})
+		}
 		if msg.Mouse().Button == tea.MouseWheelUp {
 			m.at = max(0, m.at-3)
 		} else {
@@ -234,10 +289,21 @@ func (m *model) finished(a acted) tea.Cmd {
 				m.focus = i
 			}
 		}
+		if m.form != nil && (m.form.exists && e.Code == "exists" || len(m.form.or) > 0) {
+			m.form.or = m.instead(*m.form)
+			head := m.message
+			acts := m.form.or
+			m.form = nil
+			return m.offer(head, acts)
+		}
+		if m.form != nil && len(m.inputs) == 0 {
+			m.form, m.menu = nil, nil
+		}
 		return nil
 	}
 	m.told = m.form != nil && m.form.told
 	m.form, m.menu, m.message, m.bad = nil, nil, a.done.Message, false
+	m.win().marked = map[string]bool{}
 	if len(a.done.Show) > 0 {
 		m.show = nil
 		for _, s := range a.done.Show {
@@ -253,12 +319,35 @@ func (m *model) finished(a acted) tea.Cmd {
 	return m.load()
 }
 
+// instead are the ways out when something is in the way.
+func (m *model) instead(a action) []action {
+	if !a.exists {
+		return a.or
+	}
+	was := map[string]string{}
+	for i := range m.inputs {
+		was[m.inputs[i].key] = m.inputs[i].get()
+	}
+	out := []action{}
+	for _, c := range []struct {
+		how   string
+		title core.Text
+	}{{"both", core.T("Keep both", "İkisini de tut")}, {"replace", core.T("Replace", "Değiştir")}, {"skip", core.T("Skip what is there", "Var olanları atla")}} {
+		out = append(out, action{title: c.title, do: func(ctx context.Context, _ map[string]string) (api.Done, error) {
+			v := maps.Clone(was)
+			v["exists"] = c.how
+			return a.do(ctx, v)
+		}})
+	}
+	return out
+}
+
 // follow opens the log of work in the background.
 func (m *model) follow(id int64) {
-	m.log, m.logEnd = []string{}, false
+	m.log, m.logEnd, m.work, m.how = []string{}, false, id, api.Task{}
 	go func() {
-		err := m.c.Watch(m.ctx, id, func(s string) { m.lines <- line(s) })
-		m.lines <- ended{err}
+		err := m.c.Watch(m.ctx, id, func(s string) { m.tell(line(s)) })
+		m.tell(ended{err})
 	}()
 }
 
@@ -300,6 +389,10 @@ func (m *model) send() tea.Cmd {
 	for i := range m.inputs {
 		v[m.inputs[i].key] = m.inputs[i].get()
 	}
+	if f := m.form.here; f != nil {
+		m.form, m.menu, m.sure = nil, nil, false
+		return f(v)
+	}
 	m.busy, m.message = true, ""
 	do := m.form.do
 	return func() tea.Msg {
@@ -334,9 +427,39 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case m.form != nil:
 		return m.formKey(k, s)
+	case m.reading != nil:
+		page := max(1, m.h-9)
+		switch s {
+		case "esc", "q", "enter", "left", "v", "f3":
+			m.reading = nil
+			return nil
+		case "up", "k":
+			m.readAt--
+		case "down", "j":
+			m.readAt++
+		case "pgup":
+			m.readAt -= page
+		case "pgdown", "space":
+			m.readAt += page
+		case "home", "g":
+			m.readAt = 0
+		case "end", "G":
+			m.readAt = len(m.reading.lines)
+		}
+		m.readAt = max(0, min(m.readAt, len(m.reading.lines)-page))
+		return nil
 	case m.log != nil:
+		if s == "s" && m.how.State == "running" && !m.logEnd {
+			id := m.work
+			return func() tea.Msg {
+				if _, err := m.c.Post(m.ctx, "/tasks/"+itoa(id)+"/stop", nil); err != nil {
+					return acted{err: err}
+				}
+				return nil
+			}
+		}
 		if s == "esc" || s == "enter" || s == "q" {
-			m.log = nil // the work itself goes on
+			m.log, m.message = nil, "" // the work itself goes on
 		}
 		return nil
 	case m.menu != nil:
@@ -347,6 +470,10 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 			m.pick = (m.pick + len(m.menu) - 1) % len(m.menu)
 		case "down", "j":
 			m.pick = (m.pick + 1) % len(m.menu)
+		case "pgup":
+			m.pick = max(0, m.pick-10)
+		case "pgdown":
+			m.pick = min(len(m.menu)-1, m.pick+10)
 		case "enter", "right":
 			return m.open(m.menu[m.pick])
 		}
@@ -365,7 +492,14 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 			m.filter += k.Text
 		}
 		m.at = 0
+		if m.here() {
+			m.names(m.duo.on)
+			m.win().at = 0
+		}
 		return nil
+	}
+	if m.here() {
+		return m.fileKey(s)
 	}
 	n := len(m.seen())
 	switch s {
@@ -397,11 +531,11 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		if len(m.news) == 1 {
 			return m.open(m.news[0])
 		} else if len(m.news) > 1 {
-			m.menu, m.pick = m.news, 0
+			m.menu, m.pick, m.head = m.news, 0, ""
 		}
 	case "enter":
 		if m.at < n && len(m.seen()[m.at].acts) > 0 {
-			m.menu, m.pick, m.message = m.seen()[m.at].acts, 0, ""
+			m.menu, m.pick, m.head, m.message = m.seen()[m.at].acts, 0, "", ""
 		}
 	default:
 		if len(s) == 1 && s[0] >= '1' && s[0] <= '9' && int(s[0]-'1') < len(m.pages) {
@@ -502,6 +636,10 @@ func (m *model) draw() string {
 		}
 		left = append(left, t)
 	}
+	side := side
+	if m.here() && m.w < 110 {
+		side = 0 // two windows need the room
+	}
 	w, h := m.w-side-3, m.h-3
 	var body []string
 	switch {
@@ -513,29 +651,52 @@ func (m *model) draw() string {
 		body = append(body, "", m.t("y  yes      n  no", "e  evet     h  hayır"))
 	case m.form != nil:
 		body = m.drawForm(w, h, warm, dim, chosen)
+	case m.reading != nil:
+		body = append(body, "", warm.Render(m.reading.title), "")
+		for _, l := range m.reading.lines[min(m.readAt, len(m.reading.lines)):min(m.readAt+max(1, h-4), len(m.reading.lines))] {
+			body = append(body, files.Look(strings.ReplaceAll(strings.TrimSuffix(l, "\r"), "\t", "    ")))
+		}
 	case m.log != nil:
 		body = append(body, "", warm.Render(m.t("At work", "Çalışıyor")), "")
 		if m.logEnd {
 			body[1] = warm.Render(m.t("Finished", "Bitti"))
 		}
 		var out []string
+		if t := m.how; !m.logEnd && t.All > 0 {
+			n := int(min(30*t.Done/t.All, 30))
+			body = append(body, warm.Render(strings.Repeat("█", n))+dim.Render(strings.Repeat("░", 30-n))+fmt.Sprintf(" %d %%  ", min(100*t.Done/t.All, 100))+files.Look(t.What), "")
+		}
 		for _, l := range m.log {
 			out = append(out, strings.Split(ansi.Hardwrap(ansi.Strip(l), w, true), "\n")...)
 		}
 		body = append(body, out[max(0, len(out)-(h-len(body)-1)):]...)
 	case m.menu != nil:
 		title := m.t("New", "Yeni")
-		if r := m.seen(); m.at < len(r) && len(r[m.at].acts) > 0 && len(m.menu) == len(r[m.at].acts) {
+		if r := m.seen(); m.head != "" {
+			title = m.head
+		} else if m.here() {
+			if title = files.Look(m.win().name()); len(m.win().marked) > 1 {
+				title = fmt.Sprintf(m.t("%d things", "%d öğe"), len(m.win().marked))
+			}
+		} else if m.at < len(r) && len(r[m.at].acts) > 0 && len(m.menu) == len(r[m.at].acts) {
 			title = r[m.at].cells[0]
 		}
 		body = append(body, "", warm.Render(title), "")
-		for i, a := range m.menu {
-			t := fit("  "+a.title.In(m.c.Locale), min(w, 44))
+		wide := 44
+		for _, a := range m.menu {
+			wide = max(wide, ansi.StringWidth(a.title.In(m.c.Locale))+4)
+		}
+		room := h - len(body)
+		from := max(0, min(m.pick-room/2, len(m.menu)-room))
+		for i := from; i < len(m.menu) && i < from+room; i++ {
+			t := fit("  "+m.menu[i].title.In(m.c.Locale), min(w, wide))
 			if i == m.pick {
 				t = chosen.Render(t)
 			}
 			body = append(body, t)
 		}
+	case m.here():
+		body = m.drawWindows(w, h, warm, dim, chosen, bad)
 	default:
 		body = m.drawList(w, h, warm, dim, chosen, bad)
 	}
@@ -548,7 +709,10 @@ func (m *model) draw() string {
 		if i < len(body) {
 			r = body[i]
 		}
-		b.WriteString(pad(l, side) + dim.Render("│") + " " + ansi.Truncate(r, w, "…") + "\n")
+		if side > 0 {
+			b.WriteString(pad(l, side) + dim.Render("│") + " ")
+		}
+		b.WriteString(ansi.Truncate(r, w, "…") + "\n")
 	}
 	msg := ""
 	if m.busy {
@@ -572,12 +736,17 @@ func (m *model) keys() string {
 		return ""
 	case m.form != nil:
 		return m.t("tab next field   ←→ choose   enter next, send at the end   esc back", "tab sonraki alan   ←→ seç   enter ilerle, sonda gönder   esc geri")
+	case m.reading != nil:
+		return m.t("↑↓ move   space next page   esc back", "↑↓ ilerle   boşluk sonraki sayfa   esc geri")
 	case m.log != nil:
-		return m.t("esc close, the work goes on", "esc kapat, iş sürer")
+		return m.t("esc close, the work goes on   s stop it, when that is possible", "esc kapat, iş sürer   s durdur, mümkünse")
 	case m.menu != nil:
 		return m.t("↑↓ choose   enter do it   esc back", "↑↓ seç   enter yap   esc geri")
 	case m.typing:
 		return m.t("type to search   enter keep   esc clear", "aramak için yazın   enter tamam   esc temizle")
+	}
+	if m.here() {
+		return m.fileKeys()
 	}
 	s := m.t("↑↓ choose   enter actions   tab next page   / search", "↑↓ seç   enter eylemler   tab sonraki sayfa   / ara")
 	if len(m.news) > 0 {

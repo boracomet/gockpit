@@ -130,6 +130,11 @@ cp /usr/local/bin/gockpit /root/new; ok update "kept running" gockpit update /ro
 printf '#!/bin/sh\n[ "$1" = version ] && echo "Gockpit 9.9" && exit 0\nexit 1\n' > /root/broken; chmod +x /root/broken; bad broken-update gockpit update /root/broken --en; ok came-back ali@lab.test g accounts
 echo nonsense > /root/nonsense; bad nonsense-update gockpit update /root/nonsense --en; ok still-there ali@lab.test g accounts
 
+part "files"
+echo eins > /tmp/eins.txt; ok files-put "" g files put /tmp/eins.txt php.lab.test/public; ok files-list eins.txt g files php.lab.test/public; ok files-show eins g files show php.lab.test/public/eins.txt; ok files-owner "ali 644" stat -c '%U %a' $H/php.lab.test/public/eins.txt
+ok files-pack "" g files pack php.lab.test/public/eins.zip php.lab.test/public/eins.txt; ok files-look eins.txt g files look php.lab.test/public/eins.zip; ok files-remove "" g files remove php.lab.test/public/eins.txt php.lab.test/public/eins.zip; ok files-bin eins.txt g files bin --user ali@lab.test
+ok files-empty "" g files bin empty --yes --user ali@lab.test; bad files-gone test -e $H/php.lab.test/public/eins.txt; bad files-other-home g files copy ../info php.lab.test/public --user ali@lab.test
+
 part "watch and doctor"
 g watch now php.lab.test >/dev/null; ok watch online g watch php.lab.test; ok watch-list EVERY g watch; ok places admin@lab.test g notices; bad inner-place g notices add address --url https://127.0.0.1/x
 ok doctor "are in order" g doctor; g doctor | grep -A2 '^▲' && no "the doctor finds something on a new server"

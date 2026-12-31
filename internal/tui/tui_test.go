@@ -53,6 +53,13 @@ func (s *screen) run(cmd tea.Cmd) {
 }
 
 // until handles messages until ok, for at most five seconds.
+// to opens a section by its English name.
+func (s *screen) to(title string) {
+	s.Helper()
+	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == title })))
+	s.until(func() bool { return !s.m.loading })
+}
+
 func (s *screen) until(ok func() bool) {
 	s.Helper()
 	late := time.After(5 * time.Second)
@@ -83,6 +90,10 @@ func (s *screen) press(keys ...string) {
 			msg = tea.KeyPressMsg{Code: tea.KeyTab}
 		case "down":
 			msg = tea.KeyPressMsg{Code: tea.KeyDown}
+		case "space":
+			msg = tea.KeyPressMsg{Code: tea.KeySpace}
+		case "backspace":
+			msg = tea.KeyPressMsg{Code: tea.KeyBackspace}
 		case "right":
 			msg = tea.KeyPressMsg{Code: tea.KeyRight}
 		case "esc":
@@ -112,15 +123,15 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "panel-blog.example/", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "items", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
 			if s.m.err != "" {
 				t.Fatalf("%s page %d: %s", locale, i, s.m.err)
 			}
-			if i > 0 && w == "MariaDB" {
+			if w == "MariaDB" {
 				w = "mariadb"
 			}
 			s.wants(w)
@@ -132,14 +143,146 @@ func TestSections(t *testing.T) {
 			if testing.Verbose() && locale == "tr" {
 				t.Logf("\n%s", s.text())
 			}
-			s.press("tab")
+			if s.m.here() {
+				s.press("3") // tab is the way to the other window there
+			} else {
+				s.press("tab")
+			}
 		}
+	}
+}
+
+func TestFiles(t *testing.T) {
+	s := open(t, "tr")
+	s.press("2")
+	s.wants("panel-blog.example/", "c kopyala")
+	s.press("p")
+	s.wants("Nereye", "kahve.example  ·  Defne Kahve")
+	for i, a := range s.m.menu {
+		if strings.HasPrefix(a.title.TR, "kahve.example") {
+			s.m.pick = i
+		}
+	}
+	s.press("enter")
+	s.wants("wp-content/", "index.php")
+	if strings.Contains(s.text(), ".htaccess") {
+		t.Error("hidden files are shown")
+	}
+	s.press(".")
+	s.wants(".htaccess")
+	s.press(".")
+
+	// The other window makes a folder and gets something of another account.
+	s.press("tab", "g")
+	for range len("sites") {
+		s.press("backspace")
+	}
+	for _, r := range "sites/panel-blog.example" {
+		s.press(string(r))
+	}
+	s.press("enter")
+	s.press("n", "enter", "y", "e", "n", "i", "enter")
+	s.wants("yeni/")
+	to := func(name string) {
+		t.Helper()
+		w := s.m.win()
+		w.at = slices.Index(s.m.names(s.m.duo.on), name)
+		if w.at < 0 {
+			t.Fatalf("%s is not there:\n%s", name, s.text())
+		}
+	}
+	to("yeni")
+	s.press("enter", "tab")
+	to("index.php")
+	s.press("space")
+	to("logo.svg")
+	s.press("space")
+	s.wants("2 seçili")
+	copied := func() {
+		t.Helper()
+		s.wants("●")
+		s.until(func() bool { return s.m.log == nil || s.m.logEnd })
+		s.press("esc")
+		s.until(func() bool { return !s.m.loading })
+	}
+	s.press("c")
+	copied()
+	s.press("tab")
+	to("logo.svg")
+	to("index.php")
+	s.press("tab")
+	to("index.php")
+	s.press("c")
+	s.wants("zaten var", "İkisini de tut")
+	s.press("enter")
+	copied()
+	s.press("tab")
+	to("index (2).php")
+
+	s.press("R")
+	for range len("index (2).php") {
+		s.press("backspace")
+	}
+	s.press("a", "enter")
+	to("a")
+	s.press("v")
+	s.wants("<?php")
+	s.press("esc", "d")
+	s.wants("Çöp kutusuna taşındı")
+	s.press("b")
+	s.wants("Çöp kutusu", " a ")
+	s.press("down", "enter")
+	s.wants("Geri koy")
+	s.press("enter")
+	s.press("b")
+	to("a")
+
+	// The editor of this machine works on a copy.
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", "sh -c 'echo x >> \"$1\"' sh")
+	c := api.New("tr")
+	d, err := c.Draft(t.Context(), s.m.win().user, "sites/panel-blog.example/yeni/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := d.Editor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Run(); err != nil {
+		t.Fatal(err)
+	}
+	s.run(s.m.written(written{d: d}))
+	s.until(func() bool { return !s.m.busy && !s.m.loading })
+	s.wants("Kaydedildi")
+	if _, err := os.Stat(d.File()); err == nil {
+		t.Error("the copy is still there")
+	}
+	to("a")
+	s.press("v")
+	if got := s.m.reading.lines; got[len(got)-2] != "x" {
+		t.Errorf("the text is %q", got)
+	}
+	s.press("esc", "f", "l", "o", "g", "o", "enter", "enter")
+	s.wants("Bulunanlar", "yeni/logo.svg")
+	s.press("enter", "o")
+	s.wants("logo.svg", "İzinler", "Arşiv yap")
+	for n, l := range strings.Split(s.text(), "\n") {
+		if ansi.StringWidth(l) > 110 {
+			t.Errorf("line %d is too wide", n)
+		}
+	}
+	s.press("esc")
+	s.m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	s.wants("wp-content/", "logo.svg")
+	if testing.Verbose() {
+		t.Logf("\n%s", s.text())
 	}
 }
 
 func TestMakeDatabase(t *testing.T) {
 	s := open(t, "tr")
-	s.press("2", "n")
+	s.press("3", "n")
 	s.wants("Yeni veritabanı", "MariaDB")
 	s.press("d", "e", "n", "e", "m", "e", "enter", "right", "right")
 	s.wants("‹ PostgreSQL ›")
@@ -193,9 +336,7 @@ func TestLogOfWork(t *testing.T) {
 
 func TestSignIn(t *testing.T) {
 	s := open(t, "en")
-	for range slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Sign-in" }) {
-		s.press("tab")
-	}
+	s.to("Sign-in")
 	s.wants("panel.ajans.example", "not ready", "everybody")
 	s.press("n")
 	s.wants("New address for a reseller", "Who needs a second step")
@@ -219,7 +360,7 @@ func TestSignIn(t *testing.T) {
 
 func TestAccess(t *testing.T) {
 	s := open(t, "tr")
-	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "File access" })))
+	s.to("File access")
 	s.until(func() bool { return !s.m.loading })
 	s.wants("SFTP", "@")
 	s.press("n")
@@ -236,7 +377,7 @@ func TestAccess(t *testing.T) {
 // The door of the panel: a device gets its settings once, and only somebody in the VPN could close the outside.
 func TestVPN(t *testing.T) {
 	s := open(t, "tr")
-	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Panel's VPN" })))
+	s.to("Panel's VPN")
 	s.until(func() bool { return !s.m.loading })
 	s.wants("her yerden açık", "MacBook")
 	s.press("n")
@@ -260,7 +401,7 @@ func TestCloudflare(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = c.Post(context.Background(), "/cloudflare/remove", nil) })
 	s := open(t, "en")
-	s.press("5")
+	s.press("6")
 	s.wants("kahve.example", "flexible", "not encrypted", "straight")
 	s.press("enter")
 	s.wants("New record", "Attack mode on or off")
@@ -278,7 +419,7 @@ func TestCloudflare(t *testing.T) {
 
 func TestTeam(t *testing.T) {
 	s := open(t, "en")
-	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Team" })))
+	s.to("Team")
 	s.until(func() bool { return !s.m.loading })
 	s.wants("You work alone here")
 	s.press("n")
@@ -315,9 +456,7 @@ func TestTeam(t *testing.T) {
 // More than the package for one account, and its mark in the list.
 func TestMoreThanThePackage(t *testing.T) {
 	s := open(t, "en")
-	for range 7 {
-		s.press("tab")
-	}
+	s.to("Accounts")
 	s.wants("kaan@yazilim.example")
 	for range 9 { // the last one, a reseller
 		s.press("down")
@@ -339,9 +478,7 @@ func TestMoreThanThePackage(t *testing.T) {
 // A package without some parts of the panel.
 func TestPackageWithoutParts(t *testing.T) {
 	s := open(t, "en")
-	for range 8 {
-		s.press("tab")
-	}
+	s.to("Packages")
 	s.wants("Başlangıç")
 	s.press("n")
 	s.wants("New package")
@@ -367,9 +504,7 @@ func TestPackageWithoutParts(t *testing.T) {
 func TestBrandForm(t *testing.T) {
 	for colour, answer := range map[string]string{"red": "Write a colour as #", "7a1fa2": "Saved."} {
 		s := open(t, "en")
-		for range slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Sign-in" }) {
-			s.press("tab")
-		}
+		s.to("Sign-in")
 		s.wants("panel.ajans.example")
 		s.press("enter")
 		s.wants("Name, colour and logo")

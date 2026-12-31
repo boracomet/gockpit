@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +33,7 @@ func (s *Server) routes() {
 	s.takeover()
 	s.watching()
 	s.cloudflare()
+	s.files()
 	s.data()
 	s.scan()
 	s.staff()
@@ -356,6 +356,9 @@ func (s *Server) account() {
 	s.get(anyone, "/activity", "activity", func(r *req) (any, error) { return r.P.Activity(r.Request.Context(), r.U, 300) })
 	s.get(anyone, "/tasks", "tasks", func(r *req) (any, error) { return r.P.Tasks(r.Request.Context(), r.U, 50) })
 	s.get(anyone, "/tasks/:id", "task", func(r *req) (any, error) { return r.P.Task(r.Request.Context(), r.U, r.id()) })
+	s.do(anyone, "/tasks/:id/stop", func(r *req) (*Done, error) {
+		return said("It is being stopped.", "Durduruluyor."), r.P.EndTask(r.Request.Context(), r.U, r.id())
+	})
 	s.get(anyone, "/search", "", func(r *req) (any, error) {
 		type hit struct {
 			Title string `json:"title"`
@@ -724,64 +727,6 @@ func (r *req) user() int64 {
 }
 
 func (s *Server) data() {
-	s.get(anyone, "/files", "files", func(r *req) (any, error) {
-		p := r.DefaultQuery("path", "sites")
-		if m := r.U.Mate; m != nil && m.Rights.Only && r.Query("path") == "" && !wantsJSON(r.Context) { // straight to the only folder they have
-			if all, err := r.sites(0); err == nil && len(all) == 1 {
-				p = "sites/" + all[0].Dir
-			}
-		}
-		list := []engine.File{}
-		if err := r.P.FileCall(r.Request.Context(), r.U, r.user(), "list", map[string]any{"path": p}, &list); err != nil {
-			if core.AsError(err).Code == "conflict" && !wantsJSON(r.Context) {
-				return gin.H{"path": p, "files": list, "problem": core.AsError(err).Msg, "user": r.user()}, nil
-			}
-			return nil, err
-		}
-		return gin.H{"path": p, "files": list, "user": r.user(), "home": p == "." || p == "" || p == "/"}, nil
-	})
-	s.get(anyone, "/files/edit", "file-edit", func(r *req) (any, error) {
-		var out struct {
-			Text string `json:"text"`
-		}
-		p := r.Query("path")
-		if err := r.P.FileCall(r.Request.Context(), r.U, r.user(), "read", map[string]any{"path": p}, &out); err != nil {
-			return nil, err
-		}
-		return gin.H{"path": p, "text": out.Text, "user": r.user(), "folder": path.Dir(p)}, nil
-	})
-	s.router.GET("/files/get", s.in(anyone, func(r *req) error {
-		body, length, err := r.P.FileGet(r.Request.Context(), r.U, r.user(), r.Query("path"))
-		if err != nil {
-			return err
-		}
-		return send(r.Context, body, path.Base(r.Query("path")), length)
-	}))
-	s.router.PUT("/files/put", s.in(anyone, func(r *req) error {
-		if err := r.P.FilePut(r.Request.Context(), r.U, r.user(), r.Query("path"), r.Request.Body); err != nil {
-			return err
-		}
-		r.JSON(http.StatusOK, Done{OK: true})
-		return nil
-	}))
-	s.do(anyone, "/files/:op", func(r *req) (*Done, error) {
-		var in struct {
-			Path  string   `json:"path"`
-			To    string   `json:"to"`
-			Paths []string `json:"paths"`
-			Text  string   `json:"text"`
-			Mode  string   `json:"mode"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		op := r.Param("op")
-		if !slices.Contains([]string{"write", "mkdir", "move", "chmod", "remove", "zip", "unzip"}, op) {
-			return nil, core.ErrNotFound
-		}
-		return said("Done.", "Tamam."), r.P.FileCall(r.Request.Context(), r.U, r.user(), op, map[string]any{"path": in.Path, "to": in.To, "paths": in.Paths, "text": in.Text, "mode": in.Mode}, nil)
-	})
-
 	s.get(anyone, "/databases", "databases", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		dbs, err := r.P.Databases(ctx, r.U, 0)

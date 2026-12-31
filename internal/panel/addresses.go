@@ -458,7 +458,7 @@ func (p *Panel) ours(ctx context.Context) (v4, v6 []string) {
 		}
 	}
 	home := func(a, b string) int {
-		x, y := public(netip.MustParseAddr(a)), public(netip.MustParseAddr(b))
+		x, y := core.Public(netip.MustParseAddr(a)), core.Public(netip.MustParseAddr(b))
 		switch {
 		case x == y:
 			return 0

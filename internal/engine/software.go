@@ -175,7 +175,7 @@ func (e *Engine) setup(ctx context.Context, log func(string)) error {
 	if err := e.aptGet(ctx, nil, "update"); err != nil {
 		return err
 	}
-	pkgs := []string{"nginx", "nftables", "ca-certificates", "curl", "gnupg", "git", "zip", "unzip", "rsync", "tar", "xz-utils", "openssl", "logrotate", "quota", "openssh-server", "openssh-client"}
+	pkgs := []string{"nginx", "nftables", "ca-certificates", "curl", "gnupg", "git", "zip", "unzip", "rsync", "tar", "xz-utils", "zstd", "openssl", "logrotate", "quota", "openssh-server", "openssh-client"}
 	if os["ID"] == "ubuntu" {
 		pkgs = append(pkgs, "software-properties-common")
 	}

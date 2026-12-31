@@ -12,7 +12,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/core"
-	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/store"
 	"github.com/boracomet/gockpit/internal/wire"
 )
@@ -578,52 +578,96 @@ func mailMoves(zone string, domains []string, before, after []core.Record) bool 
 	return !slices.Equal(lead(before), lead(after))
 }
 
-// within is the folder of the site that holds all of these paths, for somebody who looks after single websites. The
-// server then keeps them inside it, whatever links are in there. For everybody else it is "", the whole home.
-func (p *Panel) within(ctx context.Context, u *User, paths ...string) (string, error) {
+// within are the folders of the websites somebody looks after. The server then keeps them inside those, whatever links
+// are in there. nil means the whole home folder.
+func (p *Panel) within(ctx context.Context, u *User) ([]string, error) {
 	if u.only("") == "" {
-		return "", nil
+		return nil, nil
 	}
 	sites, err := p.Sites(ctx, u, u.ID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	out := []string{}
 	for _, s := range sites {
-		if dir := path.Join("sites", s.Dir); s.Dir != "" && len(paths) > 0 && !slices.ContainsFunc(paths, func(f string) bool {
-			f = path.Clean("/" + f)[1:]
-			return f != dir && !strings.HasPrefix(f, dir+"/")
-		}) {
-			return dir, nil
+		if s.Dir != "" {
+			out = append(out, "sites/"+s.Dir)
 		}
 	}
-	return "", core.Conflict(core.T("Choose files of one of your websites, and only of one at a time.", "Sitelerinizden birinin dosyalarını seçin, tek seferde yalnızca birinin."))
+	if len(out) == 0 {
+		return nil, core.Conflict(core.T("There is no website for you here yet.", "Burada sizin için henüz bir web sitesi yok."))
+	}
+	return out, nil
+}
+
+// fenced refuses paths outside of the folders somebody looks after before the server hears of them. The program there looks
+// once more, and only it can see where links lead.
+func fenced(op string, in files.In) error {
+	if in.Within == nil {
+		return nil
+	}
+	all := []string{in.Path}
+	if op != "tree" {
+		all = append(all, in.To)
+	}
+	if op != "restore" && op != "empty" { // these name things in the bin
+		all = append(all, in.Paths...)
+	}
+	for _, f := range all {
+		if f = path.Clean("/" + f)[1:]; f != "" && !slices.ContainsFunc(in.Within, func(d string) bool { return f == d || strings.HasPrefix(f, d+"/") }) {
+			return core.Conflict(core.T("Choose files of your own websites.", "Kendi web sitelerinizin dosyalarını seçin."))
+		}
+	}
+	return nil
+}
+
+// above tells whether a folder holds those of the websites.
+func above(name string) bool {
+	name = path.Clean("/" + name)[1:]
+	return name == "" || name == "sites"
 }
 
 // listOwn answers for the folders above the sites: only what leads to the own ones is there.
-func (p *Panel) listOwn(ctx context.Context, u *User, at string, c *wire.Client, t *User, out any, otherwise error) error {
-	at = path.Clean("/" + at)[1:]
-	list, ok := out.(*[]engine.File)
-	if !ok || at != "" && at != "sites" {
-		return otherwise
+func (p *Panel) listOwn(ctx context.Context, u, t *User, c *wire.Client, op string, in files.In, out any) error {
+	within := in.Within
+	in.Within = nil
+	at := path.Clean("/" + in.Path)[1:]
+	see := func(name string) bool {
+		return at == "" && name == "sites" || at == "sites" && slices.Contains(within, "sites/"+name)
 	}
-	above := "."
-	if at == "sites" {
-		above = "sites"
-	}
-	var all []engine.File
-	if err := c.Call(ctx, "files.list", map[string]any{"account": t.Account, "path": above}, &all, nil); err != nil {
-		return err
-	}
-	sites, err := p.Sites(ctx, u, u.ID)
-	if err != nil {
-		return err
-	}
-	*list = slices.DeleteFunc(all, func(f engine.File) bool {
-		if at == "" {
-			return f.Name != "sites"
+	if op == "list" {
+		list, ok := out.(*files.Folder)
+		if !ok {
+			return core.ErrNotFound
 		}
-		return !slices.ContainsFunc(sites, func(s Site) bool { return s.Dir == f.Name })
-	})
+		if err := c.Call(ctx, "files.list", fileCall{t.Account, in}, list, nil); err != nil {
+			return err
+		}
+		list.Files = slices.DeleteFunc(list.Files, func(f files.File) bool { return !see(f.Name) })
+		list.Can, list.More = false, false
+		return nil
+	}
+	tree, ok := out.(*[]files.Branch)
+	if !ok {
+		return core.ErrNotFound
+	}
+	if to := path.Clean("/" + in.To)[1:]; !above(path.Join(at, to)) && !slices.ContainsFunc(within, func(d string) bool { return strings.HasPrefix(path.Join(at, to)+"/", d+"/") }) {
+		in.To = ""
+	}
+	if err := c.Call(ctx, "files.tree", fileCall{t.Account, in}, tree, nil); err != nil {
+		return err
+	}
+	var cut func(all []files.Branch) []files.Branch
+	cut = func(all []files.Branch) []files.Branch {
+		all = slices.DeleteFunc(all, func(b files.Branch) bool {
+			return b.Path != "sites" && !slices.ContainsFunc(within, func(d string) bool { return b.Path == d || strings.HasPrefix(b.Path, d+"/") })
+		})
+		for i := range all {
+			all[i].Under = cut(all[i].Under)
+		}
+		return all
+	}
+	*tree = cut(*tree)
 	return nil
 }
 

@@ -29,7 +29,7 @@ import (
 )
 
 //go:embed all:static all:templates
-var files embed.FS
+var assets embed.FS
 
 const cookie = "__Host-" + brand.Bin
 
@@ -58,7 +58,7 @@ func New(p *panel.Panel, program string, port int) (*Server, error) {
 	s.router.HandleMethodNotAllowed = true
 	_ = s.router.SetTrustedProxies(nil)
 	s.router.Use(s.recover, s.headers, s.door)
-	static, err := fs.Sub(files, "static")
+	static, err := fs.Sub(assets, "static")
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (s *Server) recover(c *gin.Context) {
 
 func (s *Server) headers(c *gin.Context) {
 	h := c.Writer.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")

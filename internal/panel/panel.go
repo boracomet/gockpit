@@ -40,6 +40,7 @@ type Panel struct {
 	mu        sync.Mutex
 	clients   map[int64]*wire.Client
 	locks     sync.Map // one change at a time for every server
+	works     sync.Map // tasks that run now
 	running   sync.WaitGroup
 	life      context.Context
 	post      chan struct{} // a letter waits
@@ -175,6 +176,12 @@ type Task struct {
 	Created int64      `json:"created"`
 	Ended   int64      `json:"ended"`
 	by      int64      // who of a team started it
+
+	// While it runs, and only when it tells
+	Done int64  `json:"done,omitempty"`
+	All  int64  `json:"all,omitempty"`
+	What string `json:"what,omitempty"`
+	Stop bool   `json:"stop,omitempty"` // it can be stopped
 }
 
 func scanTask(scan func(...any) error) (t Task, err error) {
@@ -206,6 +213,7 @@ func (p *Panel) Task(ctx context.Context, u *User, id int64) (Task, error) {
 	if err != nil {
 		return Task{}, err
 	}
+	p.progress(&t)
 	return t, nil
 }
 
@@ -214,13 +222,65 @@ func (p *Panel) Tasks(ctx context.Context, u *User, n int) ([]Task, error) {
 	if u.Mate != nil && !u.Mate.Rights.whole() {
 		where, args = "by = ?", []any{u.Mate.ID}
 	}
-	return store.Query(ctx, p.DB, scanTask, `SELECT id, user, title, state, '', error, link, created, ended, 0 FROM tasks WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, n)...)
+	all, err := store.Query(ctx, p.DB, scanTask, `SELECT id, user, title, state, '', error, link, created, ended, 0 FROM tasks WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, n)...)
+	for i := range all {
+		p.progress(&all[i])
+	}
+	return all, err
 }
 
 const maxLog = 200 << 10
 
-// Start runs work in the background. It goes on when the person closes the page.
-func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string, work func(ctx context.Context, log func(string)) error) (int64, error) {
+// work is a task while it runs.
+type work struct {
+	mu        sync.Mutex
+	log       strings.Builder
+	cut       bool
+	done, all int64
+	what      string
+	end       context.CancelFunc // nil for work that would leave a mess in the middle
+	ended     bool               // somebody stopped it
+}
+
+func (w *work) say(s string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if done, all, what, ok := wire.StepOf(s); ok {
+		w.done, w.all, w.what = done, all, what
+		return
+	}
+	if w.log.Len() < maxLog {
+		w.log.WriteString(s + "\n")
+	} else if !w.cut {
+		w.cut = true
+		w.log.WriteString("…\n")
+	}
+}
+
+// do runs f in the life of the panel, so it goes on when the person closes the page.
+func (p *Panel) work(w *work, canEnd bool, f func(ctx context.Context, log func(string)) error) <-chan error {
+	ctx, cancel := context.WithTimeout(p.life, 2*time.Hour)
+	if canEnd {
+		w.end = cancel
+	}
+	done := make(chan error, 1)
+	p.running.Add(1)
+	go func() {
+		defer p.running.Done()
+		defer cancel()
+		done <- func() (err error) {
+			defer func() {
+				if v := recover(); v != nil {
+					err = fmt.Errorf("panic: %v", v)
+				}
+			}()
+			return f(ctx, w.say)
+		}()
+	}()
+	return done
+}
+
+func (p *Panel) newTask(ctx context.Context, u *User, title core.Text, link string) (int64, error) {
 	raw, err := json.Marshal(title)
 	if err != nil {
 		return 0, err
@@ -233,66 +293,120 @@ func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string
 	if err != nil {
 		return 0, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
+	return res.LastInsertId()
+}
+
+// follow writes down how a task goes on, until it is over.
+func (p *Panel) follow(id int64, title core.Text, w *work, done <-chan error) {
+	p.works.Store(id, w)
 	p.running.Add(1)
 	go func() {
 		defer p.running.Done()
-		var mu sync.Mutex
-		var log strings.Builder
-		cut := false
+		defer p.works.Delete(id)
+		was := -1
 		flush := func() {
-			mu.Lock()
-			text := log.String()
-			mu.Unlock()
-			_, _ = p.DB.ExecContext(context.WithoutCancel(p.life), `UPDATE tasks SET log = ? WHERE id = ?`, text, id)
-		}
-		stop := make(chan struct{})
-		go func() {
-			t := time.NewTicker(time.Second)
-			defer t.Stop()
-			for {
-				select {
-				case <-stop:
-					return
-				case <-t.C:
-					flush()
-				}
+			w.mu.Lock()
+			text := w.log.String()
+			w.mu.Unlock()
+			if len(text) != was {
+				was = len(text)
+				_, _ = p.DB.ExecContext(context.WithoutCancel(p.life), `UPDATE tasks SET log = ? WHERE id = ?`, text, id)
 			}
-		}()
-		err := func() (err error) {
-			defer func() {
-				if v := recover(); v != nil {
-					err = fmt.Errorf("panic: %v", v)
-				}
-			}()
-			ctx, cancel := context.WithTimeout(p.life, 2*time.Hour)
-			defer cancel()
-			return work(ctx, func(s string) {
-				mu.Lock()
-				defer mu.Unlock()
-				if log.Len() < maxLog {
-					log.WriteString(s + "\n")
-				} else if !cut {
-					cut = true
-					log.WriteString("…\n")
-				}
-			})
-		}()
-		close(stop)
+		}
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		var err error
+		for wait := true; wait; {
+			select {
+			case err = <-done:
+				wait = false
+			case <-t.C:
+			}
+			flush()
+		}
 		state, bad := "done", ""
 		if err != nil {
 			slog.Warn("task failed", "task", id, "title", title.EN, "err", err)
 			state = "failed"
+			w.mu.Lock()
+			if w.ended {
+				err = errEnded
+			}
+			w.mu.Unlock()
 			b, _ := json.Marshal(core.AsError(err).Msg)
 			bad = string(b)
 		}
-		flush()
 		_, _ = p.DB.ExecContext(context.WithoutCancel(p.life), `UPDATE tasks SET state = ?, error = ?, ended = ? WHERE id = ?`, state, bad, p.now(), id)
 	}()
+}
+
+var errEnded = core.Conflict(core.T("This was stopped.", "Durduruldu."))
+
+// Start runs work in the background. It goes on when the person closes the page.
+func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string, f func(ctx context.Context, log func(string)) error) (int64, error) {
+	id, err := p.newTask(ctx, u, title, link)
+	if err != nil {
+		return 0, err
+	}
+	w := &work{}
+	p.follow(id, title, w, p.work(w, false, f))
 	return id, nil
+}
+
+// moment is how long a page may wait for work before it becomes a task.
+const moment = 1500 * time.Millisecond
+
+// Soon runs work that is often over at once and sometimes takes hours. In the first case it answers like any other call
+// and leaves no trace; in the second it becomes a task that can be stopped.
+func (p *Panel) Soon(ctx context.Context, u *User, title core.Text, link string, f func(ctx context.Context, log func(string)) error) (int64, error) {
+	w := &work{}
+	done := p.work(w, true, f)
+	select {
+	case err := <-done:
+		return 0, err
+	case <-ctx.Done():
+	case <-time.After(moment):
+	}
+	id, err := p.newTask(context.WithoutCancel(ctx), u, title, link)
+	if err != nil {
+		w.end()
+		return 0, err
+	}
+	p.follow(id, title, w, done)
+	return id, nil
+}
+
+// progress tells how far a running task is.
+func (p *Panel) progress(t *Task) {
+	v, ok := p.works.Load(t.ID)
+	if !ok {
+		return
+	}
+	w := v.(*work)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	t.Done, t.All, t.What, t.Stop = w.done, w.all, w.what, w.end != nil && !w.ended
+}
+
+// EndTask stops a task that can be stopped.
+func (p *Panel) EndTask(ctx context.Context, u *User, id int64) error {
+	t, err := p.Task(ctx, u, id)
+	if err != nil {
+		return err
+	}
+	v, ok := p.works.Load(t.ID)
+	if !ok {
+		return core.Conflict(core.T("This is over already.", "Bu zaten bitti."))
+	}
+	w := v.(*work)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.end == nil {
+		return core.Conflict(core.T("This cannot be stopped halfway.", "Bu yarıda durdurulamaz."))
+	}
+	w.ended = true
+	w.end()
+	return nil
 }
 
 // Audit keeps who did what. What somebody of a team does stands in the list of the account they work in, with their name.

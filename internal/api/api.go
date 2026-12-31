@@ -22,7 +22,8 @@ var Socket = brand.Own + "/panel.sock"
 type Client struct {
 	http   *http.Client
 	Locale string
-	As     string // act as this person, by number or e-mail address. Empty is the first administrator
+	As     string     // act as this person, by number or e-mail address. Empty is the first administrator
+	Step   func(Task) // hears how far the work is that Watch follows
 }
 
 func New(locale string) *Client {
@@ -67,38 +68,11 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://panel"+path, body)
+	res, err := c.Stream(ctx, method, path, body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Accept-Language", c.Locale)
-	if c.As != "" {
-		req.Header.Set("X-As", c.As)
-	}
-	res, err := c.http.Do(req)
-	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return err
-		}
-		return ErrAway.With(err)
-	}
 	defer res.Body.Close()
-	if res.StatusCode >= 300 {
-		var e struct {
-			Error struct {
-				Status  int       `json:"status"`
-				Code    string    `json:"code"`
-				Field   string    `json:"field"`
-				Message core.Text `json:"message"`
-			} `json:"error"`
-		}
-		if err := json.NewDecoder(res.Body).Decode(&e); err != nil || e.Error.Code == "" {
-			return core.ErrServer
-		}
-		return &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
-	}
 	switch to := out.(type) {
 	case *json.RawMessage:
 		*to, err = io.ReadAll(res.Body)
@@ -111,6 +85,43 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// Stream asks for something that is too large to hold at once: a file on its way in or out. The caller closes the body.
+func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://panel"+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept-Language", c.Locale)
+	if c.As != "" {
+		req.Header.Set("X-As", c.As)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+		return nil, ErrAway.With(err)
+	}
+	if res.StatusCode < 300 {
+		return res, nil
+	}
+	defer res.Body.Close()
+	var e struct {
+		Error struct {
+			Status  int       `json:"status"`
+			Code    string    `json:"code"`
+			Field   string    `json:"field"`
+			Message core.Text `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&e); err != nil || e.Error.Code == "" {
+		return nil, core.ErrServer
+	}
+	return nil, &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
 }
 
 func (c *Client) Get(ctx context.Context, path string, out any) error {
@@ -135,6 +146,9 @@ type Task struct {
 	State string     `json:"state"`
 	Log   string     `json:"log"`
 	Error *core.Text `json:"error"`
+	Done  int64      `json:"done"` // of All, while it runs and when it tells
+	All   int64      `json:"all"`
+	What  string     `json:"what"`
 }
 
 // Watch follows work in the background and hands on what is new in its log.
@@ -148,6 +162,9 @@ func (c *Client) Watch(ctx context.Context, id int64, log func(string)) error {
 		if len(t.Log) > seen {
 			log(t.Log[seen:])
 			seen = len(t.Log)
+		}
+		if c.Step != nil {
+			c.Step(t)
 		}
 		switch t.State {
 		case "done":

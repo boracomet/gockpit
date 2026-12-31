@@ -548,7 +548,7 @@ func siteReport(list []event, what string) report {
 // Sending
 
 // reach says which addresses a message may go to. Only tests change it.
-var reach = public
+var reach = core.Public
 
 var errInner = &core.Error{Status: 422, Code: "inner", Field: "url", Msg: core.T("This address lies inside a private network. Messages only go out to the internet.", "Bu adres özel bir ağın içinde. İletiler yalnızca internete gider.")}
 

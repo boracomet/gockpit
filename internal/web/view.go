@@ -17,6 +17,7 @@ import (
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/panel"
 )
 
@@ -142,7 +143,7 @@ func (s *Server) parse() error {
 	s.pages.base = map[string]*template.Template{}
 	s.pages.ready = map[string]*template.Template{}
 	for _, locale := range []string{"en", "tr"} {
-		t, err := template.New("").Funcs(helpers(locale)).ParseFS(files, "templates/_*.html")
+		t, err := template.New("").Funcs(helpers(locale)).ParseFS(assets, "templates/_*.html")
 		if err != nil {
 			return err
 		}
@@ -166,7 +167,7 @@ func (p *pages) get(locale, name string) (*template.Template, error) {
 	if err != nil {
 		return nil, err
 	}
-	if t, err = t.ParseFS(files, "templates/"+name+".html"); err != nil {
+	if t, err = t.ParseFS(assets, "templates/"+name+".html"); err != nil {
 		return nil, err
 	}
 	if len(p.ready) >= pagesKept {
@@ -324,9 +325,26 @@ func helpers(locale string) template.FuncMap {
 		"under":    path.Join,
 		"base":     path.Base,
 		"editable": editable,
-		"packed": func(n string) bool {
-			n = strings.ToLower(n)
-			return strings.HasSuffix(n, ".zip") || strings.HasSuffix(n, ".tar.gz") || strings.HasSuffix(n, ".tgz")
+		"packed":   packed,
+		"shows":    shows,
+		"look":     files.Look,
+		"rights":   rightsOf,
+		"charset":  charsetName,
+		"filewords": func(which string) (string, error) { // what a script of the file manager says
+			list := map[string]map[string]core.Text{"files": fileWords, "edit": editWords}[which]
+			out := make(map[string]string, len(list))
+			for k, v := range list {
+				out[k] = v.In(locale)
+			}
+			b, err := json.Marshal(out)
+			return string(b), err
+		},
+		"cmwords": func() (string, error) {
+			if !tr {
+				return "{}", nil
+			}
+			b, err := json.Marshal(cmWords)
+			return string(b), err
 		},
 		"json": func(v any) (string, error) {
 			b, err := json.Marshal(v)
@@ -626,6 +644,7 @@ var actions = map[string]core.Text{
 	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "doctor.aside": core.T("Put a piece of advice aside", "Bir öneriyi kenara koydu"), "doctor.mind": core.T("Took a piece of advice back", "Bir öneriyi geri aldı"), "server.levels": core.T("Changed when a server warns", "Sunucunun ne zaman uyaracağını değiştirdi"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"), "takeover": core.T("Took over sites of another server", "Başka sunucunun sitelerini aktardı"),
+	"files.move": core.T("Moved files", "Dosyaları taşıdı"), "files.copy": core.T("Copied files to another account", "Dosyaları başka hesaba kopyaladı"), "files.remove": core.T("Deleted files", "Dosyaları sildi"), "files.empty": core.T("Emptied the bin", "Çöp kutusunu boşalttı"), "files.unpack": core.T("Unpacked an archive", "Arşiv açtı"), "files.fetch": core.T("Loaded a file from an address", "Adresten dosya indirdi"), "files.own": core.T("Repaired the owner of files", "Dosyaların sahibini onardı"),
 	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.open": core.T("Opened a database in a tool", "Bir veritabanını araçla açtı"), "db.tool": core.T("Chose the tool for databases", "Veritabanı aracını seçti"), "cache.on": core.T("Switched fast memory on", "Hızlı belleği açtı"), "cache.off": core.T("Switched fast memory off", "Hızlı belleği kapattı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
 	"cron.save": core.T("Saved a scheduled job", "Zamanlanmış iş kaydetti"), "cron.remove": core.T("Deleted a scheduled job", "Zamanlanmış işi sildi"), "backup.make": core.T("Made a backup", "Yedek aldı"), "backup.restore": core.T("Restored a backup", "Yedeği geri yükledi"), "backup.download": core.T("Downloaded a backup", "Yedeği indirdi"),
 	"mail.domain_add": core.T("Turned mail on for a domain", "Alan adı için e-postayı açtı"), "mail.domain_remove": core.T("Turned mail off for a domain", "Alan adı için e-postayı kapattı"), "mail.box": core.T("Saved a mailbox", "Posta kutusu kaydetti"), "mail.box_remove": core.T("Deleted a mailbox", "Posta kutusunu sildi"), "mail.alias": core.T("Added a mail forward", "E-posta yönlendirmesi ekledi"), "mail.alias_remove": core.T("Deleted a mail forward", "E-posta yönlendirmesini sildi"), "mail.queue_send": core.T("Sent waiting mail again", "Bekleyen postaları yeniden gönderdi"), "mail.queue_remove": core.T("Deleted a waiting letter", "Bekleyen bir postayı sildi"), "mail.queue_empty": core.T("Deleted all waiting mail", "Bekleyen bütün postaları sildi"),

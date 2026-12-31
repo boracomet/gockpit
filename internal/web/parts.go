@@ -35,7 +35,7 @@ var classes = classify([]struct {
 	routes string
 }{
 	// What these show is cut down to what somebody may see, in the panel.
-	{in(), `GET / GET /search GET /tasks GET /tasks/:id GET /activity`},
+	{in(), `GET / GET /search GET /tasks GET /tasks/:id POST /tasks/:id/stop GET /activity`},
 	{class{free: true}, `POST /logout`},
 
 	{class{self: true}, `GET /account POST /account/look POST /account/password GET /account/second POST /account/sessions/end
@@ -75,7 +75,9 @@ var classes = classify([]struct {
 		POST /sites/:id/backups/:name/restore POST /sites/:id/backups/:name/remove`},
 	{in(panel.PartStats), `GET /sites/:id/logs GET /sites/:id/stats`},
 	{class{parts: []string{panel.PartStats}, kept: true}, `GET /account/usage`},
-	{in(panel.PartFiles), `GET /files GET /files/edit GET /files/get PUT /files/put POST /files/:op`},
+	{in(panel.PartFiles), `GET /files GET /files/places GET /files/tree GET /files/size GET /files/info GET /files/find GET /files/bin GET /files/peek GET /files/edit
+		GET /files/get GET /files/all GET /files/view GET /files/part PUT /files/part PUT /files/put POST /files/upload POST /files/:op`},
+	{class{parts: []string{panel.PartFiles}, free: true}, `POST /files/all`}, // names of files that do not fit into an address, nothing changes
 	{wide(panel.PartFiles), `GET /scan POST /scan POST /scan/:what`},
 
 	{in(panel.PartDatabases), `GET /databases POST /databases GET /databases/:id POST /databases/:id/password POST /databases/:id/remove

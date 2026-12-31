@@ -1,4 +1,5 @@
 {{define "title"}}{{tx .D.Title}}{{end}}
 {{define "main"}}<div class="head"><div><a class="up" href="/tasks">{{icon "right"}}{{t "Work" "İşler"}}</a><h1>{{tx .D.Title}}</h1><p>{{when .D.Created}}</p></div><div class="acts">{{with .D.Link}}<a class="btn main" href="{{.}}">{{t "Go there" "Oraya git"}}</a>{{end}}</div></div>
-<div{{if eq .D.State "running"}} data-task="{{.D.ID}}"{{end}}>{{template "taskstate" .D}}</div>
+<div{{if eq .D.State "running"}} data-task="{{.D.ID}}"{{end}}>{{template "taskstate" .D}}{{if .D.All}} <progress max="{{.D.All}}" value="{{.D.Done}}" aria-label="{{t "Progress" "İlerleme"}}"></progress>{{end}}</div>
+{{if .D.Stop}}<form method="post" action="/tasks/{{.D.ID}}/stop"><button>{{t "Stop" "Durdur"}}</button></form>{{end}}
 {{with .D.Error}}<div class="note">{{icon "alert"}}<p>{{tx .}}</p></div>{{end}}{{with .D.Log}}<pre>{{.}}</pre>{{end}}{{end}}

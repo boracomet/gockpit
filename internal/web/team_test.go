@@ -133,7 +133,7 @@ func TestRolesAndAddresses(t *testing.T) {
 	x := defnes(t)
 	all, _ := here.Web.Routes()
 	const (
-		always = `^(GET /|GET /search|GET /tasks|GET /tasks/:id|GET /activity|POST /logout|GET /account|GET /account/second|POST /account/.*|(GET|POST) /ai)$`
+		always = `^(GET /|GET /search|GET /tasks|GET /tasks/:id|POST /tasks/:id/stop|GET /activity|POST /logout|GET /account|GET /account/second|POST /account/.*|(GET|POST) /ai)$`
 		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn)|/customers/:id/(addresses|second/remove|invite|link)|POST /servers$|/servers/:id/(token|remove|hostname)$`
 		server = `| /(servers|software|security|doctor)|/scan/nights`
 	)
@@ -150,7 +150,7 @@ func TestRolesAndAddresses(t *testing.T) {
 		{"databases", defne, panel.SaveMate{Role: panel.RoleDatabases}, always + `| /databases`, `^$`},
 		{"domains", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartDNS}}, always + `| /dns`, `^$`},
 		{"files", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartFiles}}, always + `| (/files|/scan)|^GET /sites$|^GET /sites/:id$`, `/scan/nights`},
-		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET `, never + server + `|/customers|/sites/new|/takeover|/sites/:id/(remove|terminal)$`},
+		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/sites/new|/takeover|/sites/:id/(remove|terminal)$`},
 		{"looking at e-mail", defne, panel.SaveMate{Role: panel.RoleMail, Look: true}, always + `|^GET /mail`, `^$`},
 		{"a reseller", ege, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server},
 		{"websites of a reseller", ege, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/account/usage|/takeover)`, never + `|/cloudflare|/scan/nights`},
@@ -199,7 +199,7 @@ func TestRolesAndAddresses(t *testing.T) {
 }
 
 func looks(op string) bool {
-	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim)|account\.usage|cache\.get|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.(rescues|history)|site\.doctor|history)`).MatchString(op)
+	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim)|account\.usage|cache\.get|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read|all|bin|find|have|info|peek|places|size|tree)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.(rescues|history)|site\.doctor|history)`).MatchString(op)
 }
 
 // Somebody who looks after one website must not learn that there are others. Every page they can reach is read, in every
@@ -253,9 +253,11 @@ func TestOneWebsiteOnly(t *testing.T) {
 	// What belongs to the others is not there, whatever they try.
 	before := len(here.Engine.Calls(""))
 	report, api := fmt.Sprintf("/sites/%d", x.report), fmt.Sprintf("/sites/%d", x.api)
-	for _, at := range []string{report, report + "/settings", report + "/logs", report + "/stats", report + "/backups", report + "/terminal", report + "/deploy", api, api + "/gate", api + "/rules", fmt.Sprintf("/databases/%d", x.stock), "/files?path=sites/rapor.example", "/files?path=sites", "/files?path=.", "/files/get?path=sites/rapor.example/app.py", "/files/edit?path=.ssh/authorized_keys", "/files?path=sites/kahve.example/../rapor.example"} {
+	for _, at := range []string{report, report + "/settings", report + "/logs", report + "/stats", report + "/backups", report + "/terminal", report + "/deploy", api, api + "/gate", api + "/rules", fmt.Sprintf("/databases/%d", x.stock), "/files?path=sites/rapor.example", "/files?path=sites", "/files?path=.", "/files/get?path=sites/rapor.example/app.py", "/files/edit?path=.ssh/authorized_keys",
+		"/files/all?path=sites/rapor.example&kind=tar", "/files/info?path=sites/rapor.example/app.py", "/files/size?path=sites/rapor.example", "/files/find?path=sites&name=app", "/files/find?path=.&text=a", "/files/find?name=app",
+		"/files/tree?path=sites/rapor.example", "/files/tree?to=sites/rapor.example", "/files/tree?path=sites&to=rapor.example", "/files/peek?path=sites/rapor.example/a.zip", "/files/view?path=sites/rapor.example/a.png", "/files?path=sites/kahve.example/../rapor.example"} {
 		var raw json.RawMessage
-		if code := p.json("GET", at, "", &raw); code != 404 && code != 409 && code != 422 && !(code == 200 && strings.HasPrefix(at, "/files?")) {
+		if code := p.json("GET", at, "", &raw); code != 404 && code != 409 && code != 422 && !(code == 200 && (strings.HasPrefix(at, "/files?") || strings.HasPrefix(at, "/files/tree?"))) {
 			t.Errorf("%s: %d", at, code)
 		}
 		clean(at, string(raw))
@@ -265,7 +267,8 @@ func TestOneWebsiteOnly(t *testing.T) {
 		"/cron": fmt.Sprintf(`{"site":%d,"when":"* * * * *","command":"id"}`, x.report), fmt.Sprintf("/cron/%d/run", jobs[0].ID): `{}`, fmt.Sprintf("/cron/%d/remove", jobs[0].ID): `{}`,
 		"/databases": fmt.Sprintf(`{"name":"x","engine":"mariadb","site":%d}`, x.report), fmt.Sprintf("/databases/%d/query", x.stock): `{"sql":"select 1"}`, fmt.Sprintf("/databases/%d/password", x.stock): `{}`,
 		"/files/write": `{"path":"sites/rapor.example/x.py","text":"x"}`, "/files/remove": `{"paths":["sites/rapor.example/app.py"]}`, "/files/move": `{"path":"sites/kahve.example/a","to":"sites/rapor.example/a"}`, "/files/mkdir": `{"path":"x"}`,
-		"/files/zip": `{"paths":["sites/rapor.example"],"to":"sites/kahve.example/all.zip"}`,
+		"/files/pack": `{"paths":["sites/rapor.example"],"to":"sites/kahve.example/all.zip"}`, "/files/copy": `{"paths":["sites/rapor.example/app.py"],"to":"sites/kahve.example"}`, "/files/chmod": `{"paths":["sites/rapor.example/app.py"],"mode":"777","within":null}`,
+		"/files/own": `{"paths":["sites/rapor.example"]}`, "/files/fetch": `{"url":"https://example.com/a","to":"sites/rapor.example"}`,
 	} {
 		if code := p.json("POST", at, in, nil); code < 400 {
 			t.Errorf("%s: %d", at, code)

@@ -3,13 +3,22 @@ const $ = (s, at = document) => at.querySelector(s), $$ = (s, at = document) => 
 const words = $("#words")?.dataset ?? {}
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e }
 
-function toast(text) {
+// look is a name of a file for the eyes. A name on a disk may be any bytes, and those that are no text travel as signs
+// nobody uses, see Show and Look in Go.
+const look = s => s.replace(/[\u{10fe00}-\u{10feff}\x80-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu, c => {
+	const b = c.codePointAt(0) - 0x10fe00
+	return b < 0 || b > 127 ? "\ufffd" : b === 92 ? "\\" : b === 127 ? "␡" : String.fromCodePoint(b === 32 ? 0x2423 : 0x2400 + b)
+})
+
+// toast says something for a moment, with a button when something can still be done about it.
+function toast(text, more, run) {
 	if (!text) return
 	$(".toast")?.remove()
 	const t = el("div", text, "toast")
 	t.role = "status"
+	if (more) { const b = el("button", more); b.type = "button"; b.onclick = () => { t.remove(); run() }; t.append(b) }
 	document.body.append(t)
-	setTimeout(() => t.remove(), 4500)
+	setTimeout(() => t.remove(), more ? 9000 : 4500)
 }
 
 async function call(url, options = {}) {
@@ -118,8 +127,9 @@ function secrets(answer) {
 
 // Work in the background, with its log
 async function watch(id) {
-	const d = $("#work"), pre = $("pre", d), state = $(".state", d)
+	const d = $("#work"), pre = $("pre", d), state = $(".state", d), bar = $("progress", d), stop = $("[data-stop]", d)
 	let shut = false
+	stop.onclick = () => { stop.disabled = true; call(`/tasks/${id}/stop`, { method: "POST" }).catch(e => toast(e.text)) }
 	d.onclose = () => shut = true
 	d.showModal()
 	for (;;) {
@@ -132,6 +142,9 @@ async function watch(id) {
 			pre.textContent = t.log
 			if (end) pre.scrollTop = pre.scrollHeight
 		}
+		if (bar.hidden = !t.all) bar.value = 0
+		else { bar.max = t.all; bar.value = t.done }
+		stop.hidden = !t.stop
 		if (t.state !== "running") {
 			state.className = "state " + (t.state === "done" ? "on" : "bad")
 			state.textContent = t.state === "done" ? words.done : (t.error?.[document.documentElement.lang] ?? words.failed)
@@ -277,7 +290,7 @@ document.addEventListener("keydown", e => {
 	if (e.key === "Tab" && e.target.classList?.contains("editor") && !e.shiftKey) { e.preventDefault(); e.target.setRangeText("\t", e.target.selectionStart, e.target.selectionEnd, "end") }
 })
 
-// Uploads go one after the other as plain bytes
+// One file as plain bytes. The file manager has uploads of its own.
 async function upload(url, file, on) {
 	return new Promise((done, no) => {
 		const x = new XMLHttpRequest()
@@ -289,63 +302,15 @@ async function upload(url, file, on) {
 		x.send(file)
 	})
 }
-async function uploadAll(files) {
-	const at = $("[data-files]")
-	const bar = $("#upload"), p = $("progress", bar), text = $("span", bar)
-	bar.hidden = false
-	try {
-		for (const [n, f] of files.entries()) {
-			text.textContent = `${words.uploading} ${n + 1}/${files.length}: ${f.path}`
-			const q = new URLSearchParams({ path: at.dataset.files + "/" + f.path, user: at.dataset.user })
-			await upload("/files/put?" + q, f.file, x => p.value = (n + x) / files.length * 100)
-		}
-		toast(words.done)
-	} catch (e) { toast(e.text) }
-	bar.hidden = true
-	await fresh()
-}
-async function dropped(items) {
-	const out = []
-	const walk = async (entry, dir) => {
-		if (entry.isFile) out.push({ path: dir + entry.name, file: await new Promise((y, n) => entry.file(y, n)) })
-		else {
-			const r = entry.createReader()
-			for (;;) {
-				const some = await new Promise((y, n) => r.readEntries(y, n))
-				if (!some.length) break
-				for (const x of some) await walk(x, dir + entry.name + "/")
-			}
-		}
-	}
-	for (const e of [...items].map(i => i.webkitGetAsEntry?.()).filter(Boolean)) await walk(e, "")
-	return out
-}
-for (const t of ["dragover", "dragleave", "drop"]) document.addEventListener(t, async e => {
-	const at = $("[data-files]")
-	if (!at || !e.dataTransfer?.types.includes("Files")) return
-	e.preventDefault()
-	at.classList.toggle("drop", t === "dragover")
-	if (t === "drop") uploadAll(await dropped(e.dataTransfer.items))
-})
 document.addEventListener("change", async e => {
 	const i = e.target
-	if (i.id === "pick" || i.id === "pick-folder") uploadAll([...i.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f })))
-	else if (i.dataset.put && i.files[0]) {
-		const bar = $("#upload"), p = $("progress", bar)
-		bar.hidden = false
-		try { toast((await upload(i.dataset.put, i.files[0], x => p.value = x * 100)).message) } catch (err) { toast(err.text) }
-		bar.hidden = true
-		await fresh()
-	} else if (i.closest(".files")) picked(i)
+	if (!i.dataset.put || !i.files[0]) return
+	const bar = $("#upload"), p = $("progress", bar)
+	bar.hidden = false
+	try { toast((await upload(i.dataset.put, i.files[0], x => p.value = x * 100)).message) } catch (err) { toast(err.text) }
+	bar.hidden = true
+	await fresh()
 })
-function picked(i) {
-	const all = $$(".files tbody input")
-	if (i?.closest("thead")) all.forEach(x => x.checked = i.checked)
-	const on = all.filter(x => x.checked)
-	$$("[data-picked]").forEach(x => { x.hidden = on.length === 0; $("b", x) && ($("b", x).textContent = on.length) })
-	$$("[data-picked] input[name=paths], dialog input[name=paths]").forEach(x => x.remove())
-	for (const f of $$("form[data-paths]")) for (const x of on) { const h = el("input"); h.type = "hidden"; h.name = "paths"; h.value = x.value; f.append(h) }
-}
 
 // Passkeys. Bytes travel as base64url.
 const toBytes = s => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0))
@@ -439,7 +404,6 @@ function setup() {
 	timers.forEach(clearInterval)
 	timers.clear()
 	$$("form").forEach(depend)
-	if ($(".files")) picked()
 	if (window.PublicKeyCredential) $$("[data-passkey], [data-keys]").forEach(x => x.hidden = false)
 	$$("[data-refresh]").forEach(x => timers.add(setInterval(async () => {
 		if (document.hidden || $("dialog[open]")) return

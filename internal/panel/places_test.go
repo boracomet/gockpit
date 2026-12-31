@@ -267,7 +267,7 @@ func TestNoInnerAddress(t *testing.T) {
 	p, _, _, c, _ := open(t)
 	s, all := receiver(t, 200)
 	port := s.URL[strings.LastIndex(s.URL, ":"):]
-	reach = public
+	reach = core.Public
 	for _, at := range []string{"https://127.0.0.1" + port, "https://10.0.0.7/x", "https://192.168.1.1/", "https://169.254.169.254/latest", "https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/", "https://[::ffff:127.0.0.1]/", "https://100.64.0.1/", "https://0.0.0.0/", "https://localhost" + port,
 		"http://example.com/", "https://example.com:22/", "https://a:b@example.com/", "ftp://example.com/", "gopher://x", "", "https://"} {
 		if _, _, err := p.AddPlace(t.Context(), c, NewPlace{Kind: "address", URL: at, Wants: []string{"site"}}); err == nil {
@@ -297,12 +297,12 @@ func TestNoInnerAddress(t *testing.T) {
 		t.Errorf("%d messages came to an inner address", len(all()))
 	}
 	for _, a := range []string{"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.0.1", "169.254.169.254", "::1", "fe80::1", "fc00::1", "fec0::1", "100.64.1.1", "0.0.0.0", "::", "224.0.0.1", "255.255.255.255", "64:ff9b::a00:1", "2002:a00:1::", "2001::1"} {
-		if public(netip.MustParseAddr(a).Unmap()) {
+		if core.Public(netip.MustParseAddr(a).Unmap()) {
 			t.Errorf("%s counts as public", a)
 		}
 	}
 	for _, a := range []string{"1.1.1.1", "2606:4700::1111"} {
-		if !public(netip.MustParseAddr(a)) {
+		if !core.Public(netip.MustParseAddr(a)) {
 			t.Errorf("%s does not count as public", a)
 		}
 	}

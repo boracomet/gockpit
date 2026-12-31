@@ -70,6 +70,7 @@ func Serve(ctx context.Context) error {
 	go e.ownNews(ctx)
 	visited := make(chan struct{})
 	go func() { e.watchVisits(ctx); close(visited) }()
+	go e.Sweep(ctx)
 	errs := make(chan error, 2)
 	servers := []*http.Server{{Handler: e.Handler(), ReadHeaderTimeout: 10 * time.Second}}
 	go func() { errs <- servers[0].Serve(peers{l}) }()
