@@ -96,6 +96,7 @@ type NewSite struct {
 
 	old  *core.OldSite // the site of another server it takes over
 	copy bool          // with its files, which lie on this server
+	more *NewApp       // everything about the program, when it was chosen in the shop
 }
 
 // Made is the answer to a new site.
@@ -147,16 +148,20 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 		return m, nil, err
 	}
 	s := core.Site{ID: 1, Account: t.Account, Domain: in.Domain, Kind: in.Kind, Web: in.Web, Cert: "acme", ForceHTTPS: true, Proxy: in.Proxy, Git: core.Git{URL: in.GitURL, Branch: in.Branch}}
+	var a App
 	if in.App != "" {
-		a, ok := AppByName(in.App)
-		if !ok {
+		var ok bool
+		if a, ok = AppByName(in.App); !ok {
 			return m, nil, core.ErrNotFound
 		}
-		s.Kind, s.Public = a.Kind, a.Public
-		if a.DB != "" {
-			if err := p.room(ctx, &t, "databases"); err != nil {
-				return m, nil, err
-			}
+		s.Kind = a.Kind
+		if in.more == nil {
+			in.more = &NewApp{App: in.App, Title: in.Title, Admin: in.Admin, Password: in.Pass, Email: in.Email}
+		}
+		if in.Version == "" {
+			in.Version = p.fits(ctx, t.Server, &a)
+		} else if err := a.runsOn(in.Version); err != nil {
+			return m, nil, err
 		}
 	}
 	if in.Version == "" {
@@ -198,24 +203,17 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 		return m, nil, err
 	}
 	if in.App != "" {
-		if in.Email == "" {
-			in.Email = t.Email
-		}
-		if in.Admin == "" {
-			in.Admin = t.Account
-		}
-		if err := core.LoginName("admin", in.Admin); err != nil {
+		if err := p.wish(&t, &a, in.more, s.Domain); err != nil {
 			return m, nil, err
 		}
-		if in.Pass == "" {
-			in.Pass = core.Password()
-		} else if err := p.checkPassword(in.Pass, in.Email, in.Admin); err != nil {
-			return m, nil, err
+		if in.more.DB != "" && in.more.DB != "file" {
+			if err := p.room(ctx, &t, "databases"); err != nil {
+				return m, nil, err
+			}
 		}
-		if in.Title == "" {
-			in.Title = core.ShowDomain(s.Domain)
+		if a.Login {
+			m.Admin, m.Password = a.who(in.more), in.more.Password
 		}
-		m.Admin, m.Password = in.Admin, in.Pass
 	}
 	// A server can hold sites of a panel that was here before. Their numbers stay theirs.
 	var last int64
@@ -265,7 +263,13 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 			log(core.AsError(err).Msg.In(u.Locale))
 		}
 		if in.App != "" {
-			return p.installApp(ctx, u, &t, &site, in, log)
+			free, err := p.hold(site.ID)
+			if err != nil {
+				return err
+			}
+			defer free()
+			_, err = p.putApp(ctx, &t, &site, &a, in.more, log)
+			return err
 		}
 		if in.GitURL != "" {
 			_, err := p.deploy(ctx, &site, log)

@@ -77,7 +77,7 @@ CREATE INDEX places_user ON places(user);
 CREATE TABLE messages (id INTEGER PRIMARY KEY, place INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE, mark TEXT NOT NULL DEFAULT '', body TEXT NOT NULL,
 	tries INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
 CREATE UNIQUE INDEX messages_mark ON messages(place, mark) WHERE mark <> '';
-`}
+`, appTables}
 
 // Open opens the file and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {

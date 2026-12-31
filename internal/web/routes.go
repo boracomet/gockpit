@@ -32,6 +32,7 @@ func (s *Server) routes() {
 	s.account()
 	s.sites()
 	s.takeover()
+	s.apps()
 	s.watching()
 	s.cloudflare()
 	s.data()

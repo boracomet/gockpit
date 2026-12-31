@@ -53,6 +53,7 @@ func menu(u *panel.User, at string) []group {
 	out := []group{{Items: []item{
 		{core.T("Home", "Ana sayfa"), core.Text{}, "home", "/", false},
 		{core.T("Websites", "Web siteleri"), core.Text{}, "globe", "/sites", false},
+		{appsTitle(), core.Text{}, "grid", "/apps", false},
 		{core.T("Files", "Dosyalar"), core.Text{}, "folder", "/files", false},
 		{core.T("Databases", "Veritabanları"), core.Text{}, "database", "/databases", false},
 		{core.T("E-mail", "E-posta"), core.Text{}, "mail", "/mail", false},
@@ -73,7 +74,7 @@ func menu(u *panel.User, at string) []group {
 	if u.Role == panel.Admin {
 		out = append(out, group{core.T("Server", "Sunucu"), []item{
 			{core.T("Servers", "Sunucular"), core.Text{}, "server", "/servers", false},
-			{core.T("Programs", "Programlar"), core.Text{}, "grid", "/software", false},
+			{core.T("Programs", "Programlar"), core.Text{}, "box", "/software", false},
 			{core.T("Security", "Güvenlik"), core.Text{}, "shield", "/security", false},
 			{core.T("Doctor", "Doktor"), core.Text{}, "heal", "/doctor", false},
 			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
@@ -162,6 +163,8 @@ func helpers(locale string) template.FuncMap {
 		"brand":   func() string { return brand.Name },
 		"version": func() string { return brand.Version },
 		"icon":    icon,
+		"mark":    appMark,
+		"appicon": func(group string) string { return appIcons[group] },
 		"logo":    func() template.HTML { return template.HTML(logoSVG) },
 		"domain":  core.ShowDomain,
 		"bytes":   func(n any) string { return size(toFloat(n)) },

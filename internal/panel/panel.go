@@ -51,6 +51,8 @@ type Panel struct {
 	came    atomic.Int64 // when an administrator last came through the VPN
 	waits   sync.Map     // sites whose copies at Cloudflare are cleared in a moment
 	reading sync.Mutex   // one archive of another server at a time
+	busy    sync.Map     // sites in which a program is being installed, updated or copied
+	Makers  asker        // asks the makers of programs for their newest version
 	Port    int          // where the panel answers
 	API     string       // where the API of Cloudflare answers
 	Now     func() time.Time
@@ -69,7 +71,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now, API: cmp.Or(os.Getenv("GOCKPIT_CLOUDFLARE_API"), cloudflare.Address)}
+	p := &Panel{DB: db, Dir: dir, Box: box, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now, Makers: askMaker, API: cmp.Or(os.Getenv("GOCKPIT_CLOUDFLARE_API"), cloudflare.Address)}
 	// Work that ran when the panel stopped is not running any more.
 	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())

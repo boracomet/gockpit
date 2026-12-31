@@ -222,7 +222,10 @@ document.addEventListener("input", e => {
 	// A long list of choices with a search field above it: data-filter="id of the list"
 	if (e.target.dataset?.filter) {
 		const words = e.target.value.trim().toLocaleLowerCase(document.documentElement.lang)
-		$$("label", document.getElementById(e.target.dataset.filter)).forEach(l => l.hidden = !l.textContent.toLocaleLowerCase(document.documentElement.lang).includes(words))
+		const list = document.getElementById(e.target.dataset.filter)
+		$$("label, [data-item]", list).forEach(l => l.hidden = !l.textContent.toLocaleLowerCase(document.documentElement.lang).includes(words))
+		$$("[data-shelf]", list).forEach(s => s.hidden = !$("[data-item]:not([hidden])", s))
+		$$("[data-none]", list).forEach(n => n.hidden = !!$("[data-item]:not([hidden])", list))
 		return
 	}
 	if (e.target.form) depend(e.target.form)
