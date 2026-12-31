@@ -23,9 +23,7 @@ install() {
 version() { sed -n "s/.*const VERSION = '\([^']*\)'.*/\1/p" "$AT/application/Module.php"; }
 update() {
 	program
-	for d in modules themes; do
-		for x in "$AT/$d"/*; do [ -e "$NEW/$d/$(basename "$x")" ] || cp -a "$x" "$NEW/$d/"; done
-	done
+	added modules themes
 	renew "$AT" config files .htaccess
 	cd "$AT"
 	php -d display_errors=stderr -r '

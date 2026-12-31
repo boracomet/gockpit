@@ -32,6 +32,8 @@ Two programs in one file. The **panel** is what people see; it runs as a user wi
     scripts/ci.sh                                 # format, checks, tests, builds
     scripts/lab/up.sh lab debian:12               # a real, empty server in a container
     docker exec lab bash /root/lab/check.sh       # installs the panel there and uses it
+    docker exec lab bash /root/lab/apps.sh all    # the shop: WordPress in full, then every program is installed and opened
+    docker exec lab bash /root/lab/apps-care.sh joomla   # update, password, copy, backup and removal of the programs named
     scripts/ci.sh real debian:13 ubuntu:24.04     # the same for several systems, with everything
     scripts/release.sh 0.2.0 notes.json           # builds and signs a version, publishes nothing
 

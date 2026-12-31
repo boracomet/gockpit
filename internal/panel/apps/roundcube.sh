@@ -27,9 +27,7 @@ version() { sed -n "s/.*define('RCMAIL_VERSION', '\([^']*\)').*/\1/p" "$AT/progr
 update() {
 	program
 	rm -rf "$NEW/installer" "$NEW/public_html/installer.php"
-	for d in plugins skins; do
-		for x in "$AT/$d"/*; do [ -e "$NEW/$d/$(basename "$x")" ] || cp -a "$x" "$NEW/$d/"; done
-	done
+	added plugins skins
 	cp -a "$AT/config/config.inc.php" "$NEW/config/"
 	renew "$AT" logs
 	cd "$AT"

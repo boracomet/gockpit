@@ -80,6 +80,16 @@ put() {
 	chmod -R o-w "$1" # some archives let everybody write
 }
 
+# added DIR…: plugins and themes people added, which the new release does not have, come along.
+added() {
+	for d; do
+		mkdir -p "$NEW/$d"
+		for x in "$AT/$d"/*; do
+			if [ -e "$x" ] && [ ! -e "$NEW/$d/${x##*/}" ]; then cp -a "$x" "$NEW/$d/"; fi
+		done
+	done
+}
+
 # renew DIR KEPT…: the new files take the place of the old ones, apart from what people made and what belongs to others.
 renew() {
 	d=$1

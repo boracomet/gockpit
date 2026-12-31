@@ -16,6 +16,8 @@ install() {
 		$u = app(\FireflyIII\Repositories\User\UserRepositoryInterface::class)->store(["blocked" => false, "blocked_code" => null, "email" => getenv("EMAIL"), "role" => "owner"]);
 		$u->password = \Illuminate\Support\Facades\Hash::make(getenv("PASS"));
 		$u->save();
+		// Whoever signs up gets a group of their own for the money; without one nothing can be written down.
+		(new class { use \FireflyIII\Support\Authentication\HandlesUserRegistrationTrait; public function group($u) { $this->createGroupMembership($u, true); } })->group($u);
 	END
 }
 settings() {

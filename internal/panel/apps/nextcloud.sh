@@ -27,7 +27,7 @@ update() {
 	program
 	cd "$AT"
 	quiet occ maintenance:mode --on || true
-	for x in apps/*; do [ -e "$NEW/$x" ] || cp -a "$x" "$NEW/apps/"; done
+	added apps
 	mkdir "$T/config"
 	cd "$S"
 	renew "$AT" config/config.php data themes

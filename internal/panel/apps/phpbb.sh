@@ -46,9 +46,7 @@ version() { sed -n "s/.*define('PHPBB_VERSION', '\([^']*\)').*/\1/p" "$AT/includ
 update() {
 	program
 	rm -rf "$NEW/install"
-	for d in ext styles language; do
-		for x in "$AT/$d"/*; do [ ! -e "$x" ] || [ -e "$NEW/$d/$(basename "$x")" ] || cp -a "$x" "$NEW/$d/"; done
-	done
+	added ext styles language
 	renew "$AT" config.php files images/avatars/upload store
 	cd "$AT"
 	rm -rf cache/production

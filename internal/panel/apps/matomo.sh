@@ -71,7 +71,7 @@ update() {
 	program
 	rm -f "$NEW/How to install Matomo.html"
 	[ ! -d "$NEW/matomo" ] || { mv "$NEW/matomo" "$T/m" && rm -rf "$NEW" && mv "$T/m" "$NEW"; }
-	for x in "$AT"/plugins/*; do [ -e "$NEW/plugins/$(basename "$x")" ] || cp -a "$x" "$NEW/plugins/"; done
+	added plugins
 	cp -a "$AT/config/config.ini.php" "$NEW/config/"
 	renew "$AT" misc/user .htaccess
 	cd "$AT"
