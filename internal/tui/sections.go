@@ -34,6 +34,7 @@ func sections() []section {
 		{title: core.T("Panel's VPN", "Panelin VPN'i"), load: door, every: 5 * time.Second},
 		{title: core.T("Virus scan", "Virüs taraması"), empty: core.T("Nothing found. Press n to scan.", "Bir şey bulunmadı. Taramak için n'ye basın."), load: scans},
 		{title: core.T("AI assistant", "Yapay zekâ"), empty: core.T("No AI program is connected. Press n to connect one.", "Bağlı yapay zekâ programı yok. Bağlamak için n'ye basın."), load: helpers},
+		{title: core.T("Take over", "Aktarma"), empty: core.T("For the sites of an nginx or Apache without a panel. Press n to read its settings.", "Panelsiz nginx ya da Apache siteleri için. Ayarları okumak için n'ye basın."), load: takeover()},
 		{title: core.T("Work", "İşler"), empty: core.T("Nothing yet.", "Henüz bir şey yok."), load: work, every: 3 * time.Second},
 	}
 }

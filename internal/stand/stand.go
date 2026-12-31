@@ -144,6 +144,8 @@ func (e *Engine) samples() {
 		traffic = append(traffic, engine.Traffic{Site: 1, Day: d.Date, Hits: int64(d.Hits), Bytes: d.Bytes}, engine.Traffic{Site: 2, Day: d.Date, Hits: int64(200 + i*7), Bytes: int64(9+i%5) << 20})
 	}
 	e.Say("site.traffic", traffic)
+	e.On("old.look", func(json.RawMessage) (any, error) { return before(), nil })
+	e.Say("old.copy", engine.Copied{Files: 1840, Bytes: 96 << 20, Links: 1})
 	e.Say("account.usage", []engine.Usage{{Name: "yonetici", Disk: 5 << 30, Memory: 310 << 20, CPU: 4, Procs: 14, IOPS: 60, IO: 3e6}, {Name: "defne", Disk: 2400 << 20, Memory: 420 << 20, CPU: 11, Procs: 21, IOPS: 240, IO: 9e6}})
 	e.Say("mail.queue", json.RawMessage(`{"all":2,"list":[{"id":"4cXyZ12abcz1Fq","queue":"deferred","at":`+strconv.FormatInt(time.Now().Unix()-5400, 10)+`,"size":41200,"from":"info@kahve.example","to":[{"address":"satis@tedarik.example","why":"connect to tedarik.example[192.0.2.14]:25: Connection timed out"}]},{"id":"4cXyZ22abcz1Fr","queue":"active","at":`+strconv.FormatInt(time.Now().Unix()-20, 10)+`,"size":2100,"from":"info@kahve.example","to":[{"address":"ayse@posta.example","why":""}]}]}`))
 	e.Say("mail.usage", map[string]int64{"info@kahve.example": 212 << 20})
@@ -424,4 +426,41 @@ func Link(ctx context.Context, p *panel.Panel, a *cftest.API) error {
 		}
 	}
 	return core.ErrNotFound
+}
+
+// before is an nginx that ran on the server before the panel came.
+func before() *core.Old {
+	texts := map[string]string{"/etc/nginx/nginx.conf": "http { include /etc/nginx/sites-enabled/*; }", "/etc/nginx/sites-enabled/cicek.conf": `server {
+	listen 80;
+	server_name cicek.example www.cicek.example;
+	return 301 https://cicek.example$request_uri;
+}
+server {
+	listen 443 ssl http2;
+	server_name cicek.example www.cicek.example;
+	root /var/www/cicek;
+	index index.php index.html;
+	ssl_certificate /etc/letsencrypt/live/cicek.example/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/cicek.example/privkey.pem;
+	client_max_body_size 64m;
+	add_header X-Frame-Options SAMEORIGIN;
+	rewrite ^/urun/([0-9]+)$ /urun.php?id=$1 last;
+	location = /eski-sayfa { return 301 /yeni-sayfa; }
+	location / { try_files $uri $uri/ /index.php?$args; }
+	location ~ \.php$ { include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php8.2-fpm.sock; }
+	location ^~ /yonetim { allow 203.0.113.7; deny all; }
+	sub_filter Çiçekci Çiçek;
+}`, "/etc/nginx/sites-enabled/api.conf": `upstream api { server 127.0.0.1:3000 weight=3; server 10.0.0.4:3000; }
+server {
+	listen 80;
+	server_name api.cicek.example;
+	location / { proxy_pass http://api; proxy_set_header Host $host; }
+}`}
+	src := &core.Source{Read: func(n string) (string, bool) { t, ok := texts[n]; return t, ok }, List: func(n string) []string {
+		if !strings.HasPrefix(n, "/etc/nginx/sites-enabled/") {
+			return nil
+		}
+		return []string{"/etc/nginx/sites-enabled/api.conf", "/etc/nginx/sites-enabled/cicek.conf"}
+	}, Has: func(n string) bool { return n == "/var/www/cicek" }, Port: func(int) string { return "node" }}
+	return src.ReadOld("/etc/nginx/nginx.conf", "", "")
 }

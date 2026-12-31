@@ -55,6 +55,7 @@ func init() {
 		{"sites header DOMAIN NAME [VALUE] [--files pictures|code|fonts|media|documents] [--remove]", core.T("a line browsers get along, such as Content-Security-Policy", "tarayıcıya gönderilen satır, örneğin Content-Security-Policy"), siteHeader},
 		{"sites keep DOMAIN FILES TIME", core.T("how long browsers keep files: pictures 30d, text/html 0", "tarayıcılar dosyaları ne kadar saklasın: pictures 30d, text/html 0"), siteKeep},
 		{"sites take DOMAIN [FILE] [--folder /blog] [--yes]", core.T("bring the rules of a .htaccess file or an nginx configuration; without --yes it only shows them", ".htaccess dosyasının ya da nginx ayarının kurallarını getir; --yes olmadan yalnızca gösterir"), siteTake},
+		{"takeover [here|FOLDER|ARCHIVE|-] [--sites a.com,b.com] [--user EMAIL] [--no-files] [--server NAME] [--all] [--yes]", core.T("bring the sites of an nginx or Apache that runs without a panel; without --yes it only shows them", "panelsiz çalışan nginx ya da Apache'nin sitelerini getir; --yes olmadan yalnızca gösterir"), takeover},
 		{"sites follow DOMAIN on|off", core.T("let the rules in the .htaccess file of a site work with nginx, too", "sitenin .htaccess dosyasındaki kurallar nginx ile de çalışsın"), siteFollow},
 		{"convert FILE [--to nginx|htaccess|litespeed] [--folder /blog]", core.T("translate a .htaccess file for nginx, or the other way round", ".htaccess dosyasını nginx için çevir ya da tersi"), convert},
 		{"sites restart DOMAIN", core.T("start its program again", "programını yeniden başlat"), siteDo("restart")},
@@ -203,7 +204,7 @@ func cli(ctx context.Context, what string, f flags) error {
 	if len(f.args) > need && need == 0 && !strings.Contains(c.use, "[") {
 		return errors.New(tr("There is no command ", "Böyle bir komut yok: ") + strings.Join(words, " ") + ". " + brand.Bin + " help")
 	}
-	if strings.Contains(c.use, "--yes") && !f.on("yes") {
+	if strings.Contains(c.use, " --yes") && !f.on("yes") { // [--yes] looks first
 		return say("This cannot be undone. Add --yes when you are sure.", "Bu geri alınamaz. Eminseniz --yes ekleyin.")
 	}
 	x := &cmd{ctx, f, api.New(locale)}

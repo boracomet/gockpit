@@ -211,6 +211,7 @@ func (p *Panel) tend(ctx context.Context) {
 	}
 	p.limit.Sweep()
 	p.forgetQuestions()
+	p.oldSweep()
 }
 
 // Measure asks every server what its accounts use, and holds the traffic of the month against the packages.
