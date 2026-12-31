@@ -32,16 +32,22 @@ func New(locale string) *Client {
 	}}}}
 }
 
+// Shown is something the person has to read or copy.
+type Shown struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	Image string `json:"image"`
+	File  string `json:"file"`
+	Link  string `json:"link"`
+}
+
 // Done is the answer to an action.
 type Done struct {
-	Message string `json:"message"`
-	Go      string `json:"go"`
-	Task    int64  `json:"task"`
-	Show    []struct {
-		Name  string `json:"name"`
-		Value string `json:"value"`
-	} `json:"show"`
-	Data json.RawMessage `json:"data"`
+	Message string          `json:"message"`
+	Go      string          `json:"go"`
+	Task    int64           `json:"task"`
+	Show    []Shown         `json:"show"`
+	Data    json.RawMessage `json:"data"`
 }
 
 var ErrAway = &core.Error{Status: 503, Code: "away", Msg: core.Tf("The panel does not answer. Is it running? systemctl status %s", "Panel yanıt vermiyor. Çalışıyor mu? systemctl status %s", brand.Bin)}

@@ -28,6 +28,15 @@ func (s *Server) moves() {
 	})
 }
 
+// moved is what somebody whose account went to another server reads about it: what to change, nothing about the servers.
+func (r *req) moved() (*panel.Moving, error) {
+	m, err := r.P.MoveOf(r.Request.Context(), r.U, 0)
+	if err != nil || m == nil || m.State != "moved" && m.State != "away" {
+		return nil, err
+	}
+	return &panel.Moving{User: m.User, At: m.At, State: m.State, Lead: m.Lead}, nil
+}
+
 // moving is what the page of an account shows about its server. Only administrators see it.
 func (r *req) moving(user int64) (m *panel.Moving, servers []panel.Server, err error) {
 	if r.U.Role != panel.Admin {

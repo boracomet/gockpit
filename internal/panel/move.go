@@ -83,10 +83,11 @@ func (p *Panel) moveOf(ctx context.Context, user int64) (Moving, error) {
 
 // MoveOf is the move of somebody u looks after, nil when there is none.
 func (p *Panel) MoveOf(ctx context.Context, u *User, user int64) (*Moving, error) {
-	if _, err := p.Person(ctx, u, user); err != nil {
+	t, err := p.Person(ctx, u, user)
+	if err != nil {
 		return nil, err
 	}
-	m, err := p.moveOf(ctx, user)
+	m, err := p.moveOf(ctx, t.ID)
 	if errors.Is(err, core.ErrNotFound) {
 		return nil, nil //nolint:nilnil // most accounts never move
 	}
@@ -726,7 +727,7 @@ func (p *Panel) leave(ctx context.Context, m *Moving) error {
 	}
 	var bad error
 	for _, s := range sites {
-		sign := core.Site{ID: s.ID, Account: s.Account, Domain: s.Domain, Aliases: s.Aliases, Kind: core.KindProxy, Proxy: "https://" + address(i.IPs), Dir: s.Dir, Public: s.Public, Cert: s.Cert, ForceHTTPS: s.ForceHTTPS, OnlyCloud: s.OnlyCloud}
+		sign := core.Site{ID: s.ID, Account: s.Account, Domain: s.Domain, Aliases: s.Aliases, Kind: core.KindProxy, Proxy: "https://" + address(i.IPs), Dir: s.Dir, Public: s.Public, Cert: s.Cert, ForceHTTPS: s.ForceHTTPS, OnlyCloud: s.OnlyCloud, Sign: true}
 		bad = errors.Join(bad, from.Call(ctx, "site.apply", sign, nil, nil))
 	}
 	return bad

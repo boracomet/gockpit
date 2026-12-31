@@ -56,6 +56,7 @@ func Serve(ctx context.Context) error {
 		return err
 	}
 	sweepWork(ctx)
+	e.raiseDoor(ctx)
 	go e.Refresh(ctx)
 	go e.Watch(ctx)
 	go e.Follow(ctx)

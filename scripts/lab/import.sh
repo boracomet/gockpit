@@ -50,4 +50,8 @@ printf "CREATE TABLE t (b text);\nINSERT INTO t VALUES ('visne');\n" > /root/bul
 ok sftp Done. c import start; late sftp-page "db=visne in goc_bulutdb" page bulut.test
 journalctl -u gockpit -u gockpit-engine --no-pager | grep -q "Uzak-Parola" && no "a password is in the log"; g api GET "/import" | grep -q "Uzak-Parola" && no "a password came back"
 ok ftp-read "ftp.test" g import from ftp 127.0.0.1 / --domain ftp.test --login goc-dosya --password Eski-Parola-2026x --user goc@lab.test; ok ftp-found index.php sh -c 'find /var/backups/gockpit/import -name index.php'
-ok ftp-drop "" c import drop; userdel -r uzak 2>/dev/null; ok guest-out "" g accounts remove goc@lab.test --yes; ok guest-plan-out "" g plans remove Genis --yes
+ok ftp-drop "" c import drop; userdel -r uzak 2>/dev/null; ok guest-out "" g accounts remove goc@lab.test --yes
+# For somebody new: the administrator reads it, and the customer is made from it.
+ok new-read eski.test g import file $F/cpmove-eski.tar.gz; bad new-not-for-customers g import new --plan Genis --as ali@lab.test; ok new Password g import new --plan Genis; ok new-short eski g accounts
+ok new-start Done. g import start --user eski@mail.test; late new-page "db=elma in eski_wp" page eski.test; ok new-mail "tasindi" doveadm fetch -u info@eski.test hdr mailbox INBOX
+ok new-out "" g accounts remove eski@mail.test --yes --backups; ok guest-plan-out "" g plans remove Genis --yes

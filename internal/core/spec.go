@@ -74,6 +74,7 @@ type Site struct {
 	Nginx      string            `json:"nginx,omitempty"`      // extra lines, written by administrators only
 	Git        Git               `json:"git"`
 	Behind     []string          `json:"behind,omitempty"` // the old server after a move: it passes visitors on and says who they are
+	Sign       bool              `json:"sign,omitempty"`   // on that old server: nothing but a sign to the new one
 }
 
 type PHP struct {

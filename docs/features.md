@@ -11,6 +11,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Redirects for a page, a folder or a whole name, one main address, password for a site or a folder, hotlink protection, own error pages, robots, free PHP settings and extensions per site
 - Who gets in, per site: only some countries or everybody but some, rules by address, country, page, kind of request and robot, read from the top as in a firewall, ready ones for WordPress, and a try-out for any visitor (not with LiteSpeed Enterprise in front)
 - Rules about addresses, headers and files without knowing a web server: a form, ready ones, and the .htaccess file of the site, which works with nginx too and is followed when it changes. Rules of another server (.htaccess or nginx) are translated line by line, and those of a site can be written out for Apache, nginx or OpenLiteSpeed (not tested with LiteSpeed Enterprise)
+- Take over the sites of an nginx or Apache that ran without a panel: from this server, from a disk that hangs on it, from an archive or as text. A list says first what stays the same, what becomes a little different and what is left out, line by line; then the chosen sites are made like new ones, with their files when those are on this server. The old settings are only read. Databases do not come along, and a program (Node.js, Python) of another server gets a site, but its owner uploads and starts it; one on this server keeps running and is shown. Lua, njs, macros of Apache (mod_macro) and settings of OpenLiteSpeed are not read. Tried on Debian 13 with settings written for the test: old and new answer compared address by address, the new sites behind nginx, Apache and OpenLiteSpeed; not tried with settings of real customers, with LiteSpeed Enterprise, or with /etc/httpd of AlmaLinux and its relatives
 - Blocked addresses, request limit, ModSecurity with the OWASP rules, page cache
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB and PostgreSQL with a table view, SQL, import and export
@@ -24,6 +25,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
+- The panel behind a VPN, for those who want it: WireGuard on this server with one click, a key for each device as a QR code or a file with steps for iPhone, Android, Mac, Windows and Linux, or a VPN that is there already (Tailscale, a company, a fixed address). Only administrators need it, or everybody. It closes only for somebody who came through, for a minute at first, and `gockpit vpn off` opens it again
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
 - Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
 - A doctor that finds what is wrong and repairs it after saying how: services, settings of the web server, ports, disk, firewall, clock, security updates, spare memory, files and rights of sites, certificates, its own database, leftovers; a small one for customers and their sites
@@ -54,7 +56,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
-| Take over settings of an existing nginx or Apache server | - | next |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |
 | Billing with other programs (Blesta, HostBill), one-click sign-in from WHMCS | C P Y | later |

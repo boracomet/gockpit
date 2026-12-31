@@ -111,3 +111,34 @@ func TestBehindWithCloudflare(t *testing.T) {
 		t.Errorf("Apache:\n%s", text)
 	}
 }
+
+// Apache reads the visitor out of the line of the old server first, and only then takes it away. The sign on the old server
+// passes on nothing that a visitor claims.
+func TestSign(t *testing.T) {
+	apache := func(s *core.Site) string {
+		text, err := render(apacheSite, map[string]any{"S": s, "Log": "/l", "Etc": "/e", "Certs": "/c", "Root": "/r", "To": s.Proxy, "Time": 1, "TLS": false, "X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+	for _, old := range []bool{false, true} {
+		s := &core.Site{ID: 1, Domain: "a.test", Kind: core.KindProxy, Proxy: "http://127.0.0.1:1"}
+		if old {
+			s.Behind = []string{"192.0.2.5"}
+		}
+		if text := apache(s); strings.Contains(text, "unset X-Forwarded-For early\n") == old || strings.Contains(text, "unset X-Forwarded-For\n") != old {
+			t.Errorf("behind %v:\n%s", old, text)
+		}
+	}
+	for _, sign := range []bool{false, true} {
+		s := &core.Site{ID: 1, Account: "ali", Dir: "a.test", Domain: "a.test", Kind: core.KindProxy, Proxy: "https://192.0.2.6", Sign: sign}
+		nginx, err := nginxText(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(nginx, `proxy_set_header CF-Connecting-IP "";`) != sign || strings.Contains(apache(s), "RequestHeader unset CF-Connecting-IP\n") != sign {
+			t.Errorf("sign %v:\n%s", sign, nginx)
+		}
+	}
+}

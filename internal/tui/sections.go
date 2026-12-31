@@ -24,7 +24,7 @@ func sections() []section {
 		{title: core.T("Schedule", "Zamanlama"), empty: core.T("No job yet.", "Henüz iş yok."), load: schedule},
 		{title: core.T("Backups", "Yedekler"), empty: core.T("No backup yet. Press n to make one.", "Henüz yedek yok. Almak için n'ye basın."), load: backups},
 		{title: core.T("Backup places", "Yedek yerleri"), empty: core.T("No place yet. Press n to add one.", "Henüz yer yok. Eklemek için n'ye basın."), load: places},
-		{title: core.T("From elsewhere", "Başka yerden"), empty: core.T("Bring websites over from cPanel, Plesk, CyberPanel or any other server. Press n.", "cPanel, Plesk, CyberPanel ya da başka bir sunucudan site getirin. n'ye basın."), load: imports},
+		{title: core.T("From another panel", "Başka panelden"), empty: core.T("Bring websites over from cPanel, Plesk, CyberPanel or any other server. Press n.", "cPanel, Plesk, CyberPanel ya da başka bir sunucudan site getirin. n'ye basın."), load: imports},
 		{title: core.T("Notifications", "Bildirimler"), load: notices},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
@@ -32,8 +32,10 @@ func sections() []section {
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
 		{title: core.T("Doctor", "Doktor"), load: doctor},
 		{title: core.T("Programs", "Programlar"), load: programs},
+		{title: core.T("Panel's VPN", "Panelin VPN'i"), load: door, every: 5 * time.Second},
 		{title: core.T("Virus scan", "Virüs taraması"), empty: core.T("Nothing found. Press n to scan.", "Bir şey bulunmadı. Taramak için n'ye basın."), load: scans},
 		{title: core.T("AI assistant", "Yapay zekâ"), empty: core.T("No AI program is connected. Press n to connect one.", "Bağlı yapay zekâ programı yok. Bağlamak için n'ye basın."), load: helpers},
+		{title: core.T("Take over", "Aktarma"), empty: core.T("For the sites of an nginx or Apache without a panel. Press n to read its settings.", "Panelsiz nginx ya da Apache siteleri için. Ayarları okumak için n'ye basın."), load: takeover()},
 		{title: core.T("Work", "İşler"), empty: core.T("Nothing yet.", "Henüz bir şey yok."), load: work, every: 3 * time.Second},
 	}
 }

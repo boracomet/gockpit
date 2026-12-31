@@ -80,6 +80,9 @@ func menu(u *panel.User, at string) []group {
 			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
 		}})
 	}
+	if at == "/vpn" {
+		at = "/security" // it lies behind that page
+	}
 	for g := range out {
 		for i := range out[g].Items {
 			p := out[g].Items[i].Path
@@ -194,7 +197,18 @@ func helpers(locale string) template.FuncMap {
 			}
 			return m
 		},
-		"list":  func(v ...string) []string { return v },
+		"list":     func(v ...string) []string { return v },
+		"file":     fileURL,
+		"image":    func(s string) template.URL { return template.URL(s) }, // only for pictures made here
+		"brandbin": func() string { return brand.Bin },
+		"devicekind": func(name string) string {
+			for _, g := range deviceGuides("") {
+				if g.Name == name {
+					return g.Title
+				}
+			}
+			return name
+		},
 		"lines": func(v []string) string { return strings.Join(v, "\n") },
 		"envs": func(m map[string]string) string {
 			keys := []string{}
@@ -559,7 +573,7 @@ var actions = map[string]core.Text{
 	"watch.set": core.T("Changed how a site is watched", "Bir sitenin izlenmesini değiştirdi"), "place.add": core.T("Added a place for messages", "İletiler için yer ekledi"), "place.set": core.T("Changed a place for messages", "İletiler için bir yeri değiştirdi"), "place.remove": core.T("Removed a place for messages", "İletiler için bir yeri kaldırdı"), "place.secret": core.T("Made a new secret for messages", "İletiler için yeni gizli anahtar oluşturdu"),
 	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
-	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"),
+	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"), "takeover": core.T("Took over sites of another server", "Başka sunucunun sitelerini aktardı"),
 	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
 	"cron.save": core.T("Saved a scheduled job", "Zamanlanmış iş kaydetti"), "cron.remove": core.T("Deleted a scheduled job", "Zamanlanmış işi sildi"), "backup.make": core.T("Made a backup", "Yedek aldı"), "backup.restore": core.T("Restored a backup", "Yedeği geri yükledi"), "backup.download": core.T("Downloaded a backup", "Yedeği indirdi"),
 	"backup.remove": core.T("Deleted a backup", "Yedeği sildi"), "backup.erase": core.T("Deleted all backups of an account", "Bir hesabın bütün yedeklerini sildi"), "backup.plan": core.T("Changed when backups are made", "Yedek zamanını değiştirdi"),
@@ -573,6 +587,8 @@ var actions = map[string]core.Text{
 	"ftp.add": core.T("Added an FTP account", "FTP hesabı ekledi"), "ftp.remove": core.T("Deleted an FTP account", "FTP hesabını sildi"), "key.add": core.T("Added an SSH key", "SSH anahtarı ekledi"), "key.remove": core.T("Deleted an SSH key", "SSH anahtarını sildi"), "access.password": core.T("Changed the SFTP password", "SFTP parolasını değiştirdi"),
 	"account.password": core.T("Changed the password", "Parolasını değiştirdi"), "account.2fa_on": core.T("Turned two-step sign-in on", "İki adımlı girişi açtı"), "account.2fa_off": core.T("Turned two-step sign-in off", "İki adımlı girişi kapattı"), "token.add": core.T("Made an access token", "Erişim anahtarı oluşturdu"), "token.remove": core.T("Deleted an access token", "Erişim anahtarını sildi"),
 	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"),
+	"vpn.make": core.T("Made the VPN of the panel", "Panelin VPN'ini kurdu"), "vpn.drop": core.T("Removed the VPN of the panel", "Panelin VPN'ini kaldırdı"), "vpn.device": core.T("Added a device to the VPN", "VPN'e bir cihaz ekledi"), "vpn.device_remove": core.T("Removed a device from the VPN", "VPN'den bir cihazı çıkardı"), "vpn.own": core.T("Named the VPN that leads to the panel", "Panele giden VPN'i belirledi"),
+	"vpn.close": core.T("Closed the panel to the outside, on trial", "Paneli deneme için dışarıya kapattı"), "vpn.keep": core.T("Closed the panel to the outside", "Paneli dışarıya kapattı"), "vpn.open": core.T("Opened the panel to everyone", "Paneli herkese açtı"),
 }
 
 type crumb struct{ Name, Path string }

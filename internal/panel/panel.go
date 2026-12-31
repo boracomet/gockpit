@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/auth"
@@ -50,8 +51,11 @@ type Panel struct {
 	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
 	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
 	going   sync.Map      // accounts this program is moving right now
-	Port    int           // where the panel answers
-	API     string        // where the API of Cloudflare answers
+	vpn     atomic.Pointer[core.VPN]
+	came    atomic.Int64 // when an administrator last came through the VPN
+	reading sync.Mutex   // one archive of another server at a time
+	Port    int          // where the panel answers
+	API     string       // where the API of Cloudflare answers
 	Now     func() time.Time
 }
 
@@ -75,6 +79,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err == nil {
 		err = p.strandedImports(ctx, string(b))
 	}
+	p.recallVPN(ctx)
 	return p, err
 }
 

@@ -251,6 +251,9 @@ server {
 		proxy_set_header X-Forwarded-For $remote_addr;
 		proxy_set_header X-Forwarded-Proto $scheme;
 		proxy_set_header X-Forwarded-Host $host;
+		{{- if .S.Sign}}
+		proxy_set_header CF-Connecting-IP "";
+		{{- end}}
 		proxy_set_header Upgrade $http_upgrade;
 		proxy_set_header Connection $panel_upgrade;
 		proxy_read_timeout {{if .S.PHP.Version}}{{.Time}}{{else}}300{{end}}s;
