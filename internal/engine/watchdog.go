@@ -55,7 +55,7 @@ type pulse struct {
 }
 
 // loud are services that write down every visit.
-var loud = []string{"postfix", "dovecot", "pure-ftpd"}
+var loud = []string{"postfix", "dovecot", "pure-ftpd", "mariadb"}
 
 // dog decides. What it needs to know and do is given to it, so that tests can play a server.
 type dog struct {
