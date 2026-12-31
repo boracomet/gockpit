@@ -290,6 +290,9 @@ func putWall(ctx context.Context, f core.Firewall) error {
 	if uid, there := relayUID(); there {
 		more = relayRules(uid)
 	}
+	if v, err := savedVPN(); err == nil && v.Port > 0 {
+		f.Open = append(slices.Clone(f.Open), core.Port{Number: v.Port, Proto: "udp"})
+	}
 	text := Rules(f, append(sshPorts(ctx), panelPort()), ids, closedPorts, more)
 	for _, b := range keep {
 		if a, err := netip.ParseAddr(b.IP); err == nil && b.Left > 0 {
@@ -365,7 +368,15 @@ func Guesser(line string) string {
 func (e *Engine) raiseWall(ctx context.Context) error {
 	e.wall.mu.Lock()
 	defer e.wall.mu.Unlock()
+	return e.lift(ctx)
+}
+
+// lift writes the rules anew that stand at the moment, also when they are on trial.
+func (e *Engine) lift(ctx context.Context) error {
 	f, err := savedWall()
+	if e.wall.timer != nil {
+		f, err = load[core.Firewall]("firewall", "trial")
+	}
 	if err != nil {
 		return err
 	}
