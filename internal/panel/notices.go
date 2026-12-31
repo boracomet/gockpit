@@ -270,7 +270,15 @@ func (p *Panel) watchServer(ctx context.Context, s Server) {
 		}
 	}
 	var up engine.Updates
-	if c.Call(ctx, "updates.list", map[string]bool{"fresh": false}, &up, nil) == nil && !up.Auto {
+	err = c.Call(ctx, "updates.list", map[string]bool{"fresh": false}, &up, nil)
+	if v := up.Self; err == nil && v.Last != nil && !v.Last.OK && v.New == v.Last.To {
+		p.tellAdmins(ctx, Letter{Must: true, Mark: "version-bad:" + key + ":" + v.New, Subject: core.Tf("Version %s could not be installed on %s", "%s sürümü kurulamadı: %s", v.New, s.Name), Path: "/servers/" + key + "/updates", Button: core.T("Look at it", "Göz at"), Lines: []core.Text{
+			v.Last.Text, core.T("The version you had runs as before.", "Önceki sürüm eskisi gibi çalışıyor."),
+		}})
+	} else if err == nil && v.New != "" && !v.Auto {
+		p.tellAdmins(ctx, Letter{Must: v.Safety, Mark: "version:" + key + ":" + v.New, Subject: core.Tf("%s %s is ready for %s", "%s %s hazır: %s", brand.Name, v.New, s.Name), Path: "/servers/" + key + "/updates", Button: core.T("Look at it", "Göz at"), Lines: []core.Text{v.Notes}})
+	}
+	if err == nil && !up.Auto {
 		n := 0
 		for _, x := range up.List {
 			if x.Safety {
