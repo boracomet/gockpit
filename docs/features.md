@@ -46,8 +46,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Watching every site, messages to Telegram, Slack or an address of your own | P L | next |
 | A tool that finds and repairs what is wrong with the server | C P | next |
-| Take over settings of an existing nginx or Apache server | - | later |
-| HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | later |
+| Translate .htaccess for nginx and OpenLiteSpeed, and a form that writes such rules | - | next |
+| Take over settings of an existing nginx or Apache server | - | next |
+| HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |
 | Containers | P Y | later |
 | Virus scan | C P Y | later |
 | API description, billing (WHMCS) | C P Y | later |
