@@ -3,6 +3,7 @@
 # one, updated, gets a new password, a copy at another address, a backup that comes back, and goes away again without a trace.
 # The rows of the releases come from  go run ./scripts/lab/releases -old arm64  and  -sql arm64  as /root/old.sql and /root/new.sql.
 # OLD_name=1.2.3 names the older release of a program whose maker keeps no list.
+# BASE=postgresql uses that database for the programs that leave the choice.
 . "$(dirname "$0")/lib.sh"; DB=/var/lib/gockpit/panel.db; H=/home/ali/sites; SHOP=$(g apps shop --json)
 can() { python3 -c 'import json,sys; a=[a for a in json.load(sys.stdin) if a["name"]==sys.argv[1]][0]; sys.exit(not a.get(sys.argv[2]))' "$1" "$2" <<<"$SHOP"; }
 known() { grep "'$1[/']" /root/$2.sql | sqlite3 $DB; }
@@ -13,7 +14,7 @@ for n; do
 	for x in $d $k; do g sites remove $x --yes --files --databases >/dev/null 2>&1; done
 	rel=()
 	if [ -n "${!v}" ]; then rel=(--release "${!v}"); elif grep -q "'$n[/']" /root/old.sql; then known $n old; else known $n new; echo "     $n: no older release"; fi
-	o=$("${run[@]}" add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com "${rel[@]}" --en 2>&1) || { no "$n: old release: $(tail -c 500 <<<"$o")"; known $n new; continue; }
+	o=$("${run[@]}" add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com ${BASE:+--db $BASE} "${rel[@]}" --en 2>&1) || { no "$n: old release: $(tail -c 500 <<<"$o")"; known $n new; continue; }
 	known $n new; opens $d && say "installed: $(g apps show $d | sed -n "s/^program *//p")" || { no "$n: old release answers $c"; continue; }
 	if ! can $n fixed && ! can $n itself; then
 		o=$("${run[@]}" update $d --en 2>&1) && say "update: $(grep '→' <<<"$o" | tail -1)" || no "$n: update: $(tail -c 500 <<<"$o")"

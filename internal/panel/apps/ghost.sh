@@ -56,7 +56,7 @@ version() { sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' "$S/current/package.json
 update() { add; }
 password() {
 	cd "$S/current"
-	P=$PASS node -e 'console.log(require("bcryptjs").hashSync(process.env.P, 10))' >"$T/h"
+	P=$PASS node -e 'require("@tryghost/security").password.hash(process.env.P).then(h => console.log(h))' >"$T/h"
 	echo "UPDATE users SET password = $(sqlq "$(cat "$T/h")"), status = 'active' WHERE email = $(sqlq "$EMAIL");" >"$T/q"
 	sql "$T/q"
 }

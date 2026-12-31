@@ -236,8 +236,17 @@ func (x *place) script(ctx context.Context, do string, v values, loud bool, log 
 		}, in[n])
 	}
 	b.WriteString(x.Of.source() + "\n" + do + "\n")
-	var out string
+	var out, last string
+	quiet := log == nil
+	if quiet { // nobody sees a log, so the reason belongs into the answer
+		log = func(l string) { last = cmp.Or(strings.TrimSpace(l), last) }
+	}
 	err := x.c.Call(ctx, "app.ask", map[string]any{"id": x.Site, "script": b.String(), "input": strings.Join(in, "\n") + "\n", "loud": loud, "fresh": do == "install", "still": do == "update" || do == "password"}, &out, log)
+	var e *core.Error
+	if quiet && last != "" && errors.As(err, &e) && e.Code == "command" {
+		last = string([]rune(last)[:min(len([]rune(last)), 300)])
+		err = &core.Error{Status: e.Status, Code: e.Code, Msg: core.Tf("%s did not take it: %s", "%s bunu kabul etmedi: %s", x.Of.Title, last)}
+	}
 	return strings.TrimSpace(out), err
 }
 
