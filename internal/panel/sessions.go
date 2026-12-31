@@ -56,7 +56,7 @@ type NeedSecond struct {
 func (n *NeedSecond) Error() string { return n.Why.Error() }
 func (n *NeedSecond) Unwrap() error { return n.Why }
 
-func (p *Panel) need(ctx context.Context, u *User, at Place) *NeedSecond {
+func (p *Panel) need(ctx context.Context, u *User, at Door) *NeedSecond {
 	n := &NeedSecond{Why: errNeedCode, Phone: u.Phone}
 	if u.Passkeys == 0 {
 		return n
@@ -87,7 +87,7 @@ func (p *Panel) SignIn(ctx context.Context, v Visit, in Login) (string, error) {
 		}
 	}
 	u, err := scanUser(p.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ?`, email).Scan)
-	if errors.Is(err, core.ErrNotFound) || err == nil && !v.Place.Welcomes(&u) {
+	if errors.Is(err, core.ErrNotFound) || err == nil && !v.Door.Welcomes(&u) {
 		if err := p.hasher.Waste(ctx, in.Password); err != nil {
 			return "", err
 		}
@@ -121,8 +121,8 @@ func (p *Panel) SignIn(ctx context.Context, v Visit, in Login) (string, error) {
 		if in.Code == "" && in.Key == nil {
 			p.limit.Refund(ruleNet, net)
 			p.limit.Refund(rulePerson, email)
-			n := p.need(ctx, &u, v.Place)
-			if n.Half, err = p.sealTicket(ticket{Place: v.Place.ID, User: u.ID, Mark: passwordMark(&u), Next: in.Next, Second: true, How: "login"}); err != nil {
+			n := p.need(ctx, &u, v.Door)
+			if n.Half, err = p.sealTicket(ticket{Door: v.Door.ID, User: u.ID, Mark: passwordMark(&u), Next: in.Next, Second: true, How: "login"}); err != nil {
 				return "", err
 			}
 			return "", n
@@ -155,7 +155,7 @@ func (p *Panel) second(ctx context.Context, u *User, v Visit, code string, key *
 		return err
 	}
 	if code == "" {
-		return p.need(ctx, u, v.Place)
+		return p.need(ctx, u, v.Door)
 	}
 	if wait := p.limit.Take(ruleCode, u.Email); wait > 0 {
 		return tooMany(wait)
@@ -175,8 +175,8 @@ func (p *Panel) enter(ctx context.Context, u *User, v Visit, how string) (string
 	if err == nil {
 		p.newPlace(ctx, u, v.Agent)
 		where := ""
-		if v.Place.Owner != 0 {
-			where = v.Place.Host
+		if v.Door.Owner != 0 {
+			where = v.Door.Host
 		}
 		p.Audit(ctx, u, how, where)
 	}

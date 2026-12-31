@@ -23,10 +23,11 @@ import (
 )
 
 // A reseller can have addresses of the panel that carry their own name. Only they, the people below them and
-// administrators sign in there. Every address has its own certificate, and a door at the ordinary port (see core.Doors).
+// administrators sign in there. Every address has its own certificate, and a signpost at the ordinary port, see
+// core.Signposts.
 
-// Place is the address of the panel somebody came to. The panel's own one has no number and no owner.
-type Place struct {
+// Door is the address of the panel somebody came to. The panel's own one has no number and no owner.
+type Door struct {
 	ID     int64  `json:"id"`
 	Owner  int64  `json:"-"`
 	Name   string `json:"name"` // what stands beside the logo
@@ -38,13 +39,13 @@ type Place struct {
 // Visit is one request as the sign-in sees it.
 type Visit struct {
 	IP, Agent string
-	Place     Place
+	Door      Door
 }
 
-// Place finds out where a request came to. host is what the browser says, secure whether it came encrypted.
-func (p *Panel) Place(ctx context.Context, host string, secure bool) Place {
+// DoorAt finds out where a request came to. host is what the browser says, secure whether it came encrypted.
+func (p *Panel) DoorAt(ctx context.Context, host string, secure bool) Door {
 	host = strings.ToLower(host)
-	at := Place{Name: brand.Name, Host: host, Origin: "http://" + host}
+	at := Door{Name: brand.Name, Host: host, Origin: "http://" + host}
 	if secure {
 		at.Origin = "https://" + host
 	}
@@ -65,7 +66,7 @@ func (p *Panel) Place(ctx context.Context, host string, secure bool) Place {
 }
 
 // Welcomes tells whether somebody may sign in here.
-func (at Place) Welcomes(u *User) bool {
+func (at Door) Welcomes(u *User) bool {
 	return at.Owner == 0 || u.Role == Admin || u.ID == at.Owner || u.Parent == at.Owner
 }
 
@@ -79,16 +80,16 @@ type Address struct {
 	CertError *core.Text `json:"cert_error,omitempty"`
 	Created   int64      `json:"created"`
 	tried     int64
-	door      string
+	signpost  string
 }
 
 func (a Address) Title() string { return core.ShowDomain(a.Name) }
 
-const addressCols = `a.id, a.user, u.email, a.name, a.cert_until, a.cert_error, a.created, a.cert_try, a.door FROM addresses a JOIN users u ON u.id = a.user`
+const addressCols = `a.id, a.user, u.email, a.name, a.cert_until, a.cert_error, a.created, a.cert_try, a.signpost FROM addresses a JOIN users u ON u.id = a.user`
 
 func scanAddress(scan func(...any) error) (a Address, err error) {
 	bad := ""
-	err = scan(&a.ID, &a.User, &a.Owner, &a.Name, &a.CertUntil, &bad, &a.Created, &a.tried, &a.door)
+	err = scan(&a.ID, &a.User, &a.Owner, &a.Name, &a.CertUntil, &bad, &a.Created, &a.tried, &a.signpost)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = core.ErrNotFound
 	}
@@ -284,22 +285,22 @@ func (p *Panel) RemoveAddress(ctx context.Context, u *User, id int64) error {
 }
 
 func (p *Panel) dropAddress(ctx context.Context, a Address) error {
-	defer p.lock(1)() // a certificate may be on its way, see openDoor
-	if err := p.DB.QueryRowContext(ctx, `SELECT door FROM addresses WHERE id = ?`, a.ID).Scan(&a.door); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	defer p.lock(1)() // a certificate may be on its way, see putSignpost
+	if err := p.DB.QueryRowContext(ctx, `SELECT signpost FROM addresses WHERE id = ?`, a.ID).Scan(&a.signpost); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if a.door != "" {
+	if a.signpost != "" {
 		c, err := p.Engine(ctx, 1)
 		if err != nil {
 			return err
 		}
-		err = c.Call(ctx, "site.remove", map[string]any{"id": core.Doors + a.ID, "files": true}, nil, nil)
+		err = c.Call(ctx, "site.remove", map[string]any{"id": core.Signposts + a.ID, "files": true}, nil, nil)
 		if err != nil && core.AsError(err).Code != "not_found" {
 			return err
 		}
 	}
 	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM google WHERE place = ?`, a.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM google WHERE door = ?`, a.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM addresses WHERE id = ?`, a.ID)
@@ -318,7 +319,7 @@ func (p *Panel) dropAddress(ctx context.Context, a Address) error {
 // certFile is where the certificate of an address lies, without its ending. The web part of the panel looks there.
 func (p *Panel) certFile(name string) string { return filepath.Join(p.Dir, "addresses", name) }
 
-// certifyAddress gets a certificate for an address and opens its door. A certificate that is good for a while is kept:
+// certifyAddress gets a certificate for an address and puts up its signpost. A certificate that is good for a while is kept:
 // there are only a few for each name in a week.
 func (p *Panel) certifyAddress(ctx context.Context, a Address) (err error) {
 	defer func() {
@@ -338,7 +339,7 @@ func (p *Panel) certifyAddress(ctx context.Context, a Address) (err error) {
 			return err
 		}
 	}
-	return p.openDoor(ctx, a, cert, key)
+	return p.putSignpost(ctx, a, cert, key)
 }
 
 // addressCert is what an address has already, "" when it is time for a new one.
@@ -351,9 +352,10 @@ func (p *Panel) addressCert(a Address) (cert, key string) {
 	return string(c), string(k)
 }
 
-// openDoor puts the certificate in its place and sends whoever opens https://name/ on to the port of the panel. The door is an ordinary site that consists of
-// one redirect, in the account of the first administrator: that works the same way with every web server.
-func (p *Panel) openDoor(ctx context.Context, a Address, cert, key string) error {
+// putSignpost puts the certificate in its place and sends whoever opens https://name/ on to the port of the panel. The
+// signpost is an ordinary site that consists of one redirect, in the account of the first administrator: that works the same
+// way with every web server.
+func (p *Panel) putSignpost(ctx context.Context, a Address, cert, key string) error {
 	root, err := p.Root(ctx)
 	if err != nil {
 		return err
@@ -362,7 +364,7 @@ func (p *Panel) openDoor(ctx context.Context, a Address, cert, key string) error
 	if err != nil {
 		return err
 	}
-	s := core.Site{ID: core.Doors + a.ID, Account: root.Account, Domain: a.Name, Kind: core.KindStatic, Cert: "acme", Redirects: []core.Redirect{{From: "/*", To: p.At(a) + "/*", Code: 302}}}
+	s := core.Site{ID: core.Signposts + a.ID, Account: root.Account, Domain: a.Name, Kind: core.KindStatic, Cert: "acme", Redirects: []core.Redirect{{From: "/*", To: p.At(a) + "/*", Code: 302}}}
 	if err := s.Clean(); err != nil {
 		return err
 	}
@@ -391,7 +393,7 @@ func (p *Panel) openDoor(ctx context.Context, a Address, cert, key string) error
 	if err := p.applyAccount(ctx, root.ID, ""); err != nil {
 		return err
 	}
-	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET door = ? WHERE id = ?`, root.Account, a.ID); err != nil {
+	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET signpost = ? WHERE id = ?`, root.Account, a.ID); err != nil {
 		return err
 	}
 	if err := c.Call(ctx, "site.apply", s, nil, nil); err != nil {
@@ -512,7 +514,7 @@ func (p *Panel) renewAddresses(ctx context.Context) {
 		switch {
 		case ctx.Err() != nil:
 			return
-		case a.CertUntil > now+30*86400 && a.CertError == nil && a.door == root.Account:
+		case a.CertUntil > now+30*86400 && a.CertError == nil && a.signpost == root.Account:
 			continue
 		case a.CertUntil == 0 && a.Created > now-2*86400:
 			wait = 600

@@ -257,16 +257,16 @@ func TestAddressLife(t *testing.T) {
 			t.Errorf("%s: %v %v", f, st, err)
 		}
 	}
-	var door core.Site
+	var post core.Site
 	put := false
 	for _, c := range here.Engine.Calls("")[before:] {
 		if c.Op == "site.apply" {
-			_ = json.Unmarshal(c.In, &door)
+			_ = json.Unmarshal(c.In, &post)
 		}
 		put = put || c.Op == "cert.put"
 	}
-	if door.ID != core.Doors+a.ID || door.Domain != name || len(door.Redirects) != 1 || door.Redirects[0].To != "https://"+name+":8443/*" || !put {
-		t.Errorf("the door: %+v, certificate %v", door, put)
+	if post.ID != core.Signposts+a.ID || post.Domain != name || len(post.Redirects) != 1 || post.Redirects[0].To != "https://"+name+":8443/*" || !put {
+		t.Errorf("the signpost: %+v, certificate %v", post, put)
 	}
 	p.RenewAddresses(ctx)
 	if orders != 1 {
@@ -310,7 +310,7 @@ func TestAddressLife(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := len(here.Engine.Calls("site.remove")) - before; n != 1 {
-		t.Errorf("the door stays: %d", n)
+		t.Errorf("the signpost stays: %d", n)
 	}
 	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", name+".key")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the key stays")
@@ -342,7 +342,7 @@ func TestAddressGoneMeanwhile(t *testing.T) {
 	id <- a.ID
 	p.Wait(10 * time.Second)
 	if n := len(here.Engine.Calls("site.apply")) - before; n != 0 {
-		t.Error("the door of an address that is gone was opened")
+		t.Error("the signpost of an address that is gone was put up")
 	}
 	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", a.Name+".key")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("its key stays")
@@ -411,7 +411,7 @@ func TestSignInIsForThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, before := all[0].ID, p.Reseller(ctx, ege.ID)
-	v := panel.Visit{IP: "192.0.2.9", Agent: "test", Place: p.Place(ctx, "panel.ajans.example:8443", true)}
+	v := panel.Visit{IP: "192.0.2.9", Agent: "test", Door: p.DoorAt(ctx, "panel.ajans.example:8443", true)}
 	token := func(u *panel.User) *panel.User {
 		t.Helper()
 		secret, err := p.AddToken(ctx, u, "AI", false)
@@ -428,8 +428,8 @@ func TestSignInIsForThePerson(t *testing.T) {
 	for how, u := range map[string]func(*panel.User) *panel.User{"a program": token, "somebody signed in as them": as} {
 		person, reseller := u(defne), u(ege)
 		for what, err := range map[string]error{
-			"start a passkey":    func() error { _, err := p.StartPasskey(ctx, person, v.Place, stand.Password); return err }(),
-			"add a passkey":      func() error { _, err := p.AddPasskey(ctx, person, v.Place, "x", auth.Made{}); return err }(),
+			"start a passkey":    func() error { _, err := p.StartPasskey(ctx, person, v.Door, stand.Password); return err }(),
+			"add a passkey":      func() error { _, err := p.AddPasskey(ctx, person, v.Door, "x", auth.Made{}); return err }(),
 			"rename a passkey":   p.RenamePasskey(ctx, person, 1, "x"),
 			"remove a passkey":   p.RemovePasskey(ctx, person, 1, stand.Password),
 			"make new codes":     func() error { _, err := p.NewCodes(ctx, person, stand.Password); return err }(),

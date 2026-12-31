@@ -146,9 +146,9 @@ type Limits struct {
 	Addresses bool `json:"addresses" form:"addresses"` // resellers only: may give the panel names of their own
 }
 
-// Doors is where the numbers of doors begin. A door is a site that only sends visitors on to the panel: it stands at the
-// ordinary port of a name whose panel answers at another one. Real sites never get such a high number.
-const Doors = 1 << 40
+// Signposts is where the numbers of signposts begin. A signpost is a site that only sends visitors on to the panel: it
+// stands at the ordinary port of a name whose panel answers at another one. Real sites never get such a high number.
+const Signposts = 1 << 40
 
 // Account is one Linux user with its limits. All sites of a customer live in it.
 type Account struct {

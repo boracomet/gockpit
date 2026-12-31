@@ -90,7 +90,7 @@ ok address-allow Saved g addresses allow bayi@lab.test on; ok address-add $P g a
 echo "$(hostname -I | cut -d' ' -f1) $P" >> /etc/hosts; sleep 6 # programs remember this file for five seconds
 ok address-check "" g addresses check $P; late address-ready '"ready": true' g addresses show $P --json
 ok address-page Bayi there https://$P:8443/login; ok address-no-other-name "" sh -c "! openssl s_client -connect 127.0.0.1:8443 -servername other.test </dev/null 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep $P"
-for w in apache openlitespeed nginx; do g web $w >/dev/null 2>&1; late "address-door on $w" https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login; done
+for w in apache openlitespeed nginx; do g web $w >/dev/null 2>&1; late "address-signpost on $w" https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login; done
 for u in ali info; do g password $u@lab.test --password Uzun-Parola-2026x >/dev/null; done
 ok address-customer "200" sign ali@lab.test; ok address-stranger "401" sign info@lab.test; ok address-secrets 600 stat -c %a /var/lib/gockpit/addresses/$P.key
 ok duty Saved g second-step customers on --for bayi@lab.test; ok duty-sign 200 sign ali@lab.test; ok duty-holds second_step_needed there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites; ok duty-off Saved g second-step customers off --for bayi@lab.test; ok duty-gone php.lab.test there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites

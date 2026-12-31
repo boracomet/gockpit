@@ -30,8 +30,8 @@ type view struct {
 	Skin   string
 	Stamp  string
 	Host   string
-	Place  panel.Place // whose name and logo stand at the top
-	Bare   bool        // without a menu
+	Door   panel.Door // whose name and logo stand at the top
+	Bare   bool       // without a menu
 	Menu   []group
 	Used   []panel.Share
 	Sites  []panel.Site

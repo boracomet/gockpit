@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{{block "title" .}}{{end}} · {{.Place.Name}}</title>
-{{if .Place.Logo}}<link rel="icon" href="/brand/logo?{{.Place.Logo}}" type="image/png">{{else if .Place.Owner}}<link rel="icon" href="data:,">{{else}}<link rel="icon" href="/static/favicon.svg?{{.Stamp}}" type="image/svg+xml">{{end}}
+<title>{{block "title" .}}{{end}} · {{.Door.Name}}</title>
+{{if .Door.Logo}}<link rel="icon" href="/brand/logo?{{.Door.Logo}}" type="image/png">{{else if .Door.Owner}}<link rel="icon" href="data:,">{{else}}<link rel="icon" href="/static/favicon.svg?{{.Stamp}}" type="image/svg+xml">{{end}}
 <link rel="stylesheet" href="/static/app.css?{{.Stamp}}">
 {{if .U}}{{if .Skin}}<link rel="stylesheet" href="/static/{{.Skin}}.css?{{.Stamp}}">{{end}}{{end}}
 <script src="/static/theme.js?{{.Stamp}}"></script>
@@ -23,9 +23,9 @@
 
 {{define "own"}}<body class="own">
 <a class="skip" href="#main">{{t "Skip to the page" "Sayfaya geç"}}</a>
-<div class="bar"><a class="name" href="/">{{template "mark" .}}{{.Place.Name}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
+<div class="bar"><a class="name" href="/">{{template "mark" .}}{{.Door.Name}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
 <nav class="side" aria-label="{{t "Menu" "Menü"}}">
-	<a class="name" href="/">{{template "mark" .}}{{.Place.Name}}</a>
+	<a class="name" href="/">{{template "mark" .}}{{.Door.Name}}</a>
 	<button class="find" data-search>{{icon "search"}}{{t "Search" "Ara"}}<kbd>⌘K</kbd></button>
 	{{range .Menu}}{{if .Title.EN}}<h2>{{tx .Title}}</h2>{{end}}
 	<ul>{{range .Items}}<li><a href="{{.Path}}"{{if .Here}} aria-current="page"{{end}}>{{icon .Icon}}{{tx .Title}}</a></li>{{end}}</ul>{{end}}
@@ -48,4 +48,4 @@
 
 {{define "keywords"}} data-nokey="{{t "Nothing was chosen, or it took too long." "Bir seçim yapılmadı ya da süre doldu."}}" data-havekey="{{t "This device already has a passkey for your account." "Bu cihazda hesabınız için zaten bir geçiş anahtarı var."}}"{{end}}
 
-{{define "mark"}}{{if .Place.Logo}}<img class="brand" src="/brand/logo?{{.Place.Logo}}" alt="">{{else if not .Place.Owner}}{{logo}}{{end}}{{end}}
+{{define "mark"}}{{if .Door.Logo}}<img class="brand" src="/brand/logo?{{.Door.Logo}}" alt="">{{else if not .Door.Owner}}{{logo}}{{end}}{{end}}

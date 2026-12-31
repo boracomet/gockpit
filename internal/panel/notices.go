@@ -36,7 +36,7 @@ func (p *Panel) resetLink(ctx context.Context, user int64, life time.Duration) (
 
 // Forgot sends a link for a new password. The answer is the same whether somebody has this address or not, and whether
 // they belong to the address of the panel they ask at.
-func (p *Panel) Forgot(ctx context.Context, at Place, email, ip string) error {
+func (p *Panel) Forgot(ctx context.Context, at Door, email, ip string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	for _, who := range []string{"net:" + auth.Network(ip), email} {
 		if wait := p.limit.Take(ruleForgot, who); wait > 0 {
