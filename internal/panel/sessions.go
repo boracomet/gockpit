@@ -189,7 +189,7 @@ func (p *Panel) LoginAs(ctx context.Context, u *User, id int64, agent string) (s
 	if err != nil {
 		return "", err
 	}
-	if u.By != nil || !u.Staff() || t.ID == u.ID || t.Role == Admin {
+	if u.By != nil || u.Via != "" || !u.Staff() || t.ID == u.ID || t.Role == Admin {
 		return "", core.ErrDenied
 	}
 	p.Audit(ctx, u, "login.as", t.Email)
@@ -225,6 +225,9 @@ func (p *Panel) EndSessions(ctx context.Context, u *User, id string) error {
 func own(u *User) error {
 	if u.By != nil {
 		return core.Conflict(core.T("You are signed in as somebody else. Only they can change this.", "Başka biri olarak giriş yaptınız. Bunu yalnızca kendisi değiştirebilir."))
+	}
+	if u.Via != "" { // whoever finds an app password must not be able to turn it into more
+		return core.Conflict(core.T("A program with an app password cannot change how you sign in.", "Uygulama parolasıyla bağlanan bir program giriş bilgilerinizi değiştiremez."))
 	}
 	return nil
 }
@@ -457,9 +460,15 @@ func (p *Panel) AddToken(ctx context.Context, u *User, name string, readonly boo
 }
 
 func (p *Panel) RemoveToken(ctx context.Context, u *User, id int64) error {
-	p.Audit(ctx, u, "token.remove", "")
-	_, err := p.DB.ExecContext(ctx, `DELETE FROM tokens WHERE id = ? AND user = ?`, id, u.ID)
-	return err
+	var name string
+	if err := p.DB.QueryRowContext(ctx, `DELETE FROM tokens WHERE id = ? AND user = ? RETURNING name`, id, u.ID).Scan(&name); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return core.ErrNotFound
+		}
+		return err
+	}
+	p.Audit(ctx, u, "token.remove", name)
+	return nil
 }
 
 func (p *Panel) ByToken(ctx context.Context, token, ip string) (*User, error) {
@@ -468,7 +477,8 @@ func (p *Panel) ByToken(ctx context.Context, token, ip string) (*User, error) {
 	}
 	var id, user, used int64
 	var readonly bool
-	err := p.DB.QueryRowContext(ctx, `SELECT id, user, readonly, used FROM tokens WHERE hash = ?`, auth.HashToken(token)).Scan(&id, &user, &readonly, &used)
+	var name string
+	err := p.DB.QueryRowContext(ctx, `SELECT id, user, name, readonly, used FROM tokens WHERE hash = ?`, auth.HashToken(token)).Scan(&id, &user, &name, &readonly, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, core.ErrLogin
 	}
@@ -483,7 +493,7 @@ func (p *Panel) ByToken(ctx context.Context, token, ip string) (*User, error) {
 	if u.Suspended {
 		return nil, errPaused
 	}
-	u.IP, u.ReadOnly = ip, readonly
+	u.IP, u.ReadOnly, u.Via = ip, readonly, name
 	if p.now()-used > 60 {
 		_, _ = p.DB.ExecContext(ctx, `UPDATE tokens SET used = ? WHERE id = ?`, p.now(), id)
 	}

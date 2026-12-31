@@ -51,6 +51,7 @@ type Site struct {
 	Folders    []Folder          `json:"folders,omitempty"` // a password in front of single folders
 	Block      []string          `json:"block,omitempty"`
 	Gate       Gate              `json:"gate,omitzero"`     // who may come in
+	Rules      Rules             `json:"rules,omitzero"`    // what happens to addresses and files
 	Main       string            `json:"main,omitempty"`    // www or bare: everybody is sent to this form of the domain
 	Hotlink    bool              `json:"hotlink,omitempty"` // other websites may not show the pictures and files of this one
 	Friends    []string          `json:"friends,omitempty"` // …apart from these
@@ -325,6 +326,9 @@ func (s *Site) Clean() (err error) {
 		}
 	}
 	if err := s.Gate.clean(); err != nil {
+		return err
+	}
+	if err := s.Rules.Clean(); err != nil {
 		return err
 	}
 	s.Rate = min(max(s.Rate, 0), 10_000)

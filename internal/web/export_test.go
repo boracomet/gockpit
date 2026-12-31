@@ -1,0 +1,41 @@
+package web
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// CheckTools looks whether every tool of the AI programs leads to an address that exists.
+func (s *Server) CheckTools() error {
+	field := regexp.MustCompile(`\{\w+\}`)
+	seen := map[string]bool{}
+	for i := range tools {
+		t := &tools[i]
+		if seen[t.name] || t.about == "" {
+			return fmt.Errorf("%s: there twice, or without a word", t.name)
+		}
+		seen[t.name] = true
+		found := false
+		for _, r := range s.router.Routes() {
+			if r.Method == t.method && regexp.MustCompile("^"+regexp.MustCompile(`:\w+`).ReplaceAllString(r.Path, `[^/]+`)+"$").MatchString(field.ReplaceAllString(t.path, "x")) {
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("%s: nothing answers at %s %s", t.name, t.method, t.path)
+		}
+		for _, f := range field.FindAllString(t.path, -1) {
+			ok := false
+			for _, a := range t.args {
+				if n := strings.Trim(f, "{}"); a.need && (a.to == n || a.to == "" && a.name == n) {
+					ok = true
+				}
+			}
+			if !ok {
+				return fmt.Errorf("%s: nobody fills in %s", t.name, f)
+			}
+		}
+	}
+	return nil
+}

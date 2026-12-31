@@ -83,7 +83,7 @@ function secrets(answer) {
 	box.replaceChildren(...answer.show.map(s => {
 		const f = el("div", null, "field")
 		if (s.name) f.append(el("span", s.name, "label"))
-		const c = el("div", null, "copy"), b = el("button", words.copy)
+		const c = el("div", null, s.value.includes("\n") ? "copy long" : "copy"), b = el("button", words.copy)
 		b.type = "button"
 		b.dataset.copy = ""
 		c.append(el("code", s.value), b)
@@ -180,15 +180,22 @@ async function fresh() {
 
 // Parts of a page that show themselves only for some choices: data-show="kind=node,python"
 function depend(form) {
+	// What appears can decide about more, so this runs until nothing changes.
+	for (let i = 0, was = ""; i < 5; i++) {
+		const now = $$("[data-show]", form).map(x => showing(form, x)).join()
+		if (now === was) break
+		was = now
+	}
+}
+function showing(form, x) {
 	const now = new FormData(form)
-	$$("[data-show]", form).forEach(x => {
-		x.hidden = !x.dataset.show.split(";").every(rule => {
-			const [name, values] = rule.split("=")
-			const v = String(now.get(name) ?? "")
-			return values === "*" ? v !== "" : values.split(",").includes(v)
-		})
-		$$("input, select, textarea", x).forEach(i => i.disabled = x.hidden)
+	x.hidden = !x.dataset.show.split(";").every(rule => {
+		const [name, values] = rule.split("=")
+		const v = String(now.get(name) ?? "")
+		return values === "*" ? v !== "" : values.split(",").includes(v)
 	})
+	$$("input, select, textarea", x).forEach(i => i.disabled = x.hidden)
+	return x.hidden
 }
 document.addEventListener("input", e => {
 	// A long list of choices with a search field above it: data-filter="id of the list"

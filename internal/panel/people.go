@@ -42,6 +42,7 @@ type User struct {
 	IP       string `json:"-"`
 	Session  string `json:"-"`
 	ReadOnly bool   `json:"-"`
+	Via      string `json:"-"` // the app password a program came with, empty for the person themself
 	password string
 	totp     string
 	ready    bool
