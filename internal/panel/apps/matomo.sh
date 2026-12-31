@@ -41,7 +41,9 @@ DbHelper::createTables();
 DbHelper::createAnonymousUser();
 DbHelper::recordInstallVersion();
 Access::doAsSuperUser(function () {
-	Access::getInstance();
+	$m = Piwik\Plugin\Manager::getInstance();
+	$m->loadActivatedPlugins();
+	$m->installLoadedPlugins();
 	$u = new Piwik\Updater();
 	$todo = $u->getComponentUpdates();
 	if ($todo) {
@@ -50,7 +52,7 @@ Access::doAsSuperUser(function () {
 	}
 	Piwik\Updater::recordComponentSuccessfullyUpdated('core', Piwik\Version::VERSION);
 	Piwik\Plugins\UsersManager\API::getInstance()->addUser(getenv('ADMIN'), getenv('PASS'), getenv('EMAIL'));
-	(new Piwik\Plugins\UsersManager\UserUpdater())->setSuperUserAccessWithoutCurrentPassword(getenv('ADMIN'), true);
+	Piwik\Plugins\UsersManager\API::getInstance()->setSuperUserAccess(getenv('ADMIN'), true);
 	Piwik\Plugins\SitesManager\API::getInstance()->addSite(getenv('TITLE'), 'https://' . getenv('HOST'));
 });
 Piwik\Plugins\Installation\ServerFilesGenerator::createFilesForSecurity();

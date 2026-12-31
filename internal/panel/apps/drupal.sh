@@ -20,6 +20,8 @@ END
 	cd web
 	TITLE=$TITLE EMAIL=$EMAIL ADMIN=$ADMIN PASS=$PASS quiet php "$T/install.php"
 	cd ..
+	# A new Drupal has no page for visitors yet and answers them "Access denied". Until there is one, they see the sign-in.
+	[ ! -f vendor/bin/dr ] || quiet tool config:set --no-interaction system.site page.front /user/login
 }
 # Since Drupal 12 the commands of drush belong to a program of Drupal itself.
 tool() { if [ -f vendor/bin/dr ]; then php vendor/bin/dr "$@"; else php vendor/bin/drush "$@"; fi; }
@@ -39,7 +41,7 @@ update() {
 	cd "$AT"
 	chmod u+w web/sites/default web/sites/default/*.php
 	composer update --no-interaction --no-progress --with-all-dependencies 'drupal/core-*' drush/drush
-	tool updatedb -y
+	if [ -f vendor/bin/dr ]; then tool updatedb --no-interaction; else tool updatedb -y; fi
 	tool cache:rebuild
 }
 password() {
@@ -57,7 +59,12 @@ END
 	cd "$AT/web"
 	URL=$URL ADMIN=$ADMIN PASS=$PASS quiet php "$T/password.php"
 }
-login() { cd "$AT" && tool user:login --name="$ADMIN" --uri="$URL" --no-browser; }
+login() {
+	cd "$AT"
+	uri=uri
+	[ ! -f vendor/bin/dr ] || uri=url
+	tool user:login --name="$ADMIN" --$uri="$URL" --no-browser | grep '^http'
+}
 moved() {
 	cd "$AT"
 	chmod u+w web/sites/default web/sites/default/settings.php

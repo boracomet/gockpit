@@ -90,7 +90,7 @@ $out += [
 	'admin' => (bool) username_exists('admin'),
 	'signup' => (bool) get_option('users_can_register'), 'role' => (string) get_option('default_role'),
 	'keys' => !defined('AUTH_KEY') || strlen(AUTH_KEY) < 32 || AUTH_KEY === 'put your unique phrase here',
-	'https' => str_starts_with(home_url(), 'https://') && str_starts_with(site_url(), 'https://'),
+	'https' => str_starts_with((string) get_option('home'), 'https://') && str_starts_with((string) get_option('siteurl'), 'https://'),
 	'admins' => array_map(fn($u) => $u->user_login, get_users(['role' => 'administrator', 'number' => 20, 'orderby' => 'ID'])),
 	'left' => array_slice($left, 0, 20),
 	'hidden' => !get_option('blog_public'),
