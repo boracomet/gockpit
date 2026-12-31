@@ -32,6 +32,7 @@ type Engine struct {
 	jobs    scheduler
 	wall    wall
 	follows follows
+	known   knownSelf
 	since   time.Time
 }
 

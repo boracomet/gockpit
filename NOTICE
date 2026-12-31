@@ -1,0 +1,13 @@
+Gockpit contains work of others.
+
+In the program
+  internal/auth and internal/secret come from Gocker, https://github.com/boracomet/gocker, Apache License 2.0.
+  The Go libraries it is built with, each under its own licence. scripts/release.sh puts their licences beside
+  every release, in LICENSES.txt.
+
+On the page in site/
+  The typeface Gabarito, SIL Open Font License 1.1, see site/fonts/OFL.txt.
+  three.js, https://threejs.org, MIT License.
+
+What the panel installs on a server (nginx, PHP, MariaDB and so on) comes from the makers of those programs under their
+own licences and is not part of Gockpit.

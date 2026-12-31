@@ -25,7 +25,8 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
-- Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
+- Updates of the system by hand or, for security, every night
+- New versions of the panel itself: signed, fetched from the page, the command line or at night, or from a file you bring; the old one comes back with its data when the new one does not answer. There is no published version yet
 - Test address for a site from Cloudflare, without an account and behind a home router; it ends by itself
 - Cloudflare with an own API token: domains and DNS records, records that follow the sites, wildcard certificates by DNS, encryption mode, clear the cache, development and attack mode, files and whole pages at Cloudflare, pools of its paid load balancing, a lasting tunnel for a server without open ports (all this is tested against a stand-in for its API, not with a real account)
 - The real address of visitors behind Cloudflare in nginx, Apache and OpenLiteSpeed, and sites that open only through Cloudflare
@@ -46,7 +47,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
 | DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
-| Signed releases that the panel fetches itself | C P Y L | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
 | Watching every site, messages to Telegram, Slack or an address of your own | P L | next |
 | A tool that finds and repairs what is wrong with the server | C P | next |
