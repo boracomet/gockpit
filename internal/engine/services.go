@@ -142,7 +142,7 @@ func applyDNS(ctx context.Context, zones []core.Zone) error {
 		return core.Conflict(core.T("DNS is not installed on this server.", "Bu sunucuda DNS kurulu değil."))
 	}
 	const dir = "/var/lib/bind/panel"
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	st := &steps{changed: map[string]bool{}}
@@ -180,7 +180,7 @@ func applyDNS(ctx context.Context, zones []core.Zone) error {
 		}
 		conf.WriteString(" };\n")
 	}
-	if err := st.put("/etc/bind/panel.conf", conf.String(), 0o644); err != nil {
+	if err := st.putFor("/etc/bind/panel.conf", conf.String(), 0o640, groupOf("bind")); err != nil {
 		return err
 	}
 	if err := run(ctx, "named-checkconf"); err != nil {
@@ -199,7 +199,7 @@ func applyDNS(ctx context.Context, zones []core.Zone) error {
 	if u, err := user.Lookup("bind"); err == nil {
 		uid, _ := strconv.Atoi(u.Uid)
 		gid, _ := strconv.Atoi(u.Gid)
-		if err := os.Chown(dir, uid, gid); err != nil {
+		if err := errors.Join(os.Chown(dir, uid, gid), os.Chmod(dir, 0o750)); err != nil {
 			return err
 		}
 	}
@@ -573,19 +573,13 @@ func applyMail(ctx context.Context, m core.MailState) error {
 		}
 	}
 	for name, text := range map[string]string{"domains": domains.String(), "boxes": boxes.String(), "aliases": aliases.String(), "senders": senders.String()} {
-		if _, err := write(postfixDir+"/"+name, text, 0o644); err != nil {
+		if _, err := writeFor(postfixDir+"/"+name, text, 0o640, groupOf("postfix")); err != nil {
 			return err
 		}
 	}
 	before, _ := os.ReadFile(mailUsers)
-	if _, err := write(mailUsers, users.String(), 0o640); err != nil {
+	if _, err := writeFor(mailUsers, users.String(), 0o640, groupOf("dovecot")); err != nil {
 		return err
-	}
-	if g, err := user.LookupGroup("dovecot"); err == nil {
-		gid, _ := strconv.Atoi(g.Gid)
-		if err := os.Chown(mailUsers, 0, gid); err != nil {
-			return err
-		}
 	}
 	for a, b := range replies {
 		also := []string{a}

@@ -19,6 +19,7 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
+	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/web"
 )
 
@@ -52,7 +53,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "end", "lead", "all", "forget", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "tr", "en"} // these take no value, or on and off
 
 func parse(args []string) (f flags) {
 	f.opts = map[string]string{}
@@ -116,6 +117,9 @@ func main() {
 	case "relay":
 		staySmall()
 		err = engine.Relay(ctx, os.Args[2:])
+	case pictures.Command:
+		debug.SetGCPercent(50)
+		err = pictures.Main(ctx, os.Args[2:])
 	case "sendmail":
 		err = sendmail(os.Args[2:])
 	case "setup":

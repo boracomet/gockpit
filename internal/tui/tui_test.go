@@ -110,8 +110,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "7.1.4 → 7.2.0", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "kahve.example/forum", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "7.1.4 → 7.2.0", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "SFTP", "panel.ajans.example", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "kahve.example/forum", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "File access", "not ready", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -187,6 +187,48 @@ func TestLogOfWork(t *testing.T) {
 	s.wants("Bitti", "● Tamam.")
 	s.press("esc", "1")
 	s.wants("terminal.example")
+}
+
+func TestSignIn(t *testing.T) {
+	s := open(t, "en")
+	for range slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Sign-in" }) {
+		s.press("tab")
+	}
+	s.wants("panel.ajans.example", "not ready", "everybody")
+	s.press("n")
+	s.wants("New address for a reseller", "Who needs a second step")
+	s.press("enter")
+	for _, r := range "tui.ajans.example" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter")
+	s.wants("tui.ajans.example")
+	s.press("n", "down", "enter")
+	s.wants("everybody decides alone")
+	s.press("right", "enter")
+	s.press("n", "down", "enter")
+	s.wants("‹ administrators and resellers ›")
+	s.press("right", "right", "enter")
+	s.press("/", "t", "u", "i", ".", "enter", "enter", "down", "enter")
+	s.wants("Client ID", "Client secret")
+	s.press("1", "enter", "s", "enter")
+	s.wants("•", "A client ID ends in")
+}
+
+func TestAccess(t *testing.T) {
+	s := open(t, "tr")
+	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "File access" })))
+	s.until(func() bool { return !s.m.loading })
+	s.wants("SFTP", "@")
+	s.press("n")
+	s.wants("Yeni SSH anahtarı")
+	s.press("enter", "t", "u", "i", "enter")
+	for _, r := range "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsampleSampleSampleSampleSampleSampleSample" {
+		s.press(string(r))
+	}
+	s.press("enter")
+	s.until(func() bool { return strings.Contains(s.text(), "ssh-ed25519") })
+	s.wants("SSH anahtarı", "tui")
 }
 
 // The door of the panel: a device gets its settings once, and only somebody in the VPN could close the outside.

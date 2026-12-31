@@ -116,7 +116,7 @@ func mend(ctx context.Context, all []ail, ids []string, locale string, log func(
 func (e *Engine) examine(ctx context.Context, sites []int64) []ail {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	parts := []func(context.Context) []ail{e.serviceAils, tunnelAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils,
+	parts := []func(context.Context) []ail{e.serviceAils, tunnelAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils, e.adviceAils,
 		func(ctx context.Context) []ail { return e.leftovers(ctx, sites) }, func(context.Context) []ail { return lost(sites) }}
 	out := make([][]ail, len(parts))
 	var all sync.WaitGroup
@@ -245,15 +245,6 @@ func (e *Engine) webAils(ctx context.Context) []ail {
 	}
 	a.repair(core.T("Writes all files of the panel anew, tests them and only then uses them. If they are still refused, everything stays as it was.", "Panelin bütün dosyalarını yeniden yazar, dener ve ancak ondan sonra kullanır. Yine kabul edilmezse her şey olduğu gibi kalır."), e.rewriteWeb)
 	return []ail{a}
-}
-
-// nginxMain writes the file of nginx that holds for all sites.
-func nginxMain(st *steps) error {
-	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
-	if err != nil {
-		return err
-	}
-	return st.put("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644)
 }
 
 // rewriteWeb writes everything the panel tells the web server again. Files of others are never touched.
@@ -632,7 +623,12 @@ func (e *Engine) siteAils(ctx context.Context) []ail {
 
 func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out []ail) {
 	name := core.ShowDomain(s.Domain)
-	put := func(a ail) { a.Site = s.ID; out = append(out, a) }
+	put := func(a ail) {
+		if a.Site = s.ID; s.ID >= core.Signposts {
+			a.Site, a.Link = 0, fmt.Sprintf("/signin/%d", s.ID-core.Signposts)
+		}
+		out = append(out, a)
+	}
 	if n, there := needed(s); !there {
 		a := ill(siteID(s.ID, "version"), core.Sick, core.Tf("%s: %s is not installed any more", "%s: %s artık kurulu değil", name, title(n)), core.T("Without it the site cannot start.", "O olmadan site başlayamaz."))
 		a.repair(core.Tf("Installs %s again.", "%s sürümünü yeniden kurar.", title(n)), func(ctx context.Context, log func(string)) error {
@@ -653,6 +649,16 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 			})
 			put(a)
 		}
+	}
+	if lacksIonCube(s) {
+		a := ill(siteID(s.ID, "ioncube"), core.Warn, core.Tf("%s: ionCube is missing", "%s: ionCube eksik", name), core.T("Files that are encrypted with it do not run.", "Onunla şifrelenmiş dosyalar çalışmaz."))
+		a.repair(core.T("Downloads it from its maker again.", "Yayıncısından yeniden indirir."), func(ctx context.Context, log func(string)) error {
+			if err := installIonCube(ctx, s.PHP.Version); err != nil {
+				return err
+			}
+			return e.restartSite(ctx, s, log)
+		})
+		put(a)
 	}
 	if s.Suspended {
 		put(well(siteID(s.ID, "paused"), core.Tf("%s is paused", "%s duraklatılmış", name)))

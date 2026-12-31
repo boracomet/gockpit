@@ -33,12 +33,28 @@ func (p *Panel) Doctor(ctx context.Context, u *User, server int64) ([]core.Findi
 	for _, r := range own {
 		theirs = append(theirs, r.Finding)
 	}
+	away := p.aside(ctx, server)
+	for i := range theirs {
+		theirs[i].Aside = slices.Contains(away, theirs[i].ID)
+	}
 	return worstFirst(theirs), nil
 }
 
 func worstFirst(all []core.Finding) []core.Finding {
-	rank := map[string]int{core.Sick: 0, core.Warn: 1, core.Fine: 2}
-	slices.SortStableFunc(all, func(a, b core.Finding) int { return rank[a.State] - rank[b.State] })
+	rank := func(f *core.Finding) int {
+		switch {
+		case f.Aside:
+			return 4
+		case f.State == core.Sick:
+			return 0
+		case f.State == core.Fine:
+			return 3
+		case strings.HasPrefix(f.ID, core.Advice):
+			return 2
+		}
+		return 1
+	}
+	slices.SortStableFunc(all, func(a, b core.Finding) int { return rank(&a) - rank(&b) })
 	return all
 }
 
@@ -48,7 +64,19 @@ func (p *Panel) sitesOf(ctx context.Context, server int64) ([]Site, []int64, err
 	for _, s := range sites {
 		ids = append(ids, s.ID)
 	}
+	if err == nil && server == 1 {
+		var posts []Address
+		posts, err = p.signposts(ctx)
+		for _, a := range posts {
+			ids = append(ids, core.Signposts+a.ID)
+		}
+	}
 	return sites, ids, err
+}
+
+// signposts are the addresses of resellers that worked at some time, see addresses.go.
+func (p *Panel) signposts(ctx context.Context) ([]Address, error) {
+	return store.Query(ctx, p.DB, scanAddress, `SELECT `+addressCols+` WHERE a.signpost <> '' ORDER BY a.id`)
 }
 
 func (p *Panel) examine(ctx context.Context, server int64) (own []remedy, theirs []core.Finding, err error) {
@@ -67,6 +95,13 @@ func (p *Panel) examine(ctx context.Context, server int64) (own []remedy, theirs
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	for i := range theirs {
+		placed(&theirs[i], server)
+	}
+	if more := p.advice(ctx, server, sites); len(more) > 0 {
+		own = append(own, more...)
+		theirs = slices.DeleteFunc(theirs, func(f core.Finding) bool { return f.ID == core.Advice+"none" })
 	}
 	missing := map[int64]bool{}
 	theirs = slices.DeleteFunc(theirs, func(f core.Finding) bool {
@@ -88,7 +123,16 @@ func (p *Panel) examine(ctx context.Context, server int64) (own []remedy, theirs
 			own = append(own, p.certAil(&s))
 		}
 	}
-	return own, theirs, nil
+	if server != 1 {
+		return own, theirs, nil
+	}
+	posts, err := p.signposts(ctx)
+	for _, a := range posts {
+		if missing[core.Signposts+a.ID] || a.CertError != nil {
+			own = append(own, p.signpostAil(a, missing[core.Signposts+a.ID]))
+		}
+	}
+	return own, theirs, err
 }
 
 // beingMade says that a site is so new that its server may not know it yet.
@@ -107,6 +151,21 @@ func (p *Panel) lostAil(s *Site) remedy {
 		}
 		return p.setUp(ctx, &t, s, log)
 	}}
+}
+
+// signpostAil is about an address of a reseller: https://name/ leads nowhere, or its certificate cannot be renewed.
+func (p *Panel) signpostAil(a Address, gone bool) remedy {
+	r := remedy{core.Finding{ID: "address:" + itoa(a.ID), Link: addressLink(a.ID)}, func(ctx context.Context, _ func(string)) error { return p.certifyAddress(ctx, a) }}
+	what := core.T("Asks for a new certificate.", "Yeni bir sertifika ister.")
+	if gone {
+		what = core.T("Sets the way up again.", "Yolu yeniden kurar.")
+		r.State, r.Title = core.Sick, core.Tf("%s does not lead to the panel any more", "%s artık panele götürmüyor", a.Title())
+		r.Why = core.T("Its settings are gone on the server. Whoever types the name alone does not get to the sign-in page.", "Sunucudaki ayarları kaybolmuş. Yalnızca adı yazan giriş sayfasına ulaşamaz.")
+	} else {
+		r.State, r.Title, r.Why, r.Alone = core.Warn, core.Tf("The certificate of %s could not be renewed", "%s sertifikası yenilenemedi", a.Title()), *a.CertError, true
+	}
+	r.Fix = &what
+	return r
 }
 
 func (p *Panel) certAil(s *Site) remedy {

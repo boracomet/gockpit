@@ -69,6 +69,8 @@ type Site struct {
 	Pages      map[string]string `json:"pages,omitempty"` // 404 → /404.html
 	WAF        bool              `json:"waf,omitempty"`
 	Cache      bool              `json:"cache,omitempty"`
+	NoHTTP3    bool              `json:"no_http3,omitempty"`   // the site stays with the older ways, whatever the server can
+	Pictures   bool              `json:"pictures,omitempty"`   // browsers that know WebP and AVIF get smaller copies of the pictures
 	OnlyCloud  bool              `json:"only_cloud,omitempty"` // whoever does not come through Cloudflare stays outside
 	Rate       int               `json:"rate,omitempty"`       // requests a second and visitor, 0 = no limit
 	Nginx      string            `json:"nginx,omitempty"`      // extra lines, written by administrators only
@@ -143,7 +145,12 @@ type Limits struct {
 	Shell     bool `json:"shell" form:"shell"`         // a command line over SSH
 	Soft      bool `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
 	Oversell  bool `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
+	Addresses bool `json:"addresses" form:"addresses"` // resellers only: may give the panel names of their own
 }
+
+// Signposts is where the numbers of signposts begin. A signpost is a site that only sends visitors on to the panel: it
+// stands at the ordinary port of a name whose panel answers at another one. Real sites never get such a high number.
+const Signposts = 1 << 40
 
 // Account is one Linux user with its limits. All sites of a customer live in it.
 type Account struct {
@@ -373,6 +380,7 @@ func (s *Site) Clean() (err error) {
 		return err
 	}
 	s.Rate = min(max(s.Rate, 0), 10_000)
+	s.Pictures = s.Pictures && s.OpensFiles()
 	if s.Git.URL != "" {
 		if err := s.Git.clean(); err != nil {
 			return err
@@ -380,6 +388,9 @@ func (s *Site) Clean() (err error) {
 	}
 	return nil
 }
+
+// OpensFiles tells whether the web server opens the files of a site itself, instead of asking a program for them.
+func (s Site) OpensFiles() bool { return s.Kind == KindPHP || s.Kind == KindStatic }
 
 func within(v *int, or, low, high int) {
 	if *v == 0 {

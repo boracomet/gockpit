@@ -12,7 +12,7 @@ use WHMCS\Database\Capsule;
 
 function gockpit_MetaData()
 {
-    return ['DisplayName' => 'Gockpit', 'APIVersion' => '1.1', 'RequiresServer' => true, 'DefaultSSLPort' => '8443', 'DefaultNonSSLPort' => '8443'];
+    return ['DisplayName' => 'Gockpit', 'APIVersion' => '1.1', 'RequiresServer' => true, 'DefaultSSLPort' => '8443', 'DefaultNonSSLPort' => '8443', 'ServiceSingleSignOnLabel' => 'Gockpit'];
 }
 
 function gockpit_ConfigOptions()
@@ -65,7 +65,7 @@ function gockpit_call(array $params, $name, array $fields = [])
     unset($c);
     $out = is_string($raw) ? json_decode($raw, true) : null;
     if (function_exists('logModuleCall')) {
-        $hide = [trim($params['serverpassword']), $fields['password'] ?? ''];
+        $hide = [trim($params['serverpassword']), $fields['password'] ?? '', $out['data']['link'] ?? ''];
         logModuleCall('gockpit', $name, $fields, is_string($raw) ? $raw : $error, $out, array_values(array_filter($hide)));
     }
     if ($raw === false) {
@@ -168,6 +168,16 @@ function gockpit_ChangePackage(array $params)
     return gockpit_try(function () use ($params) {
         gockpit_call($params, 'change_account', ['account' => gockpit_name($params), 'package' => $params['configoption1']]);
     });
+}
+
+/** gockpit_ServiceSingleSignOn opens the panel for a client who is signed in to WHMCS, without asking for the password again. */
+function gockpit_ServiceSingleSignOn(array $params)
+{
+    try {
+        return ['success' => true, 'redirectTo' => gockpit_call($params, 'sign_in_link', ['account' => gockpit_name($params)])['data']['link']];
+    } catch (Exception $e) {
+        return ['success' => false, 'errorMsg' => $e->getMessage()];
+    }
 }
 
 function gockpit_TestConnection(array $params)

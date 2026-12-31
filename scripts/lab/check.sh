@@ -33,6 +33,20 @@ echo '<?php echo "v=", PHP_VERSION, " ", function_exists("ioncube_loader_version
 ok ioncube-8.3 "ioncube" page php.lab.test /v.php
 for v in 5.6 8.5; do ok "php-$v" Done. g sites set php.lab.test --php $v; late "php-$v-page" "v=$v" page php.lab.test /v.php; done
 
+echo '<?php echo session_start() ? "n=" : "-", $_SESSION["n"] = ($_SESSION["n"] ?? 0) + 1;' > $H/php.lab.test/public/s.php; chown ali: $H/php.lab.test/public/s.php
+in_a_session() { curl -sk -m 25 -b /tmp/cook -c /tmp/cook --resolve php.lab.test:443:127.0.0.1 https://php.lab.test/s.php; }; rm -f /tmp/cook; in_a_session >/dev/null; ok php-session n=2 in_a_session
+
+part "sites keep away from each other"
+ok neighbour Password g accounts add veli@lab.test --role customer --name Veli --account veli; ok neighbour-site Done. g sites add veli.lab.test --static --user veli@lab.test
+number() { g sites show $1 --json | sed -n 's/^  "id": \([0-9]*\).*/\1/p' | head -1; }
+A=$(number php.lab.test); B=$(number node.lab.test); B1=$(systemctl show -p MainPID --value gockpit-site-$B.service)
+ok own-files "" g run php.lab.test "test -r /etc/gockpit/sites/$A/fpm.conf && test -S /run/gockpit/site-$A/php.sock && test -w /var/log/gockpit/$A/app.log && test -w $H/php.lab.test/public"
+for f in /var/log/gockpit/$A/access.log /var/log/gockpit/$A/app.log /etc/gockpit/sites/$A/php.d/99-site.ini /etc/gockpit/sites/$A/logins /etc/gockpit/sites/$B/start.sh /etc/gockpit/nginx/$A.conf /run/gockpit/site-$A/php.sock $H/php.lab.test/public/s.php /proc/$B1/root/etc/passwd; do
+	[ -e $f ] || no "$f is not there at all"
+	for w in veli.lab.test wp.lab.test; do bad "$w looks at $f" g run $w "test -e $f"; done
+	case $f in /run/*|/proc/*) ;; *) bad "a command line looks at $f" runuser -u veli -- head -c 1 $f;; esac
+done
+
 part "git and hidden files"
 ok git "" g sites set st.lab.test --git https://github.com/octocat/Spoon-Knife
 ok deploy Done. g deploy st.lab.test; ok git-page "Fork me" page st.lab.test
@@ -49,6 +63,7 @@ ok dns "" g dns add lab.test; ok mail "Mail is on" g mail add lab.test
 ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
 ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@lab.test
 late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
+for f in /etc/postfix/panel/boxes /etc/postfix/panel/aliases /etc/bind/panel.conf /var/lib/bind/panel/lab.test.db /etc/gockpit/keys/ali; do [ -e $f ] || no "$f is not there at all"; bad "a command line looks at $f" runuser -u veli -- head -c 1 $f; done
 g mail box admin@lab.test --password Kutu-Parola-2026x >/dev/null; ok post taken g post --from panel@lab.test; ok forgot "on its way" curl -sk -H "Accept: application/json" -H "Accept-Language: en" -H "Content-Type: application/json" -d '{"email":"info@lab.test"}' https://127.0.0.1:8443/forgot
 g accounts add info@lab.test --role customer --name Info --account info --invite > /tmp/inv 2>&1; late invited "/reset/" doveadm fetch -u info@lab.test text mailbox INBOX
 g mail box gone@lab.test --password Kutu-Parola-2026x >/dev/null; late gone-box selam sh -c "printf 'Subject: selam\n\neski\n' | gockpit sendmail -f info@lab.test gone@lab.test; sleep 2; doveadm fetch -u gone@lab.test hdr mailbox INBOX"
@@ -56,6 +71,15 @@ ok gone-remove "" g mail remove gone@lab.test --yes; bad gone-files test -e /var
 printf 'Subject: uzak\n\nx\n' | gockpit sendmail -f info@lab.test biri@uzak.invalid.lab; ok queue "" g mail queue; ok queue-empty Deleted g mail queue empty
 ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
 late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
+
+part "file access"
+rm -f /tmp/k /tmp/k.pub; ssh-keygen -q -t ed25519 -N "" -C lab -f /tmp/k; SFTP="-oStrictHostKeyChecking=no -oUserKnownHostsFile=/dev/null -oBatchMode=yes -oLogLevel=ERROR -i /tmp/k -b -"
+bad key-half g access key /tmp/k --as veli@lab.test; ok key "works now" g access key /tmp/k.pub --as veli@lab.test; ok key-list lab g access --as veli@lab.test
+ok sftp veli.lab.test sh -c "echo 'ls sites' | sftp $SFTP veli@127.0.0.1"; bad sftp-neighbour sh -c "echo 'ls $H' | sftp $SFTP veli@127.0.0.1"
+ok key-remove "no longer" g access key remove "$(g access --as veli@lab.test | awk '$3 == "lab" { print $2 }')" --yes --as veli@lab.test; bad sftp-without-key sh -c "echo 'ls sites' | sftp $SFTP veli@127.0.0.1"
+ok ftp-program Done. g software install ftp; ok ftp ready g access ftp grafik --path sites/veli.lab.test --password Ftp-Parola-2026x --as veli@lab.test
+echo resim > /tmp/resim.txt; late ftp-up "" curl -sk --ssl-reqd -T /tmp/resim.txt ftp://127.0.0.1/public/resim.txt -u veli-grafik:Ftp-Parola-2026x; ok ftp-shown resim page veli.lab.test /resim.txt
+bad ftp-outside curl -sk --ssl-reqd -m 10 "ftp://127.0.0.1/../../../../etc/passwd" -u veli-grafik:Ftp-Parola-2026x; ok ftp-remove gone g access ftp remove grafik --yes --as veli@lab.test; bad ftp-gone curl -sk --ssl-reqd -m 10 ftp://127.0.0.1/ -u veli-grafik:Ftp-Parola-2026x
 
 part "cache, waf, commands, logs"
 ok cache "" g sites set wp.lab.test --cache on; page wp.lab.test >/dev/null; page wp.lab.test >/dev/null
@@ -80,6 +104,24 @@ part "backup and restore"
 ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
 rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
 
+part "addresses of a reseller"
+systemd-run -q --unit labca /usr/local/bin/labca /root/ca.pem; mkdir -p /etc/systemd/system/gockpit.service.d
+printf '[Service]\nEnvironment=GOCKPIT_ACME_DIRECTORY=http://127.0.0.1:14000/directory\n' > /etc/systemd/system/gockpit.service.d/lab.conf; systemctl daemon-reload; systemctl restart gockpit; late panel-back ali@lab.test g accounts
+P=panel.bayi.test; there() { curl -s -m 25 --cacert /root/ca.pem --resolve "$P:8443:127.0.0.1" --resolve "$P:443:127.0.0.1" -H "Accept-Language: en" "$@"; }
+sign() { there -c /tmp/jar -o /tmp/answer -w '%{http_code} ' -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"email\":\"$1\",\"password\":\"Uzun-Parola-2026x\"}" https://$P:8443/login; cat /tmp/answer; }
+bad address-without-right g addresses add $P --as bayi@lab.test; bad address-of-a-site g addresses add php.lab.test --for bayi@lab.test
+ok address-allow Saved g addresses allow bayi@lab.test on; ok address-add $P g addresses add $P --as bayi@lab.test; late address-record "no DNS record yet" g addresses show $P
+echo "$(hostname -I | cut -d' ' -f1) $P" >> /etc/hosts; sleep 6 # programs remember this file for five seconds
+ok address-check "" g addresses check $P; late address-ready '"ready": true' g addresses show $P --json
+ok address-page Bayi there https://$P:8443/login; ok address-no-other-name "" sh -c "! openssl s_client -connect 127.0.0.1:8443 -servername other.test </dev/null 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep $P"
+for w in apache openlitespeed nginx; do g web $w >/dev/null 2>&1; late "address-signpost on $w" https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login; done
+bad address-healthy sh -c "gockpit doctor --en | grep $P"; S=$(grep -l "\"$P\"" /etc/gockpit/state/sites/*.json); [ -n "$S" ] && rm "$S" /etc/gockpit/nginx/$(basename "$S" .json).conf; systemctl reload nginx
+ok address-lost "$P does not lead to the panel" g doctor; ok address-repair Done g doctor --only "$(g doctor --json | grep -o '"address:[0-9]*"' | tr -d '"')"; late address-back https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login
+for u in ali info; do g password $u@lab.test --password Uzun-Parola-2026x >/dev/null; done
+ok address-customer "200" sign ali@lab.test; ok address-stranger "401" sign info@lab.test; ok address-secrets 600 stat -c %a /var/lib/gockpit/addresses/$P.key
+ok duty Saved g second-step customers on --for bayi@lab.test; ok duty-sign 200 sign ali@lab.test; ok duty-holds second_step_needed there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites; ok duty-off Saved g second-step customers off --for bayi@lab.test; ok duty-gone php.lab.test there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites
+bad address-as-site g sites add $P --static --user info@lab.test; ok address-remove gone g addresses remove $P --yes; late address-gone "" sh -c "! grep -rqs $P /etc/nginx"; bad address-key test -e /var/lib/gockpit/addresses/$P.key; ok address-again-free Done. g sites add $P --static; ok address-site-gone "" g sites remove $P --yes --files
+
 part "updates"
 ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok updates-safety Done. g updates install --safety
 cp /usr/local/bin/gockpit /root/new; ok update "kept running" gockpit update /root/new --en; ok update-panel "Sign in" curl -sk https://127.0.0.1:8443/login; ok update-data ali@lab.test g accounts
@@ -95,9 +137,9 @@ ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; o
 ok remove-site "" g sites remove py.lab.test --yes --files; [ -e $H/py.lab.test ] && no "the files of a deleted site are still there"
 
 part "sites of another server"
-echo 'server { listen 80; server_name eski.lab.test; root /srv/eski; location = /a { return 302 /b; } mirror /x; }' > /tmp/eski.conf
-ok takeover-look "mirror /x" sh -c 'gockpit takeover - --en < /tmp/eski.conf'; ok takeover-only-looks 0 sh -c 'gockpit sites | grep -c eski.lab.test'
-ok takeover Done. sh -c 'gockpit takeover - --user ali@lab.test --yes --en < /tmp/eski.conf'; late takeover-rule "eski.lab.test/b" curl -sk -o /dev/null -w '%{redirect_url}' --resolve eski.lab.test:443:127.0.0.1 https://eski.lab.test/a
+echo 'server { listen 80; server_name eski.test; root /srv/eski; location = /a { return 302 /b; } mirror /x; }' > /tmp/eski.conf
+ok takeover-look "mirror /x" sh -c 'gockpit takeover - --en < /tmp/eski.conf'; ok takeover-only-looks 0 sh -c 'gockpit sites | grep -c eski.test'
+ok takeover Done. sh -c 'gockpit takeover - --user ali@lab.test --yes --en < /tmp/eski.conf'; late takeover-rule "eski.test/b" curl -sk -o /dev/null -w '%{redirect_url}' --resolve eski.test:443:127.0.0.1 https://eski.test/a
 systemctl --failed --no-legend | grep -E 'gockpit|nginx|apache|lsws|mariadb|postfix|dovecot|named|rspamd' && no "a service is broken"
 
 part done

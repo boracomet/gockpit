@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
@@ -166,7 +167,7 @@ func TestBorders(t *testing.T) {
 		t.Fatal("the sample has no site of Defne")
 	}
 	kaan := enter(t, "kaan@yazilim.example")
-	for _, path := range []string{foreign, foreign + "/settings", foreign + "/logs", foreign + "/backups", foreign + "/gate", foreign + "/rules", foreign + "/cloudflare", foreign + "/watch", foreign + "/doctor", "/doctor", "/cloudflare/kahve.example", "/databases/1", "/mail/1", "/dns/1", "/customers", "/customers/1", "/plans", "/servers", "/servers/1", "/software", "/security", "/settings", "/files?site=" + strings.TrimPrefix(foreign, "/sites/")} {
+	for _, path := range []string{foreign, foreign + "/settings", foreign + "/speed", foreign + "/logs", foreign + "/backups", foreign + "/gate", foreign + "/rules", foreign + "/cloudflare", foreign + "/watch", foreign + "/doctor", "/doctor", "/cloudflare/kahve.example", "/databases/1", "/mail/1", "/dns/1", "/customers", "/customers/1", "/plans", "/servers", "/servers/1", "/software", "/security", "/settings", "/files?site=" + strings.TrimPrefix(foreign, "/sites/")} {
 		if code, body := kaan.get(path); code == 200 && !strings.HasPrefix(path, "/files") || strings.Contains(body, "wp-config") {
 			t.Errorf("Kaan sees %s: %d", path, code)
 		}
@@ -179,7 +180,7 @@ func TestBorders(t *testing.T) {
 		foreign + "/watch": `{"every":0}`, foreign + "/watch/now": `{}`, foreign + "/doctor": `{"ids":[]}`, "/doctor": `{"ids":[]}`,
 		"/databases/1/query": `{"sql":"select 1"}`, "/databases/1/password": `{}`, "/databases/1/remove": `{"confirm":"defne_wp"}`, "/mail/1/boxes": `{"name":"x","password":"Abcdefg-123456"}`, "/dns/1/records": `{"name":"@","type":"A","value":"192.0.2.1"}`,
 		"/cron": `{"site":1,"when":"* * * * *","command":"id"}`, "/customers": `{"role":"admin","email":"x@y.example","name":"x"}`, "/customers/1/enter": `{}`, "/plans": `{"name":"x"}`,
-		"/servers": `{"name":"x"}`, "/servers/1/reboot": `{}`, "/servers/1/services/nginx/stop": `{}`, "/software/php-5.6": `{}`, "/security": `{"on":false}`, "/settings": `{}`, "/local/password": `{"email":"bora@panel.example","password":"Abcdefg-123456"}`, "/local/first": `{"email":"x@y.example","password":"Abcdefg-123456"}`,
+		"/servers": `{"name":"x"}`, "/servers/1/reboot": `{}`, "/servers/1/http3": `{"on":false}`, "/servers/1/services/nginx/stop": `{}`, "/software/php-5.6": `{}`, "/security": `{"on":false}`, "/settings": `{}`, "/local/password": `{"email":"bora@panel.example","password":"Abcdefg-123456"}`, "/local/first": `{"email":"x@y.example","password":"Abcdefg-123456"}`,
 	} {
 		if code := kaan.json("POST", path, in, nil); code < 400 {
 			t.Errorf("Kaan changes %s: %d", path, code)
@@ -208,6 +209,84 @@ func TestBorders(t *testing.T) {
 	}
 	if code := ege.json("POST", "/customers/1/enter", `{}`, nil); code < 400 {
 		t.Error("a reseller becomes the administrator")
+	}
+
+	// Addresses, names, logos and Google belong to one reseller. Customers have nothing to do with them.
+	var signin struct {
+		Addresses []struct {
+			ID   int64  `json:"id"`
+			User int64  `json:"user"`
+			Name string `json:"name"`
+		} `json:"addresses"`
+		Reseller panel.ResellerSet `json:"reseller"`
+	}
+	ege.json("GET", "/signin", "", &signin)
+	if len(signin.Addresses) == 0 {
+		t.Fatal("the sample has no address of Ege")
+	}
+	theirs, owner := "/signin/"+jsonID(signin.Addresses[0].ID), jsonID(signin.Addresses[0].User)
+	seller := enter(t, made(t, somebody(t, "bora@panel.example"), panel.Reseller, "arda@host.example").Email)
+	defer func() {
+		if u := somebody(t, "arda@host.example"); u != nil {
+			_, _ = here.Panel.RemovePerson(context.Background(), somebody(t, "bora@panel.example"), u.ID, u.Account)
+		}
+	}()
+	change := map[string]string{
+		theirs + "/check": `{}`, theirs + "/remove": `{}`, theirs + "/google": `{"client":"1-x.apps.googleusercontent.com","secret":"sample-secret"}`, theirs + "/google/off": `{}`,
+		"/signin/0/google": `{"client":"1-x.apps.googleusercontent.com","secret":"sample-secret"}`, "/signin/0/google/off": `{}`, "/signin/duty": `{"who":""}`,
+		"/signin/addresses": `{"user":` + owner + `,"name":"panel.other.example"}`, "/customers/" + owner + "/addresses": `{"on":true}`, "/customers/" + owner + "/second/remove": `{}`,
+	}
+	mine := map[string]string{ // these always mean whoever asks
+		"/signin/brand": `{"user":` + owner + `,"name":"Taken over"}`, "/signin/customers": `{"user":` + owner + `,"on":true}`, "/signin/logo/remove": `{"user":` + owner + `}`,
+	}
+	for name, p := range map[string]person{"a customer": kaan, "another reseller": seller} {
+		for _, path := range []string{theirs, "/signin/0", "/signin/logo?user=" + owner} {
+			if code, _ := p.get(path); code == 200 {
+				t.Errorf("%s sees %s", name, path)
+			}
+		}
+		for path, in := range change {
+			if code := p.json("POST", path, in, nil); code < 400 {
+				t.Errorf("%s changes %s: %d", name, path, code)
+			}
+		}
+		for path, in := range mine {
+			if code := p.json("POST", path, in, nil); code < 400 && name == "a customer" {
+				t.Errorf("%s changes %s: %d", name, path, code)
+			}
+		}
+	}
+	if code, _ := kaan.get("/signin"); code == 200 {
+		t.Error("a customer sees the addresses")
+	}
+	if _, body := seller.get("/signin"); strings.Contains(body, "ajans") {
+		t.Error("another reseller sees the addresses of Ege")
+	}
+	var after = signin
+	ege.json("GET", "/signin", "", &after)
+	if after.Reseller != signin.Reseller || len(after.Addresses) != len(signin.Addresses) {
+		t.Errorf("somebody changed what belongs to Ege: %+v", after)
+	}
+	if code := ege.json("POST", "/signin/0/google", `{"client":"1-x.apps.googleusercontent.com","secret":"sample-secret"}`, nil); code < 400 {
+		t.Error("a reseller sets up Google for the whole panel")
+	}
+	// Passkeys of others
+	defne := somebody(t, "defne@kahve.example")
+	withKey(t, defne, visit("main.example"), &stand.Device{})
+	defer func() {
+		_ = here.Panel.DropSecond(context.Background(), somebody(t, "bora@panel.example"), defne.ID)
+	}()
+	keys, err := here.Panel.Passkeys(context.Background(), defne)
+	if err != nil || len(keys) == 0 {
+		t.Fatal(err)
+	}
+	for path, in := range map[string]string{"": `{"name":"x"}`, "/remove": `{"password":"` + stand.Password + `"}`} {
+		if code := kaan.json("POST", "/account/passkeys/"+jsonID(keys[0].ID)+path, in, nil); code != 404 {
+			t.Errorf("Kaan changes a passkey of Defne: %d", code)
+		}
+	}
+	if code := ege.json("POST", "/customers/"+jsonID(defne.ID)+"/second/remove", `{}`, nil); code < 400 {
+		t.Error("a reseller takes away the second step of somebody else's customer")
 	}
 }
 

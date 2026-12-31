@@ -1,5 +1,5 @@
 {{define "title"}}{{t "New password" "Yeni parola"}}{{end}}
-{{define "main"}}<div>{{logo}}<h1>{{t "New password" "Yeni parola"}}</h1></div>
+{{define "main"}}<div>{{template "mark" .}}<h1>{{t "New password" "Yeni parola"}}</h1></div>
 {{if .D.done}}<div class="fields"><p role="status">{{t "If this address has an account, a letter is on its way. The link in it works for one hour." "Bu adresin bir hesabı varsa ileti yola çıktı. İçindeki bağlantı bir saat çalışır."}}</p><p class="dim">{{t "Nothing came? Look into the spam folder too." "Gelmedi mi? Spam klasörüne de bakın."}}</p><a class="btn" href="/login">{{t "Back" "Geri"}}</a></div>
 {{else}}<form method="post" action="/forgot" class="fields" data-plain>{{with .D.error}}<p class="err" role="alert">{{tx .Msg}}</p>{{end}}
 	<p class="dim">{{t "We send a link to your e-mail address. With it you choose a new password." "E-posta adresinize bir bağlantı göndeririz. Onunla yeni parolanızı belirlersiniz."}}</p>

@@ -94,6 +94,23 @@ func (p *Panel) SetWeb(ctx context.Context, u *User, server int64, front, key st
 	})
 }
 
+// SetHTTP3 switches HTTP/3 on or off for all sites of a server.
+func (p *Panel) SetHTTP3(ctx context.Context, u *User, server int64, on bool) error {
+	if u.Role != Admin {
+		return core.ErrDenied
+	}
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	defer p.lock(server)()
+	if err := c.Call(ctx, "web.http3", map[string]bool{"on": on}, nil, nil); err != nil {
+		return err
+	}
+	p.Audit(ctx, u, "web.http3", map[bool]string{true: "on", false: "off"}[on])
+	return nil
+}
+
 // SetHostname gives a server its public name. Mail programs see it, and its certificate carries it.
 func (p *Panel) SetHostname(ctx context.Context, u *User, server int64, name string) (int64, error) {
 	if u.Role != Admin {
@@ -102,12 +119,24 @@ func (p *Panel) SetHostname(ctx context.Context, u *User, server int64, name str
 	if _, err := p.Server(ctx, server); err != nil {
 		return 0, err
 	}
+	if server == 1 { // the panel itself is there
+		if err := byHand(u); err != nil {
+			return 0, err
+		}
+	}
 	name, err := core.Domain("hostname", name)
 	if err != nil {
 		return 0, err
 	}
 	if strings.HasPrefix(name, "*.") {
 		return 0, core.Bad("hostname", core.T("A server needs one whole name, such as server.example.com.", "Sunucunun sunucu.ornek.com gibi tam bir adı olmalı."))
+	}
+	var n int
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM addresses WHERE name = ?`, name).Scan(&n); err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		return 0, core.Bad("hostname", core.T("This is the address of a reseller. Choose another name.", "Bu, bir bayinin adresi. Başka bir ad seçin."))
 	}
 	if err := p.SetSetting(ctx, "hostname:"+itoa(server), name); err != nil {
 		return 0, err

@@ -51,8 +51,8 @@ func (e *Engine) apps() {
 	e.Say("app.copies", []engine.AppCopy{{Name: "20261230-041200", At: now - 34*3600, Size: 41 << 20, Version: "7.1.3", Why: "update"}, {Name: "20261221-101500", At: now - 10*86400, Size: 40 << 20, Version: "7.1.3"}})
 }
 
-// shop lets the panel know the newest versions without asking anybody, and gives Defne two programs.
-func shop(ctx context.Context, p *panel.Panel, d *panel.User, site int64) error {
+// programs lets the panel know the newest versions without asking anybody, and gives Defne two programs.
+func programs(ctx context.Context, p *panel.Panel, d *panel.User, site int64) error {
 	for _, a := range panel.Catalog {
 		for _, key := range []string{a.Name, a.Name + "/amd64", a.Name + "/arm64", a.Name + "/8.3", a.Name + "/8.4", a.Name + "/8.3/mariadb 11.8", a.Name + "/8.4/mariadb 11.8"} {
 			r, _ := json.Marshal(panel.Release{Version: "7.2.0", File: "https://download.example/" + a.Name + ".zip", Sum: "sha256:" + strings.Repeat("0", 64)})
