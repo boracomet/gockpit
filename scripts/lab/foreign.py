@@ -103,6 +103,7 @@ open(out + "/plesk.tar.gz", "wb").write(tar({at + "backup_info_2412311200.xml": 
 
 # An archive that wants more than it may.
 evil = dump("x") + "\\! id > /tmp/import-was-here\nsystem id > /tmp/import-was-here\nCREATE TABLE mysql.evil (a int);\n"
-open(out + "/evil.tar.gz", "wb").write(tar({"cpmove-kotu/cp/kotu": "DNS=kotu.test\nUSER=kotu\n", "cpmove-kotu/userdata/main": "main_domain: kotu.test\n", "cpmove-kotu/homedir/public_html/index.html": "kotu", "../../../../tmp/import-was-here": "x", "/tmp/import-was-here": "x", "cpmove-kotu/mysql/kotu_a.sql": evil,
+open(out + "/evil.tar.gz", "wb").write(tar({"cpmove-kotu/cp/kotu": "DNS=kotu.test\nUSER=kotu\n", "cpmove-kotu/userdata/main": "main_domain: kotu.test\n", "cpmove-kotu/homedir/public_html/index.html": "kotu", "../../../../tmp/import-was-here": "x", "cpmove-kotu/mysql/kotu_a.sql": evil,
     "cpmove-kotu/dnszones/kotu.test.db": "@ IN A 192.0.2.1\n$INCLUDE /etc/shadow\n"}, [("cpmove-kotu/homedir/public_html/out", "/etc"), ("cpmove-kotu/homedir/public_html/out/passwd", "x"), ("cpmove-kotu/dnszones/x.test.db", "/etc/passwd")]))
+open(out + "/evil-files.tar.gz", "wb").write(tar({"index.html": "kotu", "/tmp/import-was-here": "x", "../../../../../tmp/import-was-here": "x"}, [("out", "/etc"), ("out/passwd", "x")]))
 open(out + "/half.tar.gz", "wb").write(open(out + "/cpmove-eski.tar.gz", "rb").read()[:900])

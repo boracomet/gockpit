@@ -424,7 +424,7 @@ func (r *reader) box(address, hash string, quota int, at string) error {
 		r.note("The mail of %s is kept in a form (mdbox) only its old server can read. Copy it over with a mail program.", "%s postaları yalnızca eski sunucunun okuyabildiği bir biçimde (mdbox) duruyor. Bir posta programıyla kopyalayın.", address)
 		return nil
 	}
-	to := files + "/mail/" + domain + "/" + local
+	to := files + "/mail/" + domain + "/" + local + "/Maildir" // where the mail server of this panel looks
 	if err := r.root.MkdirAll(path.Dir(to), 0o755); err != nil {
 		return err
 	}
@@ -434,9 +434,10 @@ func (r *reader) box(address, hash string, quota int, at string) error {
 	return r.maildir(to)
 }
 
-// maildir leaves only messages, and unpacks those the old server had compressed.
+// maildir leaves only messages, and unpacks those the old server had compressed. Mail programs show only the folders that
+// stand in a list, so there is a new one.
 func (r *reader) maildir(at string) error {
-	return fs.WalkDir(r.root.FS(), at, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(r.root.FS(), at, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -469,6 +470,19 @@ func (r *reader) maildir(at string) error {
 		}
 		return r.root.Rename(p+".plain", p)
 	})
+	if err != nil {
+		return err
+	}
+	list := ""
+	for _, d := range r.list(at) {
+		if name, ok := strings.CutPrefix(d.Name(), "."); ok && d.IsDir() && name != "" && !strings.ContainsAny(name, "\r\n\t") {
+			list += name + "\n"
+		}
+	}
+	if list == "" {
+		return nil
+	}
+	return r.root.WriteFile(at+"/subscriptions", []byte(list), 0o600)
 }
 
 func (r *reader) mail(domain string) *core.ParcelMail {

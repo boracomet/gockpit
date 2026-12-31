@@ -151,6 +151,8 @@ func TestCommands(t *testing.T) {
 		{"import start --user kaan@yazilim.example --site eski.example", "●"},
 		{"import show --user kaan@yazilim.example", "done"},
 		{"import drop --user kaan@yazilim.example", "●"},
+		{"import from sftp eski.example htdocs --domain eski.example --login a --password b --user kaan@yazilim.example", "PHP 8.3"},
+		{"import drop --user kaan@yazilim.example", "●"},
 		{"plans", "Başlangıç"},
 		{"servers", "panel.lab"},
 		{"servers add iki", "join"},

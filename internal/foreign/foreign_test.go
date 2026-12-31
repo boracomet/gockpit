@@ -107,33 +107,34 @@ const crypt6 = "$6$saltsalt$abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
 
 func cpanelArchive() map[string]string {
 	return map[string]string{
-		"cpmove-eski/cp/eski":                                      "CONTACTEMAIL=eski@mail.example\nDNS=eski.example\nIP=192.0.2.10\nPLAN=gold\nUSER=eski\n",
-		"cpmove-eski/version":                                      "archive version: 4\n",
-		"cpmove-eski/homedir_paths":                                "/home/eski\n",
-		"cpmove-eski/userdata/main":                                "---\naddon_domains: \n  magaza.example: magaza.eski.example\nmain_domain: eski.example\nparked_domains: \n  - eski2.example\nsub_domains: \n  - blog.eski.example\n  - magaza.eski.example\n",
-		"cpmove-eski/userdata/eski.example":                        "---\ndocumentroot: /home/eski/public_html\nphpversion: ea-php74\nserveralias: www.eski.example\n",
-		"cpmove-eski/userdata/magaza.eski.example":                 "---\ndocumentroot: /home/eski/magaza.example/public\nphpversion: ea-php82\n",
-		"cpmove-eski/userdata/blog.eski.example":                   "---\ndocumentroot: /home/eski/public_html/blog\n",
-		"cpmove-eski/homedir/public_html/index.php":                "<?php",
-		"cpmove-eski/homedir/public_html/wp-config.php":            "<?php\ndefine( 'DB_NAME', 'eski_wp' );\ndefine( 'DB_USER', 'eski_wpu' );\ndefine( 'DB_PASSWORD', 'q\\'x' );\ndefine( 'DB_HOST', 'localhost:3306' );\ndefine('WPCACHEHOME', '/home/eski/public_html/wp-content/plugins/');\n",
-		"cpmove-eski/homedir/public_html/.htaccess":                "# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n",
-		"cpmove-eski/homedir/public_html/blog/index.html":          "blog",
-		"cpmove-eski/homedir/public_html/blog/.htaccess":           "Deny from all\n",
-		"cpmove-eski/homedir/magaza.example/public/index.php":      "<?php",
-		"cpmove-eski/homedir/magaza.example/.env":                  "APP_NAME=magaza\nDB_DATABASE=eski_shop\nDB_USERNAME=eski_shop\nDB_PASSWORD=\"gizli\"\nLOG=/home/eski/magaza.example/storage/log\n",
-		"cpmove-eski/homedir/gizli/ayar.txt":                       "beside the pages",
-		"cpmove-eski/homedir/etc/eski.example/shadow":              "info:" + crypt6 + ":19000::::::\neskiparola:$1$abc$defghijklmnopqrstuvwxy:19000::::::\n",
-		"cpmove-eski/homedir/etc/eski.example/quota":               "info:524288000\n",
-		"cpmove-eski/homedir/mail/eski.example/info/cur/1.M1:2,S":  "Subject: selam\n\nmerhaba",
-		"cpmove-eski/homedir/mail/eski.example/info/dovecot.index": "x",
-		"cpmove-eski/va/eski.example":                              "satis@eski.example: a@else.example,b@else.example\n*: \":fail: No Such User Here\"\ninfo@eski.example: c@else.example\nbot@eski.example: \"|/home/eski/bot.php\"\n",
-		"cpmove-eski/mysql/eski_wp.sql":                            "-- dump\nCREATE DATABASE `eski_wp`;\nUSE `eski_wp`;\nCREATE TABLE a (b text) COLLATE=utf8mb4_0900_ai_ci;\nINSERT INTO a VALUES ('USE utf8mb4_0900_ai_ci');\n",
-		"cpmove-eski/mysql/eski_shop.sql":                          "CREATE TABLE s (b int);\n",
-		"cpmove-eski/mysql/eski_lost.sql":                          "CREATE TABLE l (b int);\n",
-		"cpmove-eski/mysql.sql":                                    "GRANT USAGE ON *.* TO 'eski'@'localhost' IDENTIFIED BY PASSWORD '*AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';\nGRANT USAGE ON *.* TO 'eski_wpu'@'localhost' IDENTIFIED BY PASSWORD '*BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';\nGRANT ALL PRIVILEGES ON `eski\\_wp`.* TO 'eski'@'localhost';\nGRANT ALL PRIVILEGES ON `eski\\_wp`.* TO 'eski_wpu'@'localhost';\nGRANT ALL PRIVILEGES ON `eski\\_shop`.* TO 'eski_shop'@'localhost';\nGRANT ALL PRIVILEGES ON `eski\\_lost`.* TO 'eski_lost'@'localhost';\n",
-		"cpmove-eski/dnszones/eski.example.db":                     "; cPanel\n$TTL 14400\n@ 86400 IN SOA ns1.host.example. root.host.example. (\n 2024010100 ; serial\n 3600 1800 1209600 86400 )\n@ 86400 IN NS ns1.host.example.\n@ IN A 192.0.2.10\nmail IN CNAME eski.example.\nwww 14400 IN CNAME eski.example.\n@ IN MX 0 eski.example.\n@ IN TXT \"v=spf1 +a +mx +ip4:192.0.2.10 ~all\"\ndefault._domainkey IN TXT \"v=DKIM1; k=rsa; p=AAA\" \"BBB\"\ncpanel IN A 192.0.2.10\nuzak IN A 198.51.100.9\n_sip._tcp IN SRV 1 2 5060 sip.else.example.\n",
-		"cpmove-eski/cron/eski":                                    "MAILTO=\"x@y.example\"\nSHELL=/bin/bash\n*/5 * * * * /usr/local/bin/php /home/eski/magaza.example/artisan schedule:run\n@daily rm -f /home/eski/public_html/x\n",
-		"cpmove-eski/proftpdpasswd":                                "eski:" + crypt6 + ":1001:1001:eski:/home/eski:/bin/ftpsh\nkadir@eski.example:" + crypt6 + ":1001:1001:eski:/home/eski/public_html/blog:/bin/ftpsh\n",
+		"cpmove-eski/cp/eski":                                            "CONTACTEMAIL=eski@mail.example\nDNS=eski.example\nIP=192.0.2.10\nPLAN=gold\nUSER=eski\n",
+		"cpmove-eski/version":                                            "archive version: 4\n",
+		"cpmove-eski/homedir_paths":                                      "/home/eski\n",
+		"cpmove-eski/userdata/main":                                      "---\naddon_domains: \n  magaza.example: magaza.eski.example\nmain_domain: eski.example\nparked_domains: \n  - eski2.example\nsub_domains: \n  - blog.eski.example\n  - magaza.eski.example\n",
+		"cpmove-eski/userdata/eski.example":                              "---\ndocumentroot: /home/eski/public_html\nphpversion: ea-php74\nserveralias: www.eski.example\n",
+		"cpmove-eski/userdata/magaza.eski.example":                       "---\ndocumentroot: /home/eski/magaza.example/public\nphpversion: ea-php82\n",
+		"cpmove-eski/userdata/blog.eski.example":                         "---\ndocumentroot: /home/eski/public_html/blog\n",
+		"cpmove-eski/homedir/public_html/index.php":                      "<?php",
+		"cpmove-eski/homedir/public_html/wp-config.php":                  "<?php\ndefine( 'DB_NAME', 'eski_wp' );\ndefine( 'DB_USER', 'eski_wpu' );\ndefine( 'DB_PASSWORD', 'q\\'x' );\ndefine( 'DB_HOST', 'localhost:3306' );\ndefine('WPCACHEHOME', '/home/eski/public_html/wp-content/plugins/');\n",
+		"cpmove-eski/homedir/public_html/.htaccess":                      "# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n",
+		"cpmove-eski/homedir/public_html/blog/index.html":                "blog",
+		"cpmove-eski/homedir/public_html/blog/.htaccess":                 "Deny from all\n",
+		"cpmove-eski/homedir/magaza.example/public/index.php":            "<?php",
+		"cpmove-eski/homedir/magaza.example/.env":                        "APP_NAME=magaza\nDB_DATABASE=eski_shop\nDB_USERNAME=eski_shop\nDB_PASSWORD=\"gizli\"\nLOG=/home/eski/magaza.example/storage/log\n",
+		"cpmove-eski/homedir/gizli/ayar.txt":                             "beside the pages",
+		"cpmove-eski/homedir/etc/eski.example/shadow":                    "info:" + crypt6 + ":19000::::::\neskiparola:$1$abc$defghijklmnopqrstuvwxy:19000::::::\n",
+		"cpmove-eski/homedir/etc/eski.example/quota":                     "info:524288000\n",
+		"cpmove-eski/homedir/mail/eski.example/info/cur/1.M1:2,S":        "Subject: selam\n\nmerhaba",
+		"cpmove-eski/homedir/mail/eski.example/info/dovecot.index":       "x",
+		"cpmove-eski/homedir/mail/eski.example/info/.Isler/cur/2.M2:2,S": "Subject: is\n\nis",
+		"cpmove-eski/va/eski.example":                                    "satis@eski.example: a@else.example,b@else.example\n*: \":fail: No Such User Here\"\ninfo@eski.example: c@else.example\nbot@eski.example: \"|/home/eski/bot.php\"\n",
+		"cpmove-eski/mysql/eski_wp.sql":                                  "-- dump\nCREATE DATABASE `eski_wp`;\nUSE `eski_wp`;\nCREATE TABLE a (b text) COLLATE=utf8mb4_0900_ai_ci;\nINSERT INTO a VALUES ('USE utf8mb4_0900_ai_ci');\n",
+		"cpmove-eski/mysql/eski_shop.sql":                                "CREATE TABLE s (b int);\n",
+		"cpmove-eski/mysql/eski_lost.sql":                                "CREATE TABLE l (b int);\n",
+		"cpmove-eski/mysql.sql":                                          "GRANT USAGE ON *.* TO 'eski'@'localhost' IDENTIFIED BY PASSWORD '*AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';\nGRANT USAGE ON *.* TO 'eski_wpu'@'localhost' IDENTIFIED BY PASSWORD '*BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';\nGRANT ALL PRIVILEGES ON `eski\\_wp`.* TO 'eski'@'localhost';\nGRANT ALL PRIVILEGES ON `eski\\_wp`.* TO 'eski_wpu'@'localhost';\nGRANT ALL PRIVILEGES ON `eski\\_shop`.* TO 'eski_shop'@'localhost';\nGRANT ALL PRIVILEGES ON `eski\\_lost`.* TO 'eski_lost'@'localhost';\n",
+		"cpmove-eski/dnszones/eski.example.db":                           "; cPanel\n$TTL 14400\n@ 86400 IN SOA ns1.host.example. root.host.example. (\n 2024010100 ; serial\n 3600 1800 1209600 86400 )\n@ 86400 IN NS ns1.host.example.\n@ IN A 192.0.2.10\nmail IN CNAME eski.example.\nwww 14400 IN CNAME eski.example.\n@ IN MX 0 eski.example.\n@ IN TXT \"v=spf1 +a +mx +ip4:192.0.2.10 ~all\"\ndefault._domainkey IN TXT \"v=DKIM1; k=rsa; p=AAA\" \"BBB\"\ncpanel IN A 192.0.2.10\nuzak IN A 198.51.100.9\n_sip._tcp IN SRV 1 2 5060 sip.else.example.\n",
+		"cpmove-eski/cron/eski":                                          "MAILTO=\"x@y.example\"\nSHELL=/bin/bash\n*/5 * * * * /usr/local/bin/php /home/eski/magaza.example/artisan schedule:run\n@daily rm -f /home/eski/public_html/x\n",
+		"cpmove-eski/proftpdpasswd":                                      "eski:" + crypt6 + ":1001:1001:eski:/home/eski:/bin/ftpsh\nkadir@eski.example:" + crypt6 + ":1001:1001:eski:/home/eski/public_html/blog:/bin/ftpsh\n",
 	}
 }
 
@@ -157,12 +158,12 @@ func TestCPanel(t *testing.T) {
 	if by["blog.eski.example"].Web != "apache" || by["eski.example"].Web != "" {
 		t.Error("only the site with rules of its own needs Apache")
 	}
-	for _, n := range []string{"home/sites/eski.example/public/index.php", "home/sites/eski.example/gizli/ayar.txt", "home/sites/magaza.example/.env", "home/sites/magaza.example/public/index.php", "home/sites/blog.eski.example/public/index.html", "mail/eski.example/info/cur/1.M1:2,S"} {
+	for _, n := range []string{"home/sites/eski.example/public/index.php", "home/sites/eski.example/gizli/ayar.txt", "home/sites/magaza.example/.env", "home/sites/magaza.example/public/index.php", "home/sites/blog.eski.example/public/index.html", "mail/eski.example/info/Maildir/cur/1.M1:2,S", "mail/eski.example/info/Maildir/subscriptions"} {
 		if !there(dir, n) {
 			t.Error("missing", n)
 		}
 	}
-	for _, n := range []string{"home/sites/eski.example/public/blog", "home/sites/eski.example/etc", "home/sites/eski.example/mail", "home/sites/eski.example/www", "mail/eski.example/info/dovecot.index"} {
+	for _, n := range []string{"home/sites/eski.example/public/blog", "home/sites/eski.example/etc", "home/sites/eski.example/mail", "home/sites/eski.example/www", "mail/eski.example/info/Maildir/dovecot.index"} {
 		if there(dir, n) {
 			t.Error("must not be there:", n)
 		}

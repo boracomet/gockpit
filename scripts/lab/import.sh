@@ -19,7 +19,8 @@ ok cyberpanel-read "siber.test" c import file $F/backup-siber.test.tar.gz; ok cy
 ok cyberpanel-login "auth succeeded" doveadm auth test info@siber.test Eski-Parola-2026x; ok cyberpanel-mail "Subject: siber" doveadm fetch -u info@siber.test hdr mailbox INBOX
 ok plesk-read "info@plesk.test: needs a new password" c import file $F/plesk.tar.gz; ok plesk Done. c import start; late plesk-page "db=kiraz in goc_" page plesk.test; ok plesk-mail "Subject: plesk" doveadm fetch -u info@plesk.test hdr mailbox INBOX
 c import file $F/evil.tar.gz > /tmp/evil 2>&1; grep -q "left out" /tmp/evil || no "nobody is told what was left out: $(tail -c 300 /tmp/evil)"; c import start > /tmp/evil 2>&1
-for w in /tmp/import-was-here /home/goc/sites/kotu.test/public/out; do [ -e $w ] && [ "$(stat -c %U $w)" != goc ] && no "an archive reached $w"; done
+ok evil-files "left out" c import file $F/evil-files.tar.gz --domain kotu2.test; ok evil-files-taken Done. c import start
+for w in /tmp/import-was-here /home/goc/sites/kotu.test/public/out /home/goc/sites/kotu2.test/public/out; do [ -e $w ] && [ "$(stat -c %U $w)" != goc ] && no "an archive reached $w"; done
 [ -z "$(mariadb -Ne "select table_name from information_schema.tables where table_schema='mysql' and table_name='evil'")" ] || no "a dump wrote into another database"
 dig +short @127.0.0.1 x.test ANY | grep -q root && no "a file of the server is in the DNS"
 bad half c import file $F/half.tar.gz; bad nonsense c import file /etc/hostname --domain a.test; c import drop > /dev/null 2>&1
