@@ -341,10 +341,11 @@ func (p *Panel) watchVPN(ctx context.Context) {
 	if p.Door() != core.DoorOpen {
 		l.Lines = append(l.Lines, core.Tf("The panel is closed to the outside. As root on the server, over SSH, this opens it to everyone again: %s vpn off", "Panel dışarıya kapalı. Sunucuda root olarak SSH üzerinden şu komut onu yeniden herkese açar: %s vpn off", brand.Bin))
 	}
-	p.tellAdmins(ctx, l)
+	server, _ := p.Server(ctx, 1)
+	p.warnAdmins(ctx, "service", server.Name, l)
 }
 
-// innerHome is the address letters lead to when their reader needs the VPN, "" when they do not.
+// innerHome is the address letters and messages lead to when their reader needs the VPN, "" when they do not.
 func (p *Panel) innerHome(boss bool) string {
 	in := p.VPN().Inner()
 	if d := p.Door(); in == "" || d == core.DoorOpen || d == core.DoorAdmins && !boss {

@@ -164,36 +164,52 @@ func (p *Panel) RemoveServer(ctx context.Context, u *User, id int64) error {
 	return err
 }
 
-// Tend does the work nobody asks for: it measures, renews certificates, makes backups and cleans up.
+// Tend does the work nobody asks for. Every minute it looks at the sites that are due and asks the servers what they
+// started again; every five minutes it measures, renews certificates, makes backups and cleans up.
 func (p *Panel) Tend(ctx context.Context) {
-	t := time.NewTicker(5 * time.Minute)
+	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	p.firstLook(ctx)
-	for {
-		p.Measure(ctx)
-		p.watch(ctx)
-		p.renew(ctx)
-		p.nightly(ctx)
-		now := p.now()
-		for q, args := range map[string][]any{
-			`DELETE FROM sessions WHERE seen < ?`:                        {now - int64(sessionLife.Seconds())},
-			`DELETE FROM tasks WHERE created < ? AND state <> 'running'`: {now - 60*86400},
-			`DELETE FROM audit WHERE at < ?`:                             {now - 400*86400},
-			`DELETE FROM letters WHERE created < ?`:                      {now - 60*86400},
-			`DELETE FROM traffic WHERE day < ?`:                          {p.Now().AddDate(0, -13, 0).Format(time.DateOnly)},
-			`DELETE FROM resets WHERE until < ?`:                         {now},
-		} {
-			if _, err := p.DB.ExecContext(ctx, q, args...); err != nil && ctx.Err() == nil {
-				slog.Error("old entries not removed", "err", err)
-			}
+	for n := 0; ; n++ {
+		go p.lookAround(ctx)
+		go p.askWatchdogs(ctx)
+		if n%5 == 0 {
+			go p.tend(ctx)
 		}
-		p.limit.Sweep()
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
 	}
+}
+
+func (p *Panel) tend(ctx context.Context) {
+	if !p.tending.TryLock() { // the round before is not over yet
+		return
+	}
+	defer p.tending.Unlock()
+	p.Measure(ctx)
+	p.watch(ctx)
+	p.renew(ctx)
+	p.nightly(ctx)
+	now := p.now()
+	for q, args := range map[string][]any{
+		`DELETE FROM sessions WHERE seen < ?`:                        {now - int64(sessionLife.Seconds())},
+		`DELETE FROM tasks WHERE created < ? AND state <> 'running'`: {now - 60*86400},
+		`DELETE FROM audit WHERE at < ?`:                             {now - 400*86400},
+		`DELETE FROM letters WHERE created < ?`:                      {now - 60*86400},
+		`DELETE FROM traffic WHERE day < ?`:                          {p.Now().AddDate(0, -13, 0).Format(time.DateOnly)},
+		`DELETE FROM resets WHERE until < ?`:                         {now},
+		`DELETE FROM looks WHERE hour < ?`:                           {(now - 31*86400) / 3600},
+		`DELETE FROM outages WHERE began < ? AND ended > 0`:          {now - 90*86400},
+		`DELETE FROM messages WHERE created < ?`:                     {now - 30*86400},
+	} {
+		if _, err := p.DB.ExecContext(ctx, q, args...); err != nil && ctx.Err() == nil {
+			slog.Error("old entries not removed", "err", err)
+		}
+	}
+	p.limit.Sweep()
 }
 
 // Measure asks every server what its accounts use, and holds the traffic of the month against the packages.

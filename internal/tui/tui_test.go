@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,8 +110,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "reseller", "50 MB/s", "Servers", "Services", "installed", "open from everywhere", "Virus scan", "AI assistant", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -191,7 +192,7 @@ func TestLogOfWork(t *testing.T) {
 // The door of the panel: a device gets its settings once, and only somebody in the VPN could close the outside.
 func TestVPN(t *testing.T) {
 	s := open(t, "tr")
-	s.run(s.m.goTo(11))
+	s.run(s.m.goTo(slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Panel's VPN" })))
 	s.until(func() bool { return !s.m.loading })
 	s.wants("her yerden açık", "MacBook")
 	s.press("n")

@@ -41,7 +41,12 @@ type Panel struct {
 	life    context.Context
 	post    chan struct{} // a letter waits
 	away    map[int64]int // answers a server did not give
-	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
+	hosts   map[int64]known
+	looking sync.Mutex // a round of looks at the sites
+	tending sync.Mutex // a round of the slow work
+	passing sync.Mutex // a round of messages
+	asking  sync.Mutex // a round of questions to the watchdogs
+	clouds  sync.Map   // the domains somebody has at Cloudflare, for a few minutes
 	vpn     atomic.Pointer[core.VPN]
 	came    atomic.Int64 // when an administrator last came through the VPN
 	waits   sync.Map     // sites whose copies at Cloudflare are cleared in a moment

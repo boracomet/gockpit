@@ -163,10 +163,12 @@ func (p *Panel) newPlace(ctx context.Context, u *User, agent string) {
 			return
 		}
 	}
-	p.tell(ctx, u, Letter{Must: true, Mark: "place:" + here + ":" + p.day(), Subject: core.T("Somebody signed in from a new place", "Yeni bir yerden giriş yapıldı"), Path: "/account", Button: core.T("Look at my sign-ins", "Girişlerime bak"), Lines: []core.Text{
+	l := Letter{Must: true, Mark: "place:" + here + ":" + p.day(), Subject: core.T("Somebody signed in from a new place", "Yeni bir yerden giriş yapıldı"), Path: "/account", Button: core.T("Look at my sign-ins", "Girişlerime bak"), Lines: []core.Text{
 		core.Tf("Address: %s. Program: %s.", "Adres: %s. Program: %s.", u.IP, agent[:min(len(agent), 200)]),
 		core.T("If it was you, all is well. If not, change your password now and turn on two-step sign-in.", "Bunu siz yaptıysanız sorun yok. Değilse parolanızı hemen değiştirin ve iki adımlı girişi açın."),
-	}})
+	}}
+	p.tell(ctx, u, l)
+	p.give(ctx, u, true, report{Letter: l, topic: "login", state: "warn"})
 }
 
 // watch looks for what somebody should know before it hurts.
@@ -193,16 +195,24 @@ func (p *Panel) watchDisk(ctx context.Context) {
 		}
 		mb := x.disk >> 20
 		part := mb * 100 / int64(u.Limits.Disk)
+		var l Letter
 		switch {
 		case part >= 100:
-			p.tell(ctx, &u, Letter{Must: true, Mark: "disk100:" + p.week(), Subject: core.T("Your disk space is used up", "Disk alanınız doldu"), Path: "/account/usage", Button: core.T("See what uses it", "Ne kapladığını gör"), Lines: []core.Text{
+			l = Letter{Must: true, Mark: "disk100:" + p.week(), Subject: core.T("Your disk space is used up", "Disk alanınız doldu"), Path: "/account/usage", Button: core.T("See what uses it", "Ne kapladığını gör"), Lines: []core.Text{
 				core.Tf("%d of %d MB are in use. Uploads, e-mail and databases may stop working until something is deleted.", "%d / %d MB kullanılıyor. Bir şeyler silinene kadar yüklemeler, e-posta ve veritabanları çalışmayabilir.", mb, u.Limits.Disk),
-			}})
+			}}
 		case part >= 85:
-			p.tell(ctx, &u, Letter{Mark: "disk85:" + p.Now().UTC().Format("2006-01"), Subject: core.T("Your disk space is nearly used up", "Disk alanınız dolmak üzere"), Path: "/account/usage", Button: core.T("See what uses it", "Ne kapladığını gör"), Lines: []core.Text{
+			l = Letter{Mark: "disk85:" + p.Now().UTC().Format("2006-01"), Subject: core.T("Your disk space is nearly used up", "Disk alanınız dolmak üzere"), Path: "/account/usage", Button: core.T("See what uses it", "Ne kapladığını gör"), Lines: []core.Text{
 				core.Tf("%d of %d MB are in use.", "%d / %d MB kullanılıyor.", mb, u.Limits.Disk),
-			}})
+			}}
+		default:
+			continue
 		}
+		p.tell(ctx, &u, l)
+		// Somebody else may read this one, so it says whose space it is.
+		l.Lines = append(l.Lines, core.Tf("Account: %s.", "Hesap: %s.", u.Email))
+		l.Mark += ":" + itoa(u.ID)
+		p.about(ctx, u.ID, report{Letter: l, topic: "package", state: "warn"})
 	}
 }
 
@@ -222,6 +232,7 @@ func (p *Panel) watchCerts(ctx context.Context) {
 			l.Lines = append(l.Lines, core.T("Renewing did not work: "+s.CertError.EN, "Yenilenemedi: "+s.CertError.TR))
 		}
 		p.tell(ctx, &u, l)
+		p.about(ctx, u.ID, report{Letter: l, topic: "certificate", state: "warn", sites: []string{s.Domain}})
 	}
 }
 
@@ -237,7 +248,7 @@ func (p *Panel) watchServer(ctx context.Context, s Server) {
 	if err := c.Call(ctx, "sys.services", struct{}{}, &list, nil); err != nil {
 		// One missed answer is no news. Three in a row are a quarter of an hour.
 		if p.missed(s.ID, 1) == 3 {
-			p.tellAdmins(context.WithoutCancel(ctx), Letter{Must: true, Mark: "away:" + key + ":" + p.day(), Subject: core.Tf("The server %s does not answer", "%s sunucusu yanıt vermiyor", s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
+			p.warnAdmins(context.WithoutCancel(ctx), "service", s.Name, Letter{Must: true, Mark: "away:" + key + ":" + p.day(), Subject: core.Tf("The server %s does not answer", "%s sunucusu yanıt vermiyor", s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
 				core.T("The panel asked it three times in fifteen minutes. Its websites may be down too.", "Panel on beş dakika içinde üç kez sordu. Web siteleri de kapalı olabilir."),
 			}})
 		}
@@ -246,7 +257,7 @@ func (p *Panel) watchServer(ctx context.Context, s Server) {
 	p.missed(s.ID, 0)
 	for _, v := range list {
 		if v.State == "failed" && v.Name != engine.VPNName { // that one has a letter of its own
-			p.tellAdmins(ctx, Letter{Must: true, Mark: "service:" + key + ":" + v.Name + ":" + p.day(), Subject: core.Tf("%s stopped on %s", "%s, %s sunucusunda durdu", v.Title, s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
+			p.warnAdmins(ctx, "service", s.Name, Letter{Must: true, Mark: "service:" + key + ":" + v.Name + ":" + p.day(), Subject: core.Tf("%s stopped on %s", "%s, %s sunucusunda durdu", v.Title, s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
 				core.T("It ended with an error and did not come back by itself. You can start it again on the page of the server.", "Bir hatayla kapandı ve kendiliğinden açılmadı. Sunucunun sayfasından yeniden başlatabilirsiniz."),
 			}})
 		}
@@ -281,10 +292,16 @@ func (p *Panel) watchServer(ctx context.Context, s Server) {
 	}
 	now := m.Minute[len(m.Minute)-1]
 	if now.DiskAll > 0 && now.Disk*100/now.DiskAll >= 90 {
-		p.tellAdmins(ctx, Letter{Must: true, Mark: "full:" + key + ":" + p.week(), Subject: core.Tf("The disk of %s is nearly full", "%s sunucusunun diski dolmak üzere", s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
+		p.warnAdmins(ctx, "disk", s.Name, Letter{Must: true, Mark: "full:" + key + ":" + p.week(), Subject: core.Tf("The disk of %s is nearly full", "%s sunucusunun diski dolmak üzere", s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
 			core.Tf("%d %% are in use. A full disk stops databases and mail.", "%%%d kullanılıyor. Dolu disk veritabanlarını ve e-postayı durdurur.", now.Disk*100/now.DiskAll),
 		}})
 	}
+}
+
+// warnAdmins writes a letter to the administrators and tells their other places.
+func (p *Panel) warnAdmins(ctx context.Context, topic, server string, l Letter) {
+	p.tellAdmins(ctx, l)
+	p.aboutServer(ctx, report{Letter: l, topic: topic, state: "warn", server: server})
 }
 
 // missed counts answers a server did not give. 0 begins anew.

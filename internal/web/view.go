@@ -60,6 +60,7 @@ func menu(u *panel.User, at string) []group {
 		{core.Text{EN: "Cloudflare", TR: "Cloudflare"}, core.Text{}, "link", "/cloudflare", false},
 		{core.T("Schedule", "Zamanlama"), core.Text{}, "clock", "/cron", false},
 		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
+		{core.T("Notifications", "Bildirimler"), core.Text{}, "bell", "/notices", false},
 		{core.T("Virus scan", "Virüs taraması"), core.Text{}, "shield", "/scan", false},
 		{core.T("AI assistant", "Yapay zekâ"), core.Text{}, "spark", "/ai", false},
 	}}}
@@ -74,6 +75,7 @@ func menu(u *panel.User, at string) []group {
 			{core.T("Servers", "Sunucular"), core.Text{}, "server", "/servers", false},
 			{core.T("Programs", "Programlar"), core.Text{}, "grid", "/software", false},
 			{core.T("Security", "Güvenlik"), core.Text{}, "shield", "/security", false},
+			{core.T("Doctor", "Doktor"), core.Text{}, "heal", "/doctor", false},
 			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
 		}})
 	}
@@ -259,7 +261,7 @@ func helpers(locale string) template.FuncMap {
 		"howlong":  func(n int) string { return core.Span(n).In(locale) },
 		"from":     func(r core.GateRule) string { return fromText(r, locale) },
 		"part": func(p string) string { // where a tile of another layout wants to go
-			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "gate", "rules", "speed", "cloudflare", "deploy", "backups", "logs", "stats", "terminal"}, p) {
+			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "gate", "rules", "speed", "cloudflare", "deploy", "backups", "watch", "logs", "stats", "terminal"}, p) {
 				return ""
 			}
 			return p
@@ -333,6 +335,13 @@ func helpers(locale string) template.FuncMap {
 		"keep":      func(n int) string { return keepFor(n).In(locale) },
 		"inzone":    shortName,
 		"percentof": func(w float64) int { return int(math.Round(w * 100)) },
+		"upshare":   func(p float64) string { return upShare(p, tr) },
+		"secs":      func(ms any) string { return seconds(ms, tr) },
+		"hours":     func(l []panel.Hour) template.HTML { return hours(l, time.Now(), tr) },
+		"why":       func(w panel.Watch) string { return whyWatch(w, locale) },
+		"whyout":    func(o panel.Outage) string { return whyOutage(o, locale) },
+		"lasted":    func(o panel.Outage) string { return span(o.Ended-o.Began, tr) },
+		"signer":    signatureHeader,
 	}
 }
 
@@ -559,6 +568,8 @@ var actions = map[string]core.Text{
 	"login": core.T("Signed in", "Giriş yaptı"), "login.wrong": core.T("Wrong password", "Yanlış parola"), "login.as": core.T("Signed in as a customer", "Müşteri olarak giriş yaptı"), "logout": core.T("Signed out", "Çıkış yaptı"),
 	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "scan.run": core.T("Scanned files for viruses", "Dosyalarda virüs taradı"), "scan_lock": core.T("Locked up a suspicious file", "Şüpheli dosyayı kilitledi"), "scan_back": core.T("Brought a locked file back", "Kilitli dosyayı geri koydu"), "scan_fine": core.T("Called a file harmless", "Bir dosyaya zararsız dedi"), "scan_remove": core.T("Deleted a locked file", "Kilitli dosyayı sildi"), "scan.nights": core.T("Changed the scan of every night", "Gece taramasını değiştirdi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"), "updates.self": core.T("Installed a new version of the panel", "Panelin yeni sürümünü kurdu"), "updates.selfauto": core.T("Changed whether new versions install themselves", "Yeni sürümlerin kendiliğinden kurulmasını değiştirdi"),
+	"watch.set": core.T("Changed how a site is watched", "Bir sitenin izlenmesini değiştirdi"), "place.add": core.T("Added a place for messages", "İletiler için yer ekledi"), "place.set": core.T("Changed a place for messages", "İletiler için bir yeri değiştirdi"), "place.remove": core.T("Removed a place for messages", "İletiler için bir yeri kaldırdı"), "place.secret": core.T("Made a new secret for messages", "İletiler için yeni gizli anahtar oluşturdu"),
+	"doctor.fix": core.T("Repaired a server", "Bir sunucuyu onardı"), "site.heal": core.T("Repaired a site", "Bir siteyi onardı"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"),
 	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
