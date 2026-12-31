@@ -48,6 +48,9 @@ func init() {
 		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…]", core.T("change a site", "siteyi değiştir"), siteSet},
 		{"sites redirect DOMAIN [FROM TO] [--temporary] [--name NAME] [--remove]", core.T("send visitors on; /old/* to /new/* takes everything below along", "ziyaretçileri yönlendir; /eski/* → /yeni/* altındaki her şeyi taşır"), siteRedirect},
 		{"sites folder DOMAIN [FOLDER USER] [--password P] [--remove]", core.T("a password in front of one folder", "tek bir klasörün önüne parola"), siteFolder},
+		{"sites gate DOMAIN [--only TR,DE | --except CN,RU | --open]", core.T("who gets in: countries and rules", "kimler girebilir: ülkeler ve kurallar"), siteGate},
+		{"sites rule DOMAIN allow|block|ready|up|down|on|off|remove [NUMBER|NAME] [--path /admin] [--from ADDRESS,TR] [--method POST] [--agent NAME,…] [--note TEXT]", core.T("who may open what, read from the top: add a rule, take a ready one (ready lists them), or move, switch and delete one by its number", "kim neyi açabilir, yukarıdan aşağı okunur: kural ekle, hazır birini al (ready onları listeler) ya da numarasıyla taşı, aç, kapat, sil"), siteRule},
+		{"sites try DOMAIN ADDRESS [PAGE] [--method POST] [--agent NAME]", core.T("would this visitor get in?", "bu ziyaretçi girebilir mi?"), siteTry},
 		{"sites restart DOMAIN", core.T("start its program again", "programını yeniden başlat"), siteDo("restart")},
 		{"sites purge DOMAIN", core.T("empty its page store", "sayfa önbelleğini boşalt"), siteDo("purge")},
 		{"sites remove DOMAIN --yes [--files] [--databases]", core.T("delete a site", "siteyi sil"), siteRemove},
@@ -492,9 +495,6 @@ func siteSet(c *cmd) error {
 	if c.on("main") {
 		in["main"] = strings.TrimPrefix(c.get("main"), "off")
 	}
-	names := func(s string) []string {
-		return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
-	}
 	if c.on("friends") {
 		in["friends"] = names(c.get("friends"))
 	}
@@ -601,6 +601,130 @@ func siteFolder(c *cmd) error {
 		defer func() { fmt.Printf("  %s: %s\n", tr("Password", "Parola"), password) }()
 	}
 	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/folders", map[string]any{"path": c.args[1], "name": c.args[2], "password": password, "remove": c.on("remove")}))
+}
+
+// names splits a list a person typed.
+func names(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
+}
+
+type gateView struct {
+	Extra struct {
+		Ready []struct {
+			Name        string
+			Title, Note core.Text
+		}
+		Try *panel.Verdict
+	}
+}
+
+func siteGate(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	in := map[string]any{}
+	switch {
+	case c.on("open"):
+		in["mode"] = ""
+	case c.get("only") != "":
+		in["mode"], in["lands"] = core.GateOnly, names(c.get("only"))
+	case c.get("except") != "":
+		in["mode"], in["lands"] = core.GateNot, names(c.get("except"))
+	default:
+		who := tr("everybody", "herkes")
+		var lands []string
+		for _, l := range s.Gate.Lands {
+			lands = append(lands, core.LandName(l).In(locale))
+		}
+		switch s.Gate.Mode {
+		case core.GateOnly:
+			who = tr("only from: ", "yalnızca: ") + strings.Join(lands, ", ")
+		case core.GateNot:
+			who = tr("everybody but: ", "şunlar dışında herkes: ") + strings.Join(lands, ", ")
+		}
+		rows := [][]string{}
+		for i, r := range s.Gate.Rules {
+			do := map[string]string{"allow": tr("let in", "içeri al"), "block": tr("stop", "durdur")}[r.Do]
+			if r.Off {
+				do += " (" + tr("off", "kapalı") + ")"
+			}
+			rows = append(rows, []string{fmt.Sprint(i + 1), do, strings.Join(r.From, ","), r.Path, r.Method, strings.Join(r.Agents, ","), r.Note})
+		}
+		if !c.on("json") {
+			fmt.Println(tr("Countries", "Ülkeler") + ": " + who)
+		}
+		return c.show(s.Gate, []string{"#", tr("does", "ne yapar"), tr("from", "nereden"), tr("page", "sayfa"), tr("request", "istek"), tr("browser", "tarayıcı"), tr("note", "not")}, rows)
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/gate", in))
+}
+
+func siteRule(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	b := "/sites/" + id(s.ID) + "/gate"
+	what := ""
+	if len(c.args) > 1 {
+		what = c.args[1]
+	}
+	switch what {
+	case "allow", "block":
+		return c.done(c.Post(c, b+"/rules", map[string]any{"do": what, "path": c.get("path"), "from": names(c.get("from")), "method": c.get("method"), "agents": names(c.get("agent")), "note": c.get("note")}))
+	case "up", "down", "on", "off", "remove":
+		n := 0
+		if len(c.args) > 2 {
+			n, _ = strconv.Atoi(c.args[2])
+		}
+		if n < 1 {
+			return say("Say the number of the rule. “sites gate DOMAIN” lists them.", "Kuralın numarasını yazın. “sites gate ALANADI” hepsini listeler.")
+		}
+		return c.done(c.Post(c, b+"/do/"+what, map[string]any{"at": n}))
+	case "ready":
+		if len(c.args) > 2 {
+			return c.done(c.Post(c, b+"/ready", map[string]any{"name": c.args[2], "address": c.get("from")}))
+		}
+		var v gateView
+		if err := c.Get(c, b, &v); err != nil {
+			return err
+		}
+		rows := [][]string{}
+		for _, r := range v.Extra.Ready {
+			rows = append(rows, []string{r.Name, r.Title.In(locale)})
+		}
+		return c.show(v.Extra.Ready, []string{tr("name", "ad"), tr("what it does", "ne yapar")}, rows)
+	}
+	return say("Say allow or block, and for whom.", "allow (içeri al) ya da block (durdur) yazın.")
+}
+
+func siteTry(c *cmd) error {
+	if len(c.args) < 2 {
+		return say("Say the address of the visitor.", "Ziyaretçinin adresini yazın.")
+	}
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	q := url.Values{"address": {c.args[1]}, "method": {c.get("method")}, "agent": {c.get("agent")}}
+	if len(c.args) > 2 {
+		q.Set("path", c.args[2])
+	}
+	var v gateView
+	if err := c.Get(c, "/sites/"+id(s.ID)+"/gate?"+q.Encode(), &v); err != nil {
+		return err
+	}
+	t := v.Extra.Try
+	if t == nil {
+		return core.ErrNotFound
+	}
+	in := map[bool]string{true: tr("gets in", "girer"), false: tr("is kept out", "giremez")}[t.In]
+	why := map[string]string{"rule": tr("rule ", "kural ") + fmt.Sprint(t.By), "countries": tr("countries", "ülkeler"), "blocked": tr("blocked addresses", "engellenen adresler"), "nothing": tr("nothing keeps visitors out", "ziyaretçileri durduran bir şey yok")}[t.Why]
+	land := t.Land
+	if land != "" && land != core.AtHome {
+		land = core.LandName(land).In(locale)
+	}
+	return c.show(t, []string{tr("visitor", "ziyaretçi"), tr("country", "ülke"), tr("result", "sonuç"), tr("why", "neden")}, [][]string{{c.args[1], land, in, why}})
 }
 
 func siteDo(what string) func(*cmd) error {

@@ -47,6 +47,18 @@ limit_req_zone $binary_remote_addr zone=rate{{.S.ID}}:5m rate={{.S.Rate}}r/s;
 {{- if and .S.Cache .S.PHP.Version (eq .S.Web "nginx")}}
 fastcgi_cache_path {{.Cache}}/{{.S.ID}} levels=1:2 keys_zone=cache{{.S.ID}}:10m max_size=512m inactive=60m use_temp_path=off;
 {{- end}}
+{{- if and .G.On (not .S.Suspended)}}
+{{- range .G.Nets}}
+geo $remote_addr $panel_net{{.Name}} { default 0;{{range .Nets}} {{.}} 1;{{end}} }
+{{- end}}
+map "$panel_land {{range .G.Nets}}$panel_net{{.Name}}{{end}} $request_method\n$http_user_agent\n$uri" $panel_gate{{.S.ID}} {
+	volatile;
+	default {{if .G.Stop}}1{{else}}0{{end}};
+	{{- range .G.Lines}}
+	"~{{.Match}}" {{if .Stop}}1{{else}}0{{end}};
+	{{- end}}
+}
+{{- end}}
 {{- if .S.Folders}}
 map $uri $panel_door{{.S.ID}} {
 	default {{if .S.Lock}}"{{.S.Domain}}"{{else}}off{{end}};
@@ -134,6 +146,14 @@ server {
 	location / { return 503; }
 }
 	{{- else}}
+	{{- if .G.On}}
+	error_page 418 =403 {{.G.Page}};
+	# Only what the visitor asked for is judged, not where the site leads it afterwards (index.php, error pages).
+	uninitialized_variable_warn off;
+	set $panel_stop $panel_in$panel_gate{{.S.ID}};
+	set $panel_in 1;
+	if ($panel_stop = 1) { return 418; }
+	{{- end}}
 	{{- range .S.Block}}
 	deny {{.}};
 	{{- end}}
@@ -359,6 +379,7 @@ func page(title, text string) string {
 var pages = map[string]string{
 	"welcome.html":   page("{{domain}}", "<p>This site is ready. Upload your files and this page is gone.</p><p>Bu site hazır. Dosyalarınızı yükleyin, bu sayfa kaybolur.</p>"),
 	"nothing.html":   page("Nothing here yet", "<p>This name leads to the server, but no site uses it.</p><p>Bu ad sunucuya ulaşıyor ama onu kullanan bir site yok.</p>"),
+	"blocked.html":   page("This page is not open to you", "<p>The owner of the site decides from where it can be opened.</p><p>Bu sayfa size açık değil. Nereden açılabileceğine site sahibi karar verir.</p>"),
 	"suspended.html": page("This site is paused", "<p>Please contact the owner of the site.</p><p>Bu site duraklatıldı. Lütfen site sahibine ulaşın.</p>"),
 	"down.html":      page("The app is not answering", "<p>It is starting or has stopped. Please try again in a moment.</p><p>Uygulama başlıyor ya da durmuş. Lütfen biraz sonra yeniden deneyin.</p>"),
 }

@@ -60,6 +60,7 @@ func render(t *template.Template, data any) (string, error) {
 type steps struct {
 	undo    []func()
 	changed map[string]bool
+	lands   string // which networks of countries are written already
 }
 
 func (s *steps) put(path, content string, mode os.FileMode) error {
@@ -307,6 +308,9 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 			return err
 		}
 	}
+	if err := e.needLands(ctx, &s, log); err != nil {
+		return err
+	}
 	if err := siteFolders(ctx, &s, oldErr != nil); err != nil {
 		return err
 	}
@@ -364,6 +368,11 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 func (e *Engine) Refresh(ctx context.Context) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if exists(brand.Etc + "/pages") { // a new version may bring new ones
+		if err := writePages(); err != nil {
+			slog.Error("pages not refreshed", "err", err)
+		}
+	}
 	all, err := loadAll[core.Site]("sites")
 	if err != nil || len(all) == 0 {
 		return
@@ -782,7 +791,7 @@ func nginxFile(st *steps, s *core.Site) error {
 		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
-		"X": extrasOf(s),
+		"X": extrasOf(s), "G": gateOf(s),
 	}
 	switch {
 	case s.Kind == core.KindProxy:

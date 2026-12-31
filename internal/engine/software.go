@@ -207,6 +207,16 @@ func phpSource(ctx context.Context, os map[string]string, log func(string)) erro
 	return err
 }
 
+// writePages puts the pages of the panel itself (paused, nothing here, not open to you) where the web servers find them.
+func writePages() error {
+	for name, page := range pages {
+		if _, err := write(filepath.Join(brand.Etc, "pages", name), page, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func baseFiles(ctx context.Context) error {
 	for dir, mode := range map[string]os.FileMode{brand.Etc: 0o755, brand.Etc + "/nginx": 0o755, brand.Etc + "/sites": 0o755, brand.Etc + "/certs": 0o700, brand.Etc + "/keys": 0o755, brand.Etc + "/pages": 0o755, brand.Log: 0o755, acmeDir: 0o755, brand.Opt: 0o755, brand.Backups: 0o700, "/var/cache/" + brand.Bin: 0o755} {
 		if err := os.MkdirAll(dir, mode); err != nil {
@@ -224,10 +234,8 @@ func baseFiles(ctx context.Context) error {
 	if err := certFor(0, []string{"localhost"}); err != nil {
 		return err
 	}
-	for name, page := range pages {
-		if _, err := write(filepath.Join(brand.Etc, "pages", name), page, 0o644); err != nil {
-			return err
-		}
+	if err := writePages(); err != nil {
+		return err
 	}
 	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
 	if err != nil {

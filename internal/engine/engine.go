@@ -40,6 +40,7 @@ func New() *Engine {
 	e := &Engine{ops: map[string]op{}, since: time.Now()}
 	e.system()
 	e.sites()
+	e.gates()
 	e.web()
 	e.databases()
 	e.files()

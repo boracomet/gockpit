@@ -208,6 +208,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--fill); outl
 .check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--fill); flex: none }
 .check span b { font-weight: 550; display: block }
 .check small { display: block; margin-top: 1px }
+.lands { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px 16px; max-height: 292px; overflow: auto; padding: 14px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; overscroll-behavior: contain }
 .fix { display: flex }
 .fix input { border-radius: 0 var(--r) var(--r) 0 !important }
 .fix span, .fix.after span { display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--edge); border-right: 0; border-radius: var(--r) 0 0 var(--r); background: var(--soft); color: var(--dim); white-space: nowrap }

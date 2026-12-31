@@ -59,6 +59,15 @@ func TestCommands(t *testing.T) {
 		{"backups yeni.example", "20261231-030000"},
 		{"restore yeni.example 20261231-030000 --yes", "Done."},
 		{"logs yeni.example", "GET /"},
+		{"sites gate yeni.example --only TR,DE", "●"},
+		{"sites gate yeni.example", "Germany"},
+		{"sites try yeni.example 1.0.1.1", "kept out"},
+		{"sites rule yeni.example allow --from CN --path /shop", "●"},
+		{"sites try yeni.example 1.0.1.1 /shop/x", "rule 1"},
+		{"sites rule yeni.example ready", "xmlrpc"},
+		{"sites rule yeni.example off 1", "●"},
+		{"sites rule yeni.example remove 1", "●"},
+		{"sites gate yeni.example --open", "●"},
 		{"databases", "defne_wp"},
 		{"databases add cli --site yeni.example", "Password"},
 		{"databases password yonetici_cli", "Password"},
@@ -103,7 +112,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "servers nothing", "sites add bad_name", "firewall maybe"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}
