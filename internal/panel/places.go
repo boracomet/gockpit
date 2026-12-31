@@ -439,6 +439,7 @@ func (p *Panel) testPlace(ctx context.Context, u *User, pl *Place) (print string
 
 // checkSecret is the password of the tiny collection the test writes. It stays the same, or a second test would fail.
 func (p *Panel) checkSecret(ctx context.Context) (string, error) {
+	defer p.lock(-3_000_000_000)() // two places tried at once must not make two passwords
 	if raw := p.Setting(ctx, "backup:check"); raw != "" {
 		return p.Box.Open("backup:check", raw)
 	}

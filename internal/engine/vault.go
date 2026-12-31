@@ -855,9 +855,9 @@ func testPlace(ctx context.Context, r Repo) (any, error) {
 	}
 	defer r.alone()()
 	short := 80 * time.Second
-	err := r.do(ctx, true, job{in: strings.NewReader(time.Now().String()), out: io.Discard, most: short}, "backup", "--stdin", "--stdin-filename", "test", "--host", "test")
+	err := r.do(ctx, true, job{in: strings.NewReader(time.Now().String()), out: io.Discard, most: short, tries: hurry}, "backup", "--stdin", "--stdin-filename", "test", "--host", "test")
 	if err == nil {
-		err = r.do(ctx, false, job{out: io.Discard, most: short}, "forget", "--host", "test", "--group-by", "host", "--keep-last", "1", "--prune")
+		err = r.do(ctx, false, job{out: io.Discard, most: short, tries: hurry}, "forget", "--host", "test", "--group-by", "host", "--keep-last", "1", "--prune")
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = (&core.Error{Status: 502, Code: "place", Msg: core.T("This place does not answer. Check the address.", "Bu yer yanıt vermiyor. Adresi kontrol edin.")}).With(err)

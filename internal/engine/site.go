@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"text/template"
 	"time"
 
@@ -448,6 +449,24 @@ func (e *Engine) startUnit(ctx context.Context, s *core.Site, again bool, log fu
 	return nil
 }
 
+// letWebIn opens a folder that was there before its site, from a backup or made by hand, to the web server.
+func letWebIn(root *os.Root, dir string, uid, web int) error {
+	f, err := root.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil // a link, for instance: what follows says what is wrong with it
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	who, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || int(who.Uid) != uid || int(who.Gid) == web && st.Mode()&0o010 != 0 {
+		return nil
+	}
+	return errors.Join(f.Chown(-1, web), f.Chmod(st.Mode().Perm()|0o010))
+}
+
 // siteFolders makes the folders of a site. Those below the customer's own folder are made as the customer.
 func siteFolders(ctx context.Context, s *core.Site, first bool) error {
 	uid, gid, err := idsOf(s.Account)
@@ -468,6 +487,8 @@ func siteFolders(ctx context.Context, s *core.Site, first bool) error {
 			return err
 		}
 	} else if !errors.Is(err, os.ErrExist) {
+		return err
+	} else if err := letWebIn(root, s.Dir, uid, web); err != nil {
 		return err
 	}
 	for _, d := range []string{s.Dir + "/.home", s.Dir + "/" + s.Public} {

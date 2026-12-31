@@ -310,7 +310,14 @@ type job struct {
 	log    func(string)
 	uid    string // somebody else than root
 	most   time.Duration
+	tries  int // give up after so many failed tries; 0 waits as long as restic does, which is 15 minutes
 }
+
+// Somebody waits for these answers.
+const (
+	hurry = 2
+	soon  = 3
+)
 
 const cacheDir = "/var/cache/" + brand.Bin + "/restic"
 
@@ -425,13 +432,35 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 			run = append(run, "-p", x)
 		}
 	}
-	begin := time.Now()
-	err := cmd{name: "systemd-run", args: append(append(append(run, program...), "--json"), args...), in: j.in, out: j.out, log: j.log}.run(ctx)
-	defer func() { r.clean(err) }()
-	if ctx.Err() != nil { // the unit does not belong to systemd-run and would go on
+	ctx, giveUp := context.WithCancelCause(ctx)
+	defer giveUp(nil)
+	// The unit does not belong to systemd-run and would go on without it.
+	halt := func() {
 		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		_ = systemctl(stop, "stop", unit)
+	}
+	defer context.AfterFunc(ctx, halt)()
+	failed := 0
+	log := func(l string) {
+		if strings.Contains(l, " returned error, retrying after ") {
+			if failed++; failed == j.tries {
+				giveUp(&toolError{name: "restic", err: errors.New("gave up"), said: l})
+			}
+		}
+		if j.log != nil {
+			j.log(l)
+		}
+	}
+	begin := time.Now()
+	err := cmd{name: "systemd-run", args: append(append(append(run, program...), "--json"), args...), in: j.in, out: j.out, log: log}.run(ctx)
+	var te *toolError
+	if errors.As(context.Cause(ctx), &te) {
+		err = te
+	}
+	defer func() { r.clean(err) }()
+	if ctx.Err() != nil {
+		halt() // and here until it is really gone
 	}
 	switch {
 	case door != nil && door.Refused():
@@ -496,7 +525,7 @@ func (r Repo) do(ctx context.Context, first bool, j job, args ...string) error {
 		if !first {
 			return core.ErrNotFound.With(err)
 		}
-		if err = r.once(ctx, job{out: io.Discard, most: 10 * time.Minute}, "init"); err == nil {
+		if err = r.once(ctx, job{out: io.Discard, most: 10 * time.Minute, tries: j.tries}, "init"); err == nil {
 			err = r.once(ctx, j, args...)
 		}
 	case resticLocked:
@@ -510,7 +539,7 @@ func (r Repo) do(ctx context.Context, first bool, j job, args ...string) error {
 // knock makes sure that a place answers and has a collection. With a backup itself restic would go on trying for a
 // quarter of an hour before it says so.
 func (r Repo) knock(ctx context.Context) error {
-	return r.do(ctx, true, job{out: io.Discard, most: 3 * time.Minute}, "cat", "config")
+	return r.do(ctx, true, job{out: io.Discard, most: 3 * time.Minute, tries: soon}, "cat", "config")
 }
 
 // explain says in plain words why a place did not do what it should. What the place itself answered is shown only to the
@@ -535,7 +564,7 @@ func (p *Place) explain(err error) error {
 		{"host key is not the one", core.T("The server at this address is not the one it was before. If you changed it, take the place out and add it again.", "Bu adresteki sunucu önceki sunucu değil. Değiştirdiyseniz yeri çıkarıp yeniden ekleyin.")},
 		{"Access Denied|AccessDenied|403 Forbidden|permission denied|Permission denied", core.T("The place does not allow writing there.", "Bu yer oraya yazmaya izin vermiyor.")},
 		{"no space left|507 Insufficient|quota", core.T("There is no room left at this place.", "Bu yerde boş alan kalmadı.")},
-		{"no such host|connection refused|i/o timeout|no route to host|network is unreachable|context deadline|connection reset|EOF", core.T("This place does not answer. Check the address.", "Bu yer yanıt vermiyor. Adresi kontrol edin.")},
+		{"no such host|connection refused|i/o timeout|no route to host|network is unreachable|context deadline|connection reset|unexpected HTTP response (502)|EOF", core.T("This place does not answer. Check the address.", "Bu yer yanıt vermiyor. Adresi kontrol edin.")},
 	} {
 		for word := range strings.SplitSeq(w.words, "|") {
 			if strings.Contains(said, word) {
@@ -580,7 +609,7 @@ type Snap struct {
 
 func (r Repo) list(ctx context.Context) ([]Snap, error) {
 	var b bytes.Buffer
-	if err := r.do(ctx, false, job{out: &b, most: 10 * time.Minute}, "snapshots", "--no-lock"); err != nil {
+	if err := r.do(ctx, false, job{out: &b, most: 10 * time.Minute, tries: soon}, "snapshots", "--no-lock"); err != nil {
 		if errors.Is(err, core.ErrNotFound) || core.AsError(err).Code == core.ErrNotFound.Code {
 			return []Snap{}, nil
 		}
@@ -661,7 +690,7 @@ func (r Repo) look(ctx context.Context, snap, at string) (all []Entry, dir bool,
 	at = path.Clean("/" + at)
 	pr, pw := io.Pipe()
 	go func() {
-		pw.CloseWithError(r.do(ctx, false, job{out: pw, most: 10 * time.Minute}, "ls", "--no-lock", snap, at))
+		pw.CloseWithError(r.do(ctx, false, job{out: pw, most: 10 * time.Minute, tries: soon}, "ls", "--no-lock", snap, at))
 	}()
 	defer pr.Close()
 	all = []Entry{}

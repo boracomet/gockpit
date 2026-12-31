@@ -37,12 +37,13 @@ func TestMain(m *testing.M) {
 type person struct {
 	*testing.T
 	*http.Client
+	types *string // the Content-Type of the last answer
 }
 
 func enter(t *testing.T, email string) person {
 	t.Helper()
 	jar, _ := cookiejar.New(nil)
-	p := person{t, &http.Client{Jar: jar}}
+	p := person{t, &http.Client{Jar: jar}, new("")}
 	code, body := p.post("/login", url.Values{"email": {email}, "password": {stand.Password}})
 	if code != 200 || strings.Contains(body, `type="password"`) {
 		t.Fatalf("%s cannot sign in: %d", email, code)
@@ -50,15 +51,13 @@ func enter(t *testing.T, email string) person {
 	return p
 }
 
-var types string // the Content-Type of the last answer
-
 func (p person) read(res *http.Response, err error) (int, string) {
 	p.Helper()
 	if err != nil {
 		p.Fatal(err)
 	}
 	defer res.Body.Close()
-	types = res.Header.Get("Content-Type")
+	*p.types = res.Header.Get("Content-Type")
 	raw, _ := io.ReadAll(res.Body)
 	return res.StatusCode, string(raw)
 }
@@ -102,7 +101,7 @@ func (p person) walk(f func(path, body string)) int {
 			p.Errorf("%s: %d", at, code)
 			continue
 		}
-		if !strings.HasPrefix(types, "text/html") {
+		if !strings.HasPrefix(*p.types, "text/html") {
 			continue
 		}
 		f(at, body)
@@ -116,6 +115,7 @@ func (p person) walk(f func(path, body string)) int {
 func TestEveryPage(t *testing.T) {
 	for _, who := range []string{"bora@panel.example", "ege@ajans.example", "defne@kahve.example"} {
 		t.Run(who, func(t *testing.T) {
+			t.Parallel()
 			for _, skin := range []string{"", "cpanel", "plesk"} {
 				for _, lang := range []string{"tr", "en"} {
 					p := enter(t, who)
@@ -250,7 +250,7 @@ func TestBorders(t *testing.T) {
 func jsonID(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestStrangers(t *testing.T) {
-	p := person{t, &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	p := person{t, &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, new("")}
 	for _, path := range []string{"/", "/sites", "/account", "/files", "/tasks/1", "/customers"} {
 		if code, _ := p.get(path); code != 303 && code != 302 {
 			t.Errorf("%s: %d", path, code)
@@ -277,7 +277,7 @@ func TestOtherSites(t *testing.T) {
 
 func TestWrongPasswords(t *testing.T) {
 	jar, _ := cookiejar.New(nil)
-	p := person{t, &http.Client{Jar: jar}}
+	p := person{t, &http.Client{Jar: jar}, new("")}
 	last := 0
 	for range 30 {
 		last, _ = p.post("/login", url.Values{"email": {"kaan@yazilim.example"}, "password": {"yanlis-parola"}})

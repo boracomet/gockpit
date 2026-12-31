@@ -154,7 +154,7 @@ func TestLetters(t *testing.T) {
 	if g.to != "nil@example.com" || path == nil || !strings.Contains(g.html, path[0]) {
 		t.Fatalf("the letter lacks its link: %+v", g)
 	}
-	guest := person{t, boss.Client}
+	guest := person{t, boss.Client, new("")}
 	guest.Client = &(*site.Client())
 	const next = "yeni kiraz agaci 77"
 	if code, _ := guest.get(path[1]); code != 200 {
