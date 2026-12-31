@@ -149,7 +149,7 @@ func (r *req) mcpDo(in *mcpCall) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	me := map[string]any{"name": brand.Bin, "title": brand.Name, "version": brand.Version}
+	me := map[string]any{"name": brand.Bin, "title": r.P.BrandOf(r.Request.Context(), r.U).Name, "version": brand.Version}
 	done := func(m map[string]any) map[string]any {
 		if modern {
 			m["resultType"], m["_meta"] = "complete", map[string]any{mcpMeta + "serverInfo": me}
@@ -265,7 +265,7 @@ func (r *req) mcpGuide() string {
 	if r.U.Locale == "tr" {
 		lang = "Turkish"
 	}
-	return brand.Name + " is a web hosting panel. You act for " + who + " and see only what they may see. " + may + `
+	return r.P.BrandOf(r.Request.Context(), r.U).Name + " is a web hosting panel. You act for " + who + " and see only what they may see. " + may + `
 Start with "overview". Websites are named by their domain, accounts by their e-mail address, databases by their name.
 Work that takes long goes on in the background: the answer says how far it is, and "show_work" tells the rest.
 What is deleted is gone. Ask the person before you delete, overwrite or restore something, and make a backup first.

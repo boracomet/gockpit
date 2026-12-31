@@ -952,7 +952,7 @@ func TestLogo(t *testing.T) {
 		if err := p.SetLogo(ctx, ege, ege.ID, raw); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		out, err := p.Logo(ctx, ege.ID)
+		out, err := p.Logo(ctx, p.Reseller(ctx, ege.ID).Logo)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -961,7 +961,7 @@ func TestLogo(t *testing.T) {
 			t.Errorf("%s: %s %+v %v", name, kind, c, err)
 		}
 	}
-	// It stands on the page of the reseller, for everybody, and only there
+	// It stands on the page of the reseller, for everybody. Elsewhere only their own people see it.
 	g := at(t, "panel.ajans.example")
 	_, _, body := g.page("/login")
 	src := regexp.MustCompile(`<img class="brand" src="([^"]+)"`).FindStringSubmatch(body)
@@ -971,14 +971,19 @@ func TestLogo(t *testing.T) {
 	if status, _, b := g.page(src[1]); status != 200 || !strings.HasPrefix(b, "\x89PNG") {
 		t.Errorf("the logo: %d", status)
 	}
-	if status, _, _ := at(t, "main.example").page(src[1]); status != 404 {
+	if status, _, b := at(t, "main.example").page("/login"); status != 200 || strings.Contains(b, "/brand/logo") {
 		t.Errorf("the logo shows elsewhere: %d", status)
+	}
+	if status, _, _ := at(t, "main.example").page("/brand/logo"); status != 404 {
+		t.Errorf("the panel itself has a logo: %d", status)
 	}
 	if err := p.DropLogo(ctx, ege, ege.ID); err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _ := g.page("/brand/logo"); status != 404 {
-		t.Errorf("the logo is still there: %d", status)
+	for _, path := range []string{"/brand/logo", src[1]} {
+		if status, _, _ := g.page(path); status != 404 {
+			t.Errorf("the logo is still at %s: %d", path, status)
+		}
 	}
 }
 

@@ -23,7 +23,7 @@ import (
 // and has to say in parts.go whom it is for.
 var strangers = []string{
 	"GET /login", "POST /login", "GET /login/second", "POST /login/second", "POST /login/passkey/start", "POST /login/passkey",
-	"GET /login/google", "GET /login/google/back", "GET /brand/logo", "GET /forgot", "POST /forgot", "GET /reset/:token", "POST /reset/:token",
+	"GET /login/google", "GET /login/google/back", "GET /brand/logo", "GET /brand/colour/:hex", "GET /forgot", "POST /forgot", "GET /reset/:token", "POST /reset/:token",
 	"POST /hook/:secret", "POST /join", "GET /join/gockpit", "GET /static/*path",
 	"POST /local/first", "POST /local/password", // only over the socket of root
 	"GET /mcp", "POST /mcp", "GET /api", "POST /api/:tool", // app passwords: every tool goes to an address of the list

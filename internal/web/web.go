@@ -378,11 +378,14 @@ func (s *Server) show(c *gin.Context, status int, page string, u *panel.User, d 
 	if err != nil {
 		return err
 	}
-	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host, Entrance: s.entrance(c), Bare: page == "duty"}
+	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host, Brand: s.entrance(c).Brand, Bare: page == "duty"}
 	if u != nil {
 		v.In = u
 		if in, ok := c.Value("user").(*panel.User); ok {
 			v.In = in
+		}
+		if s.entrance(c).Owner == 0 {
+			v.Brand = s.P.BrandOf(c.Request.Context(), v.In)
 		}
 		v.Skin = u.Skin
 		v.Menu = menu(v.In, v.Path)

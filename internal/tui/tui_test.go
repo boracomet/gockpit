@@ -347,3 +347,24 @@ func TestPackageWithoutParts(t *testing.T) {
 	}
 	s.wants("without ftp, mail")
 }
+
+// The name and the colour of the whole panel.
+func TestBrandForm(t *testing.T) {
+	for colour, answer := range map[string]string{"red": "Write a colour as #", "7a1fa2": "Saved."} {
+		s := open(t, "en")
+		for range slices.IndexFunc(sections(), func(x section) bool { return x.title.EN == "Sign-in" }) {
+			s.press("tab")
+		}
+		s.wants("panel.ajans.example")
+		s.press("enter")
+		s.wants("Name, colour and logo")
+		s.press("down", "enter")
+		s.wants("Colour of buttons and links")
+		s.press("down")
+		for _, r := range colour {
+			s.press(string(r))
+		}
+		s.press("enter", "enter")
+		s.wants(answer)
+	}
+}

@@ -32,10 +32,11 @@ type ResellerSet struct {
 	Duty   bool   `json:"duty"`    // customers need a second step
 	Name   string `json:"name"`    // stands beside the logo; empty: the name of the reseller
 	Logo   string `json:"logo"`    // changes with the picture, "" when there is none
+	Colour string `json:"colour"`  // of buttons and links, "" for ours
 }
 
 func (p *Panel) Reseller(ctx context.Context, id int64) (r ResellerSet) {
-	_ = p.DB.QueryRowContext(ctx, `SELECT may_add, duty, name, stamp FROM resellers WHERE user = ?`, id).Scan(&r.MayAdd, &r.Duty, &r.Name, &r.Logo)
+	_ = p.DB.QueryRowContext(ctx, `SELECT may_add, duty, name, stamp, colour FROM resellers WHERE user = ?`, id).Scan(&r.MayAdd, &r.Duty, &r.Name, &r.Logo, &r.Colour)
 	return r
 }
 
@@ -82,21 +83,6 @@ func onOff(on bool) string {
 	return " −"
 }
 
-func (p *Panel) SetBrand(ctx context.Context, u *User, id int64, name string) error {
-	if err := own(u); err != nil {
-		return err
-	}
-	r, err := p.ResellerOf(ctx, u, id)
-	if err != nil {
-		return err
-	}
-	if name, err = core.Line("name", name, 60); err != nil {
-		return err
-	}
-	p.Audit(ctx, u, "brand.name", name)
-	return p.setReseller(ctx, p.DB, r.ID, "name", name)
-}
-
 const (
 	MostLogo   = 1 << 20 // bytes somebody may send
 	logoPixels = 4_000_000
@@ -107,10 +93,7 @@ const (
 // SetLogo keeps a picture for the pages of a reseller. It is read and then written again by us, so that nothing but the
 // picture itself reaches anybody.
 func (p *Panel) SetLogo(ctx context.Context, u *User, id int64, raw []byte) error {
-	if err := own(u); err != nil {
-		return err
-	}
-	r, err := p.ResellerOf(ctx, u, id)
+	owner, about, err := p.brands(ctx, u, id)
 	if err != nil {
 		return err
 	}
@@ -141,39 +124,20 @@ func (p *Panel) SetLogo(ctx context.Context, u *User, id int64, raw []byte) erro
 	if err := png.Encode(&out, small); err != nil {
 		return err
 	}
-	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
-		return errors.Join(p.setReseller(ctx, tx, r.ID, "logo", base64.StdEncoding.EncodeToString(out.Bytes())), p.setReseller(ctx, tx, r.ID, "stamp", core.Secret(6)))
-	}); err != nil {
+	if err := p.setBrand(ctx, owner, map[string]string{"logo": base64.StdEncoding.EncodeToString(out.Bytes()), "stamp": core.Secret(12)}); err != nil {
 		return err
 	}
-	p.Audit(ctx, u, "brand.logo", r.Email)
+	p.Audit(ctx, u, "brand.logo", about)
 	return nil
 }
 
 func (p *Panel) DropLogo(ctx context.Context, u *User, id int64) error {
-	if err := own(u); err != nil {
-		return err
-	}
-	r, err := p.ResellerOf(ctx, u, id)
+	owner, about, err := p.brands(ctx, u, id)
 	if err != nil {
 		return err
 	}
-	p.Audit(ctx, u, "brand.no_logo", r.Email)
-	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
-		return errors.Join(p.setReseller(ctx, tx, r.ID, "logo", ""), p.setReseller(ctx, tx, r.ID, "stamp", ""))
-	})
-}
-
-// Logo is the picture itself, a PNG.
-func (p *Panel) Logo(ctx context.Context, reseller int64) ([]byte, error) {
-	text := ""
-	if err := p.DB.QueryRowContext(ctx, `SELECT logo FROM resellers WHERE user = ?`, reseller).Scan(&text); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	if text == "" {
-		return nil, core.ErrNotFound
-	}
-	return base64.StdEncoding.DecodeString(text)
+	p.Audit(ctx, u, "brand.no_logo", about)
+	return p.setBrand(ctx, owner, map[string]string{"logo": "", "stamp": ""})
 }
 
 // The second step as a duty

@@ -108,7 +108,7 @@ func init() {
 		{"addresses check NAME", core.T("look whether it leads here and get its certificate", "buraya gelip gelmediğine bak ve sertifikasını al"), addressDo("check")},
 		{"addresses allow EMAIL on|off", core.T("let a reseller add addresses without asking", "bayinin kendisinin adres eklemesine izin ver"), addressAllow},
 		{"addresses remove NAME --yes", core.T("take an address away", "adresi kaldır"), addressDo("remove")},
-		{"brand [--for EMAIL] [--name NAME] [--logo FILE] [--no-logo]", core.T("name and logo at the addresses of a reseller", "bir bayinin adreslerindeki ad ve logo"), brandCmd},
+		{"brand [--for EMAIL] [--name NAME] [--colour 3a6ea5|off] [--logo FILE] [--no-logo]", core.T("name, colour and logo of the panel, or of a reseller for their customers", "panelin ya da bir bayinin müşterilerine görünen adı, rengi ve logosu"), brandCmd},
 		{"google [NAME] [--client ID] [--secret S] [--by-mail on|off] [--off]", core.T("sign-in with Google, for the panel or for one address", "Google ile giriş, panel ya da tek bir adres için"), google},
 		{"passkeys", core.T("passkeys of an account, with --as EMAIL", "bir hesabın geçiş anahtarları, --as EPOSTA ile"), passkeys},
 		{"passkeys remove NUMBER --yes", core.T("take a passkey away", "geçiş anahtarını kaldır"), passkeyRemove},

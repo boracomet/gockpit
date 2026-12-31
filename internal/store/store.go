@@ -95,6 +95,8 @@ CREATE INDEX users_boss ON users(boss);
 ALTER TABLE tasks ADD COLUMN by INTEGER REFERENCES users(id) ON DELETE SET NULL;
 `, `
 ALTER TABLE users ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+`, `
+ALTER TABLE resellers ADD COLUMN colour TEXT NOT NULL DEFAULT '';
 `}
 
 // Open opens the file and brings its schema up to date.

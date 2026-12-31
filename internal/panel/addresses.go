@@ -17,7 +17,6 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/store"
@@ -29,12 +28,11 @@ import (
 
 // Entrance is the address of the panel somebody came to. The panel's own one has no number and no owner.
 type Entrance struct {
-	ID     int64  `json:"id"`
-	Owner  int64  `json:"-"`
-	Name   string `json:"name"` // what stands beside the logo
-	Logo   string `json:"-"`    // changes with the picture, "" when there is none
-	Host   string `json:"-"`    // without the port
-	Origin string `json:"-"`    // https://host:port, as browsers write it
+	ID    int64 `json:"id"`
+	Owner int64 `json:"-"`
+	Brand
+	Host   string `json:"-"` // without the port
+	Origin string `json:"-"` // https://host:port, as browsers write it
 }
 
 // Visit is one request as the sign-in sees it.
@@ -46,7 +44,7 @@ type Visit struct {
 // EntranceAt finds out where a request came to. host is what the browser says, secure whether it came encrypted.
 func (p *Panel) EntranceAt(ctx context.Context, host string, secure bool) Entrance {
 	host = strings.ToLower(host)
-	at := Entrance{Name: brand.Name, Host: host, Origin: "http://" + host}
+	at := Entrance{Host: host, Origin: "http://" + host}
 	if secure {
 		at.Origin = "https://" + host
 	}
@@ -54,14 +52,10 @@ func (p *Panel) EntranceAt(ctx context.Context, host string, secure bool) Entran
 		at.Host = h
 	}
 	at.Host = strings.Trim(at.Host, "[]")
-	var name, own, stamp string
-	err := p.DB.QueryRowContext(ctx, `SELECT a.id, a.user, u.name, COALESCE(r.name, ''), COALESCE(r.stamp, '') FROM addresses a JOIN users u ON u.id = a.user LEFT JOIN resellers r ON r.user = a.user WHERE a.name = ?`,
-		strings.TrimSuffix(at.Host, ".")).Scan(&at.ID, &at.Owner, &name, &own, &stamp)
-	if err != nil {
-		return at
-	}
-	if at.Logo, at.Name = stamp, own; own == "" {
-		at.Name = name
+	if err := p.DB.QueryRowContext(ctx, `SELECT id, user FROM addresses WHERE name = ?`, strings.TrimSuffix(at.Host, ".")).Scan(&at.ID, &at.Owner); err != nil {
+		at.Brand = p.panelBrand(ctx)
+	} else {
+		at.Brand = p.resellerBrand(ctx, at.Owner)
 	}
 	return at
 }
@@ -532,27 +526,27 @@ func (p *Panel) renewAddresses(ctx context.Context) {
 	}
 }
 
-// PanelOf is the address and the name of the panel somebody knows: customers of a reseller with a working address know that
+// PanelOf is the address and the look of the panel somebody knows: customers of a reseller with a working address know that
 // one. Letters lead there.
-func (p *Panel) PanelOf(ctx context.Context, user int64) (host, name string) {
-	var own, brandName, person string
-	err := p.DB.QueryRowContext(ctx, `SELECT a.name, COALESCE(r.name, ''), b.name FROM users u JOIN users b ON b.id = u.parent JOIN addresses a ON a.user = b.id LEFT JOIN resellers r ON r.user = b.id WHERE u.id = (SELECT COALESCE(boss, id) FROM users WHERE id = ?) AND a.cert_until > ? ORDER BY a.id LIMIT 1`, user, p.now()).Scan(&own, &brandName, &person)
+func (p *Panel) PanelOf(ctx context.Context, user int64) (host string, b Brand) {
+	u, err := p.user(ctx, p.DB, user)
 	if err != nil {
-		return p.Home(ctx), brand.Name
+		return p.Home(ctx), p.panelBrand(ctx)
 	}
-	if brandName == "" {
-		brandName = person
+	_, _, parent := u.seat()
+	if err := p.DB.QueryRowContext(ctx, `SELECT name FROM addresses WHERE user = ? AND cert_until > ? ORDER BY id LIMIT 1`, parent, p.now()).Scan(&host); err != nil {
+		return p.Home(ctx), p.BrandOf(ctx, &u)
 	}
-	return net.JoinHostPort(own, strconv.Itoa(p.Port)), brandName
+	return net.JoinHostPort(host, strconv.Itoa(p.Port)), p.resellerBrand(ctx, parent)
 }
 
 // leadTo is the same for links that are sent to somebody. Behind the VPN the address of a reseller stays the one their
 // customers know; everybody else who needs the VPN is led to the address inside.
-func (p *Panel) leadTo(ctx context.Context, user int64) (host, name string) {
-	host, name = p.PanelOf(ctx, user)
+func (p *Panel) leadTo(ctx context.Context, user int64) (host string, b Brand) {
+	host, b = p.PanelOf(ctx, user)
 	u, err := p.user(ctx, p.DB, user)
 	if boss := err == nil && u.OfAdmin(); boss || host == p.Home(ctx) {
 		host = cmp.Or(p.innerHome(boss), host)
 	}
-	return host, name
+	return host, b
 }

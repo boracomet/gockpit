@@ -197,6 +197,8 @@ async function fresh() {
 	const r = await fetch(location.href, { headers: { Accept: "text/html" } }).catch(() => null)
 	if (!r?.ok) return location.reload()
 	const next = new DOMParser().parseFromString(await r.text(), "text/html")
+	const look = d => (d.querySelector(".name")?.innerHTML ?? "") + (d.querySelector('link[href^="/brand/colour/"]')?.getAttribute("href") ?? "")
+	if (look(document) !== look(next)) return location.reload() // the name, the logo or the colour of the panel changed
 	$("main").replaceWith(next.querySelector("main"))
 	setup()
 }

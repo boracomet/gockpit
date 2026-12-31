@@ -21,8 +21,9 @@ import (
 // The door of the panel: who comes in when it stands behind a VPN. Everything about it is decided in this file. The rules of
 // the firewall stand in front of it and only make it narrower.
 
-// strangers are the addresses that programs of others call. Each of them asks for a secret of its own.
-var strangers = []string{"/static/*path", "/hook/:secret", "/join", "/join/" + brand.Bin}
+// strangers are the addresses that programs of others call, each with a secret of its own, and what the page needs that sends
+// people away.
+var strangers = []string{"/static/*path", "/brand/logo", "/brand/colour/:hex", "/hook/:secret", "/join", "/join/" + brand.Bin}
 
 // door is the first thing a request meets. It marks those from outside, and sends them away when everybody needs the VPN.
 func (s *Server) door(c *gin.Context) {

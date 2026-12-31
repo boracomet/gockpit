@@ -54,7 +54,8 @@ svg.icon { width: 18px; height: 18px; flex: none }
 h1.mono { font-size: 23px }
 .name .logo { width: 38px; height: 33px }
 .brand { display: block; max-width: 180px; max-height: 40px; padding: 4px; border-radius: 6px; background: light-dark(transparent, #e6eaef) }
-.name .brand { max-width: 110px; margin-left: -4px }
+.name:has(.brand) { flex-wrap: wrap; gap: 4px 10px; line-height: 1.3 }
+.name .brand { max-width: 150px; margin-left: -4px }
 .tile .brand { max-width: 64px; max-height: 32px; align-self: center }
 .find { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 12px; padding: 0 10px; height: 36px; border: 1px solid var(--line); border-radius: var(--r); background: none; color: var(--dim); font: inherit; font-size: 14px; cursor: pointer; text-align: left }
 .find:hover { border-color: var(--edge) }
@@ -224,6 +225,7 @@ input:not([type=checkbox], [type=radio], [type=file]), select, textarea { width:
 select { appearance: none; padding-right: 34px; background: var(--bg) linear-gradient(45deg, transparent 50%, var(--dim) 50%) calc(100% - 18px) 55% / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--dim) 50%) calc(100% - 13px) 55% / 5px 5px no-repeat, var(--bg); background: linear-gradient(45deg, transparent 50%, var(--dim) 50%) calc(100% - 18px) 55% / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--dim) 50%) calc(100% - 13px) 55% / 5px 5px no-repeat, var(--bg) }
 textarea { min-height: 96px; resize: vertical; line-height: 1.5 }
 textarea.code, input.code { font-family: var(--mono); font-size: 13.5px }
+input[type=color] { width: 72px; min-height: 0; height: 40px; padding: 4px; cursor: pointer }
 input:hover, select:hover, textarea:hover { border-color: var(--fill) }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--fill); outline-offset: -1px; border-color: transparent }
 [aria-invalid=true] { border-color: var(--bad) !important; border-width: 2px !important }

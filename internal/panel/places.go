@@ -339,7 +339,7 @@ func (p *Panel) TryPlace(ctx context.Context, u *User, id int64) error {
 	if err != nil {
 		return err
 	}
-	n := News{ID: core.Secret(10), Kind: "try", State: "info", Title: core.T("It works", "Çalışıyor").In(u.Locale), Text: core.Tf("The messages of %s arrive here.", "%s iletileri buraya geliyor.", brand.Name).In(u.Locale), At: p.now()}
+	n := News{ID: core.Secret(10), Kind: "try", State: "info", Title: core.T("It works", "Çalışıyor").In(u.Locale), Text: core.Tf("The messages of %s arrive here.", "%s iletileri buraya geliyor.", p.BrandOf(ctx, u).Name).In(u.Locale), At: p.now()}
 	if err := p.carry(ctx, &l, &n); err != nil {
 		p.placeState(ctx, l.ID, err)
 		why := said(err)
@@ -629,7 +629,7 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	}
 	mark := map[string]string{"down": "🔴 ", "back": "🟢 ", "warn": "🟠 "}[n.State]
 	text := strings.TrimSpace(n.Title + "\n" + n.Text)
-	home, from := p.leadTo(ctx, l.user)
+	home, look := p.leadTo(ctx, l.user)
 	if n.Link != "" {
 		n.Link = p.Scheme + "://" + home + n.Link
 		text += "\n" + n.Link
@@ -645,7 +645,7 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	case "slack":
 		body = map[string]any{"text": slackSafe.Replace(mark + text), "unfurl_links": false}
 	case "discord":
-		body = map[string]any{"content": mark + text, "username": from, "allowed_mentions": map[string]any{"parse": []string{}}}
+		body = map[string]any{"content": mark + text, "username": look.Name, "allowed_mentions": map[string]any{"parse": []string{}}}
 	case "address":
 		body = n
 	default:

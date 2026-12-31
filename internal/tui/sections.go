@@ -417,6 +417,9 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			}
 			r.acts = append(r.acts, more(c, p, b))
 		}
+		if p.Role == panel.Reseller {
+			r.acts = append(r.acts, look(c, p.ID))
+		}
 		if p.Over && !p.Suspended {
 			r.cells[4] = core.T("traffic used up", "trafik bitti").In(l)
 			r.acts = append(r.acts, action{title: core.T("Open the sites until the end of the month", "Siteleri ay sonuna kadar aç"), do: post(c, b+"/traffic", nil)})
