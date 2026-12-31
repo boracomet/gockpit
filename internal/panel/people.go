@@ -598,10 +598,14 @@ func (p *Panel) AddKey(ctx context.Context, u *User, name, key string) error {
 }
 
 func (p *Panel) RemoveKey(ctx context.Context, u *User, id int64) error {
+	var name string
+	if err := p.DB.QueryRowContext(ctx, `SELECT name FROM keys WHERE id = ? AND user = ?`, id, u.ID).Scan(&name); err != nil {
+		return core.ErrNotFound
+	}
 	if _, err := p.DB.ExecContext(ctx, `DELETE FROM keys WHERE id = ? AND user = ?`, id, u.ID); err != nil {
 		return err
 	}
-	p.Audit(ctx, u, "key.remove", "")
+	p.Audit(ctx, u, "key.remove", name)
 	return p.applyAccount(ctx, u.ID, "")
 }
 

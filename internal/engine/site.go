@@ -845,9 +845,27 @@ func shut(pattern string) error {
 	return err
 }
 
-// shutBase does so for what the web servers keep about all sites together.
+// shutTo leaves files to root and one group. A group that is gone means that nobody needs them.
+func shutTo(pattern, group string) error {
+	all, err := filepath.Glob(pattern)
+	for _, f := range all {
+		if st, e := os.Lstat(f); e == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o007 != 0 {
+			err = errors.Join(err, os.Lchown(f, 0, groupOf(group)), os.Chmod(f, 0o640))
+		}
+	}
+	return err
+}
+
+// shutBase does so for what the services keep about all customers together: every site, mailbox and domain.
 func shutBase() error {
-	err := shut(brand.Log + "/*.log")
+	err := errors.Join(shut(brand.Log+"/*.log"), shut(brand.Etc+"/sites/*/litespeed.conf*"), shutTo(postfixDir+"/*", "postfix"), shutTo("/etc/bind/panel.conf", "bind"))
+	keys, _ := filepath.Glob(brand.Etc + "/keys/*")
+	for _, f := range keys { // sshd reads them as the user they belong to
+		err = errors.Join(err, shutTo(f, filepath.Base(f)))
+	}
+	if e := os.Chmod("/var/lib/bind/panel", 0o750); !errors.Is(e, os.ErrNotExist) {
+		err = errors.Join(err, e)
+	}
 	for _, d := range []string{"/nginx", "/apache"} { // only root reads these, before a web server becomes somebody else
 		if e := os.Chmod(brand.Etc+d, 0o700); !errors.Is(e, os.ErrNotExist) {
 			err = errors.Join(err, e)
