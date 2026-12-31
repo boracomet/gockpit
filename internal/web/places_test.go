@@ -316,7 +316,7 @@ func TestMCPBackups(t *testing.T) {
 		}
 	}
 	if _, r := h.ask("tools/call", map[string]any{"name": "move_account", "arguments": map[string]any{}}, nil); r.Error == nil {
-		t.Error("a customer can back up the panel")
+		t.Error("a customer can move an account")
 	}
 
 	// Somebody else's backup, by its right number.
