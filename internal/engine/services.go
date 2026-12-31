@@ -19,7 +19,7 @@ import (
 
 func (e *Engine) services() {
 	e.cronOps()
-	e.backups()
+	e.vault()
 	e.firewall()
 	e.updates()
 	e.queue()

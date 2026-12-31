@@ -62,9 +62,6 @@ func init() {
 		{"sites remove DOMAIN --yes [--files] [--databases]", core.T("delete a site", "siteyi sil"), siteRemove},
 		{"ssl DOMAIN", core.T("get a certificate now", "şimdi sertifika al"), siteTask("certificate")},
 		{"deploy DOMAIN", core.T("bring the newest version from git", "git'ten en yeni sürümü getir"), siteTask("deploy")},
-		{"backup DOMAIN", core.T("make a backup now", "şimdi yedek al"), siteTask("backups")},
-		{"backups DOMAIN", core.T("list the backups", "yedekleri listele"), backups},
-		{"restore DOMAIN BACKUP --yes [--files] [--databases]", core.T("bring a backup back", "yedeği geri yükle"), restore},
 		{"logs DOMAIN [--which access|error|app|cron]", core.T("the last lines of a log", "günlüğün son satırları"), logs},
 		{"run DOMAIN COMMAND…", core.T("run a command inside a site", "sitenin içinde komut çalıştır"), runIn},
 		{"databases", core.T("all databases", "bütün veritabanları"), databases},
@@ -92,7 +89,7 @@ func init() {
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
 		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
 		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
-		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
+		{"accounts remove EMAIL --yes [--backups]", core.T("delete an account; its backups stay unless --backups is there", "hesabı sil; --backups yoksa yedekleri kalır"), accountRemove},
 		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code turns two-step sign-in off", "panel için yeni parola; --drop-code iki adımlı girişi kapatır"), password},
 		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
 		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
@@ -123,6 +120,8 @@ func init() {
 	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
 	commands = slices.Insert(commands, at, cloudCommands()...)
 }
+
+func init() { commands = append(commands, backupCommands...) }
 
 func help() {
 	fmt.Printf("%s %s\n\n", brand.Name, brand.Version)
@@ -772,36 +771,6 @@ func siteRemove(c *cmd) error {
 	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/remove", map[string]any{"confirm": s.Domain, "files": c.on("files"), "databases": c.on("databases")}))
 }
 
-func backups(c *cmd) error {
-	s, err := c.site(c.args[0])
-	if err != nil {
-		return err
-	}
-	var v struct {
-		Extra []engine.Backup
-	}
-	if err := c.Get(c, "/sites/"+id(s.ID)+"/backups", &v); err != nil {
-		return err
-	}
-	rows := [][]string{}
-	for _, b := range v.Extra {
-		rows = append(rows, []string{b.Name, when(b.At), size(b.Size), strconv.Itoa(len(b.Databases))})
-	}
-	return c.show(v.Extra, []string{tr("name", "ad"), tr("made", "tarih"), tr("size", "boyut"), tr("databases", "veritabanı")}, rows)
-}
-
-func restore(c *cmd) error {
-	s, err := c.site(c.args[0])
-	if err != nil {
-		return err
-	}
-	files, dbs := c.on("files"), c.on("databases")
-	if !files && !dbs {
-		files, dbs = true, true
-	}
-	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/backups/"+url.PathEscape(c.args[1])+"/restore", map[string]any{"files": files, "databases": dbs}))
-}
-
 func logs(c *cmd) error {
 	s, err := c.site(c.args[0])
 	if err != nil {
@@ -1431,7 +1400,7 @@ func accountRemove(c *cmd) error {
 	if err != nil {
 		return err
 	}
-	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/remove", map[string]string{"confirm": p.Account}))
+	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/remove", map[string]any{"confirm": p.Account, "backups": c.on("backups")}))
 }
 
 func password(c *cmd) error {

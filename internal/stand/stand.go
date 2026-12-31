@@ -129,7 +129,7 @@ func (e *Engine) samples() {
 		days = append(days, engine.Day{Date: time.Now().AddDate(0, 0, i-29).Format("2006-01-02"), Hits: h, Visitors: h / 6, Bytes: int64(h) * 42_000})
 	}
 	e.Say("site.stats", engine.Stats{Days: days, Pages: []engine.Count{{Name: "/", N: 9120}, {Name: "/menu", N: 4210}, {Name: "/iletisim", N: 1100}}, From: []engine.Count{{Name: "google.com", N: 3100}, {Name: "instagram.com", N: 940}}, Codes: []engine.Count{{Name: "200", N: 28100}, {Name: "404", N: 312}}})
-	e.Say("backup.list", []engine.Backup{{Name: "20261231-030000", At: now - 11*3600, Size: 184 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}, {Name: "20261230-030000", At: now - 35*3600, Size: 183 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}})
+	e.vaults()
 	e.Say("db.sizes", map[string]int64{"defne_wp": 38 << 20, "defne_stok": 4 << 20})
 	e.Say("db.query", []engine.Result{{Columns: []string{"ID", "post_title", "post_status"}, Rows: [][]*string{{ptr("1"), ptr("Merhaba dünya"), ptr("publish")}, {ptr("2"), ptr("Menü"), ptr("publish")}, {ptr("3"), ptr("Taslak"), nil}}, Affected: 3}})
 	var traffic []engine.Traffic
@@ -252,6 +252,10 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 		return err
 	}
 	p.Measure(ctx)
+	if _, err = p.MakeBackup(ctx, u, d.ID, 0); err != nil {
+		return err
+	}
+	p.Wait(10 * time.Second)
 	return nil
 }
 

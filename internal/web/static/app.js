@@ -33,6 +33,7 @@ document.addEventListener("click", e => {
 	if (b = at("[data-open]")) {
 		const d = document.getElementById(b.dataset.open)
 		if (b.dataset.fill) fillForm($("form", d), JSON.parse(b.dataset.fill))
+		if (b.dataset.act) $("form", d).setAttribute("action", b.dataset.act)
 		open(d)
 	} else if (b = at("[data-close]")) b.closest("dialog").close()
 	else if (e.target.tagName === "DIALOG" && !["secrets"].includes(e.target.id)) {

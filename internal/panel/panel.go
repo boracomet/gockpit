@@ -19,7 +19,6 @@ import (
 	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/cloudflare"
 	"github.com/boracomet/gockpit/internal/core"
-	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/secret"
 	"github.com/boracomet/gockpit/internal/store"
 	"github.com/boracomet/gockpit/internal/wire"
@@ -42,6 +41,7 @@ type Panel struct {
 	away    map[int64]int // answers a server did not give
 	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
 	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
+	saving  sync.Mutex    // a round of backups runs
 	Port    int           // where the panel answers
 	API     string        // where the API of Cloudflare answers
 	Now     func() time.Time
@@ -92,41 +92,6 @@ func (p *Panel) SetSetting(ctx context.Context, key, value string) error {
 	return err
 }
 
-// Far is the outside storage for backups, nil when there is none.
-func (p *Panel) Far(ctx context.Context) *engine.Far {
-	raw := p.Setting(ctx, "far")
-	if raw == "" {
-		return nil
-	}
-	plain, err := p.Box.Open("settings:far", raw)
-	var f engine.Far
-	if err != nil || json.Unmarshal([]byte(plain), &f) != nil || f.Endpoint == "" {
-		return nil
-	}
-	return &f
-}
-
-func (p *Panel) SetFar(ctx context.Context, f engine.Far) error {
-	if f.Endpoint == "" {
-		return p.SetSetting(ctx, "far", "")
-	}
-	var err error
-	if f.Endpoint, err = core.Target("endpoint", f.Endpoint); err != nil {
-		return err
-	}
-	if old := p.Far(ctx); f.Secret == "" && old != nil {
-		f.Secret = old.Secret
-	}
-	if f.Bucket == "" || f.Key == "" || f.Secret == "" {
-		return core.Bad("bucket", core.T("The storage needs a bucket, a key and a secret.", "Depolama için kova, anahtar ve gizli anahtar gerekir."))
-	}
-	raw, err := json.Marshal(f)
-	if err != nil {
-		return err
-	}
-	return p.SetSetting(ctx, "far", p.Box.Seal("settings:far", string(raw)))
-}
-
 // Tasks: work that takes longer than a page may wait.
 
 type Task struct {
@@ -175,6 +140,10 @@ const maxLog = 200 << 10
 
 // Start runs work in the background. It goes on when the person closes the page.
 func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string, work func(ctx context.Context, log func(string)) error) (int64, error) {
+	return p.start(ctx, u, title, link, 2*time.Hour, work)
+}
+
+func (p *Panel) start(ctx context.Context, u *User, title core.Text, link string, most time.Duration, work func(ctx context.Context, log func(string)) error) (int64, error) {
 	raw, err := json.Marshal(title)
 	if err != nil {
 		return 0, err
@@ -218,7 +187,7 @@ func (p *Panel) Start(ctx context.Context, u *User, title core.Text, link string
 					err = fmt.Errorf("panic: %v", v)
 				}
 			}()
-			ctx, cancel := context.WithTimeout(p.life, 2*time.Hour)
+			ctx, cancel := context.WithTimeout(p.life, most)
 			defer cancel()
 			return work(ctx, func(s string) {
 				mu.Lock()

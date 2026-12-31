@@ -35,7 +35,7 @@ for v in 5.6 8.5; do ok "php-$v" Done. g sites set php.lab.test --php $v; late "
 
 part "git and hidden files"
 ok git "" g sites set st.lab.test --git https://github.com/octocat/Spoon-Knife
-ok deploy Done. g deploy st.lab.test; ok git-page "Fork me" page st.lab.test
+ok deploy Done. g deploy st.lab.test; late git-page "Fork me" page st.lab.test
 mkdir -p $H/php.lab.test/public/.git; echo gizli > $H/php.lab.test/public/.git/config; echo SIR=1 > $H/php.lab.test/public/.env; chown -R ali: $H/php.lab.test/public/.git $H/php.lab.test/public/.env
 for w in apache openlitespeed nginx; do
 	g web $w > /tmp/web 2>&1 || no "web server $w: $(tail -3 /tmp/web)"
@@ -76,9 +76,7 @@ ok sql "" g databases query ali_dene "create table t(a int, b text); insert into
 ok pg Password g databases add pdene --engine postgresql --site php.lab.test; ok pg-select armut g databases query ali_pdene "select 'armut' as x"
 ok db-password Password g databases password ali_dene; ok db-remove "" g databases remove ali_pdene --yes
 
-part "backup and restore"
-ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
-rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
+. "$(dirname "$0")/backup.sh"
 
 part "updates"
 ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok updates-safety Done. g updates install --safety

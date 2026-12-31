@@ -91,10 +91,19 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		*raw, err = io.ReadAll(res.Body)
 		return err
 	}
+	if w, ok := out.(io.Writer); ok {
+		_, err = io.Copy(w, res.Body)
+		return err
+	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// Fetch writes a download to w.
+func (c *Client) Fetch(ctx context.Context, path string, w io.Writer) error {
+	return c.Do(ctx, http.MethodGet, path, nil, w)
 }
 
 func (c *Client) Get(ctx context.Context, path string, out any) error {

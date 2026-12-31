@@ -127,7 +127,7 @@ func TestTraffic(t *testing.T) {
 	if len(use.Sites) != 1 || use.Sites[0].Site != 0 || use.Sites[0].Bytes != 150<<20 {
 		t.Errorf("after the site is gone: %+v", use.Sites)
 	}
-	id, err = p.RemovePerson(ctx, root, x.ID, "trafik")
+	id, err = p.RemovePerson(ctx, root, x.ID, "trafik", true)
 	do(t, err)
 	_, err = wait(t, root, id)
 	do(t, err)

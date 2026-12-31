@@ -29,7 +29,7 @@ type tool struct {
 
 type arg struct {
 	name  string
-	kind  string // text, number, yes, list, pairs, site, person, database, mail, zone or package
+	kind  string // text, number, numbers, yes, list, pairs, site, person, database, mail, zone or package
 	about string
 	to    string // its name in the request: php.version, {site}, ?user; "-" stays here
 	need  bool
@@ -59,6 +59,8 @@ func (t *tool) schema(u *panel.User) map[string]any {
 			p["type"] = "boolean"
 		case "list":
 			p["type"], p["items"] = "array", map[string]any{"type": "string"}
+		case "numbers":
+			p["type"], p["items"] = "array", map[string]any{"type": "integer"}
 		case "pairs":
 			p["type"], p["additionalProperties"] = "object", map[string]any{"type": "string"}
 		default:
@@ -92,6 +94,16 @@ func (r *req) fits(a *arg, v any) (any, error) {
 			return bad("Write a number.", "Bir sayı yazın.")
 		}
 		return n, nil
+	case "numbers":
+		out := []int64{}
+		for x := range strings.FieldsSeq(strings.NewReplacer("[", " ", "]", " ", ",", " ").Replace(s)) {
+			n, err := strconv.ParseInt(x, 10, 64)
+			if err != nil {
+				return bad("Write numbers.", "Sayılar yazın.")
+			}
+			out = append(out, n)
+		}
+		return out, nil
 	case "yes":
 		switch strings.ToLower(s) {
 		case "true", "1", "yes", "on":
@@ -261,6 +273,8 @@ var (
 	}
 )
 
+var argBackup = []arg{{name: "vault", kind: "number", about: "Its vault from list_backups", need: true}, {name: "place", kind: "number", about: "Its place from list_backups", need: true}, {name: "backup", kind: "text", about: "Its id from list_backups", need: true}}
+
 func text(name, about string) arg { return arg{name: name, kind: "text", about: about} }
 func need(name, about string) arg { return arg{name: name, kind: "text", about: about, need: true} }
 func num(name, about string) arg  { return arg{name: name, kind: "number", about: about} }
@@ -302,10 +316,13 @@ var tools = []tool{
 	{name: "run_command", about: "Runs one line in the folder of a website as its owner, for instance \"composer install\", \"wp plugin list\" or \"npm run build\". It cannot leave the account.", method: act, path: "/sites/{site}/run", danger: true, args: []arg{argSite, need("command", "One line for the shell")}},
 	{name: "deploy_site", about: "Brings the newest version of a website from its git address.", method: act, path: "/sites/{site}/deploy", danger: true, args: []arg{argSite}},
 
-	{name: "list_backups", about: "The backups of a website.", method: look, path: "/sites/{site}/backups", args: []arg{argSite}, shape: extra},
-	{name: "make_backup", about: "Makes a backup of the files and databases of a website now.", method: act, path: "/sites/{site}/backups", args: []arg{argSite}},
-	{name: "restore_backup", about: "Puts a backup back. What is there now is overwritten.", method: act, path: "/sites/{site}/backups/{name}/restore", danger: true, args: []arg{argSite, need("name", "Its name from list_backups"), yes("files", "Put the files back"), yes("databases", "Put the databases back")}},
-	{name: "remove_backup", about: "Deletes a backup.", method: act, path: "/sites/{site}/backups/{name}/remove", danger: true, args: []arg{argSite, need("name", "Its name from list_backups")}},
+	{name: "list_backups", about: "The backups of an account, the newest first. One without a site holds all of the account: websites, databases, mail, DNS. A place that shows an error has no fresh copy.", method: look, path: "/backups", args: []arg{argFiles}, shape: shortBackups},
+	{name: "show_backup", about: "What is in a backup: websites with their numbers, databases, mailboxes and domains. With a path, the files in that folder.", method: look, path: "/backups/of/{vault}/{place}/{backup}", args: append(slices.Clone(argBackup), text("path", "A folder in it: sites, sites/example.com"))},
+	{name: "make_backup", about: "Makes a backup now, of a whole account or of the files and databases of one website.", method: act, path: "/backups", args: []arg{{name: "site", kind: "site", about: "The domain of the website. Leave it out for the whole account"}, argFor}},
+	{name: "restore_backup", about: "Brings things back from a backup. What is there now is overwritten. Say what: everything, or single parts by their names in show_backup.", method: act, path: "/backups/of/{vault}/{place}/{backup}/restore", danger: true, args: append(slices.Clone(argBackup), yes("all", "The whole account"),
+		arg{name: "sites", kind: "numbers", about: "The numbers of websites in the backup, together with settings or content"}, yes("settings", "The settings and jobs of these websites"), yes("content", "The files of these websites"),
+		list("databases", "Names of databases; \"site\" for all of these websites"), list("boxes", "E-mail addresses"), list("zones", "Domains whose DNS comes back"), list("files", "Single files and folders: sites/example.com/public/index.php"))},
+	{name: "remove_backup", about: "Deletes a backup.", method: act, path: "/backups/of/{vault}/{place}/{backup}/remove", danger: true, args: argBackup},
 
 	{name: "show_address_rules", about: "What a website does with addresses and files: redirects, rewrites, headers. Also the names of the ready rules, and the same rules written as .htaccess, nginx or LiteSpeed.", method: look, path: "/sites/{site}/rules", args: []arg{argSite, one("as", "htaccess when left out", "htaccess", "nginx", "litespeed")}, shape: extra},
 	{name: "add_address_rule", about: "Sends an address somewhere else, shows another file, or refuses it.", method: act, path: "/sites/{site}/rules/move", args: []arg{argSite,
@@ -433,6 +450,34 @@ func shortSites(_ *req, raw []byte, _ map[string]any) (any, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+func shortBackups(_ *req, raw []byte, _ map[string]any) (any, error) {
+	var p struct {
+		Vault   struct{ ID int64 } `json:"vault"`
+		Backups []panel.Snap       `json:"backups"`
+		Copies  []panel.Copy       `json:"copies"`
+		Sites   []struct {
+			ID     int64  `json:"id"`
+			Domain string `json:"domain"`
+		} `json:"sites"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, err
+	}
+	names := map[int64]string{}
+	for _, s := range p.Sites {
+		names[s.ID] = s.Domain
+	}
+	out := []map[string]any{}
+	for _, b := range p.Backups {
+		m := map[string]any{"vault": p.Vault.ID, "place": b.Place, "id": b.ID, "made": b.At, "size": b.Size, "why": b.Kind}
+		if b.Site > 0 {
+			m["site"] = cmp.Or(names[b.Site], "a deleted website")
+		}
+		out = append(out, m)
+	}
+	return map[string]any{"backups": out, "places": p.Copies}, nil
 }
 
 // extra is what a page of a website shows apart from the website.

@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -244,6 +245,10 @@ func TestMCPLooking(t *testing.T) {
 				switch {
 				case n == "site" && len(sites) > 0:
 					args[n] = sites[0].Domain
+				case n == "vault" || n == "place":
+					args[n] = first("list_backups", "backups", n)
+				case n == "backup":
+					args[n] = first("list_backups", "backups", "id")
 				case n == "database":
 					args[n] = first("list_databases", "", "name")
 				case n == "domain" && x.Name == "show_mail":
@@ -283,6 +288,49 @@ func someNil(m map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// A program finds a backup, sees what is in it and brings one thing back, but nothing of somebody else.
+func TestMCPBackups(t *testing.T) {
+	h := hire(t, "defne@kahve.example", "change")
+	if text, ok := h.use("make_backup", map[string]any{}); !ok || !strings.Contains(text, `"state":"done"`) {
+		t.Fatal(text)
+	}
+	text, _ := h.use("list_backups", map[string]any{})
+	var list struct {
+		Backups []struct {
+			Vault, Place int64
+			ID, Site     string
+		}
+	}
+	if err := json.Unmarshal([]byte(text), &list); err != nil || len(list.Backups) == 0 || list.Backups[0].Site != "" {
+		t.Fatal(text, err)
+	}
+	b := list.Backups[0]
+	at := map[string]any{"vault": b.Vault, "place": b.Place, "backup": b.ID}
+	if text, ok := h.use("show_backup", at); !ok || !strings.Contains(text, "info@kahve.example") {
+		t.Error(text)
+	}
+	h.not("restore_backup", at, "")
+	stranger := hire(t, "kaan@yazilim.example", "change")
+	stranger.not("show_backup", at, "")
+	pick := map[string]any{"databases": []string{"defne_wp"}, "sites": []int64{1}, "content": true}
+	maps.Copy(pick, at)
+	stranger.not("restore_backup", pick, "")
+	// What everybody signs in with is in the backup of the panel.
+	boss := hire(t, "bora@panel.example", "change")
+	for path, method := range map[string]string{"/backups/panel/password": "POST", "/backups/panel/file": "GET"} {
+		req, _ := http.NewRequest(method, site.URL+path, strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer "+boss.password)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		if code, body := boss.read((&http.Client{}).Do(req)); code != http.StatusConflict || !strings.Contains(body, "app password") {
+			t.Errorf("an app password opens %s: %d %.200s", path, code, body)
+		}
+	}
+	if text, ok := h.use("restore_backup", pick); !ok || !strings.Contains(text, `"state":"done"`) {
+		t.Error(text)
+	}
 }
 
 func TestMCPBorders(t *testing.T) {
@@ -331,7 +379,7 @@ func TestMCPBorders(t *testing.T) {
 	h.not("read_page", map[string]any{"path": "//evil.example/"}, "begins with /")
 	h.not("show_site", map[string]any{}, "missing")
 	h.not("show_site", map[string]any{"site": "kahve.example", "more": 1}, "no field")
-	h.not("remove_backup", map[string]any{"site": "kahve.example", "name": "../../../remove"}, "not possible")
+	h.not("remove_backup", map[string]any{"vault": 1, "place": 1, "backup": "../../../remove"}, "not possible")
 
 	// An app password must not turn into more than it is, not even at the pages themselves.
 	call := func(path, body string) int {
