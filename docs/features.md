@@ -23,7 +23,8 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, package, backup, service, sign-in from a new place; forgotten password, invitations
 - A doctor that finds what is wrong and repairs it after saying how: services, settings of the web server, ports, disk, firewall, clock, security updates, spare memory, files and rights of sites, certificates, its own database, leftovers; a small one for customers and their sites
 - A watchdog: services that crash come back, those that hang are restarted at most three times an hour, what you stop stays stopped
-- Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
+- Updates of the system by hand or, for security, every night
+- New versions of the panel itself: signed, fetched from the page, the command line or at night, or from a file you bring; the old one comes back with its data when the new one does not answer. There is no published version yet
 - Test address for a site from Cloudflare, without an account and behind a home router; it ends by itself
 - Cloudflare with an own API token: domains and DNS records, records that follow the sites, wildcard certificates by DNS, encryption mode, clear the cache, development and attack mode, files and whole pages at Cloudflare, pools of its paid load balancing, a lasting tunnel for a server without open ports (all this is tested against a stand-in for its API, not with a real account)
 - The real address of visitors behind Cloudflare in nginx, Apache and OpenLiteSpeed, and sites that open only through Cloudflare
@@ -47,7 +48,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
-| Signed releases that the panel fetches itself | C P Y L | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Take over settings of an existing nginx or Apache server | - | next |

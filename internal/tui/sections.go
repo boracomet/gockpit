@@ -546,6 +546,12 @@ func servers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 				return c.Post(ctx, b+"/web", map[string]string{"front": v["front"], "key": v["key"]})
 			}})
 		}
+		if s.State.Away == "" {
+			r.acts = append(r.acts,
+				action{title: core.T("Install the security updates", "Güvenlik güncellemelerini kur"), do: post(c, b+"/updates/install", map[string]bool{"safety": true})},
+				action{title: core.T("Install all updates…", "Bütün güncellemeleri kur…"), ask: core.T("Services restart for a moment.", "Servisler kısa süre yeniden başlar."), do: post(c, b+"/updates/install", map[string]bool{"safety": false})},
+				action{title: core.T("Newest version of the panel…", "Panelin en yeni sürümü…"), ask: core.T("The panel is away for a few seconds, the websites keep running.", "Panel birkaç saniye kapalı kalır, web siteleri çalışmaya devam eder."), do: post(c, b+"/updates/self", nil)})
+		}
 		r.acts = append(r.acts, action{title: core.T("Restart the server…", "Sunucuyu yeniden başlat…"), ask: core.T("All sites are away for a minute or two.", "Bütün siteler bir iki dakika kapalı kalır."), do: post(c, b+"/reboot", nil)})
 		rows = append(rows, r)
 	}

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
@@ -48,7 +49,7 @@ func Start(dir string) (*Engine, func(), error) {
 		e.Say(n, json.RawMessage(raw))
 	}
 	e.samples()
-	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
+	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, Self: engine.Self{Now: brand.Version, New: "0.2.0", Date: "2026-12-31", Safety: true, Notes: core.T("Traffic a month as a limit, and a repair tool.", "Aylık trafik sınırı ve onarma aracı.")}, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
 	engine.Socket = filepath.Join(dir, "e.sock")
 	l, err := net.Listen("unix", engine.Socket)
 	if err != nil {

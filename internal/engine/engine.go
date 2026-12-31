@@ -33,6 +33,7 @@ type Engine struct {
 	wall    wall
 	follows follows
 	kennel  kennel
+	known   knownSelf
 	since   time.Time
 }
 
