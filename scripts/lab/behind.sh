@@ -5,7 +5,7 @@
 [ $# = 0 ] && set -- nginx
 ready
 g accounts | grep -q ali@lab.test || g accounts add ali@lab.test --role customer --name Ali --account ali >$L 2>&1 || no "ali: $(tail -c 300 $L)"
-g sites | grep -q ali@lab.test || g sites add st.lab.test --static --user ali@lab.test >$L 2>&1 || no "st: $(tail -c 300 $L)" # makes the account on the server
+g sites | grep -q ali@lab.test || g sites add st.eskiden.test --static --user ali@lab.test >$L 2>&1 || no "st: $(tail -c 300 $L)" # makes the account on the server
 for w in "$@"; do [ $w = nginx ] || g software | grep -q "$w .*ready" || g software install $w >$L 2>&1 || no "$w: $(tail -c 300 $L)"; done
 me=198.18.0.1; ip netns del out 2>/dev/null; ip link del outside 2>/dev/null
 ip netns add out; ip link add outside type veth peer name eth0 netns out; ip addr add $me/24 dev outside; ip link set outside up; ip -n out addr add 198.18.0.2/24 dev eth0; ip -n out link set eth0 up; ip -n out route add default via $me
@@ -17,7 +17,7 @@ class H(http.server.BaseHTTPRequestHandler):
         s.send_response(200); s.end_headers(); s.wfile.write(('cf=%s for=%s.' % (s.headers.get('CF-Connecting-IP'), s.headers.get('X-Forwarded-For'))).encode())
     def log_message(s, *a): pass
 http.server.ThreadingHTTPServer(('127.0.0.1', 9109), H).serve_forever()"
-op() { curl -sN --unix-socket /run/gockpit/engine.sock -H 'Content-Type: application/json' -d "$2" "http://e/v1/$1" >$L 2>&1; grep -q '"done":true' $L && ! grep -q '"error"' $L || no "$1: $(tail -c 300 $L)"; }
+op() { curl -sN --unix-socket /run/gockpit/engine.sock -H 'Content-Type: application/json' -d "$2" "http://e/v1/$1" >$L 2>&1; grep -q '"done":true' $L && ! grep -q '"err"' $L || no "$1: $(tail -c 300 $L)"; }
 # site NUMBER NAME KIND [MORE]: straight to the engine, as the panel does it during a move
 site() { op site.apply '{"id":'$1',"account":"ali","domain":"'$2'","dir":"'$2'","public":"public","cert":"self","php":{},"app":{},"git":{},"kind":"'$3'"'"$4"'}'; }
 from() { local a=$1 h=$2; shift 2; ip netns exec out curl -sk -m 20 --interface $a --resolve "$h:443:$me" "https://$h/a.txt" "$@"; }
