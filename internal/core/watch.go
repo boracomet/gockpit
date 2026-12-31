@@ -1,8 +1,10 @@
 package core
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // Look asks an engine for one page of a site. The engine only ever asks the web server on its own machine for it.
@@ -49,6 +51,9 @@ const (
 // LostSite begins the ID of a finding about a site the server does not know. The number of the site follows.
 const LostSite = "lost:"
 
+// Advice begins the ID of a finding that is no fault: it could be harder to break in. Somebody may put it aside.
+const Advice = "advice:"
+
 // Finding is one thing the doctor looked at.
 type Finding struct {
 	ID     string `json:"id"`
@@ -60,4 +65,20 @@ type Finding struct {
 	Alone  bool   `json:"alone,omitempty"`  // is not repaired together with the others, only when somebody asks for it
 	Link   string `json:"link,omitempty"`   // a page that helps
 	Site   int64  `json:"site,omitempty"`
+	Aside  bool   `json:"aside,omitempty"` // somebody knows and wants it this way
+}
+
+// phpEnds says when the makers of PHP stop closing holes in a version. Versions before these get nothing any more.
+var phpEnds = map[string]string{"8.2": "2026-12-31", "8.3": "2027-12-31", "8.4": "2028-12-31", "8.5": "2029-12-31"}
+
+// PHPOld tells whether a version of PHP gets no security updates from its makers on that day.
+func PHPOld(version string, on time.Time) bool {
+	if end, ok := phpEnds[version]; ok {
+		return on.UTC().Format(time.DateOnly) >= end
+	}
+	var major, minor int
+	if n, _ := fmt.Sscanf(version, "%d.%d", &major, &minor); n != 2 {
+		return false
+	}
+	return major < 8 || major == 8 && minor < 2 // one that is not in the list yet is newer than this panel
 }

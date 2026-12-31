@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
@@ -35,7 +36,7 @@ const letsEncrypt = "https://acme-v02.api.letsencrypt.org/directory"
 // acmeClient is ready to order. The account behind it is made the first time.
 func (p *Panel) acmeClient(ctx context.Context) (*acme.Client, error) {
 	c := &acme.Client{DirectoryURL: letsEncrypt, UserAgent: brand.Bin}
-	if d := p.Setting(ctx, "acme_directory"); d != "" {
+	if d := cmp.Or(os.Getenv("GOCKPIT_ACME_DIRECTORY"), p.Setting(ctx, "acme_directory")); d != "" {
 		c.DirectoryURL = d
 	}
 	if f := os.Getenv("GOCKPIT_ACME_CA"); f != "" { // a test server signs itself
@@ -410,6 +411,7 @@ func (p *Panel) renew(ctx context.Context) {
 			p.renewServer(ctx, s.ID)
 		}
 	}
+	p.renewAddresses(ctx)
 }
 
 func must[T any](v T, _ error) T { return v }

@@ -183,6 +183,45 @@ func TestGivesUp(t *testing.T) {
 }
 
 // A chat that says no is asked once, and what it said can be read.
+// A message leads to the address of the panel its reader knows, and carries the name that stands there.
+func TestMessageOfAReseller(t *testing.T) {
+	p, boss, r, c, other := open(t)
+	s, all := receiver(t, 204)
+	ctx := t.Context()
+	for _, q := range []string{`UPDATE users SET name = 'Ajans' WHERE id = 2`, `INSERT INTO addresses (user, name, cert_until, created) VALUES (2, 'panel.ajans.example', 1, 0)`} {
+		if _, err := p.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	try := func(u *User, kind, want string) {
+		t.Helper()
+		l := &Place{Kind: kind, user: u.ID, address: p.sealGoal(goal{URL: s.URL + "/x"})}
+		if err := p.carry(ctx, l, &News{Title: "down", Link: "/sites/1"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := all(); !strings.Contains(string(got[len(got)-1].body), want) {
+			t.Errorf("%s of %s lacks %s: %s", kind, u.Email, want, got[len(got)-1].body)
+		}
+	}
+	home := `https://` + p.Home(ctx) + `/sites/1`
+	try(c, "slack", home) // its certificate ran out
+	if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET cert_until = ?`, p.now()+86400); err != nil {
+		t.Fatal(err)
+	}
+	try(c, "slack", "https://panel.ajans.example:8443/sites/1")
+	try(c, "discord", `"username":"Ajans"`)
+	try(boss, "slack", home)
+	try(boss, "discord", `"username":"Gockpit"`)
+	try(r, "discord", `"username":"Gockpit"`)
+	// Behind the VPN an administrator needs the address inside. People of a reseller keep the one they know.
+	for _, door := range []string{core.DoorAdmins, core.DoorAll} {
+		p.vpn.Store(&core.VPN{Range: "10.71.12.0/24", Here: "10.71.12.1", Door: door})
+		try(boss, "slack", "https://10.71.12.1:8443/sites/1")
+		try(c, "slack", "https://panel.ajans.example:8443/sites/1")
+	}
+	try(other, "slack", "https://10.71.12.1:8443/sites/1")
+}
+
 func TestTelegram(t *testing.T) {
 	p, _, _, c, _ := open(t)
 	_, all := receiver(t, 400)

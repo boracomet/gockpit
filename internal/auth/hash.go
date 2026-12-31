@@ -30,6 +30,10 @@ type argonParams struct {
 
 var currentParams = argonParams{memory: 19 * 1024, time: 2, threads: 1}
 
+// Quick makes passwords cheap to check, and cheap to guess. It is for the samples in internal/stand/live alone, where hundreds
+// of tests sign in; a test holds that nobody else calls it.
+func Quick() { currentParams = argonParams{memory: 64, time: 1, threads: 1} }
+
 const (
 	saltLen = 16
 	keyLen  = 32

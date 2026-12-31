@@ -106,6 +106,24 @@ part "backup and restore"
 ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
 rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
 
+part "addresses of a reseller"
+systemd-run -q --unit labca /usr/local/bin/labca /root/ca.pem; mkdir -p /etc/systemd/system/gockpit.service.d
+printf '[Service]\nEnvironment=GOCKPIT_ACME_DIRECTORY=http://127.0.0.1:14000/directory\n' > /etc/systemd/system/gockpit.service.d/lab.conf; systemctl daemon-reload; systemctl restart gockpit; late panel-back ali@lab.test g accounts
+P=panel.bayi.test; there() { curl -s -m 25 --cacert /root/ca.pem --resolve "$P:8443:127.0.0.1" --resolve "$P:443:127.0.0.1" -H "Accept-Language: en" "$@"; }
+sign() { there -c /tmp/jar -o /tmp/answer -w '%{http_code} ' -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"email\":\"$1\",\"password\":\"Uzun-Parola-2026x\"}" https://$P:8443/login; cat /tmp/answer; }
+bad address-without-right g addresses add $P --as bayi@lab.test; bad address-of-a-site g addresses add php.lab.test --for bayi@lab.test
+ok address-allow Saved g addresses allow bayi@lab.test on; ok address-add $P g addresses add $P --as bayi@lab.test; late address-record "no DNS record yet" g addresses show $P
+echo "$(hostname -I | cut -d' ' -f1) $P" >> /etc/hosts; sleep 6 # programs remember this file for five seconds
+ok address-check "" g addresses check $P; late address-ready '"ready": true' g addresses show $P --json
+ok address-page Bayi there https://$P:8443/login; ok address-no-other-name "" sh -c "! openssl s_client -connect 127.0.0.1:8443 -servername other.test </dev/null 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep $P"
+for w in apache openlitespeed nginx; do g web $w >/dev/null 2>&1; late "address-signpost on $w" https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login; done
+bad address-healthy sh -c "gockpit doctor --en | grep $P"; S=$(grep -l "\"$P\"" /etc/gockpit/state/sites/*.json); [ -n "$S" ] && rm "$S" /etc/gockpit/nginx/$(basename "$S" .json).conf; systemctl reload nginx
+ok address-lost "$P does not lead to the panel" g doctor; ok address-repair Done g doctor --only "$(g doctor --json | grep -o '"address:[0-9]*"' | tr -d '"')"; late address-back https://$P:8443/login there -o /dev/null -w '%{redirect_url}' https://$P/login
+for u in ali info; do g password $u@lab.test --password Uzun-Parola-2026x >/dev/null; done
+ok address-customer "200" sign ali@lab.test; ok address-stranger "401" sign info@lab.test; ok address-secrets 600 stat -c %a /var/lib/gockpit/addresses/$P.key
+ok duty Saved g second-step customers on --for bayi@lab.test; ok duty-sign 200 sign ali@lab.test; ok duty-holds second_step_needed there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites; ok duty-off Saved g second-step customers off --for bayi@lab.test; ok duty-gone php.lab.test there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites
+bad address-as-site g sites add $P --static --user info@lab.test; ok address-remove gone g addresses remove $P --yes; late address-gone "" sh -c "! grep -rqs $P /etc/nginx"; bad address-key test -e /var/lib/gockpit/addresses/$P.key; ok address-again-free Done. g sites add $P --static; ok address-site-gone "" g sites remove $P --yes --files
+
 part "updates"
 ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok updates-safety Done. g updates install --safety
 cp /usr/local/bin/gockpit /root/new; ok update "kept running" gockpit update /root/new --en; ok update-panel "Sign in" curl -sk https://127.0.0.1:8443/login; ok update-data ali@lab.test g accounts
