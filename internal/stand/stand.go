@@ -129,6 +129,7 @@ func (e *Engine) samples() {
 	}
 	e.Say("site.stats", engine.Stats{Days: days, Pages: []engine.Count{{Name: "/", N: 9120}, {Name: "/menu", N: 4210}, {Name: "/iletisim", N: 1100}}, From: []engine.Count{{Name: "google.com", N: 3100}, {Name: "instagram.com", N: 940}}, Codes: []engine.Count{{Name: "200", N: 28100}, {Name: "404", N: 312}}})
 	e.vaults()
+	e.imports()
 	e.Say("db.sizes", map[string]int64{"defne_wp": 38 << 20, "defne_stok": 4 << 20})
 	e.Say("db.query", []engine.Result{{Columns: []string{"ID", "post_title", "post_status"}, Rows: [][]*string{{ptr("1"), ptr("Merhaba dünya"), ptr("publish")}, {ptr("2"), ptr("Menü"), ptr("publish")}, {ptr("3"), ptr("Taslak"), nil}}, Affected: 3}})
 	var traffic []engine.Traffic

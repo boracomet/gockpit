@@ -15,12 +15,14 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/foreign"
 )
 
 func (e *Engine) services() {
 	e.cronOps()
 	e.vault()
 	e.moves()
+	e.imports()
 	e.firewall()
 	e.updates()
 	e.queue()
@@ -535,7 +537,7 @@ func applyMail(ctx context.Context, m core.MailState) error {
 		if err != nil {
 			return err
 		}
-		if !strings.HasPrefix(b.Hash, "$6$") || strings.ContainsAny(b.Hash, ":\n") {
+		if foreign.MailHash(b.Hash) != b.Hash || b.Hash == "" {
 			return core.Bad("password", core.T("This password cannot be used.", "Bu parola kullanılamaz."))
 		}
 		boxes.WriteString(a + " ok\n")

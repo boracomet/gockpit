@@ -15,11 +15,12 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB and PostgreSQL with a table view, SQL, import and export
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
-- Backups of whole accounts: sites and settings, databases, mail, DNS with its keys, scheduled tasks, FTP, certificates, limits; back as a whole or as one site, database, mailbox, zone, folder or file, also after the account was deleted
+- Backups of whole accounts: sites and settings, databases, mail, DNS with its keys, scheduled tasks, FTP, certificates, limits; back as a whole or as one site, database, mailbox, zone, folder or file, also after the account was deleted. The link to Cloudflare and the own backup places are not in it
 - Backups on this server, S3, SFTP and WebDAV, encrypted before they leave; own times and numbers per customer; only what changed travels; a failed copy is shown and tried again
 - Own backup places for resellers and customers, as many as their package allows: S3 and what speaks S3 (Backblaze B2 too), SFTP, WebDAV, Google Cloud, Azure, with own times and numbers. A place can be shared with those below; they see its name, never its address or keys. Nobody but the administrator can name an address inside the server or its network. Google Cloud and Azure were not tried against the real services yet
 - A backup of the panel itself, locked with a password, and `gockpit restore` on a new server
 - Moving an account to another server of the same panel, with files, databases and mail; the site is away only for the last short copy, the old server passes visitors and mail on until its copy is deleted
+- Import from cPanel, Plesk and CyberPanel archives: sites, databases, mailboxes with mail and most passwords, DNS, scheduled tasks, FTP; from CloudPanel and anything else the files over SFTP or FTP and an SQL dump. It shows first what was found and what cannot come along. Built after the public documentation; no archive of a real panel was tried yet
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
@@ -36,7 +37,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 
 | What | Who has it | Work |
 |---|---|---|
-| Import from cPanel and Plesk | C P Y | backup branch |
 | Shared webmail, mail program set-up, certificate per mail domain, spam lists, queue, tracking, limits, relay | C P Y | mail branch |
 | Mailing lists, calendars and contacts | C P | mail branch |
 | MySQL, MongoDB, phpMyAdmin/Adminer, several database users, private Redis | C P Y L | databases branch |

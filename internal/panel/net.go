@@ -561,19 +561,15 @@ func (p *Panel) AddZone(ctx context.Context, u *User, user int64, name string) (
 		return 0, err
 	}
 	z := Zone{Name: name, next: 1, Records: []core.Record{}}
-	ns := p.NameServers(ctx)
-	if len(ns) == 0 {
-		ns = []string{"ns1." + name, "ns2." + name}
-	}
-	for _, n := range ns {
-		z.add(core.Record{Name: "@", Type: "NS", Value: n})
+	for _, r := range ownNames(p.serversFor(ctx, name), name, i.IPs) {
+		z.add(r)
 	}
 	for _, ip := range i.IPs {
 		kind := "A"
 		if strings.Contains(ip, ":") {
 			kind = "AAAA"
 		}
-		for _, n := range append([]string{"@", "www", "mail"}, glue(ns, name)...) {
+		for _, n := range []string{"@", "www", "mail"} {
 			z.add(core.Record{Name: n, Type: kind, Value: ip})
 		}
 	}

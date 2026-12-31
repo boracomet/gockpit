@@ -119,7 +119,7 @@ func init() {
 	commands = slices.Insert(commands, at, cloudCommands()...)
 }
 
-func init() { commands = append(append(commands, backupCommands...), moveCommands...) }
+func init() { commands = slices.Concat(commands, backupCommands, moveCommands, importCommands) }
 
 func help() {
 	fmt.Printf("%s %s\n\n", brand.Name, brand.Version)

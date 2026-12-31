@@ -72,6 +72,7 @@ func (e *Engine) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/files.put", e.filePut)
 	mux.HandleFunc("GET /v1/vault.get", e.vaultGet)
 	mux.HandleFunc("PUT /v1/vault.put", e.vaultPut)
+	mux.HandleFunc("PUT /v1/import.put", e.importPut)
 	mux.HandleFunc("GET /v1/move.file", e.moveGet)
 	mux.HandleFunc("PUT /v1/move.file", e.movePut)
 	mux.HandleFunc("GET /v1/move.mail", e.mailGet)

@@ -42,6 +42,14 @@ func init() {
 		tool{name: "change_backup_place", about: "Changes a storage for backups. Only the fields you send change. With another address the password or key has to be sent again.", method: act, path: "/backups/places/{id}", danger: true, args: placeArgs(argNumber)},
 		tool{name: "test_backup_place", about: "Sends a small backup to a storage and back.", method: act, path: "/backups/places/{id}/test", args: []arg{argNumber}},
 		tool{name: "remove_backup_place", about: "Takes a storage out of the panel. What lies there stays there.", method: act, path: "/backups/places/{id}/remove", danger: true, args: []arg{argNumber}},
+		tool{name: "show_import", about: "What was found in the archive or on the server of another panel, what is missing for it, and how far the import is. It says too what cannot be taken over.", method: look, path: "/import", args: []arg{argFiles}, shape: importState},
+		tool{name: "fetch_import", about: "Copies a website from another server by sftp or ftp, or reads an archive of cPanel (cpmove-*.tar.gz, backup-*.tar.gz), Plesk or CyberPanel that lies on this server. Nothing is changed yet, show_import tells what was found. A person uploads an archive or an SQL file at /import.", method: act, path: "/import/fetch", args: []arg{
+			one("kind", "file is an archive on this server, for administrators only. The others copy one website", "sftp", "ftps", "ftp", "file").must(), need("path", "The folder of the website there, or the archive here"), text("domain", "The domain of the website. Not needed for an archive that says it itself"),
+			text("host", "The other server, with its port when it is not the usual one"), text("login", "The login there"), text("password", "The password there. It is not kept"), text("key", "A private SSH key instead of the password, as text. It is not kept"), argFor}},
+		tool{name: "start_import", about: "Takes over what show_import found, all of it or only what you name. A website, mailbox or domain of the same name in this account is replaced.", method: act, path: "/import/start", danger: true, args: []arg{argFor,
+			yes("all", "Everything that was found"), {name: "sites", kind: "numbers", about: "These websites, by their numbers in show_import"},
+			list("databases", "These databases by name. \"site\" stands for all of the websites named"), list("boxes", "These mailboxes by address"), list("zones", "The DNS records of these domains")}},
+		tool{name: "drop_import", about: "Throws away what was fetched. What was taken over already stays.", method: act, path: "/import/drop", danger: true, args: []arg{argFor}},
 		tool{name: "move_account", about: "Moves an account with everything it has to another server of this panel. Its websites keep running and are away only for the last round. The old copy stays and passes visitors on. show_account tells how far it is and what is left to do.", role: panel.Admin, method: act, path: "/customers/{account}/move", danger: true, args: []arg{argPerson, num("server", "The number of the new server from list_servers").must()}},
 		tool{name: "remove_old_copy", about: "Deletes what a moved account left on its old server. It is refused while names still lead there.", role: panel.Admin, method: act, path: "/customers/{account}/move/clear", danger: true, args: []arg{argPerson, yes("anyway", "Even if names still lead there")}},
 		tool{name: "backup_panel", about: "Makes a backup of the panel itself: its accounts, settings and keys, encrypted with the password from the page of the backup places.", role: panel.Admin, method: act, path: "/backups/panel"},
@@ -56,8 +64,16 @@ func shortPlaces(_ *req, raw []byte, _ map[string]any) (any, error) {
 	return only(raw, "places", "others", "most", "copies")
 }
 
+func importState(_ *req, raw []byte, _ map[string]any) (any, error) {
+	m, err := only(raw, "import")
+	if err == nil && string(m["import"]) == "null" {
+		return "Nothing was fetched or uploaded.", nil
+	}
+	return m["import"], err
+}
+
 // only keeps some parts of a page.
-func only(raw []byte, names ...string) (any, error) {
+func only(raw []byte, names ...string) (map[string]json.RawMessage, error) {
 	var all map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &all); err != nil {
 		return nil, err

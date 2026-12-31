@@ -35,6 +35,7 @@ func (s *Server) routes() {
 	s.data()
 	s.staff()
 	s.moves()
+	s.imports()
 	s.server()
 	s.backups()
 	s.ai()

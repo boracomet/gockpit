@@ -47,8 +47,8 @@ type Done struct {
 var ErrAway = &core.Error{Status: 503, Code: "away", Msg: core.Tf("The panel does not answer. Is it running? systemctl status %s", "Panel yanıt vermiyor. Çalışıyor mu? systemctl status %s", brand.Bin)}
 
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
-	if in != nil {
+	body, stream := in.(io.Reader) // a file goes as it is
+	if in != nil && !stream {
 		raw, err := json.Marshal(in)
 		if err != nil {
 			return err
@@ -104,6 +104,11 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 // Fetch writes a download to w.
 func (c *Client) Fetch(ctx context.Context, path string, w io.Writer) error {
 	return c.Do(ctx, http.MethodGet, path, nil, w)
+}
+
+// Send uploads a file.
+func (c *Client) Send(ctx context.Context, path string, r io.Reader) (d Done, err error) {
+	return d, c.Do(ctx, http.MethodPut, path, r, &d)
 }
 
 func (c *Client) Get(ctx context.Context, path string, out any) error {

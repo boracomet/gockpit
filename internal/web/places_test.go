@@ -335,3 +335,34 @@ func TestMCPBackups(t *testing.T) {
 	other["all"] = true
 	h.not("restore_backup", other, "not")
 }
+
+// An AI program brings an account over from elsewhere, and only into accounts of the person it works for.
+func TestMCPImport(t *testing.T) {
+	h := hire(t, "defne@kahve.example", "change")
+	from := map[string]any{"kind": "sftp", "host": "eski.example", "login": "kahve", "password": "gizli-eski-parola", "path": "/home/kahve/public_html", "domain": "eski-kahve.example"}
+	if text := h.must("fetch_import", from); !strings.Contains(text, `"state":"done"`) || strings.Contains(text, "gizli-eski-parola") {
+		t.Fatalf("nothing came: %s", text)
+	}
+	var got panel.Import
+	text := h.must("show_import", nil)
+	if err := json.Unmarshal([]byte(text), &got); err != nil || got.State != "found" || got.Found == nil || len(got.Found.Parcel.Databases) == 0 {
+		t.Fatalf("%v %.600s", err, text)
+	}
+	if strings.Contains(text, "gizli-eski-parola") {
+		t.Error("the answer holds the password of the old server")
+	}
+	h.not("start_import", nil, "")
+	h.not("fetch_import", map[string]any{"kind": "file", "path": "/etc/shadow"}, "")
+	h.not("start_import", map[string]any{"account": "bora@panel.example", "all": true}, "")
+	h.must("drop_import", nil)
+	if text := h.must("show_import", nil); strings.Contains(text, "eski-kahve") {
+		t.Errorf("it is still there: %.300s", text)
+	}
+	look := hire(t, "defne@kahve.example", "look")
+	if _, r := look.ask("tools/call", map[string]any{"name": "fetch_import", "arguments": from}, nil); r.Error == nil {
+		t.Error("a program that may only look can fetch something")
+	}
+	if _, r := h.ask("tools/call", map[string]any{"name": "move_account", "arguments": map[string]any{"account": "defne@kahve.example", "server": 2}}, nil); r.Error == nil {
+		t.Error("a customer can move an account")
+	}
+}

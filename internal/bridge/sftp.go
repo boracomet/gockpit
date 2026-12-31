@@ -75,6 +75,11 @@ func HostKey(ctx context.Context, address string, guard bool) (key, print string
 }
 
 func dial(address, user, password, key, hostKey string) (*ssh.Client, error) {
+	return Login(context.Background(), connect, address, user, password, key, hostKey)
+}
+
+// Login signs in to an SSH server that has to show the key we know. to makes the connection.
+func Login(ctx context.Context, to func(context.Context, string) (net.Conn, error), address, user, password, key, hostKey string) (*ssh.Client, error) {
 	want, _, _, _, err := ssh.ParseAuthorizedKey([]byte(hostKey))
 	if err != nil {
 		return nil, fmt.Errorf("no host key: %w", err)
@@ -105,9 +110,9 @@ func dial(address, user, password, key, hostKey string) (*ssh.Client, error) {
 			return answers, nil
 		}))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	line, err := connect(ctx, address)
+	line, err := to(ctx, address)
 	if err != nil {
 		return nil, err
 	}

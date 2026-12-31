@@ -365,7 +365,7 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 		}
 	}
 	// The password for SFTP is set to one nobody knows. The old one comes back with the keys below.
-	if k.All || !b.t.ready {
+	if k.All && !b.fresh || !b.t.ready {
 		if err := p.applyAccount(ctx, b.t.ID, core.Password()); err != nil {
 			return err
 		}
@@ -459,11 +459,11 @@ func (p *Panel) backSite(ctx context.Context, b *back, s *core.ParcelSite, write
 		return 0, core.Conflict(core.Tf("%s is not there any more. Bring back its settings as well.", "%s artık yok. Ayarlarını da geri getirin.", s.Domain))
 	}
 	spec := s.Site
-	spec.ID, spec.Account = max(old.ID, 1), b.t.Account
+	spec.ID, spec.Account, spec.Behind = max(old.ID, 1), b.t.Account, old.Behind
 	spec.Suspended, spec.Over = b.t.Suspended || b.t.Over, b.t.Over && !b.t.Suspended
 	if there {
 		spec.Dir = old.Dir
-	} else if b.u.Role == Customer {
+	} else if b.u.Role == Customer || b.fresh {
 		if err := p.room(ctx, &b.t, "domains"); err != nil {
 			return 0, err
 		}
@@ -546,7 +546,11 @@ func (p *Panel) applySaved(ctx context.Context, b *back, id int64) error {
 	if err != nil {
 		return err
 	}
-	return b.c.Call(ctx, "site.apply", s.Site, nil, b.log)
+	if err := b.c.Call(ctx, "site.apply", s.Site, nil, b.log); err != nil {
+		return err
+	}
+	p.cloudNames(ctx, &s, nil, b.log)
+	return nil
 }
 
 // backFiles brings back the files of sites, or single files.
@@ -600,7 +604,7 @@ func (p *Panel) backDB(ctx context.Context, b *back, d core.ParcelDB) error {
 	if there && owner != b.t.ID {
 		return core.ErrDenied
 	}
-	if !there && b.u.Role == Customer {
+	if !there && (b.u.Role == Customer || b.fresh) {
 		if err := p.room(ctx, &b.t, "databases"); err != nil {
 			return err
 		}
@@ -666,6 +670,11 @@ func (p *Panel) backZones(ctx context.Context, b *back, zones []core.Zone, now [
 			}
 			next := int64(1)
 			recs := []core.Record{}
+			if b.fresh {
+				ns := p.serversFor(ctx, z.Name)
+				names := glue(ns, z.Name)
+				z.Records = slices.Concat(ownNames(ns, z.Name, now), slices.DeleteFunc(slices.Clone(z.Records), func(r core.Record) bool { return r.Type != "TXT" && slices.Contains(names, r.Name) }))
+			}
 			for _, r := range z.Records {
 				r.Value = change(r.Value)
 				if r.ID < next || b.fresh {
@@ -734,6 +743,19 @@ func newAddresses(old, now []string) func(string) string {
 
 func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) error {
 	var boxes []string
+	if b.fresh {
+		// A mailbox whose password nobody knows gets one nobody can guess, until its owner sets a new one.
+		for n := range mail {
+			mail[n].Boxes = slices.Clone(mail[n].Boxes)
+			for i := range mail[n].Boxes {
+				if x := &mail[n].Boxes[i]; x.Hash == "" {
+					if err := b.c.Call(ctx, "sys.hash", map[string]string{"password": core.Password()}, &x.Hash, nil); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
 	err := func() error {
 		defer p.lock(-b.t.Server)()
 		for _, m := range mail {
