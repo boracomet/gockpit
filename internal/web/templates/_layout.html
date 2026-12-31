@@ -12,11 +12,12 @@
 <script src="/static/theme.js?{{.Stamp}}"></script>
 <script src="/static/app.js?{{.Stamp}}" defer></script>
 </head>
-{{if not .U}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>
+{{if eq .Page "mailbox"}}<body><main id="main" class="alone">{{template "main" .}}</main>
+{{else if not .U}}<body><main class="gate" id="main"><div>{{template "main" .}}</div></main>
 {{else if eq .Skin "cpanel"}}{{template "cpanel" .}}
 {{else if eq .Skin "plesk"}}{{template "plesk" .}}
 {{else}}{{template "own" .}}{{end}}
-{{if .U}}{{template "windows" .}}{{end}}
+{{if or .U (eq .Page "mailbox")}}{{template "windows" .}}{{end}}
 </body>
 </html>
 {{end}}

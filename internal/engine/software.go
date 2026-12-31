@@ -461,12 +461,19 @@ func fetchChecked(ctx context.Context, url, sums, name, to string, mode os.FileM
 	if err != nil {
 		return err
 	}
-	sum := sha256.Sum256(raw)
-	if want == "" || hex.EncodeToString(sum[:]) != want {
-		return &core.Error{Status: 502, Code: "checksum", Msg: core.Tf("%s is not the file its maker published. Nothing was installed.", "%s, yayıncısının yayımladığı dosya değil. Hiçbir şey kurulmadı.", url)}
+	if err := sameSum(url, raw, want); err != nil {
+		return err
 	}
 	_, err = write(to, string(raw), mode)
 	return err
+}
+
+func sameSum(url string, raw []byte, want string) error {
+	sum := sha256.Sum256(raw)
+	if want == "" || hex.EncodeToString(sum[:]) != strings.ToLower(want) {
+		return &core.Error{Status: 502, Code: "checksum", Msg: core.Tf("%s is not the file its maker published. Nothing was installed.", "%s, yayıncısının yayımladığı dosya değil. Hiçbir şey kurulmadı.", url)}
+	}
+	return nil
 }
 
 // Node.js

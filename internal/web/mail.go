@@ -11,6 +11,7 @@ import (
 )
 
 func (s *Server) mail() {
+	s.mailbox()
 	s.get(anyone, "/mail", "mail", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		all, err := r.P.MailDomains(ctx, r.U)
@@ -34,7 +35,7 @@ func (s *Server) mail() {
 	})
 	s.get(anyone, "/mail/:id", "mail-domain", func(r *req) (any, error) {
 		d, err := r.P.MailDomain(r.Request.Context(), r.U, r.id())
-		return gin.H{"domain": d, "tab": ""}, err
+		return gin.H{"domain": d, "tab": "", "webmail": r.P.HasWebmail(r.Request.Context(), d.Server)}, err
 	})
 	s.get(anyone, "/mail/:id/setup", "mail-setup", func(r *req) (any, error) {
 		ctx := r.Request.Context()
@@ -74,7 +75,7 @@ func (s *Server) mail() {
 		return said("Saved.", "Kaydedildi."), r.P.SaveMailbox(r.Request.Context(), r.U, r.id(), in)
 	})
 	s.do(anyone, "/mail/:id/boxes/:box/remove", func(r *req) (*Done, error) {
-		return said("The mailbox is gone.", "Posta kutusu silindi."), r.P.RemoveMailbox(r.Request.Context(), r.U, r.id(), r.num("box"))
+		return said("The mailbox is gone.", "Posta kutusu silindi.").to("/mail/" + r.Param("id")), r.P.RemoveMailbox(r.Request.Context(), r.U, r.id(), r.num("box"))
 	})
 	s.do(anyone, "/mail/:id/aliases", func(r *req) (*Done, error) {
 		var in struct {

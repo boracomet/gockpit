@@ -178,6 +178,7 @@ func (p *Panel) Tend(ctx context.Context) {
 			`DELETE FROM audit WHERE at < ?`:                             {now - 400*86400},
 			`DELETE FROM letters WHERE created < ?`:                      {now - 60*86400},
 			`DELETE FROM resets WHERE until < ?`:                         {now},
+			`DELETE FROM mail_sessions WHERE seen < ?`:                   {now - int64(boxLife.Seconds())},
 		} {
 			if _, err := p.DB.ExecContext(ctx, q, args...); err != nil && ctx.Err() == nil {
 				slog.Error("old entries not removed", "err", err)

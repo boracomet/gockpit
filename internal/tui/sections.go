@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -241,12 +242,22 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 			if x.Quota > 0 {
 				limit = size(int64(x.Quota) << 20)
 			}
-			name, _, _ := strings.Cut(x.Address, "@")
+			at := b + "/boxes/" + itoa(x.ID)
 			rows = append(rows, row{cells: []string{"  " + x.Address, size(x.Used) + " / " + limit, ""}, acts: []action{
 				{title: core.T("New password", "Yeni parola"), fields: []field{{key: "password", label: core.T("Password", "Parola"), value: core.Password()}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-					return c.Post(ctx, b+"/boxes", panel.SaveBox{ID: x.ID, Name: name, Password: v["password"], Quota: x.Quota, Off: x.Off, Subject: x.Subject, Reply: x.Reply})
+					return c.Post(ctx, at+"/password", map[string]string{"password": v["password"]})
 				}},
-				{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all its mail.", "%s bütün postalarıyla silinir.", x.Address), do: post(c, b+"/boxes/"+itoa(x.ID)+"/remove", nil)},
+				{title: core.T("Link that opens it in the browser", "Tarayıcıda açan bağlantı"), do: func(ctx context.Context, _ map[string]string) (d api.Done, err error) {
+					var v struct {
+						URL string `json:"url"`
+					}
+					err = c.Get(ctx, at+"/open", &v)
+					return d.With(core.T("Works once, within a minute", "Bir kez, bir dakika içinde çalışır").In(l), v.URL), err
+				}},
+				{title: core.T("Answer when away", "Yokken otomatik yanıt"), fields: []field{{key: "text", label: core.T("Text", "Metin"), value: cmp.Or(x.Reply, x.Kept), hint: core.T("Empty turns it off", "Boşsa kapanır")}, {key: "subject", label: core.T("Subject", "Konu"), value: x.Subject}, {key: "until", label: core.T("Last day, like 2027-01-05", "Son gün, 2027-01-05 gibi"), value: x.Until}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+					return c.Post(ctx, at+"/away", panel.Away{On: v["text"] != "", Text: v["text"], Subject: v["subject"], From: x.From, Until: v["until"]})
+				}},
+				{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all its mail.", "%s bütün postalarıyla silinir.", x.Address), do: post(c, at+"/remove", nil)},
 			}})
 		}
 		for _, x := range d.Alias {

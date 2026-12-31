@@ -1,0 +1,9 @@
+{{define "title"}}{{t "Your mailbox" "Posta kutunuz"}}{{end}}
+{{define "main"}}<div>{{logo}}<h1>{{t "Your mailbox" "Posta kutunuz"}}</h1></div>
+<form method="post" action="/mailbox/login" class="fields" data-plain>
+	{{with .D.error}}<p class="err" role="alert">{{if eq .Code "login"}}{{t "Please sign in." "Lütfen giriş yapın."}}{{else}}{{tx .Msg}}{{end}}</p>{{end}}
+	<p class="dim">{{t "Change your password, set an answer for when you are away, and more." "Parolanızı değiştirin, siz yokken gidecek yanıtı yazın ve daha fazlası."}}</p>
+	{{template "field" (dict "name" "address" "label" (t "E-mail address" "E-posta adresi") "type" "email" "value" .D.in.Address "auto" "username" "need" true "focus" (not .D.in.Address))}}
+	{{template "field" (dict "name" "password" "label" (t "Password" "Parola") "type" "password" "auto" "current-password" "need" true "focus" (ne .D.in.Address ""))}}
+	<button class="main">{{t "Sign in" "Giriş yap"}}</button>
+</form>{{end}}

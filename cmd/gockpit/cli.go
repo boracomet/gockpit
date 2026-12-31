@@ -66,6 +66,8 @@ func init() {
 		{"mail", core.T("domains with mail and their mailboxes", "e-postalı alan adları ve kutuları"), mailList},
 		{"mail add DOMAIN", core.T("turn mail on for a domain", "alan adında e-postayı aç"), mailAdd},
 		{"mail box ADDRESS [--password P] [--quota MB]", core.T("make or change a mailbox", "posta kutusu oluştur ya da değiştir"), mailBox},
+		{"mail open ADDRESS", core.T("a link that opens this mailbox in the browser, once and within a minute", "bu posta kutusunu tarayıcıda açan bağlantı; bir kez ve bir dakika içinde çalışır"), mailOpen},
+		{"mail away ADDRESS [--text TEXT] [--subject S] [--from 2026-12-31] [--until 2027-01-05] [--off]", core.T("the automatic answer while somebody is away", "biri yokken gidecek otomatik yanıt"), mailAway},
 		{"mail forward FROM TO", core.T("send mail on to another address", "postayı başka adrese yönlendir"), mailForward},
 		{"mail remove ADDRESS --yes", core.T("delete a mailbox with its mail, or a forward", "posta kutusunu postalarıyla ya da bir yönlendirmeyi sil"), mailRemove},
 		{"mail queue [send|empty] [--server NAME]", core.T("mail that could not be delivered yet; send tries again, empty deletes it", "henüz teslim edilemeyen postalar; send yeniden dener, empty siler"), mailQueue},

@@ -324,13 +324,19 @@ func (s *Server) fail(c *gin.Context, err error) {
 	}
 }
 
+// language is the one of a visitor without an account.
+func language(c *gin.Context) string {
+	if strings.HasPrefix(c.GetHeader("Accept-Language"), "tr") {
+		return "tr"
+	}
+	return "en"
+}
+
 // show writes a page. It is made completely first, so that a mistake never leaves half a page behind.
 func (s *Server) show(c *gin.Context, status int, page string, u *panel.User, d any) error {
-	locale := "en"
+	locale := language(c)
 	if u != nil {
 		locale = u.Locale
-	} else if strings.HasPrefix(c.GetHeader("Accept-Language"), "tr") {
-		locale = "tr"
 	}
 	t, err := s.pages.get(locale, page)
 	if err != nil {

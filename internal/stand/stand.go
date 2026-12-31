@@ -132,6 +132,13 @@ func (e *Engine) samples() {
 	e.Say("mail.queue", json.RawMessage(`{"all":2,"list":[{"id":"4cXyZ12abcz1Fq","queue":"deferred","at":`+strconv.FormatInt(time.Now().Unix()-5400, 10)+`,"size":41200,"from":"info@kahve.example","to":[{"address":"satis@tedarik.example","why":"connect to tedarik.example[192.0.2.14]:25: Connection timed out"}]},{"id":"4cXyZ22abcz1Fr","queue":"active","at":`+strconv.FormatInt(time.Now().Unix()-20, 10)+`,"size":2100,"from":"info@kahve.example","to":[{"address":"ayse@posta.example","why":""}]}]}`))
 	e.Say("mail.usage", map[string]int64{"info@kahve.example": 212 << 20})
 	e.Say("mail.places", map[string]core.MailPlace{"kahve.example": {Host: "mail.kahve.example", Web: "https://webmail.kahve.example", Open: core.MailNames("kahve.example"), Names: core.MailNames("kahve.example"), Until: time.Now().Unix() + 71*86400}})
+	e.Say("mail.ticket", core.MailTicket{Code: "ornekOrnekOrnekOrnekOrnekOrnekOrnekOrnek", Hosts: []string{"panel.lab", "172.17.0.2"}})
+	e.Say("mail.back", "info@kahve.example")
+	e.On("mail.check", func(in json.RawMessage) (any, error) {
+		var v struct{ Password string }
+		err := json.Unmarshal(in, &v)
+		return v.Password == Password, err
+	})
 	e.Say("mail.dkim", map[string]string{"kahve.example": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsamplesamplesample"})
 	e.Say("dns.ds", []string{"kahve.example. 3600 IN DS 31337 13 2 A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"})
 	e.Say("cron.last", []engine.JobRun{{ID: 1, At: now - 240, OK: true}})

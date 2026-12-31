@@ -1,5 +1,10 @@
 package core
 
+import (
+	"strings"
+	"time"
+)
+
 // MailState is everything the mail server of one machine has to know. The panel owns it, the engine makes it true.
 type MailState struct {
 	Hostname string       `json:"hostname"`
@@ -16,12 +21,36 @@ type MailDomain struct {
 }
 
 type Mailbox struct {
-	Address string `json:"address"`
-	Hash    string `json:"hash"` // $6$…, made by sys.hash
-	Quota   int    `json:"quota"`
-	Off     bool   `json:"off,omitempty"`
-	Reply   string `json:"reply,omitempty"` // an automatic answer
-	Subject string `json:"subject,omitempty"`
+	Address string    `json:"address"`
+	Hash    string    `json:"hash"` // $6$…, made by sys.hash
+	Quota   int       `json:"quota"`
+	Off     bool      `json:"off,omitempty"`
+	Reply   string    `json:"reply,omitempty"` // an automatic answer
+	Subject string    `json:"subject,omitempty"`
+	Rules   MailRules `json:"rules,omitzero"`
+}
+
+// MailRules is what the owner of a mailbox decides about the mail that comes in.
+type MailRules struct {
+	From  string `json:"from,omitempty"` // the first and the last day of the automatic answer, 2026-12-31
+	Until string `json:"until,omitempty"`
+}
+
+// Check looks at everything a person may have typed.
+func (r *MailRules) Check() error {
+	for _, d := range []struct {
+		field string
+		v     *string
+	}{{"from", &r.From}, {"until", &r.Until}} {
+		*d.v = strings.TrimSpace(*d.v)
+		if _, err := time.Parse(time.DateOnly, *d.v); *d.v != "" && err != nil {
+			return Bad(d.field, T("Write the day like 2026-12-31.", "Günü 2026-12-31 gibi yazın."))
+		}
+	}
+	if r.From != "" && r.Until != "" && r.Until < r.From {
+		return Bad("until", T("The last day is before the first one.", "Son gün ilk günden önce."))
+	}
+	return nil
 }
 
 type MailAlias struct {
@@ -39,6 +68,12 @@ func MailNames(domain string) (out []string) {
 		out = append(out, w+"."+domain)
 	}
 	return out
+}
+
+// MailTicket lets somebody into mail in the browser once. Hosts are names of the server itself where that works too.
+type MailTicket struct {
+	Code  string   `json:"code"`
+	Hosts []string `json:"hosts"`
 }
 
 // MailPlace tells mail programs and people where the mail of a domain is.

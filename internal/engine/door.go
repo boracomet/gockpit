@@ -394,8 +394,10 @@ func doorFacts(m core.MailState) error {
 	return ownedBy(doorEtc+"/mail.json", 0, doorGroup())
 }
 
-func doorGroup() int {
-	if g, err := user.LookupGroup(doorUser); err == nil {
+func doorGroup() int { return groupOf(doorUser) }
+
+func groupOf(name string) int {
+	if g, err := user.LookupGroup(name); err == nil {
 		n, _ := strconv.Atoi(g.Gid)
 		return n
 	}
@@ -452,6 +454,8 @@ http {
 	set_real_ip_from 127.0.0.1;
 	real_ip_header X-Forwarded-For;
 	map $http_x_forwarded_proto $door_https { https on; default ''; }
+	# Under the name of the server itself mail opens only for those who come with a ticket or are signed in.
+	map "$host|$arg__ticket$arg__task$cookie_webmail" $door_open { "~^(webmail|mail)\\." 1; "~\\|." 1; default 0; }
 	server {
 		listen 127.0.0.1:{{.Port}};
 		server_name _;
@@ -465,6 +469,28 @@ http {
 		}
 		location = /setup.css { expires 1h; }
 		location = /nothing.html { internal; root {{.Pages}}; }
+		location = /webmail { return 302 /?_task=login; }
+		location ~ ^/(index\.php)?$ {
+			if ($host ~ ^auto(config|discover)\.) { return 302 /setup; }
+			if ($door_open = 0) { return 404; }
+			if ($http_x_forwarded_proto = http) { return 301 https://$host$request_uri; }
+			include /etc/nginx/fastcgi_params;
+			fastcgi_param HTTPS $door_https if_not_empty;
+			fastcgi_param HTTP_HOST $host;
+			fastcgi_param SCRIPT_NAME /index.php;
+			fastcgi_param SCRIPT_FILENAME {{.Cube}}/public_html/index.php;
+			fastcgi_param HTTP_PROXY "";
+			fastcgi_read_timeout 180s;
+			fastcgi_buffer_size 32k;
+			fastcgi_buffers 16 16k;
+			fastcgi_pass unix:{{.PHP}}/php.sock;
+		}
+		location ~ "^/static\.php/((?:plugins|program|skins)/.+\.(?:css|js|gif|jpe?g|png|svg|ico|webp|woff2?|ttf|mp3|wav))$" {
+			alias {{.Cube}}/$1;
+			expires 7d;
+			add_header X-Content-Type-Options nosniff;
+		}
+		location = /favicon.ico { alias {{.Cube}}/skins/elastic/images/favicon.ico; expires 7d; }
 		location / {
 			if ($host ~ ^auto(config|discover)\.) { return 302 /setup; }
 			return 404;
@@ -558,8 +584,12 @@ func (e *Engine) openDoor(ctx context.Context, log func(string)) error {
 		}
 	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.startDoor(ctx)
+	err := e.startDoor(ctx)
+	e.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return e.freshCube(ctx, log)
 }
 
 // startDoor writes the settings of the door and starts it, again when something changed.
@@ -569,7 +599,7 @@ func (e *Engine) startDoor(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := run(ctx, "install", "-d", "-o", doorUser, "-g", doorUser, "-m", "0700", doorHome, doorHome+"/temp", doorHome+"/sessions"); err != nil {
+	if err := run(ctx, "install", "-d", "-o", doorUser, "-g", doorUser, "-m", "0700", doorHome, doorHome+"/temp", doorHome+"/sessions", doorHome+"/used", doorHome+"/back"); err != nil {
 		return err
 	}
 	changed, err := doorBase()
@@ -601,12 +631,15 @@ func doorBase() (changed bool, err error) {
 			changed = changed || c
 		}
 	}
-	d := map[string]any{"Name": brand.Name, "User": doorUser, "Home": doorHome, "Etc": doorEtc, "Dir": doorDir, "Run": doorRun, "Door": filepath.Base(doorRun), "PHP": phpRun, "Port": doorPort, "Pages": brand.Etc + "/pages", "Version": version, "Sandbox": doorSandbox}
+	d := map[string]any{"Name": brand.Name, "User": doorUser, "Home": doorHome, "Etc": doorEtc, "Dir": doorDir, "Run": doorRun, "Door": filepath.Base(doorRun), "PHP": phpRun, "Port": doorPort, "Pages": brand.Etc + "/pages", "Cube": cubeNow, "Version": version, "Sandbox": doorSandbox}
 	files, e := doorFiles.ReadDir("door")
 	if e != nil {
 		return false, e
 	}
 	for _, f := range files {
+		if f.IsDir() {
+			continue
+		}
 		if raw, e := doorFiles.ReadFile("door/" + f.Name()); e == nil {
 			put(doorDir+"/"+f.Name(), strings.ReplaceAll(string(raw), "{{etc}}", doorEtc), 0o644)
 		}
@@ -632,5 +665,10 @@ func doorBase() (changed bool, err error) {
 		"session.save_path = " + doorHome + "/sessions\nsession.gc_probability = 1\nsession.gc_divisor = 200\nsession.gc_maxlifetime = 7200\nopen_basedir = " + strings.Join([]string{doorDir, doorEtc, doorHome, "/tmp", "/etc/mime.types", brand.Opt + "/webmail"}, ":") + "\n" +
 		"disable_functions = exec,passthru,shell_exec,system,proc_open,popen,pcntl_exec,dl\n"
 	put(doorEtc+"/php.d/door.ini", ini, 0o644)
-	return changed, err
+	if err != nil {
+		return changed, err
+	}
+	dir, _ := filepath.EvalSymlinks(cubeNow)
+	more, err := cubeFiles(dir)
+	return changed || more, err
 }

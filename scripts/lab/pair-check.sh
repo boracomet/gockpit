@@ -25,3 +25,16 @@ part "sending and receiving"
 ok send "" send "$A" ada@bir.test can@iki.test selam; late arrived "Subject: selam" in_box "$B" can@iki.test
 ok signed "DKIM-Signature" in_box "$B" can@iki.test
 ok answer "" send "$B" can@iki.test ada@bir.test yanit; late answered "Subject: yanit" in_box "$A" ada@bir.test
+
+part "mail in the browser"
+for x in "$A" "$B"; do docker cp -q scripts/lab/webmail.sh "$x:/root/webmail.sh"; done
+link=$(a gockpit mail open ada@bir.test --en | grep -o 'https://.*')
+ok webmail "signed in as ada@bir.test" a bash /root/webmail.sh "$link" can@iki.test tarayicidan
+bad ticket-twice a bash /root/webmail.sh "$link"; bad ticket-invented a bash /root/webmail.sh "${link%????}abcd"
+late from-webmail "Subject: tarayicidan" in_box "$B" can@iki.test
+link=$(b gockpit mail open can@iki.test --en | grep -o 'https://.*'); ok webmail-to-panel "page of can@iki.test" b bash /root/webmail.sh "$link"
+day() { a sh -c "doveadm auth test -x rip=$1 ada@bir.test \"\$(tr -d ' \n\t' < /etc/gockpit/state/mail/tickets.json | sed 's/.*ada@bir.test\":{\"password\":\"//; s/\".*//')\""; }
+ok ticket-from-here "auth succeeded" day 127.0.0.1; bad ticket-from-outside day 192.0.2.7
+ok away "" b gockpit mail away can@iki.test --text "Tatildeyim, donunce yazarim" --subject "Yokum" --until 2099-01-01 --en
+ok ask "" send "$A" ada@bir.test can@iki.test orada-misin; late away-answers "Subject: Yokum" in_box "$A" ada@bir.test
+ok away-off "" b gockpit mail away can@iki.test --off --en

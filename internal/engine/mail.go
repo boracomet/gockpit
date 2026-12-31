@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"os"
 	"os/user"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -37,6 +36,7 @@ func mailState() (core.MailState, error) { return load[core.MailState]("mail", "
 func (e *Engine) mail() {
 	e.queue()
 	e.doorOps()
+	e.webmailOps()
 	add(e, "mail.apply", func(ctx context.Context, in core.MailState, _ func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -189,7 +189,7 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 			return false, err
 		}
 	}
-	for _, f := range []string{postfixDir + "/names", mailCerts} {
+	for _, f := range []string{postfixDir + "/names", mailCerts, ticketFile} {
 		if !exists(f) {
 			if _, err := write(f, "", 0o644); err != nil {
 				return false, err
@@ -249,7 +249,6 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 		}
 		return a, err
 	}
-	replies := map[string]core.Mailbox{}
 	for _, b := range m.Boxes {
 		a, err := belongs(b.Address)
 		if err != nil {
@@ -266,7 +265,6 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 			local, domain, _ := strings.Cut(a, "@")
 			fmt.Fprintf(&users, "%s:%s:vmail:vmail::%s/%s/%s::userdb_quota_rule=*:storage=%dM userdb_quota_storage_size=%dM\n", a, b.Hash, vmail, domain, local, max(b.Quota, 1), max(b.Quota, 1))
 		}
-		replies[a] = b
 	}
 	for _, al := range m.Aliases {
 		from := al.From
@@ -307,16 +305,8 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 			return err
 		}
 	}
-	for a, b := range replies {
-		also := []string{a}
-		for _, al := range m.Aliases {
-			if slices.Contains(al.To, a) && !strings.HasPrefix(al.From, "@") {
-				also = append(also, al.From)
-			}
-		}
-		if err := autoReply(ctx, a, also, b); err != nil {
-			return err
-		}
+	if err := sieves(ctx, m); err != nil {
+		return err
 	}
 	if err := run(ctx, "postconf", "-e", "myhostname = "+host); err != nil {
 		return err
@@ -334,7 +324,11 @@ func (e *Engine) applyMail(ctx context.Context, m core.MailState) error {
 		return err
 	}
 	// Whoever is signed in stays so until they leave. A mailbox that is gone, off or has a new password must not wait for that.
-	for _, a := range signedOut(string(before), users.String()) {
+	gone := signedOut(string(before), users.String())
+	if err := dropTickets(m, gone); err != nil {
+		return err
+	}
+	for _, a := range gone {
 		_ = run(ctx, "doveadm", "kick", a) // nobody signed in is an error for it
 	}
 	return nil
@@ -399,6 +393,7 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 		if err := root.RemoveAll(domain + "/" + local); err != nil {
 			return err
 		}
+		forgetCube(ctx, a)
 	}
 	for _, d := range domains {
 		d, err := core.Domain("domain", d)
@@ -413,33 +408,6 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 		}
 	}
 	return nil
-}
-
-// autoReply writes the answer of somebody who is away. Mail that is itself automatic gets none.
-func autoReply(ctx context.Context, address string, also []string, b core.Mailbox) error {
-	local, domain, _ := strings.Cut(address, "@")
-	path := filepath.Join(vmail, domain, local, "autoreply.sieve")
-	if b.Reply == "" {
-		return drop(path, strings.TrimSuffix(path, ".sieve")+".svbin")
-	}
-	text := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
-	subject, err := core.Line("subject", b.Subject, 200)
-	if err != nil {
-		return err
-	}
-	if subject == "" {
-		subject = "Re"
-	}
-	if len(b.Reply) > 8000 || strings.Contains(b.Reply, "\x00") {
-		return core.Bad("reply", core.T("This text is too long.", "Bu metin çok uzun."))
-	}
-	if err := run(ctx, "install", "-d", "-o", "vmail", "-g", "vmail", "-m", "0750", vmail+"/"+domain, vmail+"/"+domain+"/"+local); err != nil {
-		return err
-	}
-	if _, err := write(path, "require [\"vacation\"];\nvacation :days 1 :addresses [\""+strings.Join(also, "\", \"")+"\"] :subject \""+text.Replace(subject)+"\" \""+text.Replace(b.Reply)+"\";\n", 0o644); err != nil {
-		return err
-	}
-	return run(ctx, "chown", "vmail:vmail", path)
 }
 
 // dkim returns the text of the DNS record that belongs to the signing key of a domain, and makes the key first.
@@ -518,6 +486,10 @@ passdb {
   driver = passwd-file
   args = scheme=SHA512-CRYPT username_format=%u /etc/dovecot/panel-users
 }
+passdb {
+  driver = passwd-file
+  args = username_format=%u /etc/dovecot/panel-tickets
+}
 userdb {
   driver = passwd-file
   args = username_format=%u /etc/dovecot/panel-users
@@ -526,7 +498,7 @@ plugin {
   quota = maildir:User quota
   sieve = file:~/sieve;active=~/.dovecot.sieve
   sieve_before = /etc/dovecot/sieve/spam.sieve
-  sieve_before2 = file:~/autoreply.sieve
+  sieve_before2 = file:/etc/dovecot/panel/%d/%n.sieve
 }
 protocol lmtp {
   mail_plugins = quota sieve
@@ -557,6 +529,10 @@ passdb passwd-file {
   passwd_file_path = /etc/dovecot/panel-users
   default_password_scheme = SHA512-CRYPT
 }
+passdb tickets {
+  driver = passwd-file
+  passwd_file_path = /etc/dovecot/panel-tickets
+}
 userdb passwd-file {
   passwd_file_path = /etc/dovecot/panel-users
 }
@@ -573,10 +549,10 @@ sieve_script spam {
   driver = file
   path = /etc/dovecot/sieve/spam.sieve
 }
-sieve_script autoreply {
+sieve_script rules {
   type = before
   driver = file
-  path = ~/autoreply.sieve
+  path = /etc/dovecot/panel/%{user | domain}/%{user | username}.sieve
 }
 protocol lmtp {
   mail_plugins {

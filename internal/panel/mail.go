@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -35,8 +36,15 @@ type Mailbox struct {
 	Off     bool   `json:"off"`
 	Reply   string `json:"reply"`
 	Subject string `json:"subject"`
-	hash    string
-	domain  int64
+	BoxRules
+	hash   string
+	domain int64
+}
+
+// BoxRules are the settings of a mailbox that the database keeps as one text.
+type BoxRules struct {
+	core.MailRules
+	Kept string `json:"kept,omitempty"` // the automatic answer while it is off
 }
 
 type MailAlias struct {
@@ -47,7 +55,11 @@ type MailAlias struct {
 }
 
 func scanBox(scan func(...any) error) (b Mailbox, err error) {
-	return b, scan(&b.ID, &b.domain, &b.Address, &b.hash, &b.Quota, &b.Off, &b.Reply, &b.Subject)
+	var rules string
+	if err = scan(&b.ID, &b.domain, &b.Address, &b.hash, &b.Quota, &b.Off, &b.Reply, &b.Subject, &rules); err == nil {
+		err = json.Unmarshal([]byte(rules), &b.BoxRules)
+	}
+	return b, err
 }
 
 func scanAlias(scan func(...any) error) (a MailAlias, err error) {
@@ -58,7 +70,7 @@ func scanAlias(scan func(...any) error) (a MailAlias, err error) {
 }
 
 const (
-	boxCols   = `SELECT id, domain, address, hash, quota, off, reply, subject FROM mailboxes WHERE `
+	boxCols   = `SELECT id, domain, address, hash, quota, off, reply, subject, settings FROM mailboxes WHERE `
 	aliasCols = `SELECT id, domain, address, goes FROM mail_aliases WHERE `
 )
 
@@ -158,21 +170,25 @@ func (p *Panel) changeMail(ctx context.Context, u *User, domain int64, action, d
 	if err != nil {
 		return err
 	}
-	defer p.lock(-d.Server)()
-	err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
-		if err := f(tx, d); err != nil {
-			return err
-		}
-		return p.sendMail(ctx, tx, d.Server)
-	})
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			return core.Bad("name", core.T("This address is already there.", "Bu adres zaten var."))
-		}
+	if err := p.mailTx(ctx, d.Server, func(tx *sql.Tx) error { return f(tx, d) }); err != nil {
 		return err
 	}
 	p.Audit(ctx, u, action, detail)
 	return nil
+}
+
+func (p *Panel) mailTx(ctx context.Context, server int64, f func(tx *sql.Tx) error) error {
+	defer p.lock(-server)()
+	err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+		if err := f(tx); err != nil {
+			return err
+		}
+		return p.sendMail(ctx, tx, server)
+	})
+	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
+		return core.Bad("name", core.T("This address is already there.", "Bu adres zaten var."))
+	}
+	return err
 }
 
 func (p *Panel) RemoveMailDomain(ctx context.Context, u *User, id int64, confirm string) error {
@@ -411,7 +427,7 @@ func (p *Panel) sendMail(ctx context.Context, db interface {
 			return err
 		}
 		for _, b := range boxes {
-			st.Boxes = append(st.Boxes, core.Mailbox{Address: b.Address, Hash: b.hash, Quota: b.Quota, Off: b.Off || d.paused, Reply: b.Reply, Subject: b.Subject})
+			st.Boxes = append(st.Boxes, core.Mailbox{Address: b.Address, Hash: b.hash, Quota: b.Quota, Off: b.Off || d.paused, Reply: b.Reply, Subject: b.Subject, Rules: b.MailRules})
 		}
 		aliases, err := store.Query(ctx, db, scanAlias, aliasCols+`domain = ?`, d.id)
 		if err != nil {

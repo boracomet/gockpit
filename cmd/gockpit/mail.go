@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -64,31 +65,75 @@ func mailAdd(c *cmd) error {
 	return c.done(c.Post(c, "/mail", map[string]string{"domain": c.args[0]}))
 }
 
-func mailBox(c *cmd) error {
-	name, domain, ok := strings.Cut(c.args[0], "@")
+// mailAt finds a mailbox and its address in the panel.
+func (c *cmd) mailAt(address string) (b panel.Mailbox, at string, err error) {
+	name, domain, ok := strings.Cut(strings.ToLower(address), "@")
 	if !ok {
-		return say("Write the whole address.", "Adresin tamamını yazın.")
+		return b, "", say("Write the whole address.", "Adresin tamamını yazın.")
 	}
 	d, err := c.mailDomain(domain)
 	if err != nil {
-		return err
+		return b, "", err
 	}
-	in := panel.SaveBox{Name: name, Password: c.get("password"), Quota: 1024}
 	for _, b := range d.Boxes {
-		if b.Address == strings.ToLower(c.args[0]) {
-			in = panel.SaveBox{ID: b.ID, Name: name, Password: c.get("password"), Quota: b.Quota, Off: b.Off, Subject: b.Subject, Reply: b.Reply}
+		if b.Address == name+"@"+d.Name {
+			return b, "/mail/" + id(d.ID) + "/boxes/" + id(b.ID), nil
 		}
 	}
-	if in.ID == 0 && in.Password == "" {
-		in.Password = core.Password()
-		defer func() { fmt.Printf("  %s: %s\n", tr("Password", "Parola"), in.Password) }()
+	return b, "/mail/" + id(d.ID) + "/boxes", none("There is no such mailbox:", "Böyle bir posta kutusu yok:", address)
+}
+
+func mailBox(c *cmd) error {
+	b, at, err := c.mailAt(c.args[0])
+	if err != nil && at == "" {
+		return err
 	}
+	quota := 1024
 	if q := c.get("quota"); q != "" {
-		if in.Quota, err = strconv.Atoi(q); err != nil {
+		if quota, err = strconv.Atoi(q); err != nil {
 			return say("--quota is a number of megabytes.", "--quota megabayt cinsinden bir sayıdır.")
 		}
 	}
-	return c.done(c.Post(c, "/mail/"+id(d.ID)+"/boxes", in))
+	password := c.get("password")
+	if b.ID == 0 {
+		if password == "" {
+			password = core.Password()
+			defer func() { fmt.Printf("  %s: %s\n", tr("Password", "Parola"), password) }()
+		}
+		name, _, _ := strings.Cut(c.args[0], "@")
+		return c.done(c.Post(c, at, panel.SaveBox{Name: name, Password: password, Quota: quota}))
+	}
+	if password == "" && c.get("quota") == "" {
+		return say("This mailbox is there already. Change it with --password or --quota.", "Bu posta kutusu zaten var. --password ya da --quota ile değiştirin.")
+	}
+	if password != "" {
+		if err := c.done(c.Post(c, at+"/password", map[string]string{"password": password})); err != nil || c.get("quota") == "" {
+			return err
+		}
+	}
+	return c.done(c.Post(c, at+"/size", map[string]any{"quota": quota, "off": b.Off}))
+}
+
+func mailOpen(c *cmd) error {
+	_, at, err := c.mailAt(c.args[0])
+	if err != nil {
+		return err
+	}
+	var v struct {
+		URL string `json:"url"`
+	}
+	if err := c.Get(c, at+"/open", &v); err != nil {
+		return err
+	}
+	return c.show(v, nil, [][]string{{v.URL}})
+}
+
+func mailAway(c *cmd) error {
+	b, at, err := c.mailAt(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, at+"/away", panel.Away{On: !c.on("off"), Subject: cmp.Or(c.get("subject"), b.Subject), Text: cmp.Or(c.get("text"), b.Reply, b.Kept), From: c.get("from"), Until: c.get("until")}))
 }
 
 func mailForward(c *cmd) error {
