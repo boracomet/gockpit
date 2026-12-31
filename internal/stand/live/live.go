@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
@@ -35,6 +36,7 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	auth.Quick()
 	p, err := panel.Open(ctx, dir)
 	if err != nil {
 		return nil, err

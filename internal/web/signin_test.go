@@ -1171,6 +1171,11 @@ func TestAddressForPrograms(t *testing.T) {
 	if v := mine(at(t, "panel.ajans.example"), selin); v.Address != theirs || !v.Trusted {
 		t.Errorf("with a certificate: %+v", v)
 	}
+	programs := at(t, "main.example")
+	programs.token, _ = p.AddToken(ctx, somebody(t, selin), "AI", true)
+	if _, body := programs.call("GET", "/api", "", nil); !strings.Contains(body, `"https://panel.ajans.example:8443"`) {
+		t.Errorf("the description names another address: %.300s", body)
+	}
 	if v := mine(at(t, "main.example"), defne); v.Address != home || v.Trusted {
 		t.Errorf("the panel has none: %+v", v)
 	}
