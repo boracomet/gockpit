@@ -30,6 +30,8 @@ bad site-limit php "$own" "$n" ada@bir.test can@iki.test "$r-site6"; ok site-cou
 bad site-of-others php "$other" "$n" ada@bir.test can@iki.test "$r-yabanci"; bad below-others php "$other" "$m" x@alt.bir.test can@iki.test "$r-yabanci"
 ok own-address "" php "$other" "$n" x@baska.test ada@bir.test "$r-kendi"; ok counted-for-itself "account" a gockpit mail sending --en
 bad past-the-door a su -s /bin/sh "$other" -c "printf 'Subject: x\n\nx\n' | /usr/sbin/sendmail -f ada@bir.test can@iki.test"
+ok below-the-door "" a su -s /bin/sh "$other" -c "printf 'From: x@baska.test\nSubject: $r-kabuk\n\nx\n' | PATH=/usr/local/bin:/usr/bin:/bin sendmail -t -oi ada@bir.test"
+bad past-the-address a sh -c "su -s /bin/sh $other -c \"curl -sf --url smtp://\$(hostname -i | cut -d' ' -f1):25 --mail-from can@bir.test --mail-rcpt ada@bir.test -T /etc/hostname\""
 bad no-sender a su -s /bin/sh "$other" -c "curl -s --url smtp://127.0.0.1:25 --mail-from '' --mail-rcpt can@iki.test -T /etc/hostname"
 
 part "what happened to a letter"

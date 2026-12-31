@@ -344,7 +344,7 @@ func (e *Engine) policy(q map[string]string) string {
 		keys = []string{"box:" + a, "domain:" + domain}
 	} else {
 		client, err := netip.ParseAddr(q["client_address"])
-		if err != nil || !client.Unmap().IsLoopback() {
+		if err != nil || !ownAddress(client.Unmap()) {
 			return pass // from outside
 		}
 		account, ok := programOf(client.Unmap(), q["client_port"], q["server_port"])
@@ -387,6 +387,19 @@ func (e *Engine) policy(q map[string]string) string {
 		return "450 4.7.1 " + why
 	}
 	return note
+}
+
+// ownAddress says whether a connection from there began on this server. A program may take the way over the address the
+// server has on the internet.
+func ownAddress(a netip.Addr) bool {
+	if a.IsLoopback() {
+		return true
+	}
+	all, _ := net.InterfaceAddrs()
+	return slices.ContainsFunc(all, func(x net.Addr) bool {
+		p, err := netip.ParsePrefix(x.String())
+		return err == nil && p.Addr().Unmap() == a
+	})
 }
 
 // programOf finds out which account runs the program at the other end of a connection inside this server. ok is false when

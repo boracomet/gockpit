@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 )
 
@@ -160,6 +161,19 @@ func mailFiles(dovecot string) map[string]string {
 	return files
 }
 
+// sendmailFile is the program sendmail for the sites and customers of this server: the one of Postfix is not for them, for
+// it goes past the limits. A sendmail that somebody put there by hand stays.
+const sendmailFile = "/usr/local/bin/sendmail"
+
+func putSendmail() error {
+	const mark = "# passes a letter to the mail server of this machine"
+	if old, err := os.ReadFile(sendmailFile); err == nil && !strings.Contains(string(old), mark) {
+		return nil
+	}
+	_, err := write(sendmailFile, "#!/bin/sh\n"+mark+"\nexec /usr/local/bin/"+brand.Bin+" sendmail \"$@\"\n", 0o755)
+	return err
+}
+
 func postfixSettings() []string {
 	cert, key := certDir(0)+"/full.pem", certDir(0)+"/key.pem"
 	return []string{
@@ -225,6 +239,9 @@ func mailBase(ctx context.Context, always bool) (bool, error) {
 		if err := run(ctx, "postconf", "-P", p+"/inet/syslog_name=postfix/"+p, p+"/inet/"+tls, p+"/inet/smtpd_sasl_auth_enable=yes", p+"/inet/smtpd_client_restrictions=permit_sasl_authenticated,reject", p+"/inet/smtpd_sender_restrictions=reject_sender_login_mismatch"); err != nil {
 			return false, err
 		}
+	}
+	if err := putSendmail(); err != nil {
+		return false, err
 	}
 	return true, save("mail", "base", sum)
 }

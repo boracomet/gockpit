@@ -192,7 +192,13 @@ func trace(ctx context.Context, q TraceQuery) ([]Trail, error) {
 		}
 		folders(all, kept)
 	}
-	out := visible(all, q.Only)
+	here := map[string]bool{}
+	if m, err := mailState(); err == nil {
+		for _, d := range m.Domains {
+			here[d.Name] = true
+		}
+	}
+	out := visible(all, q.Only, here)
 	for i, t := range out {
 		if id, ok := strings.CutPrefix(t.Via, "site:"); ok {
 			if s, err := load[core.Site]("sites", id); err == nil {
@@ -352,8 +358,14 @@ func folders(all []*Trail, lines []string) {
 	}
 }
 
-// visible leaves out what is not the business of the owner of these domains, and turns the newest up.
-func visible(all []*Trail, only []string) []Trail {
+// sentHere says whether a website or a program of this server sent it.
+func sentHere(via string) bool {
+	return strings.HasPrefix(via, "site:") || strings.HasPrefix(via, "account:") || strings.HasPrefix(via, "localhost[")
+}
+
+// visible leaves out what is not the business of the owner of these domains, and turns the newest up. here are the mail
+// domains of this server: who gets mail there stays with their owners, and so does the folder it went to.
+func visible(all []*Trail, only []string, here map[string]bool) []Trail {
 	mine := func(a string) bool {
 		_, d, _ := strings.Cut(strings.ToLower(a), "@")
 		return len(only) == 0 || slices.Contains(only, d)
@@ -366,6 +378,19 @@ func visible(all []*Trail, only []string) []Trail {
 			t.To = slices.DeleteFunc(t.To, func(f Fate) bool { return !mine(f.Address) })
 			if len(t.To) == 0 {
 				continue
+			}
+		} else if strangers := !mine(t.Via) && !sentHere(t.Via); strangers { // anybody outside can write our address as the sender
+			t.To = slices.DeleteFunc(t.To, func(f Fate) bool {
+				_, d, _ := strings.Cut(strings.ToLower(f.Address), "@")
+				return !mine(f.Address) && here[d]
+			})
+			if len(t.To) == 0 {
+				continue
+			}
+		}
+		for i, f := range t.To {
+			if !mine(f.Address) && (f.State == "folder" || f.State == "inbox") {
+				t.To[i].State, t.To[i].Folder = "sent", ""
 			}
 		}
 		if t.To == nil {

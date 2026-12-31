@@ -29,7 +29,7 @@ func TestTrails(t *testing.T) {
 	folders(all, []string{"1798725300.6 h dovecot[7]: lmtp(ada@bir.test)<1><x>: sieve: msgid=<1@bir.test>: fileinto action: stored mail into mailbox 'Muhasebe'"})
 	show := func(only ...string) string {
 		var b strings.Builder
-		for _, x := range visible(all, only) {
+		for _, x := range visible(all, only, map[string]bool{"bir.test": true, "iki.test": true, "uc.test": true}) {
 			fmt.Fprintf(&b, "%s %s via %s:", x.ID, x.From, x.Via)
 			for _, f := range x.To {
 				fmt.Fprintf(&b, " %s=%s%s", f.Address, f.State, f.Folder)
@@ -50,6 +50,18 @@ AAAAAA1 ada@bir.test via ada@bir.test: can@iki.test=sent ece@iki.test=sent ada@b
 	// Others see only what is theirs: never who else got a letter.
 	if got := show("iki.test"); got != "AAAAAA1 ada@bir.test via ada@bir.test: can@iki.test=sent ece@iki.test=sent\n" {
 		t.Errorf("iki.test sees:\n%s", got)
+	}
+	// A stranger who writes our address as the sender does not show us who else has mail here, and nobody learns into which
+	// folder somebody else puts a letter.
+	forged := trails([]string{"1798725300.1 h postfix/smtpd[1]: CCCCCC3: client=out.example[192.0.2.8]", "1798725300.2 h postfix/qmgr[3]: CCCCCC3: from=<ada@bir.test>, size=4, nrcpt=2 (queue active)",
+		"1798725300.3 h postfix/lmtp[4]: CCCCCC3: to=<can@iki.test>, relay=panel[private/dovecot-lmtp], dsn=2.0.0, status=sent (250 Saved)"})
+	at := map[string]bool{"bir.test": true, "iki.test": true}
+	if got := visible(forged, []string{"bir.test"}, at); len(got) != 0 {
+		t.Errorf("a forged sender shows %+v", got)
+	}
+	forged[0].Via, forged[0].To[0].State, forged[0].To[0].Folder = "ada@bir.test", "folder", "Junk"
+	if got := visible(forged, []string{"bir.test"}, at); len(got) != 1 || got[0].To[0].State != "sent" || got[0].To[0].Folder != "" {
+		t.Errorf("the folder of somebody else: %+v", got)
 	}
 	ids, alone := idsIn(strings.Split(traceLog, "\n"))
 	if strings.Join(ids, " ") != "AAAAAA1 BBBBBB2" || len(alone) != 2 {
