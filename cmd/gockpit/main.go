@@ -18,6 +18,7 @@ import (
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/web"
 )
@@ -105,6 +106,10 @@ func main() {
 	case "relay":
 		debug.SetGCPercent(50)
 		err = engine.Relay(ctx, os.Args[2:])
+	case "keeper":
+		debug.SetGCPercent(50)
+		slog.SetDefault(slog.New(slog.DiscardHandler)) // its mistakes are answers, and the names in them belong to the customer
+		err = files.Serve(ctx, strings.Join(os.Args[2:], " "))
 	case "sendmail":
 		err = sendmail(os.Args[2:])
 	case "setup":

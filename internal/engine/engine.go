@@ -10,12 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +30,7 @@ type Engine struct {
 	jobs    scheduler
 	wall    wall
 	follows follows
+	keepers keepers
 	since   time.Time
 }
 
@@ -68,8 +67,12 @@ func add[T any](e *Engine, name string, f func(ctx context.Context, in T, log fu
 func (e *Engine) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/{op}", e.serveOp)
-	mux.HandleFunc("GET /v1/files.get", e.fileGet)
-	mux.HandleFunc("PUT /v1/files.put", e.filePut)
+	for _, op := range []string{"files.get", "files.all"} {
+		mux.HandleFunc("GET /v1/"+op, e.fileOut(op))
+	}
+	for _, op := range []string{"files.put", "files.part", "files.take"} {
+		mux.HandleFunc("PUT /v1/"+op, e.fileIn(op))
+	}
 	mux.HandleFunc("GET /v1/backup.get", e.backupGet)
 	mux.HandleFunc("PUT /v1/backup.put", e.backupPut)
 	mux.HandleFunc("PUT /v1/db.import", e.dbImport)
@@ -79,53 +82,10 @@ func (e *Engine) Handler() http.Handler {
 
 func (e *Engine) serveOp(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("op")
-	f := e.ops[name]
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	var mu sync.Mutex
-	enc, flush := json.NewEncoder(w), http.NewResponseController(w)
-	write := func(l wire.Line) {
-		mu.Lock()
-		defer mu.Unlock()
-		_ = enc.Encode(l)
-		_ = flush.Flush()
-	}
-	if f == nil {
-		write(wire.Line{Done: true, Err: &core.Error{Status: 501, Code: "unknown_op", Msg: core.T("This server runs an older version. Update it first.", "Bu sunucuda eski bir sürüm çalışıyor. Önce güncelleyin.")}})
-		return
-	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
-	if err != nil {
-		return
-	}
-	var out any
-	func() {
-		defer func() {
-			if v := recover(); v != nil {
-				slog.Error("panic in an operation", "op", name, "err", v, "stack", string(debug.Stack()))
-				err = errors.New("panic")
-			}
-		}()
-		out, err = f(r.Context(), raw, func(s string) { write(wire.Line{Log: s}) })
-	}()
-	if err != nil {
-		slog.Warn("operation failed", "op", name, "err", err)
-		write(wire.Line{Done: true, Err: core.AsError(err)})
-		return
-	}
-	b, err := json.Marshal(out)
-	if err != nil {
-		write(wire.Line{Done: true, Err: core.ErrServer})
-		return
-	}
-	write(wire.Line{Done: true, Out: b})
+	wire.Answer(w, r, name, e.ops[name])
 }
 
-func fail(w http.ResponseWriter, err error) {
-	ce := core.AsError(err)
-	slog.Warn("transfer failed", "err", err)
-	w.WriteHeader(ce.Status)
-	_ = json.NewEncoder(w).Encode(wire.Line{Done: true, Err: ce})
-}
+func fail(w http.ResponseWriter, err error) { wire.Fail(w, err) }
 
 // Commands
 

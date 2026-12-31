@@ -18,7 +18,6 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/store"
-	"github.com/boracomet/gockpit/internal/wire"
 )
 
 // Site is a site with what only the panel knows about it.
@@ -733,77 +732,6 @@ func (p *Panel) TryGate(ctx context.Context, u *User, id int64, v core.Visitor) 
 		out.Why = "countries"
 	}
 	return out, nil
-}
-
-// Files
-
-// FileCall runs an operation of the file manager in the home of somebody.
-func (p *Panel) FileCall(ctx context.Context, u *User, user int64, op string, in map[string]any, out any) error {
-	t, c, err := p.homeOf(ctx, u, user)
-	if err != nil {
-		return err
-	}
-	if op == "write" || op == "zip" || op == "unzip" || op == "mkdir" {
-		most, err := p.spare(ctx, t)
-		if err != nil {
-			return err
-		}
-		in["most"] = most
-	}
-	in["account"] = t.Account
-	if err := c.Call(ctx, "files."+op, in, out, nil); err != nil {
-		return err
-	}
-	if op != "list" && op != "read" {
-		changed := []string{}
-		for _, k := range []string{"path", "to"} {
-			if f, ok := in[k].(string); ok {
-				changed = append(changed, f)
-			}
-		}
-		if more, ok := in["paths"].([]string); ok {
-			changed = append(changed, more...)
-		}
-		p.staleFiles(ctx, t.ID, changed...)
-	}
-	return nil
-}
-
-func (p *Panel) homeOf(ctx context.Context, u *User, user int64) (*User, *wire.Client, error) {
-	t, err := p.Person(ctx, u, user)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !t.ready {
-		return nil, nil, core.Conflict(core.T("The files appear once there is a first site.", "Dosyalar, ilk site açılınca görünür."))
-	}
-	c, err := p.Engine(ctx, t.Server)
-	return &t, c, err
-}
-
-func (p *Panel) FileGet(ctx context.Context, u *User, user int64, path string) (io.ReadCloser, string, error) {
-	t, c, err := p.homeOf(ctx, u, user)
-	if err != nil {
-		return nil, "", err
-	}
-	r, h, err := c.Get(ctx, "files.get", url.Values{"account": {t.Account}, "path": {path}})
-	return r, h.Get("Content-Length"), err
-}
-
-func (p *Panel) FilePut(ctx context.Context, u *User, user int64, path string, r io.Reader) error {
-	t, c, err := p.homeOf(ctx, u, user)
-	if err != nil {
-		return err
-	}
-	most, err := p.spare(ctx, t)
-	if err != nil {
-		return err
-	}
-	if err := c.Put(ctx, "files.put", url.Values{"account": {t.Account}, "path": {path}, "most": {strconv.FormatInt(most, 10)}}, r); err != nil {
-		return err
-	}
-	p.staleFiles(ctx, t.ID, path)
-	return nil
 }
 
 // Backups
