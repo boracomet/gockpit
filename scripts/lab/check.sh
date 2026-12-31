@@ -94,7 +94,7 @@ for w in apache openlitespeed nginx; do g web $w >/dev/null 2>&1; late "address-
 for u in ali info; do g password $u@lab.test --password Uzun-Parola-2026x >/dev/null; done
 ok address-customer "200" sign ali@lab.test; ok address-stranger "401" sign info@lab.test; ok address-secrets 600 stat -c %a /var/lib/gockpit/addresses/$P.key
 ok duty Saved g second-step customers on --for bayi@lab.test; ok duty-sign 200 sign ali@lab.test; ok duty-holds second_step_needed there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites; ok duty-off Saved g second-step customers off --for bayi@lab.test; ok duty-gone php.lab.test there -b /tmp/jar -H "Accept: application/json" https://$P:8443/sites
-bad address-as-site g sites add $P --static --user info@lab.test; ok address-remove gone g addresses remove $P --yes; late address-gone "" sh -c "! grep -rqs $P /etc/nginx"; bad address-key test -e /var/lib/gockpit/addresses/$P.key; ok address-again-free Done. g sites add $P --static --user ali@lab.test
+bad address-as-site g sites add $P --static --user info@lab.test; ok address-remove gone g addresses remove $P --yes; late address-gone "" sh -c "! grep -rqs $P /etc/nginx"; bad address-key test -e /var/lib/gockpit/addresses/$P.key; ok address-again-free Done. g sites add $P --static; ok address-site-gone "" g sites remove $P --yes --files
 
 part "updates"
 ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok updates-safety Done. g updates install --safety
