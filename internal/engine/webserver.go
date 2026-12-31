@@ -181,6 +181,7 @@ func liteSpeedUsed(also *core.Site) (bool, error) {
 
 func (e *Engine) setFront(ctx context.Context, name, key string, log func(string)) error {
 	was := front()
+	defer e.albums.again()
 	if name == "litespeed" && !hasWeb(name) {
 		if err := installLiteSpeed(ctx, key, log); err != nil {
 			return err
@@ -411,6 +412,11 @@ var apacheSite = tmpl("apache-site", `# {{.S.Domain}} — written by the panel. 
 	RewriteRule ^/(\.well-known/acme-challenge|\.panel)/ - [L]
 {{.W.Apache}}
 	{{- end}}
+	{{- if not .To}}
+	{{- with .Small}}
+{{.Apache}}
+	{{- end}}
+	{{- end}}
 	{{- range $code, $page := .S.Pages}}
 	ErrorDocument {{$code}} {{$page}}
 	{{- end}}
@@ -562,7 +568,7 @@ WantedBy=multi-user.target
 func apacheVhost(st *steps, s *core.Site) error {
 	d := map[string]any{"S": s, "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "To": backTo(s), "Time": max(s.PHP.Time, 290) + 10}
 	d["X"], d["G"], d["W"] = extrasOf(s), gateOf(s), rulesOf(s)
-	d["Backs"] = backsOf(s)
+	d["Backs"], d["Small"] = backsOf(s), copiesOf(s)
 	text, err := render(apacheSite, d)
 	if err != nil {
 		return err
@@ -857,6 +863,29 @@ context /.well-known/acme-challenge/ {
   location {{.Acme}}/.well-known/acme-challenge/
   allowBrowse 1
 }
+{{- range .Small.LsFolders}}
+context /.panel/pictures/{{index . 0}}/ {
+  location {{index . 1}}
+  allowBrowse 1
+  {{- with index . 2}}
+  addMIMEType {{.}}
+  {{- end}}
+  {{- with $.Small.Realm}}
+  realm {{.}}
+  {{- end}}
+  extraHeaders <<<END_headers
+{{- if $.Alone}}
+{{- range $.W.Heads}}
+{{.Name}} {{.Value}}
+{{- end}}
+{{- end}}
+Vary Accept
+  END_headers
+  rewrite {
+    enable 0
+  }
+}
+{{- end}}
 context /.panel/ {
   location {{.Pages}}/
   allowBrowse 1
@@ -940,6 +969,9 @@ rewrite {
   enable 1
   autoLoadHtaccess {{if .S.PHP.Version}}1{{else}}0{{end}}
   rules <<<END_rules
+{{- with .Small.LsGuard}}
+{{.}}
+{{- end}}
 {{- if not .Alone}}
 RewriteCond %{HTTP:X-Forwarded-Proto} =https
 RewriteRule .* - [E=HTTPS:on]
@@ -962,6 +994,9 @@ RewriteRule .* - [R=503,L]
 RewriteRule ^/?\.(well-known/acme-challenge|panel)/ - [L]
 {{.W.Rewrite}}
 {{- end}}
+{{- with .Small.LsRules}}
+{{.}}
+{{- end}}
   END_rules
 }
 `)
@@ -973,6 +1008,7 @@ type lsData struct {
 	Backs                                               []back
 	Time                                                int
 	Alone, Quic                                         bool
+	Small                                               *copies
 	X                                                   extras
 	G                                                   gate
 	W                                                   rules
@@ -1019,7 +1055,15 @@ func liteSpeedFiles(st *steps, s *core.Site) error {
 			continue
 		}
 		d := lsData{S: v, Names: strings.Join(v.Names(), ", "), Dir: siteDir(v), Root: filepath.Join(siteDir(v), v.Public), Log: siteLog(v.ID), Run: siteRun(v.ID), Etc: siteEtc(v.ID), Certs: certDir(v.ID),
-			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, Quic: alone && http3For(v), X: extrasOf(v), G: gateOf(v), W: rulesOf(v)}
+			Acme: acmeDir, Pages: brand.Etc + "/pages", Time: v.PHP.Time + 5, Alone: alone, Quic: alone && http3For(v), X: extrasOf(v), G: gateOf(v), W: rulesOf(v), Small: copiesOf(v)}
+		if d.Small != nil && alone { // with Nginx in front it asks for the passwords
+			for _, f := range d.X.Folders {
+				d.Small.Skip = append(d.Small.Skip, f.Match)
+			}
+			if len(v.Lock) > 0 {
+				d.Small.Realm = "door"
+			}
+		}
 		if !v.LiteSpeed() {
 			d.Back = strings.TrimPrefix(backTo(v), "http://")
 			if d.Backs = backsOf(v); len(d.Backs) > 0 {
@@ -1146,7 +1190,7 @@ func lsXMLMain(host string, alone bool, trust []string, sites []lsData) string {
 
 func lsXMLSite(d lsData) string {
 	v := in("virtualHostConfig", n("docRoot", d.Root), n("enableGzip", "1"), in("index", n("useServer", "0"), n("indexFiles", cmp.Or(d.W.Index, "index.html"))))
-	rules := "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
+	rules := d.Small.LsGuard() + "RewriteRule /?\\.(?!well-known/|panel/) - [F,L]\n"
 	contexts := in("contextList", in("context", n("type", "NULL"), n("uri", "/.well-known/acme-challenge/"), n("location", d.Acme+"/.well-known/acme-challenge/"), n("allowBrowse", "1")), in("context", n("type", "NULL"), n("uri", "/.panel/"), n("location", d.Pages+"/"), n("allowBrowse", "1")))
 	if d.S.ID == 0 {
 		v.Kids = append(v.Kids, in("customErrorPages", in("errorPage", n("errCode", "404"), n("url", "/nothing.html"))), contexts,
@@ -1229,7 +1273,17 @@ func lsXMLSite(d lsData) string {
 	if len(pages.Kids) > 0 && !d.S.Suspended {
 		v.Kids = append(v.Kids, pages)
 	}
-	v.Kids = append(v.Kids, contexts, in("rewrite", n("enable", "1"), n("rules", rules)))
+	for i, f := range d.Small.LsFolders() {
+		c := in("context", n("type", "NULL"), n("uri", lsPictures+f[0]+"/"), n("location", f[1]), n("allowBrowse", "1"), n("extraHeaders", "Vary: Accept"), in("rewrite", n("enable", "0")))
+		if f[2] != "" {
+			c.Kids = append(c.Kids, n("addMIMEType", f[2]))
+		}
+		if d.Small.Realm != "" {
+			c.Kids = append(c.Kids, n("realm", d.Small.Realm))
+		}
+		contexts.Kids = slices.Insert(contexts.Kids, i, c)
+	}
+	v.Kids = append(v.Kids, contexts, in("rewrite", n("enable", "1"), n("rules", rules+d.Small.LsRules())))
 	return asXML(v)
 }
 

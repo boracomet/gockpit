@@ -45,7 +45,7 @@ func init() {
 		{"sites", core.T("all websites", "bütün web siteleri"), sites},
 		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL]", core.T("make a website", "web sitesi oluştur"), siteAdd},
 		{"sites show DOMAIN", core.T("everything about one site", "bir sitenin bütün bilgileri"), siteShow},
-		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…] [--targets \"http://10.0.0.2:3000 3,http://10.0.0.3:3000\"] [--stick on]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--pictures on] [--http3 off] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…] [--targets \"http://10.0.0.2:3000 3,http://10.0.0.3:3000\"] [--stick on]", core.T("change a site", "siteyi değiştir"), siteSet},
 		{"sites redirect DOMAIN [FROM TO] [--temporary] [--name NAME] [--remove]", core.T("send visitors on; /old/* to /new/* takes everything below along", "ziyaretçileri yönlendir; /eski/* → /yeni/* altındaki her şeyi taşır"), siteRedirect},
 		{"sites folder DOMAIN [FOLDER USER] [--password P] [--remove]", core.T("a password in front of one folder", "tek bir klasörün önüne parola"), siteFolder},
 		{"sites gate DOMAIN [--only TR,DE | --except CN,RU | --open]", core.T("who gets in: countries and rules", "kimler girebilir: ülkeler ve kurallar"), siteGate},
@@ -101,6 +101,7 @@ func init() {
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
 		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
 		{"web [nginx|apache|openlitespeed|litespeed] [--key LICENCE] [--server NAME]", core.T("which web server answers", "hangi web sunucusu yanıt verir"), webServer},
+		{"web http3 [on|off] [--server NAME]", core.T("HTTP/3, the newest way for browsers to reach the sites", "HTTP/3: tarayıcıların sitelere ulaştığı en yeni yol"), webHTTP3},
 		{"software [--server NAME]", core.T("what is installed", "kurulu programlar"), software},
 		{"software install NAME [--server NAME]", core.T("for instance php-8.4, node-24, mail, dns, ftp", "örneğin php-8.4, node-24, mail, dns, ftp"), softwareInstall},
 		{"updates [look] [--server NAME]", core.T("programs with a newer version", "yeni sürümü olan programlar"), updates},
@@ -467,6 +468,22 @@ func siteShow(c *cmd) error {
 	if s.CertError != nil {
 		rows = append(rows, []string{"▲", s.CertError.In(locale)})
 	}
+	if p := v.State.Small; p != nil {
+		if p.Busy && p.Copies == 0 {
+			rows = append(rows, []string{tr("smaller pictures", "küçük resimler"), tr("the first copies are being made", "ilk kopyalar hazırlanıyor")})
+			return c.show(nil, nil, rows)
+		}
+		rows = append(rows, []string{tr("smaller pictures", "küçük resimler"), fmt.Sprintf(tr("%d of %d, %s → %s (%d %% less), the copies take %s", "%d / %d, %s → %s (%% %d daha az), kopyalar %s yer kaplıyor"), p.Copies, p.Count, size(p.Before), size(p.After), p.Percent(), size(p.Used))})
+		if p.Left > 0 {
+			rows = append(rows, []string{"", fmt.Sprintf(tr("%d are waiting", "%d tanesi bekliyor"), p.Left)})
+		}
+		if p.Ruled > 0 {
+			rows = append(rows, []string{"", fmt.Sprintf(tr("%d stay as they are because of .htaccess files", "%d tanesi .htaccess dosyaları yüzünden olduğu gibi kalıyor"), p.Ruled)})
+		}
+		if why := p.Why.In(locale); why != "" {
+			rows = append(rows, []string{"▲", why})
+		}
+	}
 	return c.show(nil, nil, rows)
 }
 
@@ -499,6 +516,10 @@ func siteSet(c *cmd) error {
 	yes(php, "exec", "exec")
 	yes(php, "errors", "errors")
 	yes(in, "cache", "cache")
+	yes(in, "pictures", "pictures")
+	if c.on("http3") {
+		in["no_http3"] = c.get("http3") == "off"
+	}
 	yes(in, "waf", "waf")
 	yes(in, "https", "force_https")
 	yes(in, "hsts", "hsts")
@@ -1552,7 +1573,29 @@ func webServer(c *cmd) error {
 		}
 		rows = append(rows, []string{mark, w.Name, w.Title, w.Note.In(locale)})
 	}
+	h := v.State.Web.HTTP3
+	switch {
+	case !h.Can:
+		rows = append(rows, []string{" ", "http3", "HTTP/3", h.Why.In(locale)})
+	case h.Shut:
+		rows = append(rows, []string{"▲", "http3", "HTTP/3", tr("The firewall keeps UDP 443 closed.", "Güvenlik duvarı UDP 443'ü kapalı tutuyor.")})
+	case h.On:
+		rows = append(rows, []string{"●", "http3", "HTTP/3", tr("on", "açık")})
+	default:
+		rows = append(rows, []string{" ", "http3", "HTTP/3", tr("off", "kapalı")})
+	}
 	return c.show(v.State.Web, nil, rows)
+}
+
+func webHTTP3(c *cmd) error {
+	if len(c.args) != 1 || c.args[0] != "on" && c.args[0] != "off" {
+		return say("Write on or off.", "on ya da off yazın.")
+	}
+	n, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/servers/"+id(n)+"/http3", map[string]bool{"on": c.args[0] == "on"}))
 }
 
 func software(c *cmd) error {

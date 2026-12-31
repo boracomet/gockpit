@@ -32,6 +32,7 @@ type Engine struct {
 	jobs    scheduler
 	wall    wall
 	follows follows
+	albums  albums
 	since   time.Time
 }
 
@@ -39,6 +40,7 @@ type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, e
 
 func New() *Engine {
 	e := &Engine{ops: map[string]op{}, since: time.Now()}
+	e.albums.wake = make(chan struct{}, 1)
 	e.system()
 	e.sites()
 	e.gates()

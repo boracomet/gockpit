@@ -129,7 +129,7 @@ func makeBackup(ctx context.Context, s *core.Site, dbs []Database, log func(stri
 	log("› " + s.Dir)
 	// The customer packs the own files, so a link in them cannot bring in anything else.
 	if err := into("files.tar.gz", func(w io.Writer) error {
-		return runAs(ctx, s, "tar --warning=no-file-changed -czf - --exclude=./.home/.cache --exclude=./.home/.npm . || [ $? -eq 1 ]", nil, w, log)
+		return runAs(ctx, s, "tar --warning=no-file-changed -czf - --exclude=./.home/.cache --exclude=./.home/.npm --exclude=./.pictures . || [ $? -eq 1 ]", nil, w, log)
 	}); err != nil {
 		return nil, err
 	}

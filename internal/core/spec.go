@@ -385,7 +385,7 @@ func (s *Site) Clean() (err error) {
 }
 
 // OpensFiles tells whether the web server opens the files of a site itself, instead of asking a program for them.
-func (s *Site) OpensFiles() bool { return s.Kind == KindPHP || s.Kind == KindStatic }
+func (s Site) OpensFiles() bool { return s.Kind == KindPHP || s.Kind == KindStatic }
 
 func within(v *int, or, low, high int) {
 	if *v == 0 {

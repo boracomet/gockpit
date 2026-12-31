@@ -340,7 +340,7 @@ func TestTouches(t *testing.T) {
 		{"a question nobody knows", "RewriteEngine On\nRewriteCond %{TIME_HOUR} >20\nRewriteRule \\.jpg$ - [F]\n", "", "/x/a.jpg", true},
 		{"one of two", "RewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f [OR]\nRewriteCond %{HTTP_REFERER} evil\nRewriteRule \\.jpg$ - [F]\n", "", "/x/a.jpg", true},
 	} {
-		if got := ReadHtaccess(x.text, x.folder).Touches(x.path); got != x.want {
+		if got := ReadHtaccess(x.text, x.folder).Touches()(x.path); got != x.want {
 			t.Errorf("%s: %v", x.name, got)
 		}
 	}

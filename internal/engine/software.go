@@ -22,6 +22,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/pictures"
 )
 
 // Software is one program the panel can install.
@@ -66,6 +67,7 @@ var packets = []packet{
 	}},
 	{"openlitespeed", "web", "OpenLiteSpeed", core.T("A fast web server with a cache for WordPress. Works behind Nginx or alone.", "WordPress için önbelleği olan hızlı bir web sunucusu. Nginx'in arkasında ya da tek başına çalışır."), []string{"openlitespeed"}, lsRoot + "/bin/openlitespeed", (*Engine).afterOpenLiteSpeed},
 	{"waf", "web", "ModSecurity", core.T("Stops known attacks on sites before they reach the program (OWASP rules).", "Sitelere yönelik bilinen saldırıları programa ulaşmadan durdurur (OWASP kuralları)."), []string{"libnginx-mod-http-modsecurity", "modsecurity-crs"}, "/usr/share/modsecurity-crs", (*Engine).afterWAF},
+	{"pictures", "web", "WebP, AVIF", core.T("Makes WebP and AVIF copies of the pictures of a site, for the switch on its Speed page. Needs about 250 MB of disk.", "Bir sitenin resimlerinden WebP ve AVIF kopyalar hazırlar; Hız sayfasındaki seçenek için. Yaklaşık 250 MB disk kaplar."), []string{"webp", "libavif-bin"}, pictures.Encoders["webp"], nil},
 	{"mail", "mail", "E-mail", core.T("Mailboxes for your domains, with a spam filter (Postfix, Dovecot, Rspamd).", "Alan adlarınız için posta kutuları ve spam filtresi (Postfix, Dovecot, Rspamd)."), []string{"postfix", "dovecot-imapd", "dovecot-pop3d", "dovecot-lmtpd", "dovecot-sieve", "dovecot-managesieved", "rspamd", "redis-server"}, "/usr/bin/rspamd", (*Engine).afterMail},
 	{"dns", "dns", "DNS", core.T("Lets this server answer for your domains itself (BIND).", "Bu sunucunun alan adlarınız için kendisinin yanıt vermesini sağlar (BIND)."), []string{"bind9", "bind9-dnsutils"}, "/usr/sbin/named", (*Engine).afterDNS},
 	{"ftp", "access", "FTP", core.T("For old programs that cannot do SFTP. Encrypted when the program can.", "SFTP bilmeyen eski programlar için. Program destekliyorsa şifreli çalışır."), []string{"pure-ftpd"}, "/usr/sbin/pure-ftpd", (*Engine).afterFTP},

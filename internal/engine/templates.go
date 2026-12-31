@@ -19,6 +19,9 @@ var nginxBase = tmpl("base", `# Written by the panel. Changes in this file are l
 log_format panel '$remote_addr - $remote_user [$time_iso8601] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" $request_time';
 map $http_upgrade $panel_upgrade { default upgrade; '' ''; }
 map $https $panel_https { default off; on on; }
+# Which copy of a picture a browser wants. Cloudflare keeps one for everybody, so it gets the original.
+map "$http_cf_ray|$http_accept" $panel_picture { default plain; "~^\|.*image/avif" avif; "~^\|.*image/webp" webp; }
+map "$http_cf_ray|$http_accept" $panel_picture2 { default plain; "~^\|.*image/webp" webp; }
 map $http_cookie$arg_nocache $panel_skip { default 0; ~*(wordpress_logged_in|wp-postpass|comment_author|woocommerce_items_in_cart|PHPSESSID|session) 1; }
 
 server {
@@ -101,6 +104,43 @@ map $uri $panel_list{{.S.ID}} {
 {{- define "headers"}}
 	{{- range lines .W.N.Heads}}
 	{{.}}
+	{{- end}}
+{{- end}}
+{{- define "copy"}}
+		add_header Vary Accept always;
+		{{- template "headers" .}}
+		{{- if .S.PHP.Version}}
+		expires {{or .W.N.Keep "7d"}};
+		{{- end}}
+{{- end}}
+{{- define "gone"}}{{if .S.PHP.Version}}rewrite ^ /index.php last;{{else}}return 404;{{end}}{{end}}
+{{- define "copies"}}
+	{{- if .Small}}
+
+	# Smaller copies of the pictures lie beside the site under the same names. One is given out only while its original is there.
+	location ~* \.(?:jpe?g|png)$ { try_files /.panel/none @panel_$panel_picture; }
+	location @panel_avif {
+		root {{.Small.To}}/avif;
+		disable_symlinks if_not_owner from={{.Small.Dir}};
+		types { }
+		default_type image/avif;
+		{{- template "copy" .}}
+		if (!-f "{{.Root}}$uri") { {{template "gone" .}} }
+		try_files $uri @panel_$panel_picture2;
+	}
+	location @panel_webp {
+		root {{.Small.To}}/webp;
+		disable_symlinks if_not_owner from={{.Small.Dir}};
+		types { }
+		default_type image/webp;
+		{{- template "copy" .}}
+		if (!-f "{{.Root}}$uri") { {{template "gone" .}} }
+		try_files $uri @panel_plain;
+	}
+	location @panel_plain {
+		{{- template "copy" .}}
+		try_files $uri {{if .S.PHP.Version}}/index.php?$args{{else}}=404{{end}};
+	}
 	{{- end}}
 {{- end}}
 {{- define "acme"}}
@@ -300,11 +340,13 @@ server {
 		add_header X-Cache $upstream_cache_status always;
 		{{- end}}
 	}
+	{{- template "copies" .}}
 	location ~* \.(css|js|jpg|jpeg|png|gif|ico|svg|webp|avif|woff2?|ttf|mp4|webm)$ { expires {{or .W.N.Keep "7d"}}; try_files $uri /index.php?$args; }
 	{{- else}}
 	index {{.W.Index}};
 
 	location / { try_files $uri $uri/ $uri.html =404; }
+	{{- template "copies" .}}
 	{{- end}}
 }
 {{- end}}
@@ -416,6 +458,9 @@ RewriteEngine On
 </Directory>
 {{- range $code, $page := .S.Pages}}
 ErrorDocument {{$code}} {{$page}}
+{{- end}}
+{{- with .Small}}
+{{.Apache}}
 {{- end}}
 <FilesMatch "^\.ht">
 	Require all denied
