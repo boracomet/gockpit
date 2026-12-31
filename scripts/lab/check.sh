@@ -121,9 +121,9 @@ ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; o
 ok remove-site "" g sites remove py.lab.test --yes --files; [ -e $H/py.lab.test ] && no "the files of a deleted site are still there"
 
 part "sites of another server"
-echo 'server { listen 80; server_name eski.lab.test; root /srv/eski; location = /a { return 302 /b; } mirror /x; }' > /tmp/eski.conf
-ok takeover-look "mirror /x" sh -c 'gockpit takeover - --en < /tmp/eski.conf'; ok takeover-only-looks 0 sh -c 'gockpit sites | grep -c eski.lab.test'
-ok takeover Done. sh -c 'gockpit takeover - --user ali@lab.test --yes --en < /tmp/eski.conf'; late takeover-rule "eski.lab.test/b" curl -sk -o /dev/null -w '%{redirect_url}' --resolve eski.lab.test:443:127.0.0.1 https://eski.lab.test/a
+echo 'server { listen 80; server_name eski.baska.test; root /srv/eski; location = /a { return 302 /b; } mirror /x; }' > /tmp/eski.conf
+ok takeover-look "mirror /x" sh -c 'gockpit takeover - --en < /tmp/eski.conf'; ok takeover-only-looks 0 sh -c 'gockpit sites | grep -c eski.baska.test'
+ok takeover Done. sh -c 'gockpit takeover - --user ali@lab.test --yes --en < /tmp/eski.conf'; late takeover-rule "eski.baska.test/b" curl -sk -o /dev/null -w '%{redirect_url}' --resolve eski.baska.test:443:127.0.0.1 https://eski.baska.test/a
 systemctl --failed --no-legend | grep -E 'gockpit|nginx|apache|lsws|mariadb|postfix|dovecot|named|rspamd' && no "a service is broken"
 
 part done
