@@ -321,6 +321,12 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 			return err
 		}
 	}
+	if lacksIonCube(&s) {
+		log("› ionCube")
+		if err := installIonCube(ctx, s.PHP.Version); err != nil { // their server is slow at times, and that is no reason to have no site
+			log("  " + core.AsError(err).Msg.EN + " The site runs without it for now, and its encrypted files do not. Save its settings again to try once more.")
+		}
+	}
 	if err := e.needLands(ctx, &s, log); err != nil {
 		return err
 	}
@@ -837,11 +843,8 @@ func phpFiles(st *steps, s *core.Site, gid int) error {
 	if err := extensions(st, s); err != nil {
 		return err
 	}
-	loader := ""
-	if p.IonCube {
-		if !exists(ionCubeFile(p.Version)) {
-			return core.Conflict(core.Tf("The ionCube loader for PHP %s is not installed.", "PHP %s için ionCube yükleyicisi kurulu değil.", p.Version))
-		}
+	loader := "" // PHP would not start with the name of a file that is not there
+	if p.IonCube && !lacksIonCube(s) {
 		loader = "zend_extension = " + ionCubeFile(p.Version) + "\n"
 	}
 	if err := st.put(etc+"/php.d/00-ioncube.ini", loader, 0o644); err != nil {

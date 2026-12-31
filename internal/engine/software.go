@@ -374,6 +374,11 @@ func (e *Engine) installPHP(ctx context.Context, v string, log func(string)) err
 
 func ionCubeFile(v string) string { return brand.Opt + "/ioncube/ioncube_loader_lin_" + v + ".so" }
 
+// lacksIonCube tells whether a site wants the loader and the server does not have it.
+func lacksIonCube(s *core.Site) bool {
+	return s.Kind == core.KindPHP && s.PHP.IonCube && !exists(ionCubeFile(s.PHP.Version))
+}
+
 // installIonCube takes the loader of one PHP version out of the archive ionCube publishes.
 func installIonCube(ctx context.Context, v string) error {
 	arch := map[string]string{"amd64": "x86-64", "arm64": "aarch64"}[runtime.GOARCH]
