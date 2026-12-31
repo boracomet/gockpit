@@ -351,7 +351,7 @@ func (s *Server) show(c *gin.Context, status int, page string, u *panel.User, d 
 	if err != nil {
 		return err
 	}
-	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host, Place: s.place(c), Bare: page == "duty"}
+	v := &view{U: u, D: d, Path: c.Request.URL.Path, Query: c.Request.URL.Query(), Locale: locale, Page: page, Stamp: s.stamp, Host: c.Request.Host, Door: s.doorAt(c), Bare: page == "duty"}
 	if u != nil {
 		v.In = u
 		if in, ok := c.Value("user").(*panel.User); ok {

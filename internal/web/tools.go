@@ -337,6 +337,14 @@ var tools = []tool{
 	{name: "pack_files", about: "Packs files and folders into a zip file.", method: act, path: "/files/zip", args: []arg{list("paths", "What to pack").must(), need("to", "The zip file"), argFiles}},
 	{name: "unpack_file", about: "Unpacks an archive. Files with the same names are overwritten.", method: act, path: "/files/unzip", danger: true, args: []arg{need("path", "The archive"), text("to", "The folder it goes to"), argFiles}},
 
+	{name: "show_scan", about: "What the last virus scan found: suspicious files, and files that are locked up.", method: look, path: "/scan", args: []arg{argFiles}, shape: part("scan")},
+	{name: "run_scan", about: "Looks for viruses in all files of an account. It runs in the background: show_work tells how far it is.", method: act, path: "/scan", args: []arg{argFiles}},
+	{name: "lock_files", about: "Locks suspicious files up, so that nothing can run them. They can come back.", method: act, path: "/scan/lock", args: []arg{list("paths", "From \"found\" in show_scan").must(), argFiles}},
+	{name: "unlock_files", about: "Brings locked files back to their places. The website can run them again.", method: act, path: "/scan/back", danger: true, args: []arg{list("paths", "From \"locked\" in show_scan").must(), argFiles}},
+	{name: "call_harmless", about: "Tells the scan that files it found are harmless. It does not mention them again.", method: act, path: "/scan/fine", danger: true, args: []arg{list("paths", "From \"found\" in show_scan").must(), argFiles}},
+	{name: "remove_locked_files", about: "Deletes locked files for good.", method: act, path: "/scan/remove", danger: true, args: []arg{list("paths", "From \"locked\" in show_scan").must(), argFiles}},
+	{name: "scan_every_night", about: "Scans the files of all accounts on a server every night, or stops that.", role: panel.Admin, method: act, path: "/scan/nights", args: []arg{num("server", "Its number, 1 when left out").as("?server"), yes("on", "true: every night").must()}},
+
 	{name: "list_databases", about: "All databases with their size and login name.", method: look, path: "/databases", shape: part("databases")},
 	{name: "show_database", about: "The tables of a database, or 50 rows of one table.", method: look, path: "/databases/{database}", args: []arg{argDatabase, text("table", "Show the rows of this table"), num("page", "Which 50 rows, from 0")}},
 	{name: "make_database", about: "Makes a database and a user for it. The password is in the answer and is not shown again.", method: act, path: "/databases", args: []arg{need("name", "A short name"), one("engine", "mariadb when left out", "mariadb", "postgresql"), {name: "site", kind: "site", about: "The website it belongs to"}, argFor}},

@@ -130,7 +130,7 @@ func TestLettersOfOthers(t *testing.T) {
 	if err != nil || u.ID != m.ID {
 		t.Fatalf("%+v %v", u, err)
 	}
-	v := panel.Visit{IP: "192.0.2.8", Agent: "test", Place: p.Place(ctx, "main.example", true)}
+	v := panel.Visit{IP: "192.0.2.8", Agent: "test", Door: p.DoorAt(ctx, "main.example", true)}
 	if _, err := p.SignIn(ctx, v, panel.Login{Email: defne.Email, Password: "Uye-Parolasi-2026"}); err == nil {
 		t.Error("the new password of the member opens the account of the owner")
 	}

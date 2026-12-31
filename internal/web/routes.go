@@ -33,6 +33,7 @@ func (s *Server) routes() {
 	s.sites()
 	s.cloudflare()
 	s.data()
+	s.scan()
 	s.staff()
 	s.signin()
 	s.team()
@@ -116,7 +117,7 @@ func (s *Server) forgotten() {
 		if err := r.read(&in); err != nil {
 			return in, nil, err
 		}
-		if err := s.P.Forgot(r.Request.Context(), s.place(r.Context), in.Email, ip(r.Context)); err != nil {
+		if err := s.P.Forgot(r.Request.Context(), s.doorAt(r.Context), in.Email, ip(r.Context)); err != nil {
 			return in, nil, err
 		}
 		return in, said("If this address has an account, a letter is on its way.", "Bu adresin bir hesabı varsa ileti yola çıktı."), nil
@@ -290,7 +291,7 @@ func (s *Server) account() {
 		return said("Your new password is set. Other devices were signed out.", "Yeni parolanız ayarlandı. Diğer cihazlardan çıkış yapıldı.").to("/account"), r.P.ChangePassword(r.Request.Context(), r.U, in.Old, in.Next)
 	})
 	s.do(anyone, "/account/2fa/start", func(r *req) (*Done, error) {
-		t, err := r.P.StartTOTP(r.Request.Context(), r.U, s.place(r.Context).Name)
+		t, err := r.P.StartTOTP(r.Request.Context(), r.U, s.doorAt(r.Context).Name)
 		return said("", "").with(t), err
 	})
 	s.do(anyone, "/account/2fa/confirm", func(r *req) (*Done, error) {

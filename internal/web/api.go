@@ -118,7 +118,7 @@ func (r *req) openAPI() map[string]any {
 	return map[string]any{
 		"openapi":  "3.1.0",
 		"info":     map[string]any{"title": brand.Name, "version": brand.Version, "description": "What a program can do here with an app password. An app password is made under Account; it can do what its owner can, or only look."},
-		"servers":  []any{map[string]any{"url": "https://" + r.s.address(r.Context)}},
+		"servers":  []any{map[string]any{"url": "https://" + r.s.aiHost(r)}},
 		"security": []any{map[string]any{"app": []string{}}},
 		"paths":    paths,
 		"components": map[string]any{

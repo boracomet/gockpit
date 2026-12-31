@@ -1,6 +1,6 @@
 {{define "cpanel"}}<body class="cp">
 <a class="skip" href="#main">{{t "Skip to the page" "Sayfaya geç"}}</a>
-<nav class="cp-side"><a class="name" href="/">{{template "mark" .}}<span>{{.Place.Name}}</span></a><ul><li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{icon "grid"}}{{t "Tools" "Araçlar"}}</a></li><li><a href="/sites"{{if prefix .Path "/sites"}} aria-current="page"{{end}}>{{icon "globe"}}{{t "Websites" "Web Siteleri"}}</a></li>{{if .U.Staff}}<li><a href="/customers"{{if prefix .Path "/customers"}} aria-current="page"{{end}}>{{icon "people"}}{{t "Accounts" "Hesaplar"}}</a></li>{{end}}{{if eq .U.Role "admin"}}<li><a href="/servers"{{if prefix .Path "/servers"}} aria-current="page"{{end}}>{{icon "server"}}{{t "Servers" "Sunucular"}}</a></li>{{end}}</ul></nav>
+<nav class="cp-side"><a class="name" href="/">{{template "mark" .}}<span>{{.Door.Name}}</span></a><ul><li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{icon "grid"}}{{t "Tools" "Araçlar"}}</a></li><li><a href="/sites"{{if prefix .Path "/sites"}} aria-current="page"{{end}}>{{icon "globe"}}{{t "Websites" "Web Siteleri"}}</a></li>{{if .U.Staff}}<li><a href="/customers"{{if prefix .Path "/customers"}} aria-current="page"{{end}}>{{icon "people"}}{{t "Accounts" "Hesaplar"}}</a></li>{{end}}{{if eq .U.Role "admin"}}<li><a href="/servers"{{if prefix .Path "/servers"}} aria-current="page"{{end}}>{{icon "server"}}{{t "Servers" "Sunucular"}}</a></li>{{end}}</ul></nav>
 <div class="cp-page"><header class="cp-top"><button class="find" data-search>{{icon "search"}}{{t "Search Tools" "Araçlarda Ara"}}<kbd>/</kbd></button>{{template "who" .}}</header>
 <main id="main">{{template "as" .}}{{template "main" .}}</main></div>{{end}}
 
@@ -11,8 +11,8 @@
 
 {{define "plesk"}}<body class="pl">
 <a class="skip" href="#main">{{t "Skip to the page" "Sayfaya geç"}}</a>
-<div class="bar"><a class="name" href="/">{{template "mark" .}}{{.Place.Name}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
-<nav class="side"><a class="name" href="/">{{template "mark" .}}{{.Place.Name}}</a>{{range plesk .}}{{if .Title.EN}}<h2>{{tx .Title}}</h2>{{end}}<ul>{{range .Items}}<li><a href="{{.Path}}"{{if .Here}} aria-current="page"{{end}}>{{icon .Icon}}{{tx .Title}}</a></li>{{end}}</ul>{{end}}</nav>
+<div class="bar"><a class="name" href="/">{{template "mark" .}}{{.Door.Name}}</a><button class="bare icon-only" data-menu aria-label="{{t "Menu" "Menü"}}">{{icon "menu"}}</button></div>
+<nav class="side"><a class="name" href="/">{{template "mark" .}}{{.Door.Name}}</a>{{range plesk .}}{{if .Title.EN}}<h2>{{tx .Title}}</h2>{{end}}<ul>{{range .Items}}<li><a href="{{.Path}}"{{if .Here}} aria-current="page"{{end}}>{{icon .Icon}}{{tx .Title}}</a></li>{{end}}</ul>{{end}}</nav>
 <div class="pl-page"><header class="pl-top"><button class="find" data-search>{{icon "search"}}{{t "Search…" "Ara…"}}</button>{{template "who" .}}</header>
 <div class="pl-cols"><main id="main">{{template "as" .}}{{template "main" .}}</main>{{if eq .Page "home"}}<aside><section class="card"><header><h2>{{t "Resource Usage" "Kaynak Kullanımı"}}</h2></header><div class="body">{{template "use" .Used}}</div></section><section class="card"><header><h2>{{t "Latest work" "Son işler"}}</h2></header>{{if .D.tasks}}{{template "tasks" .D.tasks}}{{else}}<div class="body dim">{{t "Nothing yet." "Henüz bir şey yok."}}</div>{{end}}</section></aside>{{end}}</div></div>{{end}}
 

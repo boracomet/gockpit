@@ -40,22 +40,22 @@ func keep(c *gin.Context, name, value string) {
 	http.SetCookie(c.Writer, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: life})
 }
 
-func (s *Server) place(c *gin.Context) panel.Place {
-	if at, ok := c.Value("place").(panel.Place); ok {
+func (s *Server) doorAt(c *gin.Context) panel.Door {
+	if at, ok := c.Value("door").(panel.Door); ok {
 		return at
 	}
-	at := s.P.Place(c.Request.Context(), c.Request.Host, c.Request.TLS != nil)
-	c.Set("place", at)
+	at := s.P.DoorAt(c.Request.Context(), c.Request.Host, c.Request.TLS != nil)
+	c.Set("door", at)
 	return at
 }
 
 func (s *Server) visit(c *gin.Context) panel.Visit {
-	return panel.Visit{IP: ip(c), Agent: c.Request.UserAgent(), Place: s.place(c)}
+	return panel.Visit{IP: ip(c), Agent: c.Request.UserAgent(), Door: s.doorAt(c)}
 }
 
 // loginPage shows what somebody can do at this address, and what went wrong.
 func (s *Server) loginPage(c *gin.Context, email, next string, err error) {
-	at, ctx := s.place(c), c.Request.Context()
+	at, ctx := s.doorAt(c), c.Request.Context()
 	d := gin.H{"next": inside(next), "email": email, "error": nil, "google": s.P.GoogleAt(ctx, at), "passkey": at.CanPasskey()}
 	status := http.StatusOK
 	if err != nil {
@@ -254,7 +254,7 @@ func (s *Server) login() {
 	}))
 	// The picture of the reseller whose address this is
 	s.router.GET("/brand/logo", func(c *gin.Context) {
-		s.picture(c, s.place(c).Owner)
+		s.picture(c, s.doorAt(c).Owner)
 	})
 }
 
@@ -288,7 +288,7 @@ func (s *Server) owes(c *gin.Context, u *panel.User) bool {
 
 // ways are the parts of the account page about getting in.
 func (s *Server) ways(r *req, out gin.H) error {
-	ctx, at := r.Request.Context(), s.place(r.Context)
+	ctx, at := r.Request.Context(), s.doorAt(r.Context)
 	keys, err := r.P.Passkeys(ctx, r.U)
 	if err != nil {
 		return err
@@ -323,7 +323,7 @@ func (s *Server) accountWays() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		q, err := r.P.StartPasskey(r.Request.Context(), r.U, s.place(r.Context), in.Password)
+		q, err := r.P.StartPasskey(r.Request.Context(), r.U, s.doorAt(r.Context), in.Password)
 		return said("", "").with(q), err
 	})
 	s.do(anyone, "/account/passkeys", func(r *req) (*Done, error) {
@@ -334,7 +334,7 @@ func (s *Server) accountWays() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		codes, err := r.P.AddPasskey(r.Request.Context(), r.U, s.place(r.Context), in.Name, in.Made)
+		codes, err := r.P.AddPasskey(r.Request.Context(), r.U, s.doorAt(r.Context), in.Name, in.Made)
 		if err != nil {
 			return nil, err
 		}

@@ -69,6 +69,7 @@ var classes = classify([]struct {
 		POST /sites/:id/backups/:name/restore POST /sites/:id/backups/:name/remove`},
 	{in(panel.PartStats), `GET /sites/:id/logs GET /sites/:id/stats GET /account/usage`},
 	{in(panel.PartFiles), `GET /files GET /files/edit GET /files/get PUT /files/put POST /files/:op`},
+	{wide(panel.PartFiles), `GET /scan POST /scan POST /scan/:what`},
 
 	{in(panel.PartDatabases), `GET /databases POST /databases GET /databases/:id POST /databases/:id/password POST /databases/:id/remove
 		POST /databases/:id/query GET /databases/:id/export PUT /databases/:id/import`},
@@ -91,7 +92,7 @@ var classes = classify([]struct {
 		POST /customers/:id/pause POST /customers/:id/remove POST /customers/:id/enter`},
 	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
 		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web
-		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what`},
+		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights`},
 })
 
 func classify(all []struct {
