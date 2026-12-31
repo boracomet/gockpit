@@ -22,6 +22,7 @@ END
 	cd ..
 	# A new Drupal has no page for visitors yet and answers them "Access denied". Until there is one, they see the sign-in.
 	[ ! -f vendor/bin/dr ] || quiet tool config:set --no-interaction system.site page.front /user/login
+	quiet tool cache:rebuild # who came in between was told that there is no page, and Drupal remembers that
 }
 # Since Drupal 12 the commands of drush belong to a program of Drupal itself.
 tool() { if [ -f vendor/bin/dr ]; then php vendor/bin/dr "$@"; else php vendor/bin/drush "$@"; fi; }

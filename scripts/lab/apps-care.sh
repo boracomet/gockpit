@@ -10,7 +10,7 @@ known() { grep "'$1[/']" /root/$2.sql | sqlite3 -cmd '.timeout 20000' $DB; }
 opens() { for i in $(seq 40); do c=$(curl -sk -m 25 -o /tmp/care-$1 -w '%{http_code}' -L --resolve $1:443:127.0.0.1 https://$1/); [ "$c" = 200 ] && return; sleep 1; done; false; }
 say() { echo "ok   $n: $1"; }
 # Somebody else on the server watches the list of processes. Our own commands carry the passwords too, so those are left out.
-SPY=$(mktemp); chmod 666 "$SPY"
+SPY=$(mktemp); chmod 666 "$SPY"; printf '%s\n' Kurulum-parola-9z Yeni-parola-123x > "$SPY.words"
 setpriv --reuid nobody --clear-groups python3 -I - "$SPY" $$ <<'END' &
 import os, re, sys, time
 seen, f = set(), open(sys.argv[1], "a")
@@ -30,7 +30,7 @@ for n; do
 	o=$("${run[@]}" add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com --password Kurulum-parola-9z ${BASE:+--db $BASE} "${rel[@]}" --en 2>&1) || { no "$n: old release: $(tail -c 500 <<<"$o")"; known $n new; continue; }
 	known $n new; opens $d && say "installed: $(g apps show $d | sed -n "s/^program *//p")" || { no "$n: old release answers $c"; continue; }
 	# What the customer put beside the program has to outlive the update.
-	mine=(); for x in $H/$d $H/$d/public; do [ -d $x ] && { echo mine > $x/kendi-dosyam.txt; chown ali: $x/kendi-dosyam.txt; mine+=($x/kendi-dosyam.txt); }; done
+	mine=(); for x in $H/$d $H/$d/public; do [ -d $x ] && { mkdir $x/kendi; echo mine | tee $x/kendi-dosyam.txt > $x/kendi/index.html; chown -R ali: $x/kendi $x/kendi-dosyam.txt; mine+=($x/kendi-dosyam.txt $x/kendi/index.html); }; done
 	if ! can $n fixed && ! can $n itself; then
 		o=$("${run[@]}" update $d --en 2>&1) && say "update: $(grep '→' <<<"$o" | tail -1)" || no "$n: update: $(tail -c 500 <<<"$o")"
 		opens $d || no "$n: answers $c after the update"
@@ -50,6 +50,6 @@ for n; do
 	left=$(find $H/$d $H/$k -mindepth 1 ! -path '*/.home*' ! -path '*/.venv*' ! -type d 2>/dev/null | head -3); [ -z "$left" ] || no "$n: files are left: $left"
 	for x in $names; do g databases | grep -qw "$x" && no "$n: the database $x is left"; done
 	for x in $d $k; do g sites remove $x --yes --files --databases >/dev/null 2>&1; done
-	grep -F -e Kurulum-parola-9z -e Yeni-parola-123x "$SPY" | cut -c1-200 | while read -r l; do no "$n: everybody can read the password: $l"; done; : > "$SPY"
+	grep -F -f "$SPY.words" "$SPY" | cut -c1-200 | while read -r l; do no "$n: everybody can read the password: $l"; done; : > "$SPY"
 	echo "     $n: $(( $(date +%s) - t )) s"
 done
