@@ -220,7 +220,7 @@ func writePages() error {
 }
 
 func baseFiles(ctx context.Context) error {
-	for dir, mode := range map[string]os.FileMode{brand.Etc: 0o755, brand.Etc + "/nginx": 0o755, brand.Etc + "/sites": 0o755, brand.Etc + "/certs": 0o700, brand.Etc + "/keys": 0o755, brand.Etc + "/pages": 0o755, brand.Log: 0o755, acmeDir: 0o755, brand.Opt: 0o755, brand.Backups: 0o700, "/var/cache/" + brand.Bin: 0o755} {
+	for dir, mode := range map[string]os.FileMode{brand.Etc: 0o755, brand.Etc + "/nginx": 0o700, brand.Etc + "/sites": 0o755, brand.Etc + "/certs": 0o700, brand.Etc + "/keys": 0o755, brand.Etc + "/pages": 0o755, brand.Log: 0o755, acmeDir: 0o755, brand.Opt: 0o755, brand.Backups: 0o700, "/var/cache/" + brand.Bin: 0o755} {
 		if err := os.MkdirAll(dir, mode); err != nil {
 			return err
 		}
