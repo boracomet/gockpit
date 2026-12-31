@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
@@ -35,7 +36,7 @@ func (h *Home) tree(j *job, in *In) (any, error) {
 		out := []Branch{}
 		next, rest, _ := strings.Cut(rest, "/")
 		err := h.each(j, at, func(name string, st fs.FileInfo) error {
-			if !st.IsDir() || at == "." && name == Bin {
+			if !st.IsDir() || ours(at, name) {
 				return nil
 			}
 			if len(out) >= most && name != next {
@@ -211,7 +212,7 @@ func (h *Home) find(j *job, in *In) (any, error) {
 	out := Hits{Hits: []Hit{}}
 	full := errors.New("enough")
 	err := h.walk(ctx, in.Path, func(p string, st fs.FileInfo) error {
-		if p == Bin {
+		if ours(path.Dir(p), path.Base(p)) {
 			return fs.SkipDir
 		}
 		if p == in.Path {
@@ -273,13 +274,17 @@ func (h *Home) grep(name, text string) (line int, says string) {
 	return 0, ""
 }
 
-// clash names what is in the way before several things go into a folder.
+// clash names what is in the way before several things go into a folder. With Deep they keep their own folders, as in an
+// upload.
 func (h *Home) clash(_ *job, in *In) (any, error) {
 	out := []string{}
 	for _, p := range in.Paths {
-		if _, err := h.root.Lstat(path.Join(in.To, path.Base(p))); err == nil {
-			out = append(out, Show(path.Base(p)))
-		} else if !errors.Is(err, os.ErrNotExist) {
+		if !in.Deep {
+			p = path.Base(p)
+		}
+		if _, err := h.root.Lstat(path.Join(in.To, p)); err == nil {
+			out = append(out, Show(p))
+		} else if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 			return nil, err
 		}
 	}

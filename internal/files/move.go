@@ -394,6 +394,7 @@ func When(id string) time.Time {
 func from(id string) string { return Bin + "/" + id + ".from" }
 
 func (h *Home) remove(j *job, in *In) (any, error) {
+	out := Done{} // the names in the bin, for somebody who wants it all back at once
 	for _, p := range in.Paths {
 		if err := in.guard(p); err != nil {
 			return nil, err
@@ -420,8 +421,9 @@ func (h *Home) remove(j *job, in *In) (any, error) {
 			_ = h.root.Remove(from(id))
 			return nil, err
 		}
+		out.Names = append(out.Names, id)
 	}
-	return Done{}, nil
+	return out, nil
 }
 
 // clear deletes a thing for good, with all that is in it and never through a link.
@@ -623,7 +625,7 @@ func (h *Home) chmod(j *job, in *In) (any, error) {
 		paths = []string{in.Path}
 	}
 	for _, p := range paths {
-		if p == "." || p == "sites" || p == Bin {
+		if p == "." || p == "sites" || p == Bin || inside(p, locked) {
 			return nil, errStays
 		}
 		if !in.Deep {

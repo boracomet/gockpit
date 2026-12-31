@@ -189,7 +189,7 @@ func (h *Home) through(j *job, paths []string, z packer, skip string) error {
 		base := path.Dir(p)
 		n := 0
 		err := h.walk(j, p, func(name string, st fs.FileInfo) error {
-			if name == Bin && p == "." {
+			if ours(p, name) {
 				return fs.SkipDir
 			}
 			if n++; n > mostEntries {

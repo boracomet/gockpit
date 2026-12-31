@@ -51,6 +51,7 @@ type Folder struct {
 const (
 	Bin      = ".trash" // what was deleted, and what is on its way
 	parts    = Bin + "/.parts"
+	locked   = ".quarantine" // what the virus scan took away; it belongs to root and has a page of its own
 	maxList  = 20_000
 	maxDepth = 200
 	block    = 4096 // what even an empty folder takes
@@ -307,7 +308,7 @@ func (h *Home) list(j *job, in *In) (any, error) {
 		if err := j.Err(); err != nil {
 			return nil, err
 		}
-		if st, err := x.Info(); err == nil && !(in.Path == "." && x.Name() == Bin) {
+		if st, err := x.Info(); err == nil && !ours(in.Path, x.Name()) {
 			out.Files = append(out.Files, h.file(in.Path, x.Name(), st))
 		}
 	}
@@ -344,7 +345,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // guard keeps the frame of an account: the home folder, the one for the websites and the folder of each website.
 func (in *In) guard(p string) error {
 	switch {
-	case p == "." || p == "sites" || p == Bin:
+	case p == "." || p == "sites" || p == Bin || inside(p, locked):
 		return errStays
 	case path.Dir(p) == "sites" && (in.Keep == nil || slices.Contains(in.Keep, Show(path.Base(p)))):
 		return errSite
@@ -353,3 +354,7 @@ func (in *In) guard(p string) error {
 }
 
 func inside(p, dir string) bool { return p == dir || dir == "." || strings.HasPrefix(p, dir+"/") }
+
+// ours tells whether something in a home folder belongs to the panel. Such folders have pages of their own, and are not
+// shown among the files.
+func ours(dir, name string) bool { return dir == "." && (name == Bin || name == locked) }

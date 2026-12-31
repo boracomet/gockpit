@@ -428,9 +428,12 @@ func TestBin(t *testing.T) {
 	odd := "a\nb"
 	x.put(pub+"/"+odd, "odd")
 	x.put(pub+"/dir/f", "f")
-	x.ok("remove", In{Paths: []string{pub + "/" + Show(odd), pub + "/dir"}})
+	ids := x.ok("remove", In{Paths: []string{pub + "/" + Show(odd), pub + "/dir"}}).Names
 	if x.has(pub+"/"+odd) || x.has(pub+"/dir") {
 		t.Fatal("still there")
+	}
+	if len(ids) != 2 || !x.has(Bin+"/"+ids[1]+"/f") {
+		t.Fatalf("the names in the bin: %q", ids)
 	}
 	var all []Gone
 	if err := x.do("bin", In{}, &all); err != nil || len(all) != 2 {
@@ -888,4 +891,43 @@ func TestRace(t *testing.T) {
 	close(end)
 	<-done
 	x.alone()
+}
+
+// What the virus scan locked up belongs to root and has its own page. Here it is not there.
+func TestLocked(t *testing.T) {
+	x := newHouse(t)
+	x.put(locked+"/bad.php", "<?php evil")
+	if all := x.list("."); !slices.Equal(all, []string{"sites"}) {
+		t.Errorf("shown: %q", all)
+	}
+	var b []Branch
+	if err := x.do("tree", In{Path: "."}, &b); err != nil || len(b) != 1 {
+		t.Errorf("%+v %v", b, err)
+	}
+	var hits Hits
+	if err := x.do("find", In{Path: ".", Name: "bad"}, &hits); err != nil || len(hits.Hits) > 0 {
+		t.Errorf("%+v %v", hits, err)
+	}
+	x.no("conflict", "remove", In{Paths: []string{locked + "/bad.php"}})
+	x.no("conflict", "move", In{Path: locked + "/bad.php", To: pub + "/bad.php"})
+}
+
+// Before an upload the names that are taken can be asked for, those of a whole folder too.
+func TestClash(t *testing.T) {
+	x := newHouse(t)
+	x.put(pub+"/a.txt", "")
+	x.put(pub+"/css/b.css", "")
+	var out []string
+	in := In{Paths: []string{"a.txt", "css/b.css", "css/c.css", "b.css"}, To: pub}
+	if err := x.do("clash", in, &out); err != nil || !slices.Equal(out, []string{"a.txt"}) {
+		t.Errorf("%q %v", out, err)
+	}
+	in.Deep = true
+	if err := x.do("clash", in, &out); err != nil || !slices.Equal(out, []string{"a.txt", "css/b.css"}) {
+		t.Errorf("%q %v", out, err)
+	}
+	in.Paths = []string{"../../../../veli/secret"}
+	if err := x.do("clash", in, &out); err != nil || len(out) > 0 {
+		t.Errorf("the neighbour: %q %v", out, err)
+	}
 }

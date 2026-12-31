@@ -18,7 +18,7 @@ func TestActions(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range entry.FindAllStringSubmatch(string(raw), -1) {
-			if _, ok := actions[m[1]]; !ok && !strings.HasSuffix(m[1], "_") {
+			if _, ok := actions[m[1]]; !ok && !strings.HasSuffix(m[1], "_") && !strings.HasSuffix(m[1], ".") {
 				t.Errorf("%s: no words for %s", f, m[1])
 			}
 		}

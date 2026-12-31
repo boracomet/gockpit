@@ -250,14 +250,6 @@ dialog .acts { justify-content: flex-end; margin-top: 4px }
 .path a { padding: 3px 7px; border-radius: 6px; text-decoration: none }
 .path a:hover { background: var(--soft) }
 .path i { color: var(--dim); font-style: normal }
-.files td { padding-top: 7px; padding-bottom: 7px }
-.files td:first-child, .files th:first-child { width: 20px; padding-right: 0 }
-.files td a { display: inline-flex; align-items: center; gap: 9px; text-decoration: none }
-.files td a:hover { text-decoration: underline }
-.files svg.icon { color: var(--fill) }
-.files input { width: 17px; height: 17px; accent-color: var(--fill); display: block; margin-top: 3px }
-.drop { outline: 2px dashed var(--warm); outline-offset: -6px }
-.editor { min-height: 62vh; font-family: var(--mono) !important; font-size: 13.5px !important; white-space: pre; overflow: auto; tab-size: 4 }
 
 /* Sign in */
 .gate { min-height: 100vh; display: grid; place-items: center; padding: 24px }
@@ -283,9 +275,4 @@ dialog .acts { justify-content: flex-end; margin-top: 4px }
 	input:not([type=checkbox], [type=radio]), select, textarea { font-size: 16px }
 	.facts { grid-template-columns: 1fr; gap: 2px }
 	.facts dd { margin-bottom: 10px }
-}
-.files td:nth-child(2) { min-width: 130px }
-@media (max-width: 640px) {
-	.files :is(th, td):is(:nth-child(4), :nth-child(5)) { display: none }
-	.files :is(th, td) { padding-left: 10px; padding-right: 10px }
 }

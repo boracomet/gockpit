@@ -274,8 +274,8 @@ func (p *Panel) FilePut(ctx context.Context, u *User, user int64, in files.In, p
 	return nil
 }
 
-// Place is an account whose files somebody can open, with its websites.
-type Place struct {
+// FilePlace is an account whose files somebody can open, with its websites.
+type FilePlace struct {
 	User  int64      `json:"user"`
 	Name  string     `json:"name"`
 	Sites []SitePart `json:"sites"`
@@ -286,8 +286,8 @@ type SitePart struct {
 	Path string `json:"path"`
 }
 
-// Places are the accounts and websites the windows of the file manager can show to u.
-func (p *Panel) Places(ctx context.Context, u *User) ([]Place, error) {
+// FilePlaces are the accounts and websites the windows of the file manager can show to u.
+func (p *Panel) FilePlaces(ctx context.Context, u *User) ([]FilePlace, error) {
 	me, err := p.Person(ctx, u, 0)
 	if err != nil {
 		return nil, err
@@ -308,12 +308,12 @@ func (p *Panel) Places(ctx context.Context, u *User) ([]Place, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []Place{}
+	out := []FilePlace{}
 	for _, t := range all {
 		if !t.ready {
 			continue
 		}
-		pl := Place{User: t.ID, Name: t.Name, Sites: []SitePart{}}
+		pl := FilePlace{User: t.ID, Name: t.Name, Sites: []SitePart{}}
 		if pl.Name == "" {
 			pl.Name = t.Email
 		}
