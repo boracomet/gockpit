@@ -1,0 +1,24 @@
+package engine
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestSignedOut(t *testing.T) {
+	before := "a@x.test:$6$one:vmail:vmail::/a::\nb@x.test:$6$two:vmail:vmail::/b::\nc@x.test:$6$three:vmail:vmail::/c::\n"
+	after := "a@x.test:$6$one:vmail:vmail::/a::userdb_quota_rule=*:storage=5M\nb@x.test:$6$new:vmail:vmail::/b::\nd@x.test:$6$four:vmail:vmail::/d::\n"
+	if got := signedOut(before, after); !slices.Equal(got, []string{"b@x.test", "c@x.test"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestReadQueue(t *testing.T) {
+	list, all := readQueue(`{"queue_name": "deferred", "queue_id": "4cXyZ12abcz1Fq", "arrival_time": 1798700000, "message_size": 412, "forced_expire": false, "sender": "info@lab.test", "recipients": [{"address": "a@far.example", "delay_reason": "connect to far.example[192.0.2.1]:25: Connection timed out"}, {"address": "b@far.example"}]}
+nonsense
+{"queue_name": "active", "queue_id": "4cXyZ22abcz1Fr", "arrival_time": 1798700005, "message_size": 90, "sender": "", "recipients": [{"address": "c@far.example"}]}
+`)
+	if all != 2 || len(list) != 2 || list[0].To[0].Why == "" || list[0].To[1].Address != "b@far.example" || list[1].Queue != "active" || list[1].From != "" {
+		t.Errorf("got %d %+v", all, list)
+	}
+}

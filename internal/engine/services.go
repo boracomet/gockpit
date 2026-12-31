@@ -22,6 +22,7 @@ func (e *Engine) services() {
 	e.backups()
 	e.firewall()
 	e.updates()
+	e.queue()
 	add(e, "dns.apply", func(ctx context.Context, in struct{ Zones []core.Zone }, _ func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -46,6 +47,11 @@ func (e *Engine) services() {
 		defer e.mu.Unlock()
 		return nil, applyMail(ctx, in)
 	})
+	add(e, "mail.clear", func(ctx context.Context, in struct{ Boxes, Domains []string }, _ func(string)) (any, error) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return nil, clearMail(ctx, in.Boxes, in.Domains)
+	})
 	add(e, "mail.usage", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
 		m := map[string]int64{}
 		s, _ := output(ctx, "du", "-k", "--max-depth=2", vmail)
@@ -68,10 +74,6 @@ func (e *Engine) services() {
 	})
 	add(e, "sys.cert", func(ctx context.Context, in struct{ Cert, Key string }, _ func(string)) (any, error) {
 		return nil, e.serverCert(ctx, in.Cert, in.Key)
-	})
-	add(e, "mail.queue", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
-		s, err := output(ctx, "mailq")
-		return map[string]string{"text": s}, err
 	})
 	add(e, "ftp.apply", func(ctx context.Context, in struct{ Users []core.FTPUser }, _ func(string)) (any, error) {
 		e.mu.Lock()
@@ -574,12 +576,13 @@ func applyMail(ctx context.Context, m core.MailState) error {
 			return err
 		}
 	}
-	if _, err := write("/etc/dovecot/panel-users", users.String(), 0o640); err != nil {
+	before, _ := os.ReadFile(mailUsers)
+	if _, err := write(mailUsers, users.String(), 0o640); err != nil {
 		return err
 	}
 	if g, err := user.LookupGroup("dovecot"); err == nil {
 		gid, _ := strconv.Atoi(g.Gid)
-		if err := os.Chown("/etc/dovecot/panel-users", 0, gid); err != nil {
+		if err := os.Chown(mailUsers, 0, gid); err != nil {
 			return err
 		}
 	}
@@ -600,7 +603,91 @@ func applyMail(ctx context.Context, m core.MailState) error {
 	if err := save("mail", "dkim", keys); err != nil {
 		return err
 	}
-	return errors.Join(systemctl(ctx, "reload-or-restart", "dovecot.service"), systemctl(ctx, "reload-or-restart", "postfix.service"))
+	if err := errors.Join(systemctl(ctx, "reload-or-restart", "dovecot.service"), systemctl(ctx, "reload-or-restart", "postfix.service")); err != nil {
+		return err
+	}
+	// Whoever is signed in stays so until they leave. A mailbox that is gone, off or has a new password must not wait for that.
+	for _, a := range signedOut(string(before), users.String()) {
+		_ = run(ctx, "doveadm", "kick", a) // nobody signed in is an error for it
+	}
+	return nil
+}
+
+const mailUsers = "/etc/dovecot/panel-users"
+
+// signedOut returns the addresses whose password changed or that are no longer in the list.
+func signedOut(before, after string) (out []string) {
+	hash := func(s string) map[string]string {
+		m := map[string]string{}
+		for l := range strings.Lines(s) {
+			if f := strings.SplitN(l, ":", 3); len(f) == 3 {
+				m[f[0]] = f[1]
+			}
+		}
+		return m
+	}
+	now := hash(after)
+	for a, h := range hash(before) {
+		if now[a] != h {
+			out = append(out, a)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// clearMail deletes the mail of addresses and whole domains that are no longer here. The next owner of a name must not
+// find the letters of the last one. What still receives mail is refused, so a wrong call cannot take anything.
+func clearMail(ctx context.Context, boxes, domains []string) error {
+	if !exists(vmail) {
+		return nil
+	}
+	here := map[string]bool{}
+	for _, f := range []string{"domains", "boxes"} {
+		b, err := os.ReadFile(postfixDir + "/" + f)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		for l := range strings.Lines(string(b)) {
+			name, _, _ := strings.Cut(l, " ")
+			here[name] = true
+		}
+	}
+	used := core.Conflict(core.T("This address still receives mail.", "Bu adrese hâlâ posta geliyor."))
+	root, err := os.OpenRoot(vmail)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, a := range boxes {
+		a, err := core.Email("address", a)
+		if err != nil {
+			return err
+		}
+		if here[a] {
+			return used
+		}
+		local, domain, _ := strings.Cut(a, "@")
+		if core.MailLocal(local) != nil {
+			return core.ErrNotFound
+		}
+		if err := root.RemoveAll(domain + "/" + local); err != nil {
+			return err
+		}
+	}
+	for _, d := range domains {
+		d, err := core.Domain("domain", d)
+		if err != nil {
+			return err
+		}
+		if here[d] {
+			return used
+		}
+		if err := errors.Join(root.RemoveAll(d), drop(dkimDir+"/"+d+".key", dkimDir+"/"+d+".txt")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // autoReply writes the answer of somebody who is away. Mail that is itself automatic gets none.

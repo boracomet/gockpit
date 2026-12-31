@@ -64,6 +64,8 @@ func init() {
 		{"mail add DOMAIN", core.T("turn mail on for a domain", "alan adında e-postayı aç"), mailAdd},
 		{"mail box ADDRESS [--password P] [--quota MB]", core.T("make or change a mailbox", "posta kutusu oluştur ya da değiştir"), mailBox},
 		{"mail forward FROM TO", core.T("send mail on to another address", "postayı başka adrese yönlendir"), mailForward},
+		{"mail remove ADDRESS --yes", core.T("delete a mailbox with its mail, or a forward", "posta kutusunu postalarıyla ya da bir yönlendirmeyi sil"), mailRemove},
+		{"mail queue [send|empty] [--server NAME]", core.T("mail that could not be delivered yet; send tries again, empty deletes it", "henüz teslim edilemeyen postalar; send yeniden dener, empty siler"), mailQueue},
 		{"mail records DOMAIN", core.T("the DNS records mail needs", "e-postanın gerektirdiği DNS kayıtları"), mailRecords},
 		{"dns", core.T("domains whose DNS is here", "DNS'i burada olan alan adları"), dns},
 		{"dns add DOMAIN", core.T("keep the DNS of a domain here", "alan adının DNS'ini burada tut"), dnsAdd},
@@ -789,6 +791,60 @@ func mailForward(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/mail/"+id(d.ID)+"/aliases", map[string]string{"name": name, "to": strings.Join(c.args[1:], "\n")}))
+}
+
+func mailRemove(c *cmd) error {
+	address := strings.ToLower(c.args[0])
+	_, domain, _ := strings.Cut(address, "@")
+	d, err := c.mailDomain(domain)
+	if err != nil {
+		return err
+	}
+	for _, b := range d.Boxes {
+		if b.Address == address {
+			return c.done(c.Post(c, "/mail/"+id(d.ID)+"/boxes/"+id(b.ID)+"/remove", nil))
+		}
+	}
+	for _, a := range d.Alias {
+		if a.From == address {
+			return c.done(c.Post(c, "/mail/"+id(d.ID)+"/aliases/"+id(a.ID)+"/remove", nil))
+		}
+	}
+	return none("There is no mailbox or forward:", "Böyle bir posta kutusu ya da yönlendirme yok:", c.args[0])
+}
+
+func mailQueue(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	at := "/servers/" + id(s) + "/queue"
+	if len(c.args) > 0 {
+		if !slices.Contains([]string{"send", "empty"}, c.args[0]) {
+			return say("Write send or empty.", "send ya da empty yazın.")
+		}
+		return c.done(c.Post(c, at+"/"+c.args[0], map[string]string{}))
+	}
+	var in struct {
+		Queue struct {
+			List []engine.Waiting `json:"list"`
+			All  int              `json:"all"`
+		} `json:"queue"`
+	}
+	if err := c.Get(c, at, &in); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, w := range in.Queue.List {
+		for _, t := range w.To {
+			rows = append(rows, []string{w.From, t.Address, t.Why})
+		}
+	}
+	if len(rows) == 0 && !c.on("json") {
+		fmt.Println(tr("No mail waits.", "Bekleyen posta yok."))
+		return nil
+	}
+	return c.show(in.Queue, []string{tr("from", "gönderen"), tr("to", "alıcı"), tr("why it waits", "neden bekliyor")}, rows)
 }
 
 func records(c *cmd, all []core.Record) error {

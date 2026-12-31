@@ -132,7 +132,12 @@ func (p *Panel) AddMailDomain(ctx context.Context, u *User, user int64, name str
 	if err != nil {
 		return 0, err
 	}
-	if err := p.pushMail(ctx, t.Server); err != nil {
+	// Nothing of an earlier owner may be left, even when the server was away at that time.
+	err = p.clearMail(ctx, t.Server, nil, []string{name})
+	if err == nil {
+		err = p.pushMail(ctx, t.Server)
+	}
+	if err != nil {
 		_, _ = p.DB.ExecContext(ctx, `DELETE FROM mail_domains WHERE id = ?`, id)
 		return 0, err
 	}
@@ -167,13 +172,31 @@ func (p *Panel) changeMail(ctx context.Context, u *User, domain int64, action, d
 }
 
 func (p *Panel) RemoveMailDomain(ctx context.Context, u *User, id int64, confirm string) error {
-	return p.changeMail(ctx, u, id, "mail.domain_remove", confirm, func(tx *sql.Tx, d MailDomain) error {
+	var gone MailDomain
+	err := p.changeMail(ctx, u, id, "mail.domain_remove", confirm, func(tx *sql.Tx, d MailDomain) error {
 		if confirm != d.Name {
 			return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", d.Name))
 		}
+		gone = d
 		_, err := tx.ExecContext(ctx, `DELETE FROM mail_domains WHERE id = ?`, id)
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	return p.clearMail(ctx, gone.Server, nil, []string{gone.Name})
+}
+
+// clearMail deletes the letters of addresses and domains that are gone.
+func (p *Panel) clearMail(ctx context.Context, server int64, boxes, domains []string) error {
+	if len(boxes)+len(domains) == 0 {
+		return nil
+	}
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	return c.Call(ctx, "mail.clear", map[string][]string{"boxes": boxes, "domains": domains}, nil, nil)
 }
 
 type SaveBox struct {
@@ -213,6 +236,11 @@ func (p *Panel) SaveMailbox(ctx context.Context, u *User, domain int64, in SaveB
 		if err := p.room(ctx, &t, "mailboxes"); err != nil {
 			return err
 		}
+		if !slices.ContainsFunc(d.Boxes, func(b Mailbox) bool { return b.Address == address }) {
+			if err := p.clearMail(ctx, d.Server, []string{address}, nil); err != nil {
+				return err
+			}
+		}
 	}
 	if in.Password != "" || in.ID == 0 {
 		if err := p.checkPassword(in.Password, address, ""); err != nil {
@@ -250,10 +278,21 @@ func (p *Panel) SaveMailbox(ctx context.Context, u *User, domain int64, in SaveB
 }
 
 func (p *Panel) RemoveMailbox(ctx context.Context, u *User, domain, id int64) error {
-	return p.changeMail(ctx, u, domain, "mail.box_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
+	var gone []string
+	server := int64(0)
+	err := p.changeMail(ctx, u, domain, "mail.box_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
+		for _, b := range d.Boxes {
+			if b.ID == id {
+				gone, server = append(gone, b.Address), d.Server
+			}
+		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM mailboxes WHERE id = ? AND domain = ?`, id, domain)
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	return p.clearMail(ctx, server, gone, nil)
 }
 
 // AddAlias passes mail on. name "" or "*" catches everything nobody else gets.
@@ -289,6 +328,31 @@ func (p *Panel) RemoveAlias(ctx context.Context, u *User, domain, id int64) erro
 		_, err := tx.ExecContext(ctx, `DELETE FROM mail_aliases WHERE id = ? AND domain = ?`, id, domain)
 		return err
 	})
+}
+
+// MailQueue lists the letters a server could not deliver yet.
+func (p *Panel) MailQueue(ctx context.Context, server int64) (q struct {
+	List []engine.Waiting `json:"list"`
+	All  int              `json:"all"`
+}, err error) {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return q, err
+	}
+	return q, c.Call(ctx, "mail.queue", struct{}{}, &q, nil)
+}
+
+// MailQueueDo sends or removes one waiting letter, or with id "" all of them.
+func (p *Panel) MailQueueDo(ctx context.Context, u *User, server int64, what, id string) error {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	if err := c.Call(ctx, "mail.queue_do", map[string]string{"what": what, "id": id}, nil, nil); err != nil {
+		return err
+	}
+	p.Audit(ctx, u, "mail.queue_"+what, id)
+	return nil
 }
 
 // Hostname is the name of a server that mail programs see and that certificates carry.

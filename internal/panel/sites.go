@@ -326,7 +326,9 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 	if s.App.Env == nil {
 		s.App.Env = map[string]string{}
 	}
-	if err := p.claim(ctx, p.DB, &t, id, s.Names()); err != nil {
+	// Names the site already has stay its own, even when somebody else brought mail or DNS of the domain above it here later.
+	fresh := slices.DeleteFunc(s.Names(), func(n string) bool { return slices.Contains(old.Names(), n) })
+	if err := p.claim(ctx, p.DB, &t, id, fresh); err != nil {
 		return 0, err
 	}
 	c, err := p.Engine(ctx, s.Server)

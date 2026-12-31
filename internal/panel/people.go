@@ -470,6 +470,10 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 				return err
 			}
 		}
+		names, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT name FROM mail_domains WHERE user = ?`, t.ID)
+		if err != nil {
+			return err
+		}
 		if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
 			for _, table := range []string{"databases", "jobs", "mailboxes", "mail_aliases", "mail_domains", "zones", "ftp", "sites"} {
 				if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user = ?`, t.ID); err != nil {
@@ -481,7 +485,11 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 		}); err != nil {
 			return err
 		}
-		return errors.Join(p.pushMail(ctx, t.Server), p.pushDNS(ctx, t.Server), p.pushFTP(ctx, t.Server))
+		err = p.pushMail(ctx, t.Server)
+		if err == nil {
+			err = p.clearMail(ctx, t.Server, nil, names)
+		}
+		return errors.Join(err, p.pushDNS(ctx, t.Server), p.pushFTP(ctx, t.Server))
 	})
 }
 

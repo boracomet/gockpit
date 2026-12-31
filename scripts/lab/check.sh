@@ -43,12 +43,15 @@ done
 for w in apache openlitespeed nginx; do ok "one site on $w" "" g sites set wp.lab.test --web $w; late "wp on $w" Kahve page wp.lab.test; done
 
 part "mail and dns"
-ok dns "" g dns add lab.test; ok mail Done. g mail add lab.test
+ok dns "" g dns add lab.test; ok mail "Mail is on" g mail add lab.test
 ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
 ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@lab.test
 late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
-ok post taken g post --from panel@lab.test; ok forgot "on its way" curl -sk -H "Accept: application/json" -H "Accept-Language: en" --json '{"email":"info@lab.test"}' https://127.0.0.1:8443/forgot
+g mail box admin@lab.test --password Kutu-Parola-2026x >/dev/null; ok post taken g post --from panel@lab.test; ok forgot "on its way" curl -sk -H "Accept: application/json" -H "Accept-Language: en" --json '{"email":"info@lab.test"}' https://127.0.0.1:8443/forgot
 g accounts add info@lab.test --role customer --name Info --account info --invite > /tmp/inv 2>&1; late invited "/reset/" doveadm fetch -u info@lab.test text mailbox INBOX
+g mail box gone@lab.test --password Kutu-Parola-2026x >/dev/null; late gone-box selam sh -c "printf 'Subject: selam\n\neski\n' | gockpit sendmail -f info@lab.test gone@lab.test; sleep 2; doveadm fetch -u gone@lab.test hdr mailbox INBOX"
+ok gone-remove "" g mail remove gone@lab.test --yes; bad gone-files test -e /var/vmail/lab.test/gone; ok others-stay "" test -d /var/vmail/lab.test/info
+printf 'Subject: uzak\n\nx\n' | gockpit sendmail -f info@lab.test biri@uzak.invalid.lab; ok queue "" g mail queue; ok queue-empty Deleted g mail queue empty
 ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
 late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
 

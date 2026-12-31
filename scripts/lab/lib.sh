@@ -2,8 +2,8 @@
 fails=/tmp/fails; [ -f $fails ] || : > $fails
 g() { gockpit "$@" --en; }
 no() { echo "BAD  $1"; echo "$1" >> $fails; }
-# ok NAME TEXT COMMAND...: the answer of the command has to contain the text
-ok() { local n=$1 w=$2 o; shift 2; o=$("$@" 2>&1); if grep -qF -- "$w" <<<"$o"; then echo "ok   $n"; else no "$n: want '$w', got: $(sed 's/<[^>]*>//g' <<<"$o" | tail -c 400)"; fi; }
+# ok NAME TEXT COMMAND...: the answer of the command has to contain the text; with an empty text it only has to succeed
+ok() { local n=$1 w=$2 o e; shift 2; o=$("$@" 2>&1); e=$?; if [ -z "$w" ] && [ $e != 0 ]; then no "$n failed: $(tail -c 400 <<<"$o")"; elif grep -qF -- "$w" <<<"$o"; then echo "ok   $n"; else no "$n: want '$w', got: $(sed 's/<[^>]*>//g' <<<"$o" | tail -c 400)"; fi; }
 # bad NAME COMMAND...: the command has to be refused
 bad() { local n=$1 o; shift; if o=$("$@" 2>&1); then no "$n went through: $(tail -c 200 <<<"$o")"; else echo "ok   $n is refused"; fi; }
 # late NAME TEXT COMMAND...: like ok, but it may take up to 20 seconds
