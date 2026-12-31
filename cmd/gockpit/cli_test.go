@@ -91,6 +91,28 @@ func TestCommands(t *testing.T) {
 		{"accounts remove ali@ornek.example --yes", "●"},
 		{"password kaan@yazilim.example", "New password"},
 		{"plans", "Başlangıç"},
+		{"plans add Bayi-adres --role reseller --addresses on", "●"},
+		{"plans --json", `"addresses": true`},
+		{"addresses", "panel.ajans.example"},
+		{"addresses add ofis.ajans.example --for ege@ajans.example", "ofis"},
+		{"addresses show ofis.ajans.example", "A  ofis"},
+		{"addresses allow ege@ajans.example on", "●"},
+		{"addresses add iki.ajans.example --as ege@ajans.example", "ege@ajans.example"},
+		{"addresses remove iki.ajans.example --yes", "●"},
+		{"brand --for ege@ajans.example --name Ege", "●"},
+		{"brand --as ege@ajans.example --logo testdata/logo.png", "●"},
+		{"brand --as ege@ajans.example --no-logo", "●"},
+		{"google panel.ajans.example --client 1-x.apps.googleusercontent.com --secret sample-secret --by-mail on", "●"},
+		{"google panel.ajans.example", "https://panel.ajans.example:8443/login/google/back"},
+		{"google panel.ajans.example --off", "●"},
+		{"passkeys --as defne@kahve.example", "Nothing"},
+		{"second-step staff", "●"},
+		{"second-step", "administrators and resellers"},
+		{"second-step off", "●"},
+		{"second-step customers on --for ege@ajans.example", "●"},
+		{"second-step --as ege@ajans.example", "on"},
+		{"second-step customers off --as ege@ajans.example", "●"},
+		{"second-step drop selin@butik.example --yes", "●"},
 		{"servers", "panel.lab"},
 		{"servers add iki", "join"},
 		{"web", "openlitespeed"},
@@ -112,7 +134,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}
