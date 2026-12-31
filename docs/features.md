@@ -32,7 +32,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
 - An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS (tried with a stand-in for WHMCS)
-- Accounts move from one server of the panel to another one, with files, databases, mail, DNS, certificates and backups. The sites stay up while they are copied and are away only for the last changes. The old server passes visitors on and brings late mail along until the customer or the administrator deletes the old copy
+- Accounts move from one server of the panel to another one, with files, databases, mail, DNS, certificates and backups; records the panel made at Cloudflare and the tunnel follow. The sites stay up while they are copied and are away only for the last changes. The old server passes visitors on and brings late mail along until the customer or the administrator deletes the old copy
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet

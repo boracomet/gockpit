@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/cloudflare"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/store"
@@ -807,11 +808,41 @@ func (p *Panel) settle(ctx context.Context, m *Moving) error {
 		}()
 		err = errors.Join(err, p.pushFTP(ctx, id))
 	}
-	if err = errors.Join(err, p.followMail(ctx, m)); err != nil {
+	if err = errors.Join(err, p.followMail(ctx, m), p.followCloud(ctx, m)); err != nil {
 		return err
 	}
 	m.rest.Loose = false
 	return p.setMove(ctx, m, "moved")
+}
+
+// followCloud lets the names somebody has at Cloudflare lead to the new server. A tunnel starts there before the old one ends.
+func (p *Panel) followCloud(ctx context.Context, m *Moving) error {
+	if _, err := p.cloud(ctx, m.User); errors.Is(err, core.ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer p.cloudLock(m.User)()
+	sites, err := p.cloudSites(ctx, m.User)
+	if err != nil {
+		return err
+	}
+	quiet := func(string) {}
+	account := ""
+	for _, s := range sites {
+		account = s.Account
+		if s.Cloud.Tunnel {
+			err = errors.Join(err, p.openTunnel(ctx, &s, quiet))
+		} else if bad := p.point(ctx, &s, s.Names(), false, quiet); core.AsError(bad).Code == "conflict" { // the world does not reach this server
+			slog.Warn("names stay as they are at Cloudflare", "site", s.Domain, "err", bad)
+		} else {
+			err = errors.Join(err, bad)
+		}
+	}
+	if err != nil || account == "" {
+		return err
+	}
+	return p.leadTunnel(ctx, m.User, m.Source, account) // nothing leads through the old one any more, so it goes
 }
 
 // tidy leaves one backup of the move. Without a place on the servers themselves, none stays.
@@ -1050,7 +1081,13 @@ func (p *Panel) StillOld(ctx context.Context, m *Moving) []string {
 	const most = 40
 	for n, name := range text(`SELECT n.name FROM names n JOIN sites s ON s.id = n.site WHERE s.user = ? AND n.name NOT LIKE '*%' ORDER BY n.name`) {
 		if n < most {
-			ask(core.ShowDomain(name), func() bool { return leads(name) })
+			ask(core.ShowDomain(name), func() bool {
+				if c, z, ok := p.cloudFor(ctx, m.User, name); ok { // from outside one sees only Cloudflare
+					have, _ := c.Named(ctx, z.ID, name)
+					return slices.ContainsFunc(have, func(r cloudflare.Record) bool { return r.Address() && slices.Contains(i.IPs, r.Content) })
+				}
+				return leads(name)
+			})
 		}
 	}
 	for n, name := range text(`SELECT name FROM mail_domains WHERE user = ? ORDER BY name`) {

@@ -257,7 +257,8 @@ type back struct {
 	fresh  bool // the numbers in the parcel come from another panel
 	log    func(string)
 	bad    int
-	ids    map[int64]int64 // the number of a site in the backup and here
+	ids    map[int64]int64    // the number of a site in the backup and here
+	was    map[int64][]string // the names of a site before
 }
 
 // call adds the place of the backup to a request.
@@ -287,7 +288,7 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 	} else if t.Server != b.t.Server {
 		return core.Conflict(core.T("The account has moved to another server in the meantime. Try again.", "Hesap bu arada başka bir sunucuya taşındı. Yeniden deneyin."))
 	}
-	b.ids = map[int64]int64{}
+	b.ids, b.was = map[int64]int64{}, map[int64][]string{}
 	var i engine.Info
 	if err := b.c.Call(ctx, "sys.info", struct{}{}, &i, nil); err != nil {
 		return err
@@ -428,6 +429,7 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 	if k.All && len(a.FTP) > 0 {
 		b.step(ctx, "FTP", p.backFTP(ctx, b))
 	}
+	p.backCloud(ctx, b, sites)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -440,6 +442,21 @@ func (p *Panel) bringBack(ctx context.Context, b *back) error {
 // hold pauses a site as its owner is: a copy from better days does not open what waits for the next month.
 func hold(s *core.Site, t *User) {
 	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
+}
+
+// backCloud lets Cloudflare follow what came back: names that were gone lead here again, and pages from before leave its store.
+func (p *Panel) backCloud(ctx context.Context, b *back, sites []core.ParcelSite) {
+	for _, x := range sites {
+		s, err := scanSite(p.DB.QueryRowContext(ctx, `SELECT `+siteCols+` WHERE s.id = ?`, b.ids[x.ID]).Scan)
+		if err != nil {
+			continue
+		}
+		if b.pick.Settings {
+			p.cloudNames(ctx, &s, b.was[s.ID], b.log)
+		}
+		p.stale(s)
+	}
+	p.staleFiles(ctx, b.t.ID, b.pick.Files...)
 }
 
 // backSite finds the site of a backup in the panel. write also puts its old settings there, or makes it again.
@@ -471,6 +488,9 @@ func (p *Panel) backSite(ctx context.Context, b *back, s *core.ParcelSite, write
 	}
 	if b.u.Role != Admin {
 		spec.Nginx = old.Nginx
+	}
+	if there {
+		b.was[old.ID] = old.Names()
 	}
 	if err := spec.Clean(); err != nil {
 		return 0, err
