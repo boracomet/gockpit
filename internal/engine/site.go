@@ -20,6 +20,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/wire"
 )
 
@@ -64,6 +65,11 @@ type steps struct {
 }
 
 func (s *steps) put(path, content string, mode os.FileMode) error {
+	return s.putFor(path, content, mode, 0)
+}
+
+// putFor writes a file only root and a group may read: what one customer has set is nothing for the others.
+func (s *steps) putFor(path, content string, mode os.FileMode, gid int) error {
 	old, err := os.ReadFile(path)
 	was := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -73,7 +79,7 @@ func (s *steps) put(path, content string, mode os.FileMode) error {
 	if st, err := os.Stat(path); err == nil {
 		oldMode = st.Mode().Perm()
 	}
-	changed, err := write(path, content, mode)
+	changed, err := writeFor(path, content, mode, gid)
 	if err != nil {
 		return err
 	}
@@ -81,7 +87,7 @@ func (s *steps) put(path, content string, mode os.FileMode) error {
 		s.changed[path] = true
 		s.undo = append(s.undo, func() {
 			if was {
-				_, _ = write(path, string(old), oldMode)
+				_, _ = writeFor(path, string(old), oldMode, gid)
 			} else {
 				_ = os.Remove(path)
 			}
@@ -93,7 +99,7 @@ func (s *steps) put(path, content string, mode os.FileMode) error {
 // programs counts the changed files that concern the program of a site and not only the web server.
 func (s *steps) programs() (n int) {
 	for f := range s.changed {
-		if !strings.HasPrefix(f, brand.Etc+"/nginx/") && !strings.HasPrefix(f, brand.Etc+"/apache/") && !strings.HasPrefix(f, brand.Etc+"/litespeed/") && !strings.HasPrefix(f, lsRoot) && !strings.HasSuffix(f, "/litespeed.conf") {
+		if !strings.HasPrefix(f, brand.Etc+"/nginx/") && !strings.HasPrefix(f, "/etc/nginx/") && !strings.HasPrefix(f, brand.Etc+"/apache/") && !strings.HasPrefix(f, brand.Etc+"/litespeed/") && !strings.HasPrefix(f, lsRoot) && !strings.HasSuffix(f, "/litespeed.conf") {
 			n++
 		}
 	}
@@ -141,7 +147,8 @@ func (e *Engine) sites() {
 			Cert   *core.CertInfo `json:"cert"`
 			Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
 			Test   *Test          `json:"test,omitempty"`
-		}{Cert: certInfo(in.ID), Rules: e.follows.trouble(in.ID), Test: testOf(in.ID)}
+			Small  *Pictures      `json:"pictures,omitempty"`
+		}{Cert: certInfo(in.ID), Rules: e.follows.trouble(in.ID), Test: testOf(in.ID), Small: e.picturesNow(&s)}
 		if s.Kind == core.KindPHP || s.Kind.App() {
 			out.State, _ = output(ctx, "systemctl", "show", s.Unit(), "-p", "ActiveState", "--value")
 			m, _ := output(ctx, "systemctl", "show", s.Unit(), "-p", "MemoryCurrent", "--value")
@@ -316,6 +323,23 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 			return err
 		}
 	}
+	if lacksIonCube(&s) {
+		log("› ionCube")
+		if err := installIonCube(ctx, s.PHP.Version); err != nil { // their server is slow at times, and that is no reason to have no site
+			log("  " + core.AsError(err).Msg.EN + " The site runs without it for now, and its encrypted files do not. Save its settings again to try once more.")
+		}
+	}
+	if s.Pictures && (oldErr != nil || !old.Pictures) {
+		if err := copiesFree(&s); err != nil {
+			return err
+		}
+	}
+	if s.Pictures && !exists(pictures.Encoders["webp"]) {
+		log("› " + pictures.Encoders["webp"])
+		if err := e.install(ctx, "pictures", log); err != nil {
+			return err
+		}
+	}
 	if err := e.needLands(ctx, &s, log); err != nil {
 		return err
 	}
@@ -373,6 +397,12 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 		return err
 	}
 	e.follows.set(&s)
+	if oldErr == nil && old.Pictures && (!s.Pictures || old.Public != s.Public) {
+		if err := e.dropPictures(ctx, &s); err != nil {
+			slog.Error("copies of pictures not taken away", "site", s.Domain, "err", err)
+		}
+	}
+	e.albums.watch(&s)
 	return e.reloadWeb(ctx)
 }
 
@@ -385,6 +415,9 @@ func (e *Engine) Refresh(ctx context.Context) {
 			slog.Error("pages not refreshed", "err", err)
 		}
 	}
+	if err := shutBase(); err != nil {
+		slog.Error("settings and logs stay open to customers", "err", err)
+	}
 	all, err := loadAll[core.Site]("sites")
 	if err != nil || len(all) == 0 {
 		return
@@ -393,6 +426,7 @@ func (e *Engine) Refresh(ctx context.Context) {
 	var again []core.Site
 	for _, s := range all {
 		e.follows.set(&s)
+		e.albums.watch(&s)
 		before := st.programs()
 		s = *seen(s)
 		if err := siteFiles(st, &s); err != nil {
@@ -585,24 +619,34 @@ class App(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), App).serve_forever()
 `
 
-// sandbox is what every program of a site is locked into: its own files, no other site, no new rights.
+// sandbox is what every program of a site is locked into: its own files, no other site, no new rights. The other sites of
+// the same customer run as the same user, so file rights alone would not keep a broken-in one away from them.
 func sandbox(s *core.Site) []string {
-	dir := siteDir(s)
-	return lockedIn(s.Account, dir, dir+" "+siteRun(s.ID)+" "+siteLog(s.ID)+"/app.log")
+	return lockedIn(s.Account, siteDir(s)+" "+siteRun(s.ID)+" "+siteLog(s.ID)+"/app.log", siteEtc(s.ID))
 }
 
-// lockedIn keeps programs of an account inside one folder. writable is what they may change.
-func lockedIn(account, dir, writable string) []string {
-	return []string{
+// lockedIn keeps programs of an account among their own files. own is what they may change, see what they only read.
+func lockedIn(account, own, see string) []string {
+	return append([]string{
 		"User=" + account, "Group=" + account, "Slice=" + slice(account), "UMask=0022",
-		"ProtectHome=tmpfs", "BindPaths=" + dir,
-		"ProtectSystem=strict", "ReadWritePaths=" + writable,
-		"InaccessiblePaths=-" + brand.Etc + "/state -" + brand.Etc + "/certs -" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
+		"ProtectHome=tmpfs", "TemporaryFileSystem=" + brand.Etc + ":ro " + brand.Log + ":ro " + brand.Run + ":ro /dev/shm:mode=1777",
+		"BindPaths=" + own, "BindReadOnlyPaths=" + see,
+		"ProtectSystem=strict", "ReadWritePaths=" + own,
+		"InaccessiblePaths=-" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
 		"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible",
 		"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
 		"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
 		"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
+	}, ownUsers()...)
+}
+
+// ownUsers gives a program its own list of users. Without it /proc/PID/root of a program of another site of the same
+// customer is a way into the files of that site. A few servers have no such lists at all; there nothing would start.
+func ownUsers() []string {
+	if b, err := os.ReadFile("/proc/sys/user/max_user_namespaces"); err != nil || strings.TrimSpace(string(b)) == "0" {
+		return nil
 	}
+	return []string{"PrivateUsers=yes"}
 }
 
 func pathOf(s *core.Site) string {
@@ -668,11 +712,22 @@ func quote(v string) string {
 
 func siteFiles(st *steps, s *core.Site) error {
 	etc := siteEtc(s.ID)
+	web, err := webGroup()
+	if err != nil {
+		return err
+	}
+	_, gid, err := idsOf(s.Account)
+	if err != nil {
+		return err
+	}
+	if err := shutLogs(s, web); err != nil {
+		return err
+	}
 	var logins strings.Builder
 	for _, l := range s.Lock {
 		logins.WriteString(l.Name + ":" + l.Hash + "\n")
 	}
-	if err := st.put(etc+"/logins", logins.String(), 0o644); err != nil {
+	if err := st.putFor(etc+"/logins", logins.String(), 0o640, web); err != nil {
 		return err
 	}
 	for i, f := range s.Folders {
@@ -680,7 +735,7 @@ func siteFiles(st *steps, s *core.Site) error {
 		for _, l := range f.Logins {
 			b.WriteString(l.Name + ":" + l.Hash + "\n")
 		}
-		if err := st.put(fmt.Sprintf("%s/logins-%d", etc, i+1), b.String(), 0o644); err != nil {
+		if err := st.putFor(fmt.Sprintf("%s/logins-%d", etc, i+1), b.String(), 0o640, web); err != nil {
 			return err
 		}
 	}
@@ -707,17 +762,17 @@ func siteFiles(st *steps, s *core.Site) error {
 	switch {
 	case s.Kind == core.KindPHP:
 		bin := "/usr/sbin/php-fpm" + s.PHP.Version
-		if err := phpFiles(st, s); err != nil {
+		if err := phpFiles(st, s, gid); err != nil {
 			return err
 		}
-		unit["Type"], unit["Reload"] = "notify", true
+		unit["Type"], unit["Reload"], unit["Sessions"] = "notify", true, siteDir(s)+sessions
 		unit["Start"] = bin + " --nodaemonize --fpm-config " + etc + "/fpm.conf"
 	case s.Kind.App():
 		start := s.App.Start
 		if start == "" {
 			start = map[core.Kind]string{core.KindNode: "node server.js", core.KindPython: "python app.py", core.KindOther: "echo 'Write the start command in the settings of this site.'; exit 1"}[s.Kind]
 		}
-		if err := st.put(etc+"/start.sh", "#!/bin/sh\ncd "+siteDir(s)+" || exit 1\n"+start+"\n", 0o755); err != nil {
+		if err := st.putFor(etc+"/start.sh", "#!/bin/sh\ncd "+siteDir(s)+" || exit 1\n"+start+"\n", 0o750, gid); err != nil {
 			return err
 		}
 		unit["Type"], unit["Start"] = "exec", etc+"/start.sh"
@@ -744,7 +799,73 @@ func sortedKeys(m map[string]string) []string {
 	return out
 }
 
-func phpFiles(st *steps, s *core.Site) error {
+const sessions = "/.home/sessions"
+
+// shutLogs keeps the logs of a site away from other customers: they hold the visitors and what they looked at. The web
+// servers append to a file that is there and leave its rights alone.
+func shutLogs(s *core.Site, web int) error {
+	dir := siteLog(s.ID)
+	if err := os.MkdirAll(dir, 0o751); err != nil {
+		return err
+	}
+	for _, name := range []string{"access.log", "error.log"} {
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(f.Chown(web, web), f.Close()); err != nil { // the user has the same number as the group
+			return err
+		}
+	}
+	return shut(filepath.Join(dir, "*"))
+}
+
+// shut takes the rights of everybody else from files in folders only root can write to.
+func shut(pattern string) error {
+	all, err := filepath.Glob(pattern)
+	for _, f := range all {
+		if st, e := os.Lstat(f); e == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o007 != 0 {
+			err = errors.Join(err, os.Chmod(f, st.Mode().Perm()&^0o007))
+		}
+	}
+	return err
+}
+
+// shutTo leaves files to root and one group. A group that is gone means that nobody needs them.
+func shutTo(pattern, group string) error {
+	all, err := filepath.Glob(pattern)
+	for _, f := range all {
+		if st, e := os.Lstat(f); e == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o007 != 0 {
+			err = errors.Join(err, os.Lchown(f, 0, groupOf(group)), os.Chmod(f, 0o640))
+		}
+	}
+	return err
+}
+
+// shutBase does so for what the services keep about all customers together: every site, mailbox and domain.
+func shutBase() error {
+	err := errors.Join(shut(brand.Log+"/*.log"), shut(brand.Etc+"/sites/*/litespeed.conf*"), shutTo(postfixDir+"/*", "postfix"), shutTo(zoneConf, "bind"), shutTo(copyConf, "bind"))
+	keys, _ := filepath.Glob(brand.Etc + "/keys/*")
+	for _, f := range keys { // sshd reads them as the user they belong to
+		err = errors.Join(err, shutTo(f, filepath.Base(f)))
+	}
+	for d, mode := range map[string]os.FileMode{zoneDir: 0o750, copyDir: 0o750, bindCache: 0o770} {
+		if e := os.Chmod(d, mode); !errors.Is(e, os.ErrNotExist) {
+			err = errors.Join(err, e)
+		}
+	}
+	for _, d := range []string{"/nginx", "/apache"} { // only root reads these, before a web server becomes somebody else
+		if e := os.Chmod(brand.Etc+d, 0o700); !errors.Is(e, os.ErrNotExist) {
+			err = errors.Join(err, e)
+		}
+	}
+	return err
+}
+
+func phpFiles(st *steps, s *core.Site, gid int) error {
 	etc, p := siteEtc(s.ID), s.PHP
 	ini := fmt.Sprintf("memory_limit = %dM\nupload_max_filesize = %dM\npost_max_size = %dM\nmax_execution_time = %d\nmax_input_time = %d\nmax_input_vars = %d\nexpose_php = Off\ndate.timezone = %s\nopen_basedir = %s:/tmp:/usr/share/php:%s\n",
 		p.Memory, p.Upload, p.Upload+8, p.Time, p.Time, p.Vars, zone(), siteDir(s), brand.Opt)
@@ -753,22 +874,21 @@ func phpFiles(st *steps, s *core.Site) error {
 	} else {
 		ini += "display_errors = Off\nlog_errors = On\n"
 	}
+	// The usual folder for sessions is one for all customers and closed to a site. Nobody else tidies up here, so PHP does.
+	ini += "session.save_path = " + siteDir(s) + sessions + "\nsession.gc_probability = 1\nsession.gc_divisor = 1000\n"
 	for _, k := range sortedKeys(p.Ini) {
 		ini += core.IniLine(k, p.Ini[k])
 	}
 	// The own mail program passes messages on over SMTP, because sendmail of Postfix needs rights a site does not have.
 	ini += "sendmail_path = /usr/local/bin/" + brand.Bin + " sendmail -t -i\n"
-	if err := st.put(etc+"/php.d/99-site.ini", ini, 0o644); err != nil {
+	if err := st.putFor(etc+"/php.d/99-site.ini", ini, 0o640, gid); err != nil {
 		return err
 	}
 	if err := extensions(st, s); err != nil {
 		return err
 	}
-	loader := ""
-	if p.IonCube {
-		if !exists(ionCubeFile(p.Version)) {
-			return core.Conflict(core.Tf("The ionCube loader for PHP %s is not installed.", "PHP %s için ionCube yükleyicisi kurulu değil.", p.Version))
-		}
+	loader := "" // PHP would not start with the name of a file that is not there
+	if p.IonCube && !lacksIonCube(s) {
 		loader = "zend_extension = " + ionCubeFile(p.Version) + "\n"
 	}
 	if err := st.put(etc+"/php.d/00-ioncube.ini", loader, 0o644); err != nil {
@@ -783,16 +903,16 @@ func phpFiles(st *steps, s *core.Site) error {
 	if err != nil {
 		return err
 	}
-	if err := st.put(etc+"/fpm.conf", text, 0o644); err != nil {
+	if err := st.putFor(etc+"/fpm.conf", text, 0o640, gid); err != nil {
 		return err
 	}
 	if !s.Apache() {
 		return nil
 	}
-	if text, err = render(apacheFile, map[string]any{"S": s, "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "Port": s.App.Port, "W": rulesOf(s)}); err != nil {
+	if text, err = render(apacheFile, map[string]any{"S": s, "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "Port": s.App.Port, "W": rulesOf(s), "Small": copiesOf(s)}); err != nil {
 		return err
 	}
-	return st.put(etc+"/apache.conf", text, 0o644)
+	return st.putFor(etc+"/apache.conf", text, 0o640, gid)
 }
 
 func zone() string {
@@ -814,10 +934,10 @@ func nginxFile(st *steps, s *core.Site) error {
 
 func nginxText(s *core.Site) (string, error) {
 	d := map[string]any{
-		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
+		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Quic": http3For(s), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
-		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s),
+		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s), "Small": copiesOf(s),
 	}
 	switch {
 	case s.Kind == core.KindProxy:
@@ -840,6 +960,11 @@ func (e *Engine) removeSite(ctx context.Context, id int64, files bool) error {
 		return err
 	}
 	e.follows.drop(id)
+	if s.Pictures {
+		if err := e.dropPictures(ctx, &s); err != nil {
+			return err
+		}
+	}
 	endTest(ctx, id)
 	if exists(unitPath(&s)) {
 		_ = systemctl(ctx, "disable", "--now", s.Unit())

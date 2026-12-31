@@ -110,6 +110,8 @@ has "nor from here" "Transfer failed" "$(dig @127.0.0.1 kinds.lab.test AXFR +tim
 has "a wrong key" "failed" "$(sed 's/secret "..../secret "AAAA/' $W/key >$W/wrong; from -k $W/wrong 2>&1)"
 is "the key is closed to others" "640 root:bind" "$(stat -c '%a %U:%G' /etc/bind/panel.keys)"
 ok "DNSSEC" "" g dns sign kinds.lab.test on
+is "nobody else lists the domains" "640 root:bind 750 bind:bind 770 root:bind" "$(echo $(stat -c '%a %U:%G' /etc/bind/panel.conf /var/lib/bind/panel /var/cache/bind))"
+for f in /etc/bind/panel.conf /var/lib/bind/panel /var/cache/bind; do bad "a stranger at $f" runuser -u nobody -- sh -c "ls $f/ || cat $f"; done
 late "the signed one arrives" RRSIG dig @$O +dnssec v4.kinds.lab.test A; late "same version" same both kinds.lab.test
 k=$(q kinds.lab.test DNSKEY | grep -o '257 3 13 .*' | cut -d' ' -f4- | tr -d ' '); echo "trust-anchors { kinds.lab.test. static-key 257 3 13 \"$k\"; };" >/tmp/anchor
 ok "and is valid there" "fully validated" delv @$O -a /tmp/anchor +root=kinds.lab.test v4.kinds.lab.test A

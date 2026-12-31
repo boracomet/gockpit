@@ -15,8 +15,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +38,7 @@ type Engine struct {
 	door    *time.Timer // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
 	terms   terms
+	albums  albums
 	kennel  kennel
 	known   knownSelf
 
@@ -47,6 +50,7 @@ type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, e
 
 func New() *Engine {
 	e := &Engine{ops: map[string]op{}, since: time.Now()}
+	e.albums.wake = make(chan struct{}, 1)
 	e.system()
 	e.watchdog()
 	e.doctor()
@@ -262,8 +266,26 @@ func systemctl(ctx context.Context, args ...string) error { return run(ctx, "sys
 
 // write puts a whole file in place at once, so no program ever reads half of one. It reports whether anything changed.
 func write(path, content string, mode os.FileMode) (changed bool, err error) {
+	return writeFor(path, content, mode, 0)
+}
+
+// groupOf is the number of a group, or 0 when there is none of this name.
+func groupOf(name string) int {
+	g, err := user.LookupGroup(name)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(g.Gid)
+	return n
+}
+
+// writeFor does so for files that a group may read and others may not.
+func writeFor(path, content string, mode os.FileMode, gid int) (changed bool, err error) {
 	if old, err := os.ReadFile(path); err == nil && string(old) == content {
-		return false, os.Chmod(path, mode)
+		if gid != 0 {
+			err = os.Chown(path, 0, gid)
+		}
+		return false, errors.Join(err, os.Chmod(path, mode))
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err
@@ -274,6 +296,9 @@ func write(path, content string, mode os.FileMode) (changed bool, err error) {
 	}
 	defer os.Remove(f.Name())
 	_, err = f.WriteString(content)
+	if gid != 0 {
+		err = errors.Join(err, f.Chown(0, gid))
+	}
 	err = errors.Join(err, f.Chmod(mode), f.Sync(), f.Close())
 	if err != nil {
 		return false, err

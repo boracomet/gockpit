@@ -20,12 +20,16 @@ func TestWindow(t *testing.T) {
 // A terminal has the walls of the website, and what is asked for has to be exactly one place.
 func TestTermPlaces(t *testing.T) {
 	s := core.Site{ID: 7, Account: "ali", Domain: "ali.example", Kind: core.KindStatic}
-	for _, p := range [][]string{sandbox(&s), lockedIn("ali", home("ali"), home("ali"))} {
+	for _, p := range [][]string{sandbox(&s), lockedIn("ali", home("ali"), "/etc/x")} {
 		for _, want := range []string{"User=ali", "Slice=" + slice("ali"), "ProtectHome=tmpfs", "ProtectSystem=strict", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible"} {
 			if !slices.Contains(p, want) {
 				t.Errorf("no %s in %v", want, p)
 			}
 		}
+	}
+	all := []core.Site{{ID: 7, Account: "ali"}, {ID: 8, Account: "veli"}, {ID: 9, Account: "ali"}}
+	if got := ofSites(all, "ali"); !strings.Contains(got, siteRun(7)) || !strings.Contains(got, siteLog(9)+"/app.log") || strings.Contains(got, siteRun(8)) || strings.Contains(got, siteLog(8)) {
+		t.Errorf("a whole account sees %q", got)
 	}
 	for _, in := range []Term{{}, {Root: true, Site: 1}, {Root: true, Account: "ali"}, {Site: 1, Account: "ali"}} {
 		if err := runTerm(nil, &in); err == nil {

@@ -79,7 +79,7 @@ func (e *Engine) dns() {
 		if err != nil {
 			return nil, err
 		}
-		keys, _ := filepath.Glob("/var/cache/bind/K" + d + ".+*.key")
+		keys, _ := filepath.Glob(bindCache + "/K" + d + ".+*.key")
 		out := []string{}
 		for _, k := range keys {
 			if s, err := output(ctx, "dnssec-dsfromkey", "-2", k); err == nil && s != "" {
@@ -98,6 +98,7 @@ const (
 	copyConf  = "/etc/bind/panel-second.conf"
 	copyKeys  = "/etc/bind/panel-second.keys"
 	localConf = "/etc/bind/named.conf.local"
+	bindCache = "/var/cache/bind" // the keys of the signed domains are here, and each file has the name of one
 	written   = "// Written by the panel. Changes in this file are lost.\n"
 )
 
@@ -163,7 +164,7 @@ func applyDNS(ctx context.Context, in Zones, look func(name string) ([]netip.Add
 			return err
 		}
 	}
-	if err := st.put(zoneConf, zoneConfig(in, names), 0o644); err != nil {
+	if err := st.putFor(zoneConf, zoneConfig(in, names), 0o640, groupOf("bind")); err != nil {
 		st.back()
 		return err
 	}
@@ -213,7 +214,7 @@ func tidyZones(dir string, keep []string) error {
 	}
 	uid, _ := strconv.Atoi(u.Uid)
 	gid, _ := strconv.Atoi(u.Gid)
-	return errors.Join(os.Chown(dir, uid, gid), os.Chmod(dir, 0o750))
+	return errors.Join(os.Chown(dir, uid, gid), os.Chmod(dir, 0o750), os.Chmod(bindCache, 0o770))
 }
 
 var (
@@ -297,15 +298,7 @@ func peerKeys(all []Peer) (string, error) {
 
 // putKeys writes a file only root and BIND can read.
 func putKeys(st *steps, path, text string) error {
-	if err := st.put(path, "// Written by the panel. Keep it secret.\n"+text, 0o640); err != nil {
-		return err
-	}
-	g, err := user.LookupGroup("bind")
-	if err != nil {
-		return err
-	}
-	gid, _ := strconv.Atoi(g.Gid)
-	return os.Chown(path, 0, gid)
+	return st.putFor(path, "// Written by the panel. Keep it secret.\n"+text, 0o640, groupOf("bind"))
 }
 
 // applySecond makes this server answer for zones it gets from others.
@@ -356,7 +349,7 @@ func applySecond(ctx context.Context, in Copies) error {
 			st.back()
 			return err
 		}
-		if err := st.put(copyConf, conf.String(), 0o644); err != nil {
+		if err := st.putFor(copyConf, conf.String(), 0o640, groupOf("bind")); err != nil {
 			st.back()
 			return err
 		}

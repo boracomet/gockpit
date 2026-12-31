@@ -256,6 +256,46 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+// Keys and FTP accounts go in and out by hand, and the private half of a key is refused.
+func TestAccess(t *testing.T) {
+	file := t.TempDir() + "/id.pub"
+	if err := os.WriteFile(file, []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsampleSampleSampleSampleSampleSampleSample laptop\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secret := t.TempDir() + "/id"
+	if err := os.WriteFile(secret, []byte("-----BEGIN OPENSSH PRIVATE KEY-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := func(want string, args ...string) string {
+		t.Helper()
+		out, err := run(t, args...)
+		if err != nil {
+			out += err.Error()
+		}
+		if !strings.Contains(out, want) {
+			t.Fatalf("%v: %q, want %q", args, out, want)
+		}
+		return out
+	}
+	want("private half", "access", "key", secret)
+	want("The key works now", "access", "key", file, "--name", "Terminal")
+	list := want("Terminal", "access")
+	number := ""
+	for l := range strings.Lines(list) {
+		if f := strings.Fields(l); len(f) > 2 && f[2] == "Terminal" {
+			number = f[1]
+		}
+	}
+	want("Add --yes", "access", "key", "remove", number)
+	want("no longer works", "access", "key", "remove", number, "--yes")
+	want("could not find", "access", "key", "remove", number, "--yes")
+	want("Password: ", "access", "password")
+	want("Password: ", "access", "ftp", "cizimci", "--path", "sites")
+	want("-cizimci", "access")
+	want("gone", "access", "ftp", "remove", "cizimci", "--yes")
+	want("no FTP account", "access", "ftp", "remove", "cizimci", "--yes")
+}
+
 func TestMistakes(t *testing.T) {
 	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
 		"terminal yok.example", "terminal --as kaan@yazilim.example", "terminal --server 1 --as kaan@yazilim.example", "accounts terminal kaan@yazilim.example", "accounts terminal kaan@yazilim.example maybe", "root-terminal maybe",

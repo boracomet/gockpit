@@ -362,19 +362,13 @@ func applyMail(ctx context.Context, m core.MailState) error {
 		}
 	}
 	for name, text := range map[string]string{"domains": domains.String(), "boxes": boxes.String(), "aliases": aliases.String(), "senders": senders.String()} {
-		if _, err := write(postfixDir+"/"+name, text, 0o644); err != nil {
+		if _, err := writeFor(postfixDir+"/"+name, text, 0o640, groupOf("postfix")); err != nil {
 			return err
 		}
 	}
 	before, _ := os.ReadFile(mailUsers)
-	if _, err := write(mailUsers, users.String(), 0o640); err != nil {
+	if _, err := writeFor(mailUsers, users.String(), 0o640, groupOf("dovecot")); err != nil {
 		return err
-	}
-	if g, err := user.LookupGroup("dovecot"); err == nil {
-		gid, _ := strconv.Atoi(g.Gid)
-		if err := os.Chown(mailUsers, 0, gid); err != nil {
-			return err
-		}
 	}
 	for a, b := range replies {
 		also := []string{a}

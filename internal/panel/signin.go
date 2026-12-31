@@ -197,6 +197,7 @@ func (p *Panel) SetDuty(ctx context.Context, u *User, who string) error {
 		return core.Bad("duty", core.T("Choose who needs a second step.", "Kimlerin ikinci adım kullanacağını seçin."))
 	}
 	p.Audit(ctx, u, "duty.set", map[string]string{"": "−", "staff": "staff", "all": "all"}[who])
+	defer p.CheckTerms(ctx)
 	return p.SetSetting(ctx, "second_step", who)
 }
 

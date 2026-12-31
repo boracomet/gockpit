@@ -342,6 +342,11 @@ func TestTerminalEnds(t *testing.T) {
 			boss.post("/customers/"+id+"/pause", url.Values{"on": {"on"}})
 			here.Panel.Wait(5 * time.Second)
 		},
+		"a second step is demanded": func(p person) {
+			if err := here.Panel.SetDuty(t.Context(), must(here.Panel.Root(t.Context())), "all"); err != nil {
+				t.Error(err)
+			}
+		},
 		"another password": func(p person) {
 			u := shellWho(t, email)
 			if err := here.Panel.EditPerson(t.Context(), must(here.Panel.Root(t.Context())), u.ID, panel.ChangePerson{Email: email, Name: u.Name, Password: "yeni kiraz agaci 78"}); err != nil {
@@ -363,6 +368,9 @@ func TestTerminalEnds(t *testing.T) {
 				t.Errorf("it took %s, code %q", time.Since(at), s.code)
 			}
 			shells(t, 0)
+			if err := here.Panel.SetDuty(t.Context(), must(here.Panel.Root(t.Context())), ""); err != nil {
+				t.Error(err)
+			}
 			boss.post("/customers/"+id+"/pause", url.Values{"_on": {"1"}})
 			here.Panel.Wait(5 * time.Second)
 			u := shellWho(t, email)

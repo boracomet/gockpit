@@ -37,6 +37,8 @@ none "nothing runs any more"
 
 # The walls are those of the website: no other customer, no secrets, no root.
 o=$($T open /terminal/open 'want:$' 'type:cat /home/veli/sites/veli.lab.test/public/index.html /etc/shadow /etc/gockpit/* /var/lib/gockpit/*; ls /home /run/gockpit; sudo -n id; echo fini""shed\r' want:finished sleep:0.3 2>&1); grep -q 'finished' <<<"$o" && ! grep -qi '</html>\|root:\$\|root:\*\|SQLite\|PRIVATE\|uid=0' <<<"$o" && echo "ok   it stays in its place" || no "reaches too much: $o"
+o=$($T open /terminal/open 'want:$' 'type:ls -A /etc/gockpit /var/log/gockpit /run/gockpit /etc/gockpit/*; cat /etc/bind/panel*.conf /etc/postfix/panel/*; ls /var/lib/bind/* /var/cache/bind; echo fini""shed\r' want:finished sleep:0.3 2>&1); grep -q finished <<<"$o" && ! grep -q 'state\|certs\|keys\|engine.sock\|veli\|zone "\|\.db$' <<<"$o" && echo "ok   nor what the panel keeps about others" || no "sees too much: $o"
+for p in /terminal/open /sites/$site/terminal/open; do ok "the shell is set up at ${p%/open}" "ls -l" $T open $p 'want:$' 'type:type ll\r' 'want:ls -l'; done
 ok "no services without a password" "closed" $T open /terminal/open 'want:$' 'type:for p in 6379 11211 8443 8444; do (echo >/dev/tcp/127.0.0.1/$p) 2>/dev/null && echo $p op""en; done; echo clo""sed\r' want:closed sleep:0.3
 o=$($T open /terminal/open 'want:$' 'type:for p in 6379 11211 8444; do (echo >/dev/tcp/127.0.0.1/$p) 2>/dev/null && echo $p op""en; done; echo clo""sed\r' want:closed 2>&1); grep -q '6379 open\|11211 open' <<<"$o" && no "a service is open: $o" || echo "ok   really none"
 $T open /terminal/open 'want:$' 'type:sleep 30\r' sleep:4 >/dev/null 2>&1 & w=$!

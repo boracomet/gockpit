@@ -92,6 +92,16 @@ alias ls='ls --color=auto' grep='grep --color=auto' ll='ls -l'
 :
 `
 
+// ofSites is what the sites of an account have outside of its home folder: sockets and the log of their program.
+func ofSites(all []core.Site, account string) (own string) {
+	for _, s := range all {
+		if s.Account == account {
+			own += " -" + siteRun(s.ID) + " -" + siteLog(s.ID) + "/app.log"
+		}
+	}
+	return own
+}
+
 // termArgs is what systemd-run gets. The terminal is a unit of its own: with the user, the slice and the sandbox of the
 // website, so it can do what its commands and SSH can do and no more. When it ends, everything it started ends with it.
 func termArgs(in *Term, unit, tty string) ([]string, error) {
@@ -107,22 +117,26 @@ func termArgs(in *Term, unit, tty string) ([]string, error) {
 		// tmux and screen go on when the line breaks, as over SSH. An update of the system must not stop half way.
 		return append(args, "-p", "KillMode=process", "--working-directory=/root", "--setenv=HOME=/root", "--setenv=USER=root", "--setenv=LOGNAME=root", "--setenv=LANG=C.UTF-8", "/bin/bash", "-l"), nil
 	}
+	rc := filepath.Join(brand.Etc, "terminal.rc")
 	account, dir, props := in.Account, "", []string(nil)
 	if in.Site != 0 {
 		s, err := siteByID(in.Site)
 		if err != nil {
 			return nil, err
 		}
-		account, dir, props = s.Account, siteDir(&s), append(sandbox(&s), "EnvironmentFile="+siteEtc(s.ID)+"/env")
+		account, dir, props = s.Account, siteDir(&s), append(sandbox(&s), "BindReadOnlyPaths="+rc, "EnvironmentFile="+siteEtc(s.ID)+"/env")
 	} else {
 		if _, err := owned(account); err != nil {
 			return nil, err
 		}
 		dir = home(account)
-		props = lockedIn(account, dir, dir)
+		all, err := loadAll[core.Site]("sites")
+		if err != nil {
+			return nil, err
+		}
+		props = lockedIn(account, dir+ofSites(all, account), rc)
 		args = append(args, "--setenv=HOME="+dir, "--setenv=LANG=C.UTF-8", "--setenv=PATH=/usr/local/bin:/usr/bin:/bin")
 	}
-	rc := filepath.Join(brand.Etc, "terminal.rc")
 	if _, err := write(rc, termRC, 0o644); err != nil {
 		return nil, err
 	}
