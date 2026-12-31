@@ -94,6 +94,7 @@ func (p *Panel) SignIn(ctx context.Context, email, password, code, ip, agent str
 	}
 	token, err := p.newSession(ctx, u.ID, 0, "", ip, agent)
 	if err == nil {
+		p.newPlace(ctx, &u, agent)
 		p.Audit(ctx, &u, "login", "")
 	}
 	return token, err
@@ -267,7 +268,11 @@ func (p *Panel) ChangePassword(ctx context.Context, u *User, old, next string) e
 		return err
 	}
 	p.Audit(ctx, u, "account.password", "")
-	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return changePassword(ctx, tx, u.ID, hash, u.Session, p.now()) })
+	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return changePassword(ctx, tx, u.ID, hash, u.Session, p.now()) }); err != nil {
+		return err
+	}
+	p.changedLetter(ctx, u)
+	return nil
 }
 
 // ResetPassword is for the command line of the server, where root may do everything.
@@ -298,6 +303,7 @@ type Look struct {
 	Name   string `json:"name" form:"name"`
 	Locale string `json:"locale" form:"locale"`
 	Skin   string `json:"skin" form:"skin"`
+	News   bool   `json:"news" form:"news"` // letters about ordinary things too
 }
 
 // Skins are the layouts of the panel. "" is our own one.
@@ -314,7 +320,7 @@ func (p *Panel) SetLook(ctx context.Context, u *User, l Look) error {
 	if l.Skin != "cpanel" && l.Skin != "plesk" {
 		l.Skin = ""
 	}
-	_, err = p.DB.ExecContext(ctx, `UPDATE users SET name = ?, locale = ?, skin = ? WHERE id = ?`, name, l.Locale, l.Skin, u.ID)
+	_, err = p.DB.ExecContext(ctx, `UPDATE users SET name = ?, locale = ?, skin = ?, quiet = ? WHERE id = ?`, name, l.Locale, l.Skin, !l.News, u.ID)
 	return err
 }
 
@@ -384,8 +390,13 @@ func (p *Panel) StopTOTP(ctx context.Context, u *User, password string) error {
 		return err
 	}
 	p.Audit(ctx, u, "account.2fa_off", "")
-	_, err := p.DB.ExecContext(ctx, `UPDATE users SET totp = '', totp_on = 0 WHERE id = ?`, u.ID)
-	return err
+	if _, err := p.DB.ExecContext(ctx, `UPDATE users SET totp = '', totp_on = 0 WHERE id = ?`, u.ID); err != nil {
+		return err
+	}
+	p.tell(ctx, u, Letter{Must: true, Subject: core.T("Two-step sign-in was turned off", "İki adımlı giriş kapatıldı"), Path: "/account", Button: core.T("Open my account", "Hesabımı aç"), Lines: []core.Text{
+		core.Tf("It was turned off from %s. If it was not you, change your password now and turn it on again.", "%s adresinden kapatıldı. Bunu siz yapmadıysanız parolanızı hemen değiştirin ve yeniden açın.", u.IP),
+	}})
+	return nil
 }
 
 // useCode accepts every code once.

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/engine"
 )
 
 // Install puts a program on a server.
@@ -24,6 +25,36 @@ func (p *Panel) Install(ctx context.Context, u *User, server int64, name string)
 	return p.Start(ctx, u, core.Tf("Install %s", "%s kuruluyor", name), "/software?server="+itoa(server), func(ctx context.Context, log func(string)) error {
 		return c.Call(ctx, "software.install", map[string]string{"name": name}, nil, log)
 	})
+}
+
+// Updates tells which packages of a server have a newer version.
+func (p *Panel) Updates(ctx context.Context, server int64, fresh bool) (u engine.Updates, err error) {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return u, err
+	}
+	return u, c.Call(ctx, "updates.list", map[string]bool{"fresh": fresh}, &u, nil)
+}
+
+func (p *Panel) InstallUpdates(ctx context.Context, u *User, server int64, safety bool) (int64, error) {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return 0, err
+	}
+	p.Audit(ctx, u, "updates.install", "")
+	return p.Start(ctx, u, core.T("Install updates", "Güncellemeler kuruluyor"), "/servers/"+itoa(server)+"/updates", func(ctx context.Context, log func(string)) error {
+		return c.Call(ctx, "updates.install", map[string]bool{"safety": safety}, nil, log)
+	})
+}
+
+// AutoUpdates lets security updates install themselves every night.
+func (p *Panel) AutoUpdates(ctx context.Context, u *User, server int64, on bool) error {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	p.Audit(ctx, u, "updates.auto", map[bool]string{true: "on", false: "off"}[on])
+	return c.Call(ctx, "updates.auto", map[string]bool{"on": on}, nil, nil)
 }
 
 // SetWeb changes the web server that stands in front of all sites of a server.

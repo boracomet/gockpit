@@ -61,6 +61,85 @@ type loginForm struct {
 	Next     string `json:"next"`
 }
 
+// open is a page or an action for people who are not signed in.
+func (s *Server) open(method, path, page string, f func(r *req) (d any, done *Done, err error)) {
+	s.router.Handle(method, path, func(c *gin.Context) {
+		r := &req{Context: c, s: s, P: s.P}
+		if method != http.MethodGet {
+			if err := s.guard.Check(c.Request); err != nil {
+				s.fail(c, core.ErrDenied.With(err))
+				return
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<16)
+		}
+		c.Header("Referrer-Policy", "no-referrer") // the address may hold a secret
+		d, done, err := f(r)
+		e, status := (*core.Error)(nil), http.StatusOK
+		if err != nil {
+			e = core.AsError(err)
+			status = e.Status
+		}
+		switch {
+		case e != nil && (wantsJSON(c) || status >= 500 || d == nil):
+			s.fail(c, err)
+		case wantsJSON(c):
+			if done != nil {
+				done.OK, done.Message = true, done.msg.In(c.GetHeader("Accept-Language"))
+				c.JSON(status, done)
+			} else {
+				c.JSON(status, d)
+			}
+		case done != nil && done.Go != "":
+			c.Redirect(http.StatusSeeOther, done.Go)
+		default:
+			if err := s.show(c, status, page, nil, gin.H{"in": d, "error": e, "done": done != nil}); err != nil {
+				s.fail(c, err)
+			}
+		}
+	})
+}
+
+// forgotten helps people back in with a link that only their mailbox gets.
+func (s *Server) forgotten() {
+	type mail struct {
+		Email string `json:"email"`
+	}
+	s.open(http.MethodGet, "/forgot", "forgot", func(*req) (any, *Done, error) { return mail{}, nil, nil })
+	s.open(http.MethodPost, "/forgot", "forgot", func(r *req) (any, *Done, error) {
+		var in mail
+		if err := r.read(&in); err != nil {
+			return in, nil, err
+		}
+		if err := s.P.Forgot(r.Request.Context(), in.Email, ip(r.Context)); err != nil {
+			return in, nil, err
+		}
+		return in, said("If this address has an account, a letter is on its way.", "Bu adresin bir hesabı varsa ileti yola çıktı."), nil
+	})
+	s.open(http.MethodGet, "/reset/:token", "reset", func(r *req) (any, *Done, error) {
+		u, err := s.P.ResetFor(r.Request.Context(), r.Param("token"))
+		if err != nil {
+			return nil, nil, err
+		}
+		return mail{u.Email}, nil, nil
+	})
+	s.open(http.MethodPost, "/reset/:token", "reset", func(r *req) (any, *Done, error) {
+		var in struct {
+			Password string `json:"password"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, nil, err
+		}
+		u, err := s.P.Reset(r.Request.Context(), r.Param("token"), in.Password, ip(r.Context))
+		if err != nil {
+			if u.ID == 0 || core.AsError(err).Status == http.StatusGone {
+				return nil, nil, err
+			}
+			return mail{u.Email}, nil, err
+		}
+		return mail{u.Email}, said("Your new password is set. Sign in with it.", "Yeni parolanız kaydedildi. Onunla giriş yapın.").to("/login"), nil
+	})
+}
+
 func (s *Server) account() {
 	s.router.GET("/login", func(c *gin.Context) {
 		if s.P.Empty(c.Request.Context()) {
@@ -100,6 +179,7 @@ func (s *Server) account() {
 		}
 		c.Redirect(http.StatusSeeOther, inside(in.Next))
 	})
+	s.forgotten()
 	// The command line of the server makes the first account and helps people who forgot their password.
 	local := func(f func(c *gin.Context) (*Done, error)) gin.HandlerFunc {
 		return func(c *gin.Context) {
@@ -203,7 +283,7 @@ func (s *Server) account() {
 	})
 	s.get(anyone, "/account/usage", "usage", func(r *req) (any, error) { return r.P.Used(r.Request.Context(), r.U) })
 	s.do(anyone, "/account/look", func(r *req) (*Done, error) {
-		l := panel.Look{Name: r.U.Name, Locale: r.U.Locale, Skin: r.U.Skin}
+		l := panel.Look{Name: r.U.Name, Locale: r.U.Locale, Skin: r.U.Skin, News: !r.U.Quiet}
 		if err := r.read(&l); err != nil {
 			return nil, err
 		}
@@ -925,7 +1005,7 @@ func (s *Server) staff() {
 		if r.U.Role != panel.Admin {
 			servers = nil
 		}
-		return gin.H{"people": people, "plans": plans, "servers": servers}, err
+		return gin.H{"people": people, "plans": plans, "servers": servers, "post": r.P.CanPost(ctx)}, err
 	})
 	s.do(staff, "/customers", func(r *req) (*Done, error) {
 		var in panel.NewPerson
@@ -938,6 +1018,9 @@ func (s *Server) staff() {
 		n, err := r.P.AddPerson(r.Request.Context(), r.U, in)
 		if err != nil {
 			return nil, err
+		}
+		if in.Invite {
+			return said("The account is ready. A letter with a link for the password is on its way.", "Hesap hazır. Parola bağlantısı olan ileti yola çıktı.").with(n).to("/customers/" + strconv.FormatInt(n.ID, 10)), nil
 		}
 		l := r.U.Locale
 		return said("The account is ready. Send these details to the person.", "Hesap hazır. Bu bilgileri kişiye iletin.").
@@ -971,6 +1054,9 @@ func (s *Server) staff() {
 			return nil, err
 		}
 		return said("Saved.", "Kaydedildi."), r.P.EditPerson(r.Request.Context(), r.U, x.ID, in)
+	})
+	s.do(staff, "/customers/:id/invite", func(r *req) (*Done, error) {
+		return said("A letter with a link for a new password is on its way.", "Yeni parola bağlantısı olan ileti yola çıktı."), r.P.Invite(r.Request.Context(), r.U, r.id())
 	})
 	s.do(staff, "/customers/:id/pause", func(r *req) (*Done, error) {
 		var in struct {
@@ -1180,6 +1266,40 @@ func (s *Server) server() {
 		}
 		return gin.H{"server": x, "state": s.serverState(r.Request.Context(), x.ID), "hostname": r.P.Hostname(r.Request.Context(), x.ID)}, nil
 	})
+	s.get(admin, "/servers/:id/updates", "updates", func(r *req) (any, error) {
+		x, err := r.P.Server(r.Request.Context(), r.id())
+		if err != nil {
+			return nil, err
+		}
+		u, err := r.P.Updates(r.Request.Context(), x.ID, false)
+		return gin.H{"server": x, "updates": u}, err
+	})
+	s.do(admin, "/servers/:id/updates/:what", func(r *req) (*Done, error) {
+		ctx := r.Request.Context()
+		switch r.Param("what") {
+		case "look":
+			_, err := r.P.Updates(ctx, r.id(), true)
+			return said("Looked just now.", "Az önce bakıldı."), err
+		case "install":
+			var in struct {
+				Safety bool `json:"safety"`
+			}
+			if err := r.read(&in); err != nil {
+				return nil, err
+			}
+			id, err := r.P.InstallUpdates(ctx, r.U, r.id(), in.Safety)
+			return said("The updates are being installed.", "Güncellemeler kuruluyor.").task(id), err
+		case "auto":
+			var in struct {
+				On bool `json:"on"`
+			}
+			if err := r.read(&in); err != nil {
+				return nil, err
+			}
+			return said("Saved.", "Kaydedildi."), r.P.AutoUpdates(ctx, r.U, r.id(), in.On)
+		}
+		return nil, core.ErrNotFound
+	})
 	s.do(admin, "/servers/:id/token", func(r *req) (*Done, error) {
 		token, err := r.P.NewToken(r.Request.Context(), r.U, r.id())
 		if err != nil {
@@ -1304,7 +1424,13 @@ func (s *Server) server() {
 			far = &engine.Far{}
 		}
 		far.Secret = ""
-		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version}, nil
+		post := r.P.Post(ctx)
+		post.Password = ""
+		letters, err := r.P.Letters(ctx, 20)
+		if err != nil {
+			return nil, err
+		}
+		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "post": post, "can_post": r.P.CanPost(ctx), "letters": letters}, nil
 	})
 	s.do(admin, "/settings", func(r *req) (*Done, error) {
 		var in struct {
@@ -1321,6 +1447,22 @@ func (s *Server) server() {
 		}
 		r.P.Audit(r.Request.Context(), r.U, "settings", "nameservers")
 		return said("Saved.", "Kaydedildi."), r.P.SetSetting(r.Request.Context(), "nameservers", strings.Join(in.NS, " "))
+	})
+	s.do(admin, "/settings/post", func(r *req) (*Done, error) {
+		ctx := r.Request.Context()
+		in := r.P.Post(ctx)
+		in.Password = ""
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		if err := r.P.SetPost(ctx, in); err != nil {
+			return nil, err
+		}
+		r.P.Audit(ctx, r.U, "settings", "post "+in.Host)
+		if err := r.P.TryPost(ctx, r.U); err != nil {
+			return nil, err
+		}
+		return said("Saved. A test letter to "+r.U.Email+" was taken.", "Kaydedildi. "+r.U.Email+" adresine deneme iletisi gönderildi."), nil
 	})
 	s.do(admin, "/settings/storage", func(r *req) (*Done, error) {
 		var in engine.Far

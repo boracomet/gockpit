@@ -72,7 +72,8 @@ func init() {
 		{"cron", core.T("scheduled jobs", "zamanlanmış işler"), cron},
 		{"cron add DOMAIN WHEN COMMAND", core.T(`for instance "0 3 * * *" "php artisan backup"`, `örneğin "0 3 * * *" "php artisan backup"`), cronAdd},
 		{"accounts", core.T("resellers and customers", "bayiler ve müşteriler"), accounts},
-		{"accounts add EMAIL [--role customer|reseller|admin] [--plan NAME] [--name NAME] [--account SHORT] [--parent EMAIL] [--server NAME]", core.T("make an account", "hesap oluştur"), accountAdd},
+		{"accounts add EMAIL [--role customer|reseller|admin] [--plan NAME] [--name NAME] [--account SHORT] [--parent EMAIL] [--server NAME] [--invite]", core.T("make an account", "hesap oluştur"), accountAdd},
+		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
@@ -83,9 +84,13 @@ func init() {
 		{"web [nginx|apache|openlitespeed|litespeed] [--key LICENCE] [--server NAME]", core.T("which web server answers", "hangi web sunucusu yanıt verir"), webServer},
 		{"software [--server NAME]", core.T("what is installed", "kurulu programlar"), software},
 		{"software install NAME [--server NAME]", core.T("for instance php-8.4, node-24, mail, dns, ftp", "örneğin php-8.4, node-24, mail, dns, ftp"), softwareInstall},
+		{"updates [look] [--server NAME]", core.T("programs with a newer version", "yeni sürümü olan programlar"), updates},
+		{"updates install [--safety] [--server NAME]", core.T("install them; --safety only takes the ones that close holes", "güncellemeleri kur; --safety yalnızca açık kapatanları alır"), updatesInstall},
+		{"updates auto [on|off] [--server NAME]", core.T("security updates every night by themselves", "güvenlik güncellemeleri her gece kendiliğinden"), updatesAuto},
 		{"firewall [on|off|confirm]", core.T("show or switch the firewall", "güvenlik duvarını göster ya da değiştir"), firewall},
 		{"firewall ban IP", core.T("lock an address out", "bir adresi engelle"), firewallIP("ban")},
 		{"firewall unban IP", core.T("let it in again", "yeniden izin ver"), firewallIP("unban")},
+		{"post [--host NAME] [--port 587] [--user U] [--password P] [--from ADDRESS]", core.T("how the panel itself sends e-mail; saves and sends a test", "panelin kendisi nasıl e-posta gönderir; kaydeder ve dener"), post},
 		{"tasks", core.T("what runs or ran in the background", "arka plandaki işler"), tasks},
 		{"api METHOD PATH [JSON]", core.T("any address of the panel, answered in JSON", "panelin her adresi, JSON yanıtla"), raw},
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
@@ -102,6 +107,7 @@ func help() {
 		head, _, _ = strings.Cut(head, " --yes")
 		fmt.Fprintf(w, "  %s %s\t%s\n", brand.Bin, head, c.help.In(locale))
 	}
+	fmt.Fprintf(w, "  %s update\t%s\n", brand.Bin, tr("put a newer program file in place of this one", "bu programın yerine yeni bir dosya koy"))
 	fmt.Fprintf(w, "  %s uninstall\t%s\n", brand.Bin, tr("take the panel off, the sites stay", "paneli kaldır, siteler kalır"))
 	_ = w.Flush()
 	fmt.Println("\n  " + tr("COMMAND --help shows its options. --json prints JSON. --as EMAIL acts as that person.", "KOMUT --help seçenekleri gösterir. --json JSON yazar. --as EPOSTA o kişi olarak çalışır."))
@@ -925,7 +931,7 @@ func accounts(c *cmd) error {
 }
 
 func accountAdd(c *cmd) error {
-	in := panel.NewPerson{Email: c.args[0], Role: c.get("role"), Name: c.get("name"), Account: c.get("account"), Password: c.get("password"), Locale: locale}
+	in := panel.NewPerson{Email: c.args[0], Role: c.get("role"), Name: c.get("name"), Account: c.get("account"), Password: c.get("password"), Locale: locale, Invite: c.on("invite")}
 	if in.Role == "" {
 		in.Role = panel.Customer
 	}
@@ -953,6 +959,111 @@ func accountAdd(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/customers", in))
+}
+
+func updates(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	at := "/servers/" + id(s) + "/updates"
+	if len(c.args) > 0 && c.args[0] == "look" {
+		if _, err := c.Post(c, at+"/look", nil); err != nil {
+			return err
+		}
+	}
+	var in struct {
+		Updates engine.Updates `json:"updates"`
+	}
+	if err := c.Get(c, at, &in); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, u := range in.Updates.List {
+		why := ""
+		if u.Safety {
+			why = tr("security", "güvenlik")
+		}
+		rows = append(rows, []string{u.Name, u.From, u.To, why})
+	}
+	if len(rows) == 0 && !c.on("json") {
+		fmt.Println(tr("Everything is up to date.", "Her şey güncel."))
+		return nil
+	}
+	return c.show(in.Updates, []string{tr("program", "program"), tr("now", "şimdi"), tr("new", "yeni"), ""}, rows)
+}
+
+func updatesInstall(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/install", map[string]bool{"safety": c.on("safety")}))
+}
+
+func updatesAuto(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/auto", map[string]bool{"on": len(c.args) == 0 || c.args[0] != "off"}))
+}
+
+func accountInvite(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/invite", nil))
+}
+
+// post shows how the panel itself sends mail, or changes it and sends a test.
+func post(c *cmd) error {
+	var in struct {
+		Post    panel.Post      `json:"post"`
+		Can     bool            `json:"can_post"`
+		Letters []panel.Written `json:"letters"`
+	}
+	if err := c.Get(c, "/settings", &in); err != nil {
+		return err
+	}
+	set := false
+	for k, v := range map[string]*string{"host": &in.Post.Host, "user": &in.Post.User, "password": &in.Post.Password, "from": &in.Post.From} {
+		if c.on(k) {
+			*v, set = c.get(k), true
+		}
+	}
+	if c.on("port") {
+		n, err := strconv.Atoi(c.get("port"))
+		if err != nil {
+			return err
+		}
+		in.Post.Port, set = n, true
+	}
+	if set {
+		return c.done(c.Post(c, "/settings/post", in.Post))
+	}
+	if !c.on("json") {
+		where := in.Post.Host
+		if where == "" {
+			where = tr("the mail server of this machine", "bu makinenin e-posta sunucusu")
+		}
+		if !in.Can {
+			where += tr(" (does not answer)", " (yanıt vermiyor)")
+		}
+		fmt.Println(tr("Letters go through", "İletiler şuradan gider:"), where)
+	}
+	rows := [][]string{}
+	for _, l := range in.Letters {
+		state := tr("waiting", "bekliyor")
+		if l.Sent > 0 {
+			state = "●"
+		} else if l.Due == 0 {
+			state = tr("given up", "vazgeçildi")
+		}
+		rows = append(rows, []string{l.To, l.Subject, state, l.Error})
+	}
+	return c.show(in, []string{tr("to", "kime"), tr("subject", "konu"), tr("state", "durum"), tr("why", "neden")}, rows)
 }
 
 func accountPause(on bool) func(*cmd) error {

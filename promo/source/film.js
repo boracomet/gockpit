@@ -34,8 +34,8 @@ el(0, '<h2 style="font-size:58px">A hosting panel for your own server.</h2>', X 
 el(0, '<h2 style="font-size:58px;font-weight:700"><span style="color:#97501a">Written in Go.</span></h2>', X + 8, 654, show(W.go - .15))
 
 // ---- 1 parts: six tiles become one panel
-el(1, '<h1>Everything a server needs</h1>', X, 110, swap(Q.parts.at - .3, W.one - .35))
-el(1, '<h1>One program looks after it</h1>', X, 110, show(W.one - .05))
+el(1, '<h1>Everything a server needs</h1>', X, 110, swap(Q.parts.at - .3, W.one - .6))
+el(1, '<h1>One program looks after it</h1>', X, 110, show(W.one + .02))
 const TI = [['Websites', 'globe', B], ['Databases', 'db', O], ['E-mail', 'mail', B], ['DNS', 'sign', O], ['Certificates', 'lock', B], ['Backups', 'box', O]]
 el(1, '<div class="win" style="width:1010px;height:631px"><img src="img/light-home.jpg"></div>', X, 268, t => { const u = spring(P(t, W.one + .35, 1.3)); return { o: P(t, W.one + .3, .3), s: lerp(.72, 1, u) } })
 TI.forEach(([n, i, c], k) => { const x = X + k % 3 * 340, y = 330 + Math.floor(k / 3) * 190, a = W.tiles[k] - .12

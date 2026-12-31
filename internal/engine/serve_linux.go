@@ -59,6 +59,7 @@ func Serve(ctx context.Context) error {
 	go e.Watch(ctx)
 	go e.Schedule(ctx)
 	go e.Guard(ctx)
+	go e.freshLists(ctx)
 	errs := make(chan error, 2)
 	servers := []*http.Server{{Handler: e.Handler(), ReadHeaderTimeout: 10 * time.Second}}
 	go func() { errs <- servers[0].Serve(peers{l}) }()

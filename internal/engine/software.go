@@ -164,6 +164,13 @@ func (e *Engine) setup(ctx context.Context, log func(string)) error {
 	if err := e.raiseWall(ctx); err != nil {
 		return err
 	}
+	// A server that nobody looks after stays safe this way. The page of the updates turns it off.
+	if !exists(autoFile) {
+		log("› security updates")
+		if err := e.autoUpdates(ctx, true, log); err != nil {
+			return err
+		}
+	}
 	log("› ready")
 	return nil
 }

@@ -45,6 +45,7 @@ type Server struct {
 
 func New(p *panel.Panel, program string, port int) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
+	p.Port = port
 	s := &Server{P: p, Program: program, Port: port, router: gin.New(), stamp: strconv.FormatInt(time.Now().Unix(), 36), guard: http.NewCrossOriginProtection(), certs: panelCerts(p.Dir)}
 	if err := s.parse(); err != nil {
 		return nil, err

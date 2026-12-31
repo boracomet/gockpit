@@ -50,5 +50,6 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	}
 	local := &http.Server{Handler: s.Local()}
 	go func() { _ = local.Serve(l) }()
+	go p.Deliver(ctx)
 	return &Live{e, p, s, func() { _ = local.Close(); stop(); _ = os.RemoveAll(dir) }}, nil
 }

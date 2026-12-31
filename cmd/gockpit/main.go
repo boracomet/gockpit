@@ -108,6 +108,8 @@ func main() {
 		err = setup(ctx, f)
 	case "join":
 		err = join(ctx, f)
+	case "update":
+		err = update(ctx, f)
 	case "uninstall":
 		err = uninstall(ctx)
 	default:
@@ -144,6 +146,7 @@ func serve(ctx context.Context, f flags) error {
 		return err
 	}
 	go p.Tend(ctx)
+	go p.Deliver(ctx)
 	socket := brand.Own + "/panel.sock"
 	if v := f.get("socket"); v != "" {
 		socket = v

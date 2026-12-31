@@ -1,0 +1,6 @@
+{{define "title"}}{{t "Choose a password" "Parola belirleyin"}}{{end}}
+{{define "main"}}<div>{{logo}}<h1>{{t "Choose a password" "Parola belirleyin"}}</h1></div>
+<form method="post" class="fields" data-plain>{{with .D.error}}<p class="err" role="alert">{{tx .Msg}}</p>{{end}}
+	<p class="dim">{{.D.in.Email}}</p><input type="hidden" autocomplete="username" value="{{.D.in.Email}}">
+	{{template "field" (dict "name" "password" "type" "password" "auto" "new-password" "need" true "focus" true "label" (t "New password" "Yeni parola") "hint" (t "At least ten characters. A few words are easy to keep in mind." "En az on karakter. Birkaç sözcük akılda kolay kalır."))}}
+	<button class="main">{{t "Save" "Kaydet"}}</button></form>{{end}}

@@ -168,6 +168,7 @@ func (p *Panel) Tend(ctx context.Context) {
 	defer t.Stop()
 	for {
 		p.measure(ctx)
+		p.watch(ctx)
 		p.renew(ctx)
 		p.nightly(ctx)
 		now := p.now()
@@ -175,6 +176,8 @@ func (p *Panel) Tend(ctx context.Context) {
 			`DELETE FROM sessions WHERE seen < ?`:                        {now - int64(sessionLife.Seconds())},
 			`DELETE FROM tasks WHERE created < ? AND state <> 'running'`: {now - 60*86400},
 			`DELETE FROM audit WHERE at < ?`:                             {now - 400*86400},
+			`DELETE FROM letters WHERE created < ?`:                      {now - 60*86400},
+			`DELETE FROM resets WHERE until < ?`:                         {now},
 		} {
 			if _, err := p.DB.ExecContext(ctx, q, args...); err != nil && ctx.Err() == nil {
 				slog.Error("old entries not removed", "err", err)

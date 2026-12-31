@@ -33,6 +33,7 @@ type User struct {
 	Server    int64       `json:"server"`
 	Account   string      `json:"account"`
 	Suspended bool        `json:"suspended"`
+	Quiet     bool        `json:"quiet"` // wants no letters about ordinary things
 	TwoFactor bool        `json:"two_factor"`
 	Note      string      `json:"note,omitempty"`
 	Created   int64       `json:"created"`
@@ -48,11 +49,11 @@ type User struct {
 
 func (u *User) Staff() bool { return u.Role != Customer }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready`
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet`
 
 func scanUser(scan func(...any) error) (u User, err error) {
 	var limits string
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.TwoFactor, &u.Note, &u.Created, &u.password, &u.totp, &u.ready); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.TwoFactor, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
@@ -111,6 +112,7 @@ type NewPerson struct {
 	Server   int64  `json:"server" form:"server"`
 	Parent   int64  `json:"parent" form:"parent"`
 	Locale   string `json:"locale" form:"locale"`
+	Invite   bool   `json:"invite" form:"invite"` // they choose the password themselves, with a link from a letter
 }
 
 var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true}
@@ -129,6 +131,9 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 	}
 	if u != nil && (u.Role == Customer || u.Role == Reseller && in.Role != Customer) || in.Role != Admin && in.Role != Reseller && in.Role != Customer {
 		return n, core.ErrDenied
+	}
+	if in.Invite && !p.CanPost(ctx) {
+		return n, errNoPost
 	}
 	if in.Email, err = core.Email("email", in.Email); err != nil {
 		return n, err
@@ -228,8 +233,12 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 		n, err = p.user(ctx, tx, id)
 		return err
 	})
-	if err == nil && u != nil {
-		p.Audit(ctx, u, "person.add", in.Role+" "+in.Email)
+	if err != nil || u == nil {
+		return n, err
+	}
+	p.Audit(ctx, u, "person.add", in.Role+" "+in.Email)
+	if in.Invite {
+		err = p.invite(ctx, &n)
 	}
 	return n, err
 }

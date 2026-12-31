@@ -21,6 +21,7 @@ func (e *Engine) services() {
 	e.cronOps()
 	e.backups()
 	e.firewall()
+	e.updates()
 	add(e, "dns.apply", func(ctx context.Context, in struct{ Zones []core.Zone }, _ func(string)) (any, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()

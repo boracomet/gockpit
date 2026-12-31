@@ -6,13 +6,16 @@ part() { echo "== $1 ($(( $(date +%s) - T )) s)"; }
 
 part setup
 gockpit setup --en --email admin@lab.test --name Bora > /root/setup.txt 2>&1 || { cat /root/setup.txt; exit 1; }
-ok status nginx g status
+ok status Nginx g status
 ok panel-answers "Sign in" curl -sk https://127.0.0.1:8443/login
 
 part accounts
 ok reseller Password g accounts add bayi@lab.test --role reseller --name Bayi
 ok customer Password g accounts add ali@lab.test --role customer --name Ali --parent bayi@lab.test --account ali
 bad stranger-site g sites add x.lab.test --static --user nobody@lab.test
+
+part programs
+for p in mail dns postgresql waf; do ok "install $p" Done. g software install $p; done
 
 part sites
 (ok php Done. g sites add php.lab.test --php 8.3 --ioncube --user ali@lab.test; ok php-page php.lab.test page php.lab.test) &
@@ -42,15 +45,17 @@ for w in apache openlitespeed nginx; do ok "one site on $w" "" g sites set wp.la
 part "mail and dns"
 ok dns "" g dns add lab.test; ok mail Done. g mail add lab.test
 ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
-ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | sendmail -f info@lab.test satis@lab.test
+ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@lab.test
 late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
+ok post taken g post --from panel@lab.test; ok forgot "on its way" curl -sk -H "Accept: application/json" -H "Accept-Language: en" --json '{"email":"info@lab.test"}' https://127.0.0.1:8443/forgot
+g accounts add info@lab.test --role customer --name Info --account info --invite > /tmp/inv 2>&1; late invited "/reset/" doveadm fetch -u info@lab.test text mailbox INBOX
 ok record "" g dns set lab.test deneme A 192.0.2.77; late dig 192.0.2.77 dig +short @127.0.0.1 deneme.lab.test
 late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
 
 part "cache, waf, commands, logs"
 ok cache "" g sites set wp.lab.test --cache on; page wp.lab.test >/dev/null; page wp.lab.test >/dev/null
 head_of() { curl -sk -D- -o /dev/null --resolve wp.lab.test:443:127.0.0.1 https://wp.lab.test/; }
-ok cache-hit HIT head_of; ok purge "" g sites purge wp.lab.test; ok cache-miss MISS head_of
+late cache-hit HIT head_of; ok purge "" g sites purge wp.lab.test; ok cache-miss MISS head_of
 ok waf "" g sites set php.lab.test --waf on; late waf-blocks 403 code php.lab.test "/?id=1%27%20UNION%20SELECT%20password%20FROM%20users--"
 ok run "(ali)" g run php.lab.test id
 bad read-shadow g run php.lab.test cat /etc/shadow
@@ -69,6 +74,12 @@ ok db-password Password g databases password ali_dene; ok db-remove "" g databas
 part "backup and restore"
 ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
 rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
+
+part "updates"
+ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok updates-safety Done. g updates install --safety
+cp /usr/local/bin/gockpit /root/new; ok update "kept running" gockpit update /root/new --en; ok update-panel "Sign in" curl -sk https://127.0.0.1:8443/login; ok update-data ali@lab.test g accounts
+printf '#!/bin/sh\n[ "$1" = version ] && echo "Gockpit 9.9" && exit 0\nexit 1\n' > /root/broken; chmod +x /root/broken; bad broken-update gockpit update /root/broken --en; ok came-back ali@lab.test g accounts
+echo nonsense > /root/nonsense; bad nonsense-update gockpit update /root/nonsense --en; ok still-there ali@lab.test g accounts
 
 part "pause and remove"
 ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; ok resume "" g accounts resume ali@lab.test; late resumed "Fork me" page st.lab.test

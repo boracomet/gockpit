@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/brand"
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/wire"
+)
+
+// update puts a newer program in the place of the running one. The sites do not notice. When the new one does not
+// answer, the old program and its database come back.
+func update(ctx context.Context, f flags) error {
+	if len(f.args) != 1 {
+		return fmt.Errorf("%s update %s [--sha256 …]", brand.Bin, tr("FILE", "DOSYA"))
+	}
+	if os.Geteuid() != 0 {
+		return say("Run this as root on a Linux server.", "Bunu bir Linux sunucuda root olarak çalıştırın.")
+	}
+	raw, err := os.ReadFile(f.args[0])
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(raw)
+	if want := f.get("sha256"); want != "" && !strings.EqualFold(want, hex.EncodeToString(sum[:])) {
+		return core.Bad("sha256", core.T("The file is not the one this sum belongs to. Nothing was changed.", "Dosya bu özetin ait olduğu dosya değil. Hiçbir şey değiştirilmedi."))
+	}
+	fresh, old := program+".new", program+".old"
+	defer os.Remove(fresh)
+	if err := os.WriteFile(fresh, raw, 0o755); err != nil {
+		return err
+	}
+	// It has to run here and has to be this product, before anything stops.
+	out, err := exec.CommandContext(ctx, fresh, "version").Output()
+	version, ok := strings.CutPrefix(strings.TrimSpace(string(out)), brand.Name+" ")
+	if err != nil || !ok {
+		return say("This file is not "+brand.Name+" for this server. Nothing was changed.", "Bu dosya bu sunucuya uygun "+brand.Name+" değil. Hiçbir şey değiştirilmedi.")
+	}
+	fmt.Println(brand.Name, brand.Version, "→", version)
+	if err := copyFile(program, old); err != nil {
+		return err
+	}
+	units := []string{brand.Bin + "-engine.service"}
+	withPanel := false
+	if _, err := os.Stat("/etc/systemd/system/" + brand.Bin + ".service"); err == nil {
+		withPanel = true
+		units = append(units, brand.Bin+".service")
+		if err := sh(ctx, "systemctl", "stop", brand.Bin+".service"); err != nil {
+			return err
+		}
+		if err := keepDB(".old"); err != nil {
+			return errors.Join(err, sh(ctx, "systemctl", "start", brand.Bin+".service"))
+		}
+	}
+	start := func() error {
+		for _, u := range units {
+			if err := sh(ctx, "systemctl", "restart", u); err != nil {
+				return err
+			}
+		}
+		if withPanel {
+			if err := api.New(locale).Wait(ctx, 30*time.Second); err != nil {
+				return err
+			}
+		}
+		var err error
+		for range 50 {
+			var i engine.Info
+			if err = wire.Local(engine.Socket).Call(ctx, "sys.info", struct{}{}, &i, nil); err == nil {
+				return nil
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		return err
+	}
+	if err := os.Rename(fresh, program); err != nil {
+		return err
+	}
+	err = start()
+	if err == nil {
+		fmt.Println(tr("Done. The websites kept running.", "Tamam. Web siteleri çalışmaya devam etti."))
+		return nil
+	}
+	fmt.Println(tr("The new program does not answer, so the old one comes back.", "Yeni program yanıt vermiyor, eskisi geri geliyor."))
+	if withPanel {
+		_ = sh(ctx, "systemctl", "stop", brand.Bin+".service")
+		if err := restoreDB(".old"); err != nil {
+			return err
+		}
+	}
+	return errors.Join(err, copyFile(old, program), start())
+}
+
+var dbFiles = []string{"panel.db", "panel.db-wal", "panel.db-shm"}
+
+// keepDB copies the database of the panel while nobody writes to it.
+func keepDB(end string) error {
+	for _, n := range dbFiles {
+		if err := copyDB(filepath.Join(brand.Lib, n), filepath.Join(brand.Lib, n+end)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func restoreDB(end string) error {
+	for _, n := range dbFiles {
+		if err := copyDB(filepath.Join(brand.Lib, n+end), filepath.Join(brand.Lib, n)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyDB copies a file into the panel's own folder with the same owner. What is not there is taken away at the other end.
+func copyDB(from, to string) error {
+	if err := os.Remove(to); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	in, err := os.Open(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, sameOwner(in, out), out.Close())
+}

@@ -7,4 +7,5 @@
 	{{template "field" (dict "name" "password" "label" (t "Password" "Parola") "type" "password" "auto" "current-password" "need" true "focus" (ne .D.email ""))}}
 	{{with .D.error}}{{if or (eq .Code "code_needed") (eq .Code "wrong_code")}}{{template "field" (dict "name" "code" "label" (t "Code from your phone" "Telefonunuzdaki kod") "auto" "one-time-code" "hint" (t "Or one of your recovery codes" "Ya da kurtarma kodlarınızdan biri"))}}{{end}}{{end}}
 	<button class="main">{{t "Sign in" "Giriş yap"}}</button>
+	<p class="dim"><a href="/forgot">{{t "I forgot my password" "Parolamı unuttum"}}</a></p>
 </form>{{end}}
