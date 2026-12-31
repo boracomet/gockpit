@@ -49,7 +49,7 @@ func listRow(c *api.Client, b, domain string, x core.MailList) row {
 			var all []string
 			for _, m := range v.People.Members {
 				if m.Paused {
-					m.Address += " (" + core.T("gets nothing, letters came back", "mektup gitmiyor, geri geldi").In(c.Locale) + ")"
+					m.Address += " (" + core.T("gets nothing, letters came back", "e-posta gitmiyor, geri geldi").In(c.Locale) + ")"
 				}
 				all = append(all, m.Address)
 			}

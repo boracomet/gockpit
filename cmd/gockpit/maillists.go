@@ -96,7 +96,7 @@ func mailListPeople(c *cmd) error {
 	for _, m := range v.People.Members {
 		state := ""
 		if m.Paused {
-			state = tr("gets nothing, letters came back", "mektup gitmiyor, geri geldi")
+			state = tr("gets nothing, letters came back", "e-posta gitmiyor, geri geldi")
 		}
 		rows = append(rows, []string{m.Address, when(m.Since), state})
 	}

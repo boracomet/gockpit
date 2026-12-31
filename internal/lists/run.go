@@ -122,7 +122,7 @@ func (l *List) question(post Post, kind, to string, letter []byte, body string) 
 		return "asked a short while ago", nil
 	}
 	body += l.say("\n\nTo say yes, answer this letter and send it. Leave the subject as it is.\nIf this was not you, do nothing. The question ends in seven days.",
-		"\n\nEvet demek için bu mektubu yanıtlayıp gönderin. Konuyu değiştirmeyin.\nBu siz değilseniz hiçbir şey yapmayın. Soru yedi gün sonra kapanır.")
+		"\n\nEvet demek için bu e-postayı yanıtlayıp gönderin. Konuyu değiştirmeyin.\nBu siz değilseniz hiçbir şey yapmayın. Soru yedi gün sonra kapanır.")
 	if err := l.tell(post, to, "confirm", fmt.Sprintf(l.say("Please confirm: %s [%s]", "Lütfen onaylayın: %s [%s]"), l.Title, token), body); err != nil {
 		l.forget(token) // else the second try would find it asked already
 		return "", err
@@ -143,11 +143,11 @@ func (l *List) join(from string, sure bool, post Post) (string, error) {
 	}
 	if l.Closed {
 		if sure {
-			return "the list is closed", l.tell(post, from, "owner", l.say("This list is closed", "Bu liste kapalı"), fmt.Sprintf(l.say("Nobody can join %s by letter. Write to %s.", "%s listesine mektupla katılınamaz. %s adresine yazın."), l.Title, l.address("owner")))
+			return "the list is closed", l.tell(post, from, "owner", l.say("This list is closed", "Bu liste kapalı"), fmt.Sprintf(l.say("Nobody can join %s by letter. Write to %s.", "%s listesine e-postayla katılınamaz. %s adresine yazın."), l.Title, l.address("owner")))
 		}
 		return "the list is closed", nil
 	}
-	return l.question(post, "join", from, nil, fmt.Sprintf(l.say("Somebody, probably you, wants letters of the list \"%s\" to come to %s.", "Birisi, büyük olasılıkla siz, \"%s\" listesinin mektuplarının %s adresine gelmesini istiyor."), l.Title, from))
+	return l.question(post, "join", from, nil, fmt.Sprintf(l.say("Somebody, probably you, wants letters of the list \"%s\" to come to %s.", "Birisi, büyük olasılıkla siz, \"%s\" listesinin e-postalarının %s adresine gelmesini istiyor."), l.Title, from))
 }
 
 func (l *List) leave(from string, sure bool, post Post) (string, error) {
@@ -157,21 +157,21 @@ func (l *List) leave(from string, sure bool, post Post) (string, error) {
 	}
 	if find(all, from) < 0 {
 		if sure {
-			return "not on the list", l.tell(post, from, "owner", l.say("You are not on the list", "Listede değilsiniz"), fmt.Sprintf(l.say("%s is not on the list. Perhaps the letters come to another address of yours: write from that one.", "%s listede yok. Mektuplar belki başka bir adresinize geliyordur: o adresten yazın."), from))
+			return "not on the list", l.tell(post, from, "owner", l.say("You are not on the list", "Listede değilsiniz"), fmt.Sprintf(l.say("%s is not on the list. Perhaps the letters come to another address of yours: write from that one.", "%s listede yok. E-postalar belki başka bir adresinize geliyordur: o adresten yazın."), from))
 		}
 		return "not on the list", nil
 	}
 	if sure {
 		return l.left(from, post)
 	}
-	return l.question(post, "leave", from, nil, fmt.Sprintf(l.say("Somebody, probably you, wants no more letters of the list \"%s\" to come to %s.", "Birisi, büyük olasılıkla siz, \"%s\" listesinin mektuplarının %s adresine artık gelmemesini istiyor."), l.Title, from))
+	return l.question(post, "leave", from, nil, fmt.Sprintf(l.say("Somebody, probably you, wants no more letters of the list \"%s\" to come to %s.", "Birisi, büyük olasılıkla siz, \"%s\" listesinin e-postalarının %s adresine artık gelmemesini istiyor."), l.Title, from))
 }
 
 func (l *List) left(address string, post Post) (string, error) {
 	if _, err := l.People(core.ListChange{Address: l.address(""), Remove: []string{address}}); err != nil {
 		return "", err
 	}
-	return address + " left", soft(l.tell(post, address, "owner", l.say("You have left the list", "Listeden ayrıldınız"), fmt.Sprintf(l.say("No more letters of \"%s\" come to %s.", "\"%s\" listesinin mektupları artık %s adresine gelmeyecek."), l.Title, address)))
+	return address + " left", soft(l.tell(post, address, "owner", l.say("You have left the list", "Listeden ayrıldınız"), fmt.Sprintf(l.say("No more letters of \"%s\" come to %s.", "\"%s\" listesinin e-postaları artık %s adresine gelmeyecek."), l.Title, address)))
 }
 
 // soft forgets an error of a letter that only tells what is done already.
@@ -206,11 +206,11 @@ func (l *List) confirm(from string, sure bool, m *letter, post Post) (string, er
 			}
 			return "", err
 		}
-		body := fmt.Sprintf(l.say("Letters of \"%s\" now come to %s.", "\"%s\" listesinin mektupları artık %s adresine geliyor."), l.Title, a.Address)
+		body := fmt.Sprintf(l.say("Letters of \"%s\" now come to %s.", "\"%s\" listesinin e-postaları artık %s adresine geliyor."), l.Title, a.Address)
 		if l.Talk {
 			body += fmt.Sprintf(l.say("\n\nWrite to everybody: %s", "\n\nHerkese yazmak için: %s"), l.address(""))
 		}
-		body += fmt.Sprintf(l.say("\nTo leave, send any letter to: %s", "\nAyrılmak için herhangi bir mektup gönderin: %s"), l.address("leave"))
+		body += fmt.Sprintf(l.say("\nTo leave, send any letter to: %s", "\nAyrılmak için herhangi bir e-posta gönderin: %s"), l.address("leave"))
 		said = a.Address + " joined"
 		_ = soft(l.tell(post, a.Address, "owner", l.say("Welcome to the list", "Listeye hoş geldiniz"), body))
 	case "leave":
@@ -252,11 +252,11 @@ func (l *List) write(from string, sure, large bool, m *letter, post Post) (strin
 		if !sure {
 			return said, nil // the sender may be forged, and then somebody else would get the answer
 		}
-		return said, l.tell(post, from, "owner", l.say("Your letter did not go out", "Mektubunuz gönderilmedi"), fmt.Sprintf(l.say("Subject: %s\n\n%s", "Konu: %s\n\n%s"), core.Clip(m.subject(), 200), why))
+		return said, l.tell(post, from, "owner", l.say("Your letter did not go out", "E-postanız gönderilmedi"), fmt.Sprintf(l.say("Subject: %s\n\n%s", "Konu: %s\n\n%s"), core.Clip(m.subject(), 200), why))
 	}
 	switch {
 	case !may && l.Talk && !l.Closed:
-		return no("refused: not on the list", fmt.Sprintf(l.say("Only people on the list can write to it. To join, send any letter to: %s", "Listeye yalnızca üyeleri yazabilir. Katılmak için herhangi bir mektup gönderin: %s"), l.address("join")))
+		return no("refused: not on the list", fmt.Sprintf(l.say("Only people on the list can write to it. To join, send any letter to: %s", "Listeye yalnızca üyeleri yazabilir. Katılmak için herhangi bir e-posta gönderin: %s"), l.address("join")))
 	case !may && l.Talk:
 		return no("refused: not on the list", l.say("Only people on the list can write to it.", "Listeye yalnızca üyeleri yazabilir."))
 	case !may:
@@ -264,7 +264,7 @@ func (l *List) write(from string, sure, large bool, m *letter, post Post) (strin
 	case large:
 		return no("refused: too large", l.say("It is larger than 10 MB. Send a link instead of the file.", "10 MB'den büyük. Dosya yerine bağlantısını gönderin."))
 	case !sure:
-		return l.question(post, "write", from, m.bytes(), fmt.Sprintf(l.say("A letter in your name waits to go to everybody on \"%s\".\nSubject: %s", "Sizin adınıza bir mektup \"%s\" listesindeki herkese gitmeyi bekliyor.\nKonu: %s"), l.Title, core.Clip(m.subject(), 200)))
+		return l.question(post, "write", from, m.bytes(), fmt.Sprintf(l.say("A letter in your name waits to go to everybody on \"%s\".\nSubject: %s", "Sizin adınıza bir e-posta \"%s\" listesindeki herkese gitmeyi bekliyor.\nKonu: %s"), l.Title, core.Clip(m.subject(), 200)))
 	}
 	return l.spread(m, post)
 }

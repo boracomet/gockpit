@@ -87,7 +87,7 @@ func init() {
 		{"mail import DOMAIN FILE", core.T("make many mailboxes from lines like name;password;MB, - reads what comes in", "ad;parola;MB gibi satırlardan çok kutu oluştur, - gelen metni okur"), mailImport},
 		{"mail fetch ADDRESS --host NAME --password P [--user U] [--port 993|143] [--all] [--any-cert]", core.T("bring the mail of a mailbox over from another provider; may be done again", "bir kutunun postalarını başka bir sağlayıcıdan getir; yinelenebilir"), mailFetch},
 		{"mail empty ADDRESS --yes [--older DAYS|--all]", core.T("delete the spam folder and the trash of a mailbox, letters older than some days, or all", "bir kutunun spam klasörünü ve çöpünü, belirli bir günden eski postaları ya da hepsini sil"), mailEmpty},
-		{"mail lists DOMAIN", core.T("mailing lists: one letter to an address goes to many", "posta listeleri: bir adrese yazılan mektup çok kişiye gider"), mailLists},
+		{"mail lists DOMAIN", core.T("mailing lists: one letter to an address goes to many", "posta listeleri: bir adrese yazılan e-posta çok kişiye gider"), mailLists},
 		{"mail list ADDRESS [--title TEXT] [--owners a@b.com] [--news|--talk] [--writers c@d.com] [--join on|off] [--tag on|off]", core.T("make or change a mailing list; --news lets only owners and writers send, --talk everybody on it", "posta listesi oluştur ya da değiştir; --news ile yalnızca sahipler ve yazarlar, --talk ile listedeki herkes yazar"), mailListSave},
 		{"mail people ADDRESS [--add a@b.com,c@d.com] [--file LIST] [--remove a@b.com]", core.T("who is on a mailing list; add or remove people", "posta listesinde kimler var; kişi ekle ya da çıkar"), mailListPeople},
 		{"mail unlist ADDRESS --yes", core.T("delete a mailing list", "posta listesini sil"), mailListRemove},

@@ -159,18 +159,15 @@ func (l *letter) proven(host, sender, from string) bool {
 	}
 	_, domain, _ := strings.Cut(from, "@")
 	for _, f := range l.head {
-		if f.name != "authentication-results" {
+		v, ok := ownNote(f.raw, host)
+		if !ok {
 			continue
 		}
-		_, v, _ := strings.Cut(f.raw, ":")
 		text, ok := plain(v)
 		if !ok {
 			return false
 		}
 		parts := strings.Split(text, ";")
-		if !strings.EqualFold(strings.TrimSpace(parts[0]), host) {
-			continue
-		}
 		for _, p := range parts[1:] {
 			words := strings.Fields(strings.ToLower(p))
 			if len(words) == 0 {
@@ -210,6 +207,21 @@ func (l *letter) proven(host, sender, from string) bool {
 		return false // only the first note is the one of this server
 	}
 	return false
+}
+
+// ownNote returns what this server noted. It is as strict as the pattern with which Postfix takes such notes out of letters
+// that bring them along (ownNotes in internal/engine/maillists.go): what is written any other way is not from here.
+func ownNote(raw, host string) (string, bool) {
+	const name = "authentication-results:"
+	if len(raw) < len(name) || !strings.EqualFold(raw[:len(name)], name) {
+		return "", false
+	}
+	raw = strings.TrimLeft(raw[len(name):], " \t\r\n")
+	if len(raw) < len(host) || !strings.EqualFold(raw[:len(host)], host) {
+		return "", false
+	}
+	raw = strings.TrimLeft(raw[len(host):], " \t\r\n")
+	return raw, strings.HasPrefix(raw, ";")
 }
 
 // plain takes the comments out of a field. ok is false for anything that could hide something.
