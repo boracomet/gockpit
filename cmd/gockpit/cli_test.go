@@ -169,6 +169,19 @@ func TestCommands(t *testing.T) {
 		{"software install php-8.1", "Done."},
 		{"firewall", "80/tcp"},
 		{"firewall ban 203.0.113.9", "●"},
+		{"vpn", "Bora iPhone"},
+		{"vpn add Test phone --for iphone", "▀"},
+		{"vpn add test-laptop --at vpn.panel.example", "Endpoint = vpn.panel.example:51820"},
+		{"vpn --json", `"test-laptop"`},
+		{"vpn remove Test phone", "●"},
+		{"vpn remove test-laptop", "●"},
+		{"vpn own", "tailscale0"},
+		{"vpn own 203.0.113.7,198.51.100.0/24", "●"},
+		{"vpn", "198.51.100.0/24"},
+		{"vpn own --through tailscale0", "●"},
+		{"vpn", "100.64.0.0/10"},
+		{"vpn own --forget", "●"},
+		{"vpn off", "●"},
 		{"watch", "online"},
 		{"watch yeni.example --every 5 --path /shop --slow 3", "●"},
 		{"watch yeni.example", "every 5 min, page /shop"},
@@ -208,7 +221,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "team add x@y.example", "team add x@y.example --may king", "team remove nobody@y.example --yes", "sites --as nobody@y.example", "databases --as elif@tasarim.example", "team --as elif@tasarim.example", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "plans add Yanlis --without server", "plans add Yanlis --without mail --with nichts", "accounts more kaan@yazilim.example --disk off", "accounts more kaan@yazilim.example --disk much", "accounts more bora@panel.example --disk 1G", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
+	for _, line := range []string{"nothing", "team add x@y.example", "team add x@y.example --may king", "team remove nobody@y.example --yes", "sites --as nobody@y.example", "databases --as elif@tasarim.example", "team --as elif@tasarim.example", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "plans add Yanlis --without server", "plans add Yanlis --without mail --with nichts", "accounts more kaan@yazilim.example --disk off", "accounts more kaan@yazilim.example --disk much", "accounts more bora@panel.example --disk 1G", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
 		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {

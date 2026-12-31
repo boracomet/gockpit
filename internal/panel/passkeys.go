@@ -98,8 +98,8 @@ func (p *Panel) forgetQuestions() {
 	}
 }
 
-// CanPasskey tells whether browsers offer passkeys at this door: they want a name.
-func (at Door) CanPasskey() bool {
+// CanPasskey tells whether browsers offer passkeys at this address: they want a name.
+func (at Entrance) CanPasskey() bool {
 	_, err := netip.ParseAddr(at.Host)
 	return err != nil && at.Host != "" && (at.Host == "localhost" || strings.Contains(at.Host, "."))
 }
@@ -128,7 +128,7 @@ func (p *Panel) Passkeys(ctx context.Context, u *User) ([]Passkey, error) {
 }
 
 // StartPasskey asks for the password and then lets the browser make a passkey.
-func (p *Panel) StartPasskey(ctx context.Context, u *User, at Door, password string) (q PasskeyQuestion, err error) {
+func (p *Panel) StartPasskey(ctx context.Context, u *User, at Entrance, password string) (q PasskeyQuestion, err error) {
 	if err := own(u); err != nil {
 		return q, err
 	}
@@ -162,7 +162,7 @@ func (p *Panel) StartPasskey(ctx context.Context, u *User, at Door, password str
 }
 
 // AddPasskey keeps a new passkey. Whoever had no second step before also gets recovery codes, which are returned.
-func (p *Panel) AddPasskey(ctx context.Context, u *User, at Door, name string, m auth.Made) (codes []string, err error) {
+func (p *Panel) AddPasskey(ctx context.Context, u *User, at Entrance, name string, m auth.Made) (codes []string, err error) {
 	if err := own(u); err != nil {
 		return nil, err
 	}
@@ -265,32 +265,32 @@ func (p *Panel) RemovePasskey(ctx context.Context, u *User, id int64, password s
 	return nil
 }
 
-// AskPasskey lets a browser show the passkeys it has for this door. half is the ticket of somebody whose first step went
+// AskPasskey lets a browser show the passkeys it has for this address. half is the ticket of somebody whose first step went
 // well: then only their own count. Otherwise nobody has said who they are yet.
 func (p *Panel) AskPasskey(ctx context.Context, v Visit, half string) (PasskeyQuestion, error) {
-	if !v.Door.CanPasskey() {
+	if !v.Entrance.CanPasskey() {
 		return PasskeyQuestion{}, errNoName
 	}
 	if wait := p.limit.Take(ruleAsk, auth.Network(v.IP)); wait > 0 {
 		return PasskeyQuestion{}, tooMany(wait)
 	}
-	q := PasskeyQuestion{Host: v.Door.Host, Timeout: questionLife.Milliseconds()}
+	q := PasskeyQuestion{Host: v.Entrance.Host, Timeout: questionLife.Milliseconds()}
 	if half != "" {
 		_, u, err := p.halfOf(ctx, v, half)
 		if err != nil {
 			return q, err
 		}
-		if q.Have, err = store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT credential FROM passkeys WHERE user = ? AND host = ?`, u.ID, v.Door.Host); err != nil {
+		if q.Have, err = store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT credential FROM passkeys WHERE user = ? AND host = ?`, u.ID, v.Entrance.Host); err != nil {
 			return q, err
 		}
 	}
-	q.Challenge = p.askNew(0, "", v.Door.Host)
+	q.Challenge = p.askNew(0, "", v.Entrance.Host)
 	return q, nil
 }
 
 // usePasskey finds out whose passkey signed. All that is wrong looks the same from outside.
 func (p *Panel) usePasskey(ctx context.Context, v Visit, s auth.Shown) (user int64, err error) {
-	c, _, ok := p.answered(s.Client, 0, v.Door.Host)
+	c, _, ok := p.answered(s.Client, 0, v.Entrance.Host)
 	if !ok {
 		return 0, errPasskey
 	}
@@ -298,7 +298,7 @@ func (p *Panel) usePasskey(ctx context.Context, v Visit, s auth.Shown) (user int
 	var key, handle, host string
 	k := auth.Passkey{ID: s.ID}
 	err = p.DB.QueryRowContext(ctx, `SELECT id, user, host, key, handle, count FROM passkeys WHERE credential = ?`, s.ID).Scan(&id, &user, &host, &key, &handle, &count)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (host != v.Door.Host || s.Handle != "" && s.Handle != handle) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (host != v.Entrance.Host || s.Handle != "" && s.Handle != handle) {
 		return 0, errPasskey
 	}
 	if err != nil {
@@ -308,7 +308,7 @@ func (p *Panel) usePasskey(ctx context.Context, v Visit, s auth.Shown) (user int
 		return 0, err
 	}
 	k.Count = uint32(count)
-	next, err := s.Check(k, c, v.Door.Origin, v.Door.Host)
+	next, err := s.Check(k, c, v.Entrance.Origin, v.Entrance.Host)
 	if errors.Is(err, auth.ErrCopied) {
 		if u, err := p.user(ctx, p.DB, user); err == nil {
 			u.IP = v.IP
@@ -339,15 +339,15 @@ func (p *Panel) PasskeyIn(ctx context.Context, v Visit, s auth.Shown) (string, e
 	id, err := p.usePasskey(ctx, v, s)
 	if err != nil {
 		p.wrong(ctx, v.IP)
-		return "", err
+		return "", behind(ctx, err)
 	}
 	u, err := p.user(ctx, p.DB, id)
 	if err != nil {
 		return "", err
 	}
-	if !v.Door.Welcomes(&u) {
+	if !p.lets(ctx, &u, v) {
 		p.wrong(ctx, v.IP)
-		return "", errPasskey
+		return "", behind(ctx, errPasskey)
 	}
 	if u.Suspended {
 		return "", errPaused

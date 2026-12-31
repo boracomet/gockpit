@@ -328,15 +328,15 @@ type GoogleSet struct {
 
 const googleBack = "/login/google/back"
 
-func scopeGoogle(door int64) string { return "google:" + itoa(door) }
+func scopeGoogle(address int64) string { return "google:" + itoa(address) }
 
-// origin is how browsers write the address of a door, "" when it has no name yet.
-func (p *Panel) origin(ctx context.Context, door int64) string {
+// origin is how browsers write an address, "" when it has no name yet.
+func (p *Panel) origin(ctx context.Context, address int64) string {
 	name := ""
-	if door == 0 {
+	if address == 0 {
 		name = p.Setting(ctx, "hostname:1")
 	} else {
-		_ = p.DB.QueryRowContext(ctx, `SELECT name FROM addresses WHERE id = ?`, door).Scan(&name)
+		_ = p.DB.QueryRowContext(ctx, `SELECT name FROM addresses WHERE id = ?`, address).Scan(&name)
 	}
 	if name == "" {
 		return ""
@@ -344,40 +344,40 @@ func (p *Panel) origin(ctx context.Context, door int64) string {
 	return p.Scheme + "://" + net.JoinHostPort(name, strconv.Itoa(p.Port))
 }
 
-func (p *Panel) google(ctx context.Context, door int64) (g GoogleSet) {
-	err := p.DB.QueryRowContext(ctx, `SELECT client, secret, by_mail FROM google WHERE door = ?`, door).Scan(&g.Client, &g.secret, &g.ByMail)
+func (p *Panel) google(ctx context.Context, address int64) (g GoogleSet) {
+	err := p.DB.QueryRowContext(ctx, `SELECT client, secret, by_mail FROM google WHERE address = ?`, address).Scan(&g.Client, &g.secret, &g.ByMail)
 	if g.On = err == nil; g.On {
-		if g.secret, err = p.Box.Open(scopeGoogle(door), g.secret); err != nil {
-			slog.Error("the secret for Google cannot be read", "door", door, "err", err)
+		if g.secret, err = p.Box.Open(scopeGoogle(address), g.secret); err != nil {
+			slog.Error("the secret for Google cannot be read", "address", address, "err", err)
 			g.On = false
 		}
 	}
-	if o := p.origin(ctx, door); o != "" {
+	if o := p.origin(ctx, address); o != "" {
 		g.Back = o + googleBack
 	}
 	return g
 }
 
-// GoogleAt tells whether the page at a door offers Google. At another name of the same server the way back would fail.
-func (p *Panel) GoogleAt(ctx context.Context, at Door) bool {
+// GoogleAt tells whether the page at an address offers Google. At another name of the same server the way back would fail.
+func (p *Panel) GoogleAt(ctx context.Context, at Entrance) bool {
 	g := p.google(ctx, at.ID)
 	return g.On && g.Back == at.Origin+googleBack
 }
 
-// GoogleOn tells whether a door has settings for Google.
-func (p *Panel) GoogleOn(ctx context.Context, door int64) bool { return p.google(ctx, door).On }
+// GoogleOn tells whether an address has settings for Google.
+func (p *Panel) GoogleOn(ctx context.Context, address int64) bool { return p.google(ctx, address).On }
 
 // GoogleOf is for the people who set it up: administrators for the panel itself (0), resellers for their addresses.
-func (p *Panel) GoogleOf(ctx context.Context, u *User, door int64) (GoogleSet, error) {
-	if err := p.mayDoor(ctx, u, door); err != nil {
+func (p *Panel) GoogleOf(ctx context.Context, u *User, address int64) (GoogleSet, error) {
+	if err := p.mayGoogle(ctx, u, address); err != nil {
 		return GoogleSet{}, err
 	}
-	return p.google(ctx, door), nil
+	return p.google(ctx, address), nil
 }
 
-func (p *Panel) mayDoor(ctx context.Context, u *User, door int64) error {
-	if door != 0 {
-		_, err := p.Address(ctx, u, door)
+func (p *Panel) mayGoogle(ctx context.Context, u *User, address int64) error {
+	if address != 0 {
+		_, err := p.Address(ctx, u, address)
 		return err
 	}
 	if u.Role != Admin {
@@ -386,51 +386,51 @@ func (p *Panel) mayDoor(ctx context.Context, u *User, door int64) error {
 	return nil
 }
 
-func (p *Panel) SetGoogle(ctx context.Context, u *User, door int64, client, secret string, byMail bool) error {
+func (p *Panel) SetGoogle(ctx context.Context, u *User, address int64, client, secret string, byMail bool) error {
 	if err := own(u); err != nil {
 		return err
 	}
-	if err := p.mayDoor(ctx, u, door); err != nil {
+	if err := p.mayGoogle(ctx, u, address); err != nil {
 		return err
 	}
-	if p.origin(ctx, door) == "" {
+	if p.origin(ctx, address) == "" {
 		return core.Conflict(core.T("Google sends people back to a name. First give the server one under Settings.", "Google insanları bir ada geri gönderir. Önce Ayarlar bölümünden sunucuya bir ad verin."))
 	}
 	client, secret = strings.TrimSpace(client), strings.TrimSpace(secret)
 	if !strings.HasSuffix(client, ".apps.googleusercontent.com") || len(client) > 200 || strings.ContainsAny(client, " \t\r\n\"'<>&") {
 		return core.Bad("client", core.T("A client ID ends in .apps.googleusercontent.com.", "İstemci kimliği .apps.googleusercontent.com ile biter."))
 	}
-	old := p.google(ctx, door)
+	old := p.google(ctx, address)
 	if secret == "" && old.Client == client {
 		secret = old.secret
 	}
 	if len(secret) < 8 || len(secret) > 200 || strings.ContainsAny(secret, " \t\r\n") {
 		return core.Bad("secret", core.T("Copy the client secret from Google.", "İstemci gizli anahtarını Google'dan kopyalayın."))
 	}
-	if _, err := p.DB.ExecContext(ctx, `INSERT INTO google (door, client, secret, by_mail) VALUES (?1,?2,?3,?4) ON CONFLICT (door) DO UPDATE SET client = ?2, secret = ?3, by_mail = ?4`,
-		door, client, p.Box.Seal(scopeGoogle(door), secret), byMail && door != 0); err != nil {
+	if _, err := p.DB.ExecContext(ctx, `INSERT INTO google (address, client, secret, by_mail) VALUES (?1,?2,?3,?4) ON CONFLICT (address) DO UPDATE SET client = ?2, secret = ?3, by_mail = ?4`,
+		address, client, p.Box.Seal(scopeGoogle(address), secret), byMail && address != 0); err != nil {
 		return err
 	}
-	p.Audit(ctx, u, "google.set", p.doorName(ctx, door))
+	p.Audit(ctx, u, "google.set", p.entranceName(ctx, address))
 	return nil
 }
 
-func (p *Panel) doorName(ctx context.Context, door int64) string {
-	_, name, _ := strings.Cut(p.origin(ctx, door), "://")
+func (p *Panel) entranceName(ctx context.Context, address int64) string {
+	_, name, _ := strings.Cut(p.origin(ctx, address), "://")
 	name, _, _ = strings.Cut(name, ":")
 	return core.ShowDomain(name)
 }
 
 // StopGoogle switches the button off. Who connected an account stays connected, for the day it comes back.
-func (p *Panel) StopGoogle(ctx context.Context, u *User, door int64) error {
+func (p *Panel) StopGoogle(ctx context.Context, u *User, address int64) error {
 	if err := own(u); err != nil {
 		return err
 	}
-	if err := p.mayDoor(ctx, u, door); err != nil {
+	if err := p.mayGoogle(ctx, u, address); err != nil {
 		return err
 	}
-	p.Audit(ctx, u, "google.off", p.doorName(ctx, door))
-	_, err := p.DB.ExecContext(ctx, `DELETE FROM google WHERE door = ?`, door)
+	p.Audit(ctx, u, "google.off", p.entranceName(ctx, address))
+	_, err := p.DB.ExecContext(ctx, `DELETE FROM google WHERE address = ?`, address)
 	return err
 }
 
@@ -450,16 +450,16 @@ func (p *Panel) GoogleLinkOf(ctx context.Context, u *User) *GoogleLink {
 
 // A ticket is what the browser keeps while somebody is on the way. It is sealed, so nobody can read or change it.
 type ticket struct {
-	Door   int64
-	State  string // comes back from Google
-	Nonce  string // …inside the signed statement
-	Proof  string // PKCE: only who sent the person off can change the code
-	User   int64  // who connects an account, or whose second step is still missing
-	Mark   string // their session, or their account at Google
-	Next   string
-	Until  int64
-	Second bool   // the first step is done
-	How    string // …with a password or with Google, as the activity log calls it
+	Entrance int64
+	State    string // comes back from Google
+	Nonce    string // …inside the signed statement
+	Proof    string // PKCE: only who sent the person off can change the code
+	User     int64  // who connects an account, or whose second step is still missing
+	Mark     string // their session, or their account at Google
+	Next     string
+	Until    int64
+	Second   bool   // the first step is done
+	How      string // …with a password or with Google, as the activity log calls it
 }
 
 const ticketLife = 10 * time.Minute
@@ -489,11 +489,11 @@ func (p *Panel) sendOff(ctx context.Context, v Visit, t ticket) (to, sealed stri
 	if wait := p.limit.Take(ruleAsk, auth.Network(v.IP)); wait > 0 {
 		return "", "", tooMany(wait)
 	}
-	if !p.GoogleAt(ctx, v.Door) {
+	if !p.GoogleAt(ctx, v.Entrance) {
 		return "", "", errGoogleOff
 	}
-	g := p.google(ctx, v.Door.ID)
-	t.Door, t.State, t.Nonce, t.Proof = v.Door.ID, random(24), random(24), random(48)
+	g := p.google(ctx, v.Entrance.ID)
+	t.Entrance, t.State, t.Nonce, t.Proof = v.Entrance.ID, random(24), random(24), random(48)
 	if sealed, err = p.sealTicket(t); err != nil {
 		return "", "", err
 	}
@@ -537,7 +537,7 @@ func (p *Panel) BackFromGoogle(ctx context.Context, u *User, v Visit, sealed, st
 		return a, tooMany(wait)
 	}
 	t, ok := p.openTicket(sealed, false)
-	if !ok || t.Door != v.Door.ID || subtle.ConstantTimeCompare([]byte(t.State), []byte(state)) != 1 {
+	if !ok || t.Entrance != v.Entrance.ID || subtle.ConstantTimeCompare([]byte(t.State), []byte(state)) != 1 {
 		return a, errGoogleOld
 	}
 	if bad != "" || code == "" {
@@ -547,14 +547,14 @@ func (p *Panel) BackFromGoogle(ctx context.Context, u *User, v Visit, sealed, st
 	if t.User != 0 && (u == nil || u.ID != t.User || u.Session != t.Mark || u.By != nil) {
 		return a, errGoogleOld
 	}
-	g := p.google(ctx, t.Door)
+	g := p.google(ctx, t.Entrance)
 	if !g.On || g.Back == "" {
 		return a, errGoogleOff
 	}
 	who, err := p.Google.Ask(ctx, g.Client, g.secret, g.Back, code, t.Proof, t.Nonce)
 	switch {
 	case errors.Is(err, auth.ErrClient):
-		slog.Warn("Google refuses the settings of an address", "door", p.doorName(ctx, t.Door))
+		slog.Warn("Google refuses the settings of an address", "address", p.entranceName(ctx, t.Entrance))
 		return a, errGoogleSet
 	case errors.Is(err, auth.ErrOldCode):
 		return a, errGoogleOld.With(err)
@@ -576,7 +576,7 @@ func (p *Panel) BackFromGoogle(ctx context.Context, u *User, v Visit, sealed, st
 	}
 	p.limit.Reset(ruleNet, net)
 	if n.TwoFactor {
-		a.Half, err = p.sealTicket(ticket{Door: t.Door, User: n.ID, Mark: who.Sub, Next: t.Next, Second: true, How: "login.google"})
+		a.Half, err = p.sealTicket(ticket{Entrance: t.Entrance, User: n.ID, Mark: who.Sub, Next: t.Next, Second: true, How: "login.google"})
 		return a, err
 	}
 	a.Token, err = p.enter(ctx, &n, v, "login.google")
@@ -621,8 +621,8 @@ func (p *Panel) byGoogle(ctx context.Context, v Visit, g GoogleSet, who auth.Som
 		switch {
 		case err != nil:
 			return u, err
-		case !v.Door.Welcomes(&u):
-			return u, errNoGoogle
+		case !p.lets(ctx, &u, v):
+			return u, behind(ctx, errNoGoogle)
 		case u.Suspended:
 			return u, errPaused
 		}
@@ -630,12 +630,12 @@ func (p *Panel) byGoogle(ctx context.Context, v Visit, g GoogleSet, who auth.Som
 		return u, nil
 	}
 	// The first time, a reseller can let the address speak for own customers, but only when Google answers for it now.
-	if !g.ByMail || v.Door.Owner == 0 || !who.Sure() {
-		return User{}, errNoGoogle
+	if !g.ByMail || v.Entrance.Owner == 0 || !who.Sure() {
+		return User{}, behind(ctx, errNoGoogle)
 	}
-	u, err := scanUser(p.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ? AND role = 'customer' AND parent = ?`, who.Email, v.Door.Owner).Scan)
+	u, err := scanUser(p.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ? AND role = 'customer' AND parent = ?`, who.Email, v.Entrance.Owner).Scan)
 	if errors.Is(err, core.ErrNotFound) || err == nil && p.GoogleLinkOf(ctx, &u) != nil {
-		return u, errNoGoogle
+		return u, behind(ctx, errNoGoogle)
 	}
 	if err != nil {
 		return u, err
@@ -653,24 +653,24 @@ func (p *Panel) Half(ctx context.Context, v Visit, sealed string) (*NeedSecond, 
 	if err != nil {
 		return nil, err
 	}
-	return p.need(ctx, &u, v.Door), nil
+	return p.need(ctx, &u, v.Entrance), nil
 }
 
 func (p *Panel) halfOf(ctx context.Context, v Visit, sealed string) (t ticket, u User, err error) {
 	t, ok := p.openTicket(sealed, true)
-	if !ok || t.Door != v.Door.ID {
-		return t, u, errHalf
+	if !ok || t.Entrance != v.Entrance.ID {
+		return t, u, behind(ctx, errHalf)
 	}
 	if u, err = p.user(ctx, p.DB, t.User); err != nil {
-		return t, u, errHalf
+		return t, u, behind(ctx, errHalf)
 	}
 	mark := passwordMark(&u)
 	if t.How == "login.google" {
 		mark = ""
 		_ = p.DB.QueryRowContext(ctx, `SELECT sub FROM google_people WHERE user = ?`, u.ID).Scan(&mark)
 	}
-	if mark != t.Mark || u.Suspended || !v.Door.Welcomes(&u) {
-		return t, u, errHalf
+	if mark != t.Mark || u.Suspended || !p.lets(ctx, &u, v) {
+		return t, u, behind(ctx, errHalf)
 	}
 	u.IP = v.IP
 	return t, u, nil

@@ -9,6 +9,7 @@ if ! g sites | grep -q node.lab.test; then
 fi
 g accounts | grep -q veli@ || g accounts add veli@lab.test --role customer --name Veli --account veli >/dev/null
 one() { local n=$1; shift; "$@" >$L 2>&1 || no "$n: $(tail -c 300 $L)"; }
+one "nginx in front" g web nginx # the checks before this one may have left another
 now() { local o; o=$(g watch now "$1" 2>&1); case $o in *minute*|*seconds*) no "too many looks: $o";; esac; g watch "$1"; }
 unit() { echo "gockpit-site-$(g sites --json | tr -d ' \n' | grep -o "\"id\":[0-9]*,\"account\":\"[a-z]*\",\"domain\":\"$1\"" | grep -o '[0-9]*' | head -1).service"; }
 # long NAME TEXT SECONDS COMMAND...: like late, with more patience
@@ -41,7 +42,7 @@ systemctl restart gockpit; for i in $(seq 30); do g status >/dev/null 2>&1 && br
 heard() { grep -c -- "$1" $R/got; }
 
 echo "== places"
-g notices remove kapi >/dev/null 2>&1; g notices remove sunucu >/dev/null 2>&1
+g notices remove kapi --as ali@lab.test >/dev/null 2>&1; g notices remove sunucu >/dev/null 2>&1
 for a in https://127.0.0.1:8099/x https://10.1.2.3/x 'https://[::1]/x' https://169.254.169.254/latest http://hook.lab.test/x https://hook.lab.test:22/x https://localhost:8099/x; do bad "the address $a" g notices add address --url "$a" --as ali@lab.test; done
 one "a place of the customer" g notices add address --url https://hook.lab.test:8099/ali --name kapi --for site,service --as ali@lab.test
 grep -o 'Secret.*: .*' $L | sed 's/.*: //' > secret; [ "$(wc -c < secret)" -gt 20 ] || no "no secret was shown: $(cat $L)"
@@ -70,8 +71,9 @@ now php.lab.test >/dev/null; ok "it is up again" online now php.lab.test
 long "the owner hears that too" '"state":"back"' 90 grep '^/ali signed' got
 ok "the outage is written down" "away" g watch php.lab.test
 [ "$(heard '"kind":"site"')" = 2 ] && echo "ok   two messages, not more" || no "$(heard '"kind":"site"') messages about the site"
-echo '<?php echo "Fatal error";' > $H/php.lab.test/public/index.php; now php.lab.test >/dev/null; ok "the word is missing" "wrong answer" now php.lab.test
-echo '<?php echo "burada";' > $H/php.lab.test/public/index.php; now php.lab.test >/dev/null; now php.lab.test >/dev/null
+echo '<?php echo "Fatal error";' > $H/php.lab.test/public/index.php; sleep 3 # PHP looks at its files every two seconds
+now php.lab.test >/dev/null; ok "the word is missing" "wrong answer" now php.lab.test
+echo '<?php echo "burada";' > $H/php.lab.test/public/index.php; sleep 3; now php.lab.test >/dev/null; now php.lab.test >/dev/null
 one "countries" g sites gate php.lab.test --only TR; sleep 2; now php.lab.test >/dev/null; ok "a lock on countries does not keep the look out" online now php.lab.test
 one "one address" g sites rule php.lab.test block; sleep 2; ok "the rule holds" 403 code php.lab.test /; now php.lab.test >/dev/null; ok "a site closed by its rules is not called broken" online now php.lab.test; ok "nor by the doctor" 0 grep -c "answers with error" <(g doctor php.lab.test)
 one "open" g sites rule php.lab.test remove 1; one "open" g sites gate php.lab.test --open; late "open again" burada page php.lab.test
@@ -99,7 +101,7 @@ chmod 700 $D/bilder; ok "closed folders are only mentioned" "some files cannot b
 mv $H/st.lab.test /root/st; ok "the folder is gone" "folder is gone" g doctor st.lab.test; one "repair" g doctor st.lab.test --repair; ok "it is there again" ali stat -c %U $H/st.lab.test/public; rm -rf $H/st.lab.test; mv /root/st $H/st.lab.test
 
 echo "== the web server"
-C=/etc/nginx/conf.d/gockpit.conf; cp $C /root/keep; echo 'kaputt {' >> $C
+C=/etc/nginx/conf.d/gockpit.conf; one "in order before" g doctor --only web; cp $C /root/keep; echo 'kaputt {' >> $C
 ok "broken settings" "settings of the web server are broken" g doctor; ok "the sites go on" 200 code php.lab.test /
 one "repair" g doctor --only web; ok "they are in order" "in order" g doctor; ok "as they were" "" cmp $C /root/keep; one "nginx takes them" nginx -t
 echo 'kaputt;' > /etc/nginx/conf.d/zz-other.conf; bad "a mistake of somebody else" g doctor --only web; ok "its file is named" "zz-other.conf" g doctor; ok "it stays" "kaputt" cat /etc/nginx/conf.d/zz-other.conf; ok "the sites still go on" 200 code php.lab.test /; rm /etc/nginx/conf.d/zz-other.conf

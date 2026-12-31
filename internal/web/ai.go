@@ -59,9 +59,9 @@ func (s *Server) ai() {
 		api := "https://" + s.aiHost(r) + "/api"
 		out["api"], out["sample"] = api, "curl -H 'Authorization: Bearer gp_…' -d '{}' "+api+"/list_sites"
 		if r.U.Role == panel.Admin {
-			host, _, err := net.SplitHostPort(s.address(r.Context))
+			host, _, err := net.SplitHostPort(s.outer(r.Context))
 			if err != nil {
-				host = s.address(r.Context)
+				host = s.outer(r.Context)
 			}
 			out["ssh"] = "claude mcp add --scope user " + brand.Bin + " -- ssh root@" + host + " " + brand.Bin + " mcp"
 		}

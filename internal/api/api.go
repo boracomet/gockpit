@@ -40,6 +40,9 @@ type Done struct {
 	Show    []struct {
 		Name  string `json:"name"`
 		Value string `json:"value"`
+		Image string `json:"image"`
+		File  string `json:"file"`
+		Link  string `json:"link"`
 	} `json:"show"`
 	Data json.RawMessage `json:"data"`
 }

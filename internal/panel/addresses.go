@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -26,8 +27,8 @@ import (
 // administrators sign in there. Every address has its own certificate, and a signpost at the ordinary port, see
 // core.Signposts.
 
-// Door is the address of the panel somebody came to. The panel's own one has no number and no owner.
-type Door struct {
+// Entrance is the address of the panel somebody came to. The panel's own one has no number and no owner.
+type Entrance struct {
 	ID     int64  `json:"id"`
 	Owner  int64  `json:"-"`
 	Name   string `json:"name"` // what stands beside the logo
@@ -39,13 +40,13 @@ type Door struct {
 // Visit is one request as the sign-in sees it.
 type Visit struct {
 	IP, Agent string
-	Door      Door
+	Entrance  Entrance
 }
 
-// DoorAt finds out where a request came to. host is what the browser says, secure whether it came encrypted.
-func (p *Panel) DoorAt(ctx context.Context, host string, secure bool) Door {
+// EntranceAt finds out where a request came to. host is what the browser says, secure whether it came encrypted.
+func (p *Panel) EntranceAt(ctx context.Context, host string, secure bool) Entrance {
 	host = strings.ToLower(host)
-	at := Door{Name: brand.Name, Host: host, Origin: "http://" + host}
+	at := Entrance{Name: brand.Name, Host: host, Origin: "http://" + host}
 	if secure {
 		at.Origin = "https://" + host
 	}
@@ -66,7 +67,7 @@ func (p *Panel) DoorAt(ctx context.Context, host string, secure bool) Door {
 }
 
 // Welcomes tells whether somebody may sign in here.
-func (at Door) Welcomes(u *User) bool {
+func (at Entrance) Welcomes(u *User) bool {
 	id, role, parent := u.seat()
 	return at.Owner == 0 || role == Admin || id == at.Owner || parent == at.Owner
 }
@@ -301,7 +302,7 @@ func (p *Panel) dropAddress(ctx context.Context, a Address) error {
 		}
 	}
 	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM google WHERE door = ?`, a.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM google WHERE address = ?`, a.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM addresses WHERE id = ?`, a.ID)
@@ -543,4 +544,15 @@ func (p *Panel) PanelOf(ctx context.Context, user int64) (host, name string) {
 		brandName = person
 	}
 	return net.JoinHostPort(own, strconv.Itoa(p.Port)), brandName
+}
+
+// leadTo is the same for links that are sent to somebody. Behind the VPN the address of a reseller stays the one their
+// customers know; everybody else who needs the VPN is led to the address inside.
+func (p *Panel) leadTo(ctx context.Context, user int64) (host, name string) {
+	host, name = p.PanelOf(ctx, user)
+	u, err := p.user(ctx, p.DB, user)
+	if boss := err == nil && u.OfAdmin(); boss || host == p.Home(ctx) {
+		host = cmp.Or(p.innerHome(boss), host)
+	}
+	return host, name
 }

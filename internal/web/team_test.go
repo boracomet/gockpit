@@ -133,7 +133,7 @@ func TestRolesAndAddresses(t *testing.T) {
 	all, _ := here.Web.Routes()
 	const (
 		always = `^(GET /|GET /search|GET /tasks|GET /tasks/:id|GET /activity|POST /logout|GET /account|GET /account/second|POST /account/.*|(GET|POST) /ai)$`
-		never  = ` (/team|/signin|/plans|/settings|/notices)|/customers/:id/(addresses|second/remove|invite)|POST /servers$|/servers/:id/(token|remove|hostname)$`
+		never  = ` (/team|/signin|/plans|/settings|/notices|/vpn)|/customers/:id/(addresses|second/remove|invite)|POST /servers$|/servers/:id/(token|remove|hostname)$`
 		server = `| /(servers|software|security|doctor)|/scan/nights`
 	)
 	boss, ege, defne := "bora@panel.example", "ege@ajans.example", "defne@kahve.example"

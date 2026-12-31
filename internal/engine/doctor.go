@@ -211,6 +211,8 @@ func serviceWhy(name string) core.Text {
 		return core.T("Domains that use this server for DNS cannot be found.", "DNS için bu sunucuyu kullanan alan adları bulunamaz.")
 	case "pure-ftpd":
 		return core.T("Nobody can upload files over FTP.", "FTP ile kimse dosya yükleyemez.")
+	case VPNName:
+		return core.T("Devices do not reach the panel through its VPN.", "Cihazlar panele VPN'i üzerinden ulaşamaz.")
 	}
 	return core.T("Sites that use it become slow or show errors.", "Onu kullanan siteler yavaşlar ya da hata verir.")
 }
@@ -245,6 +247,15 @@ func (e *Engine) webAils(ctx context.Context) []ail {
 	return []ail{a}
 }
 
+// nginxMain writes the file of nginx that holds for all sites.
+func nginxMain(st *steps) error {
+	text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
+	if err != nil {
+		return err
+	}
+	return st.put("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644)
+}
+
 // rewriteWeb writes everything the panel tells the web server again. Files of others are never touched.
 func (e *Engine) rewriteWeb(ctx context.Context, log func(string)) error {
 	e.mu.Lock()
@@ -255,11 +266,7 @@ func (e *Engine) rewriteWeb(ctx context.Context, log func(string)) error {
 	}
 	st := &steps{changed: map[string]bool{}}
 	err = func() error {
-		text, err := render(nginxBase, map[string]any{"V6": v6(), "Certs": certDir(0), "Etc": brand.Etc, "Acme": acmeDir})
-		if err != nil {
-			return err
-		}
-		if err := errors.Join(certFor(0, []string{"localhost"}), writePages(), st.put("/etc/nginx/conf.d/"+brand.Bin+".conf", text, 0o644)); err != nil {
+		if err := errors.Join(certFor(0, []string{"localhost"}), writePages(), nginxMain(st)); err != nil {
 			return err
 		}
 		if front() == "apache" {
@@ -625,7 +632,12 @@ func (e *Engine) siteAils(ctx context.Context) []ail {
 
 func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out []ail) {
 	name := core.ShowDomain(s.Domain)
-	put := func(a ail) { a.Site = s.ID; out = append(out, a) }
+	put := func(a ail) {
+		if a.Site = s.ID; s.ID >= core.Signposts {
+			a.Site, a.Link = 0, fmt.Sprintf("/signin/%d", s.ID-core.Signposts)
+		}
+		out = append(out, a)
+	}
 	if n, there := needed(s); !there {
 		a := ill(siteID(s.ID, "version"), core.Sick, core.Tf("%s: %s is not installed any more", "%s: %s artık kurulu değil", name, title(n)), core.T("Without it the site cannot start.", "O olmadan site başlayamaz."))
 		a.repair(core.Tf("Installs %s again.", "%s sürümünü yeniden kurar.", title(n)), func(ctx context.Context, log func(string)) error {

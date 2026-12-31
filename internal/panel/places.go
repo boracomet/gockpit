@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -628,8 +629,9 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	}
 	mark := map[string]string{"down": "🔴 ", "back": "🟢 ", "warn": "🟠 "}[n.State]
 	text := strings.TrimSpace(n.Title + "\n" + n.Text)
+	home, from := p.leadTo(ctx, l.user)
 	if n.Link != "" {
-		n.Link = "https://" + p.Home(ctx) + n.Link
+		n.Link = p.Scheme + "://" + home + n.Link
 		text += "\n" + n.Link
 	}
 	if r := []rune(text); len(r) > 1800 { // Discord takes 2000 letters
@@ -643,7 +645,7 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	case "slack":
 		body = map[string]any{"text": slackSafe.Replace(mark + text), "unfurl_links": false}
 	case "discord":
-		body = map[string]any{"content": mark + text, "username": brand.Name, "allowed_mentions": map[string]any{"parse": []string{}}}
+		body = map[string]any{"content": mark + text, "username": from, "allowed_mentions": map[string]any{"parse": []string{}}}
 	case "address":
 		body = n
 	default:

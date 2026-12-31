@@ -85,11 +85,32 @@ function secrets(answer) {
 	box.replaceChildren(...answer.show.map(s => {
 		const f = el("div", null, "field")
 		if (s.name) f.append(el("span", s.name, "label"))
-		const c = el("div", null, s.value.includes("\n") ? "copy long" : "copy"), b = el("button", words.copy)
-		b.type = "button"
-		b.dataset.copy = ""
-		c.append(el("code", s.value), b)
-		f.append(c)
+		if (s.image) {
+			const i = el("img", null, "qr")
+			i.src = s.image
+			i.alt = "QR"
+			f.append(i)
+		}
+		if (s.value) {
+			const c = el("div", null, s.value.includes("\n") ? "copy long" : "copy"), b = el("button", words.copy)
+			b.type = "button"
+			b.dataset.copy = ""
+			c.append(el("code", s.value), b)
+			f.append(c)
+		}
+		if (s.file) {
+			const a = el("a", words.save + " " + s.file, "btn")
+			a.href = "data:application/octet-stream;base64," + btoa(s.value)
+			a.download = s.file
+			f.append(a)
+		}
+		if (s.link) {
+			const a = el("a", s.link)
+			a.href = s.link
+			a.target = "_blank"
+			a.rel = "noopener noreferrer"
+			f.append(a)
+		}
 		return f
 	}))
 	return new Promise(done => { d.onclose = done; d.oncancel = e => e.preventDefault(); d.showModal() })

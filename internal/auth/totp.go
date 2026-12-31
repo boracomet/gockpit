@@ -76,6 +76,31 @@ func QRDataURI(text string) (string, error) {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG()), nil
 }
 
+// QRText draws the same picture with characters, black on white in every terminal.
+func QRText(text string) (string, error) {
+	code, err := qr.Encode(text, qr.L)
+	if err != nil {
+		return "", err
+	}
+	const edge = 2
+	var b strings.Builder
+	for y := -edge; y < code.Size+edge; y += 2 { // one character is two points high
+		b.WriteString("  \x1b[38;5;16;48;5;231m")
+		for x := -edge; x < code.Size+edge; x++ {
+			b.WriteString([]string{" ", "▄", "▀", "█"}[bit(code.Black(x, y))<<1|bit(code.Black(x, y+1))])
+		}
+		b.WriteString("\x1b[0m\n")
+	}
+	return b.String(), nil
+}
+
+func bit(on bool) int {
+	if on {
+		return 1
+	}
+	return 0
+}
+
 // NewRecoveryCodes returns 10 codes such as "abcd-efgh-jkmn-pqrs" (80 random bits each).
 func NewRecoveryCodes() []string {
 	out := make([]string, recoveryCount)

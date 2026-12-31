@@ -119,6 +119,12 @@ func (u *User) seat() (id int64, role string, parent int64) {
 	return u.ID, u.Role, u.Parent
 }
 
+// OfAdmin tells whether somebody is an administrator or works for one. What guards administrators guards their team too.
+func (u *User) OfAdmin() bool {
+	_, role, _ := u.seat()
+	return role == Admin
+}
+
 // Acting is the account somebody works in: their own one, or for somebody of a team the one of the owner, with the rights
 // the owner gave. What m says about this visit goes along.
 func (p *Panel) Acting(ctx context.Context, m *User) (*User, error) {

@@ -22,21 +22,21 @@ import (
 
 // view is what every page gets.
 type view struct {
-	U      *panel.User // whom the page is about
-	In     *panel.User // whose account is open. Not the same when somebody of a team looks at their own page
-	D      any
-	Path   string
-	Query  url.Values
-	Locale string
-	Page   string
-	Skin   string
-	Stamp  string
-	Host   string
-	Door   panel.Door // whose name and logo stand at the top
-	Bare   bool       // without a menu
-	Menu   []group
-	Used   []panel.Share
-	Sites  []panel.Site
+	U        *panel.User // whom the page is about
+	In       *panel.User // whose account is open. Not the same when somebody of a team looks at their own page
+	D        any
+	Path     string
+	Query    url.Values
+	Locale   string
+	Page     string
+	Skin     string
+	Stamp    string
+	Host     string
+	Entrance panel.Entrance // whose name and logo stand at the top
+	Bare     bool           // without a menu
+	Menu     []group
+	Used     []panel.Share
+	Sites    []panel.Site
 }
 
 // Open tells whether a link leads somewhere for this person. Without a method it is about looking.
@@ -115,6 +115,9 @@ func menu(u *panel.User, at string) []group {
 			{core.T("Doctor", "Doktor"), core.Text{}, "heal", "/doctor", false},
 			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
 		}})
+	}
+	if at == "/vpn" {
+		at = "/security" // it lies behind that page
 	}
 	for g := range out {
 		for i := range out[g].Items {
@@ -230,7 +233,18 @@ func helpers(locale string) template.FuncMap {
 			}
 			return m
 		},
-		"list":  func(v ...string) []string { return v },
+		"list":     func(v ...string) []string { return v },
+		"file":     fileURL,
+		"image":    func(s string) template.URL { return template.URL(s) }, // only for pictures made here
+		"brandbin": func() string { return brand.Bin },
+		"devicekind": func(name string) string {
+			for _, g := range deviceGuides("") {
+				if g.Name == name {
+					return g.Title
+				}
+			}
+			return name
+		},
 		"lines": func(v []string) string { return strings.Join(v, "\n") },
 		"envs": func(m map[string]string) string {
 			keys := []string{}
@@ -619,6 +633,8 @@ var actions = map[string]core.Text{
 	"person.second_off": core.T("Took away a second step", "İkinci adımı kaldırdı"), "login.google": core.T("Signed in with Google", "Google ile giriş yaptı"), "login.passkey": core.T("Signed in with a passkey", "Geçiş anahtarıyla giriş yaptı"), "login.copied": core.T("Refused a passkey that may have been copied", "Kopyalanmış olabilecek bir geçiş anahtarı reddedildi"), "passkey.add": core.T("Added a passkey", "Geçiş anahtarı ekledi"), "passkey.remove": core.T("Removed a passkey", "Geçiş anahtarını kaldırdı"), "google.connect": core.T("Connected Google", "Google hesabını bağladı"), "google.disconnect": core.T("Disconnected Google", "Google bağlantısını kaldırdı"), "account.codes": core.T("Made new recovery codes", "Yeni kurtarma kodları oluşturdu"),
 	"address.add": core.T("Added an address of the panel", "Panel adresi ekledi"), "address.remove": core.T("Removed an address of the panel", "Panel adresini kaldırdı"), "address.let": core.T("Changed who may add addresses", "Kimlerin adres ekleyebileceğini değiştirdi"), "brand.name": core.T("Changed the name on the sign-in page", "Giriş sayfasındaki adı değiştirdi"), "brand.logo": core.T("Changed the logo", "Logoyu değiştirdi"), "brand.no_logo": core.T("Removed the logo", "Logoyu kaldırdı"), "google.set": core.T("Set up sign-in with Google", "Google ile girişi kurdu"), "google.off": core.T("Turned sign-in with Google off", "Google ile girişi kapattı"), "duty.set": core.T("Changed who needs a second step", "İkinci adımın kime zorunlu olduğunu değiştirdi"), "duty.customers": core.T("Changed whether customers need a second step", "Müşteriler için ikinci adım zorunluluğunu değiştirdi"),
 	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"),
+	"vpn.make": core.T("Made the VPN of the panel", "Panelin VPN'ini kurdu"), "vpn.drop": core.T("Removed the VPN of the panel", "Panelin VPN'ini kaldırdı"), "vpn.device": core.T("Added a device to the VPN", "VPN'e bir cihaz ekledi"), "vpn.device_remove": core.T("Removed a device from the VPN", "VPN'den bir cihazı çıkardı"), "vpn.own": core.T("Named the VPN that leads to the panel", "Panele giden VPN'i belirledi"),
+	"vpn.close": core.T("Closed the panel to the outside, on trial", "Paneli deneme için dışarıya kapattı"), "vpn.keep": core.T("Closed the panel to the outside", "Paneli dışarıya kapattı"), "vpn.open": core.T("Opened the panel to everyone", "Paneli herkese açtı"),
 }
 
 type crumb struct{ Name, Path string }
