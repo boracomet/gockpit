@@ -4,6 +4,23 @@ install() {
 	[ ! -d "$NEW/matomo" ] || { mv "$NEW/matomo" "$T/m" && rm -rf "$NEW" && mv "$T/m" "$NEW"; }
 	put "$AT"
 	cd "$AT"
+	private config/config.ini.php <<-END
+		; <?php exit; ?> DO NOT REMOVE THIS LINE
+		[database]
+		host = "localhost"
+		username = "$DBNAME"
+		password = $(js "$DBPASS")
+		dbname = "$DBNAME"
+		tables_prefix = "matomo_"
+		adapter = "PDO\MYSQL"
+		charset = "utf8mb4"
+
+		[General]
+		salt = "$(printf %s "$KEY" | cut -c1-32)"
+		trusted_hosts[] = "$HOST"
+		force_ssl = 1
+		installation_in_progress = 1
+	END
 	cat >"$T/setup.php" <<'END'
 <?php
 use Piwik\Access;
@@ -20,9 +37,6 @@ require 'core/bootstrap.php';
 $env = new Piwik\Application\Environment('cli');
 $env->init();
 $c = Config::getInstance();
-$c->General = array_merge((array) $c->General, ['salt' => bin2hex(random_bytes(16)), 'trusted_hosts' => [getenv('HOST')], 'force_ssl' => 1, 'installation_in_progress' => 1]);
-$c->database = array_merge((array) $c->database, ['host' => 'localhost', 'username' => getenv('DBNAME'), 'password' => getenv('DBPASS'), 'dbname' => getenv('DBNAME'), 'tables_prefix' => 'matomo_', 'adapter' => 'PDO\MYSQL', 'charset' => 'utf8mb4']);
-$c->forceSave();
 DbHelper::createTables();
 DbHelper::createAnonymousUser();
 DbHelper::recordInstallVersion();
@@ -40,7 +54,9 @@ Access::doAsSuperUser(function () {
 	Piwik\Plugins\SitesManager\API::getInstance()->addSite(getenv('TITLE'), 'https://' . getenv('HOST'));
 });
 Piwik\Plugins\Installation\ServerFilesGenerator::createFilesForSecurity();
-unset($c->General['installation_in_progress']);
+$g = $c->General;
+unset($g['installation_in_progress']);
+$c->General = $g;
 $c->forceSave();
 echo "ready\n";
 END

@@ -201,9 +201,6 @@ func (e *Engine) sites() {
 		}
 		return deployKey(ctx, &s)
 	})
-	add(e, "site.wordpress", func(ctx context.Context, in WordPress, log func(string)) (any, error) {
-		return nil, wordpress(ctx, in, log)
-	})
 	add(e, "site.logs", func(ctx context.Context, in struct {
 		ID    int64
 		Which string
@@ -767,8 +764,13 @@ func phpFiles(st *steps, s *core.Site) error {
 	if err := st.put(etc+"/php.d/00-ioncube.ini", loader, 0o644); err != nil {
 		return err
 	}
-	for name, line := range map[string]string{"php": `/usr/bin/php` + p.Version, "composer": "/usr/bin/php" + p.Version + " -d open_basedir= " + brand.Opt + "/bin/composer.phar", "wp": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/wp.phar"} {
-		if err := st.put(etc+"/bin/"+name, "#!/bin/sh\nPHP_INI_SCAN_DIR="+iniDirs(s)+" exec "+line+` "$@"`+"\n", 0o755); err != nil {
+	// On the command line people have all rights of the account anyway, and tools such as composer or artisan give up when
+	// PHP may not even look whether some file exists. What they start in turn inherits this folder with the variable.
+	if err := st.put(etc+"/shell.d/99-shell.ini", "open_basedir =\n", 0o644); err != nil {
+		return err
+	}
+	for name, line := range map[string]string{"php": `/usr/bin/php` + p.Version, "composer": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/composer.phar", "wp": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/wp.phar"} {
+		if err := st.put(etc+"/bin/"+name, "#!/bin/sh\nPHP_INI_SCAN_DIR="+iniDirs(s)+":"+etc+"/shell.d exec "+line+` "$@"`+"\n", 0o755); err != nil {
 			return err
 		}
 	}

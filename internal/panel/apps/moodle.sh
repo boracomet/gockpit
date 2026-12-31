@@ -11,7 +11,7 @@ install() {
 version() { sed -n "s/^\$release *= *'\([0-9.]*\).*/\1/p" "$AT/public/version.php" "$AT/version.php" 2>/dev/null | head -n 1; }
 update() {
 	program
-	renew "$AT" config.php
+	renew "$AT" config.php moodledata
 	cd "$AT"
 	php admin/cli/upgrade.php --non-interactive
 }

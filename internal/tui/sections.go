@@ -17,6 +17,7 @@ import (
 func sections() []section {
 	return []section{
 		{title: core.T("Websites", "Web siteleri"), empty: core.T("No website yet. Press n to make one.", "Henüz site yok. Oluşturmak için n'ye basın."), load: websites},
+		{title: core.Text{EN: "Apps", TR: "Apps"}, empty: core.T("No program is installed yet. Press n to install one.", "Henüz program kurulmadı. Kurmak için n'ye basın."), load: apps},
 		{title: core.T("Databases", "Veritabanları"), empty: core.T("No database yet. Press n to make one.", "Henüz veritabanı yok. Oluşturmak için n'ye basın."), load: databases},
 		{title: core.T("E-mail", "E-posta"), empty: core.T("No domain with mail yet. Press n to add one.", "Henüz e-postalı alan adı yok. Eklemek için n'ye basın."), load: mail},
 		{title: core.T("Domains", "Alan adları"), empty: core.T("No DNS is kept here. Press n to add a domain.", "Burada tutulan DNS yok. Alan adı eklemek için n'ye basın."), load: domains},

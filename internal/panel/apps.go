@@ -760,6 +760,11 @@ func readMoves(files, base, mark string) (out []core.Move) {
 		if t.Clean() != nil {
 			continue
 		}
+		for _, g := range t.Gate { // "deny from all", perhaps with a few addresses that may
+			if g.Do == "block" && len(g.From) == 0 && g.Method == "" && len(g.Agents) == 0 && !g.Off && strings.HasPrefix(g.Path, base+"/") {
+				shut = append(shut, g.Path)
+			}
+		}
 		for _, m := range t.Rules.Moves {
 			if m.Code == 403 && len(m.If) == 0 && !m.Not && strings.HasPrefix(folder, base+"/") && isWhole(m.Match, folder) {
 				shut = append(shut, folder)
@@ -861,8 +866,8 @@ func (p *Panel) UpdateApp(ctx context.Context, u *User, id int64, want string) (
 	if err := x.whole(); err != nil {
 		return 0, err
 	}
-	if x.Of.Fixed {
-		return 0, core.Conflict(core.T("This was the beginning of your own program. You update it yourself.", "Bu, kendi programınızın başlangıcıydı. Onu siz güncellersiniz."))
+	if !x.Of.Updates() {
+		return 0, x.Of.noUpdate()
 	}
 	free, err := p.hold(x.Site)
 	if err != nil {
@@ -948,8 +953,8 @@ func (p *Panel) AppAuto(ctx context.Context, u *User, id int64, way string) erro
 	if !slices.Contains(autoWays, way) {
 		return core.Bad("auto", core.T("Choose which updates come by themselves.", "Hangi güncellemelerin kendiliğinden yapılacağını seçin."))
 	}
-	if x.Of.Fixed && way != "off" {
-		return core.Conflict(core.T("This was the beginning of your own program. You update it yourself.", "Bu, kendi programınızın başlangıcıydı. Onu siz güncellersiniz."))
+	if !x.Of.Updates() && way != "off" {
+		return x.Of.noUpdate()
 	}
 	p.Audit(ctx, u, "app.auto", x.Domain+x.Path+" "+way)
 	_, err = p.DB.ExecContext(ctx, `UPDATE apps SET auto = ?, tried = '' WHERE id = ?`, way, id)
@@ -1003,7 +1008,7 @@ func (p *Panel) oneNight(ctx context.Context, i Installed, log func(string)) err
 		return err
 	}
 	p.lookApp(ctx, x, x.Version)
-	if x.Of.Fixed {
+	if !x.Of.Updates() {
 		return nil
 	}
 	on, err := p.machineOf(ctx, x.c, &x.s, &x.Of, x.at.DB.Engine)

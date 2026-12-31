@@ -471,22 +471,25 @@ func parts(v string) (out []int) {
 
 // compare puts versions in order: 1.10 comes after 1.9, and a trial version before the finished one.
 func compare(a, b string) int {
-	cleanA, _, _ := strings.Cut(a, "+")
-	cleanB, _, _ := strings.Cut(b, "+")
-	x, y := parts(cleanA), parts(cleanB)
-	for len(x) < len(y) {
-		x = append(x, 0)
+	a, _, _ = strings.Cut(a, "+")
+	b, _, _ = strings.Cut(b, "+")
+	numbers := func(a, b string) int {
+		x, y := parts(a), parts(b)
+		for len(x) < len(y) {
+			x = append(x, 0)
+		}
+		for len(y) < len(x) {
+			y = append(y, 0)
+		}
+		return slices.Compare(x, y)
 	}
-	for len(y) < len(x) {
-		y = append(y, 0)
-	}
-	if c := slices.Compare(x, y); c != 0 && !reTrial.MatchString(a+b) {
+	if c := numbers(a, b); c != 0 && !reTrial.MatchString(a+b) {
 		return c
 	}
-	numA, trialA, _ := strings.Cut(cleanA, "-")
-	numB, trialB, _ := strings.Cut(cleanB, "-")
-	if numA != numB {
-		return slices.Compare(parts(numA), parts(numB))
+	a, trialA, _ := strings.Cut(a, "-")
+	b, trialB, _ := strings.Cut(b, "-")
+	if c := numbers(a, b); c != 0 {
+		return c
 	}
 	switch {
 	case trialA == trialB:

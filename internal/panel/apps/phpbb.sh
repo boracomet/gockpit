@@ -11,7 +11,7 @@ install() {
 		    board:
 		        lang: en
 		        name: $(js "$TITLE")
-		        description: ""
+		        description: $(js "$TITLE")
 		    database:
 		        dbms: $([ "$DBTYPE" = mariadb ] && echo mysqli || echo postgres)
 		        dbhost: 127.0.0.1

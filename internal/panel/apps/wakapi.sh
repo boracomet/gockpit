@@ -1,6 +1,10 @@
 install() {
 	binary
 	settings
+	up "app/wakapi -config config.yml"
+	curl -fsS -o "$T/answer" --data-urlencode "username=$ADMIN" --data-urlencode "email=$EMAIL" --data-urlencode "password=$PASS" --data-urlencode "password_repeat=$PASS" --data-urlencode "location=UTC" "$HERE/signup"
+	down
+	change config.yml 's/^  allow_signup: .*/  allow_signup: false/'
 }
 settings() {
 	cd "$S"

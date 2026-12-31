@@ -2,7 +2,7 @@ install() {
 	program
 	put "$AT"
 	cd "$AT"
-	web public/main/install/index.php "installType=new" <<-END || true
+	web public/main/install/index.php "running=1&installType=new" <<-END || true
 		step6=1
 		installType=new
 		dbHostForm=localhost

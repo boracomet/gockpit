@@ -110,8 +110,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "7.1.4 → 7.2.0", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "kahve.example/forum", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -137,7 +137,7 @@ func TestSections(t *testing.T) {
 
 func TestMakeDatabase(t *testing.T) {
 	s := open(t, "tr")
-	s.press("2", "n")
+	s.press("3", "n")
 	s.wants("Yeni veritabanı", "MariaDB")
 	s.press("d", "e", "n", "e", "m", "e", "enter", "right")
 	s.wants("‹ PostgreSQL ›")
@@ -216,7 +216,7 @@ func TestCloudflare(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = c.Post(context.Background(), "/cloudflare/remove", nil) })
 	s := open(t, "en")
-	s.press("5")
+	s.press("6")
 	s.wants("kahve.example", "flexible", "not encrypted", "straight")
 	s.press("enter")
 	s.wants("New record", "Attack mode on or off")
@@ -255,4 +255,19 @@ func TestTakeover(t *testing.T) {
 	if len(here.Engine.Calls("old.copy")) != 1 {
 		t.Error("the files were not copied")
 	}
+}
+
+// The programs that are installed: what can be done to a WordPress, and a new one.
+func TestApps(t *testing.T) {
+	s := open(t, "en")
+	s.press("2")
+	s.wants("WordPress", "kahve.example/forum", "7.1.4 → 7.2.0")
+	s.press("enter")
+	s.wants("Sign in", "Update", "New password", "Copy it", "Check its safety", "Remove…")
+	s.press("down", "enter")
+	s.wants("A backup is made first")
+	s.press("esc")
+	s.press("esc")
+	s.press("n")
+	s.wants("Install a program", "Find WordPress")
 }

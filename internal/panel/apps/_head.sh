@@ -175,6 +175,9 @@ inside() {
 	EMAIL=$EMAIL PASS=$PASS ADMIN=$ADMIN TITLE=$TITLE quiet php "$T/inside.php"
 }
 
+# sqlite runs SQL from the input in a file, with the Python that every server has.
+sqlite() { /usr/bin/python3 -I -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.executescript(sys.stdin.read()); c.commit()' "$1"; }
+
 # mailer FILE makes a sendmail for programs that know only that.
 mailer() {
 	printf '#!/bin/sh\nexec %s "$@"\n' "$MAILER" >"$1"
