@@ -8,7 +8,7 @@ import (
 
 var (
 	argVault  = arg{name: "vault", kind: "number", about: "The number of the vault from list_backups", need: true}
-	argPlace  = arg{name: "place", kind: "number", about: "The number of the place where the backup lies, from list_backups", need: true}
+	argDepot  = arg{name: "place", kind: "number", about: "The number of the place where the backup lies, from list_backups", need: true}
 	argSnap   = arg{name: "backup", kind: "text", about: "The id of the backup from list_backups", to: "snap", need: true}
 	argNumber = arg{name: "place", kind: "number", about: "Its number from list_backup_places", to: "id", need: true}
 	argWhen   = text("when", "The times as five fields: minute, hour, day, month, weekday. \"0 3 * * *\" is every night at three, \"30 2 * * 1\" Mondays at half past two. \"never\" for no backups by themselves")
@@ -28,13 +28,13 @@ func placeArgs(own ...arg) []arg {
 func init() {
 	tools = append(tools,
 		tool{name: "list_backups", about: "The backups of an account: where each lies, when it was made and what it holds, the plan, and copies that failed. \"site\" in a backup means that it holds only this website.", method: look, path: "/backups", args: []arg{argFiles}, shape: shortBackups},
-		tool{name: "show_backup", about: "What a backup holds: websites, databases, mailboxes, DNS zones. With a path it lists that folder of the files.", method: look, path: "/backups/of/{vault}/{place}/{snap}", args: []arg{argVault, argPlace, argSnap, text("path", "A folder in the files of the account, sites/shop.com")}},
+		tool{name: "show_backup", about: "What a backup holds: websites, databases, mailboxes, DNS zones. With a path it lists that folder of the files.", method: look, path: "/backups/of/{vault}/{place}/{snap}", args: []arg{argVault, argDepot, argSnap, text("path", "A folder in the files of the account, sites/shop.com")}},
 		tool{name: "make_backup", about: "Makes a backup now: of one website with its databases, or of the whole account with databases, mail and DNS when no website is named.", method: act, path: "/backups", args: []arg{
 			{name: "site", kind: "site", about: "The domain of the website. Leave it out for the whole account"}, argFor}},
-		tool{name: "restore_backup", about: "Brings back what you name from a backup. What is there now is overwritten.", method: act, path: "/backups/of/{vault}/{place}/{snap}/restore", danger: true, args: []arg{argVault, argPlace, argSnap,
+		tool{name: "restore_backup", about: "Brings back what you name from a backup. What is there now is overwritten.", method: act, path: "/backups/of/{vault}/{place}/{snap}/restore", danger: true, args: []arg{argVault, argDepot, argSnap,
 			yes("all", "Everything the backup holds"), {name: "sites", kind: "numbers", about: "These websites, by their numbers in show_backup"}, yes("settings", "Of these websites the settings and scheduled jobs"), yes("content", "Of these websites the files"),
 			list("databases", "These databases by name. \"site\" stands for all of the websites named"), list("boxes", "These mailboxes by address"), list("zones", "The DNS records of these domains"), list("files", "Single files and folders, sites/shop.com/public/index.php")}},
-		tool{name: "remove_backup", about: "Deletes a backup.", method: act, path: "/backups/of/{vault}/{place}/{snap}/remove", danger: true, args: []arg{argVault, argPlace, argSnap}},
+		tool{name: "remove_backup", about: "Deletes a backup.", method: act, path: "/backups/of/{vault}/{place}/{snap}/remove", danger: true, args: []arg{argVault, argDepot, argSnap}},
 		tool{name: "plan_backups", about: "When backups of an account are made by themselves, and how many are kept.", method: act, path: "/backups/plan", args: []arg{argWhen, num("keep", "How many to keep"), yes("standard", "Follow the times of the provider"), argFor}},
 		tool{name: "list_backup_places", about: "Where backups can go: your own places and those you may use. Passwords and keys are never shown.", method: look, path: "/backups/places", shape: shortPlaces},
 		tool{name: "add_backup_place", about: "Adds a storage for backups and tries it with a small one: s3 and everything that speaks it (Backblaze B2, Cloudflare R2, Wasabi, MinIO), sftp, webdav, azure, google. Backups are encrypted before they leave the server.", method: act, path: "/backups/places",

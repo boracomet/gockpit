@@ -221,15 +221,27 @@ func (p *Panel) noteCopy(ctx context.Context, v *Vault, pl *Depot, err error) {
 	if tries+1 != 3 {
 		return
 	}
-	l := Letter{Mark: "backup:" + itoa(pl.ID) + ":" + p.day(), Must: true,
+	look := core.T("Look at the backups", "Yedeklere bak")
+	r := report{topic: "backup", state: "warn", letter: true, Letter: Letter{Mark: "backup:" + itoa(pl.ID) + ":" + p.day(),
 		Subject: core.Tf("Backups do not reach %s", "Yedekler %s konumuna ulaşmıyor", pl.Title("en")),
 		Lines:   []core.Text{core.Tf("The backup of %s failed three times.", "%s hesabının yedeği üç kez başarısız oldu.", v.Account), msg, core.T("The panel goes on trying.", "Panel denemeye devam ediyor.")},
-		Button:  core.T("Look at the backups", "Yedeklere bak"), Path: "/backups/places"}
-	if pl.Owner == 0 {
-		p.tellAdmins(ctx, l)
-	} else if o, err := p.user(ctx, p.DB, pl.Owner); err == nil {
-		p.tell(ctx, &o, l)
+		Button:  look, Path: "/backups/places"}}
+	if pl.Owner != 0 {
+		if o, err := p.user(ctx, p.DB, pl.Owner); err == nil {
+			p.give(ctx, &o, true, r)
+		}
+		return
 	}
+	p.aboutServer(ctx, r)
+	t, err := p.user(ctx, p.DB, v.User)
+	if err != nil || t.Role == Admin || t.Suspended {
+		return
+	}
+	// Whoever does not look after this place only hears that there is no new backup.
+	r.Letter = Letter{Mark: "backup:" + itoa(pl.ID) + ":" + p.day(), Subject: core.T("Your backup did not work", "Yedeğiniz alınamadı"),
+		Lines:  []core.Text{core.T("The older backups are still there. The panel tries again; you can also make one now.", "Eski yedekler duruyor. Panel yeniden dener; isterseniz şimdi de yedek alabilirsiniz.")},
+		Button: look, Path: "/backups"}
+	p.give(ctx, &t, true, r)
 }
 
 // later puts a planned backup off for a moment, because something else is going on with the account or the place.

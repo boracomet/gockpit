@@ -72,6 +72,11 @@ func TestAccountComesBack(t *testing.T) {
 	id := p.send("/customers", `{"role":"customer","email":"ada@liman.example","name":"Ada","account":"ada","password":"`+stand.Password+`","plan":`+jsonID(plan)+`}`).Data.ID
 	who := jsonID(id)
 	p.send("/sites", `{"user":`+who+`,"domain":"dukkan.liman.example","kind":"static"}`)
+	var site int64
+	if err := here.Panel.DB.QueryRow(`SELECT id FROM sites WHERE user = ?`, id).Scan(&site); err != nil {
+		t.Fatal(err)
+	}
+	p.send("/sites/"+jsonID(site)+"/watch", `{"every":5,"path":"/kahve"}`)
 	p.send("/dns", `{"user":`+who+`,"domain":"ada.example"}`)
 	p.send("/mail", `{"user":`+who+`,"domain":"ada.example"}`)
 	p.send("/backups", `{"user":`+who+`}`)
@@ -117,7 +122,8 @@ func TestAccountComesBack(t *testing.T) {
 		return n
 	}
 	for what, q := range map[string]string{"site": `SELECT count(*) FROM sites WHERE user = ? AND domain = 'dukkan.liman.example'`, "zone": `SELECT count(*) FROM zones WHERE user = ? AND name = 'ada.example'`,
-		"mail": `SELECT count(*) FROM mail_domains WHERE user = ? AND name = 'ada.example'`, "vault": `SELECT count(*) FROM vaults WHERE user = ? AND gone = 0`} {
+		"mail": `SELECT count(*) FROM mail_domains WHERE user = ? AND name = 'ada.example'`, "vault": `SELECT count(*) FROM vaults WHERE user = ? AND gone = 0`,
+		"watch": `SELECT count(*) FROM watches w JOIN sites s ON s.id = w.site WHERE s.user = ? AND w.every = 5 AND w.path = '/kahve'`} {
 		if n := count(q); n != 1 {
 			t.Errorf("%s: %d", what, n)
 		}

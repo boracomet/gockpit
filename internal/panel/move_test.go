@@ -192,8 +192,15 @@ func TestMoveFails(t *testing.T) {
 // A panel that stopped in the middle of a move puts things right when it runs again.
 func TestMoveBreaksOff(t *testing.T) {
 	x := startTwo(t)
+	if _, err := x.Panel.DB.Exec(`INSERT INTO watches (site, every) SELECT id, 5 FROM sites WHERE user = ?1 ON CONFLICT DO UPDATE SET every = 5, due = 0`, x.defne); err != nil {
+		t.Fatal(err)
+	}
+	due := x.Panel.Due(t.Context())
 	if _, err := x.Panel.DB.Exec(`INSERT INTO moves (user, source, target, at, state) VALUES (?, 1, ?, 0, 'away')`, x.defne, x.id); err != nil {
 		t.Fatal(err)
+	}
+	if now := x.Panel.Due(t.Context()); due == 0 || now >= due {
+		t.Errorf("%d sites are watched, %d while the account moves: somebody would hear that they are down", due, now)
 	}
 	if err := x.Panel.Away(t.Context(), x.defne); err == nil {
 		t.Error("changes are allowed while the account is away")

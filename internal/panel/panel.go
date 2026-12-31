@@ -39,6 +39,11 @@ type Panel struct {
 	life    context.Context
 	post    chan struct{} // a letter waits
 	away    map[int64]int // answers a server did not give
+	hosts   map[int64]known
+	looking sync.Mutex    // a round of looks at the sites
+	tending sync.Mutex    // a round of the slow work
+	passing sync.Mutex    // a round of messages
+	asking  sync.Mutex    // a round of questions to the watchdogs
 	saving  [2]sync.Mutex // a round of backups runs: to the administrators' places, and to those of others
 	gates   sync.Map      // one for every account
 	byHand  sync.Map      // accounts somebody backs up right now

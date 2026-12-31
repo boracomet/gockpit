@@ -86,6 +86,10 @@ cp /usr/local/bin/gockpit /root/new; ok update "kept running" gockpit update /ro
 printf '#!/bin/sh\n[ "$1" = version ] && echo "Gockpit 9.9" && exit 0\nexit 1\n' > /root/broken; chmod +x /root/broken; bad broken-update gockpit update /root/broken --en; ok came-back ali@lab.test g accounts
 echo nonsense > /root/nonsense; bad nonsense-update gockpit update /root/nonsense --en; ok still-there ali@lab.test g accounts
 
+part "watch and doctor"
+g watch now php.lab.test >/dev/null; ok watch online g watch php.lab.test; ok watch-list EVERY g watch; ok places admin@lab.test g notices; bad inner-place g notices add address --url https://127.0.0.1/x
+ok doctor "are in order" g doctor; g doctor | grep -A2 '^▲' && no "the doctor finds something on a new server"
+
 part "pause and remove"
 ok pause "" g accounts pause ali@lab.test; late paused 503 code st.lab.test /; ok resume "" g accounts resume ali@lab.test; late resumed "Fork me" page st.lab.test
 ok remove-site "" g sites remove py.lab.test --yes --files; [ -e $H/py.lab.test ] && no "the files of a deleted site are still there"

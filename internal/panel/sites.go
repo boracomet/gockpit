@@ -32,6 +32,7 @@ type Site struct {
 	CertUntil int64      `json:"cert_until,omitempty"`
 	Cloud     Edge       `json:"cloud"` // what Cloudflare does for it
 	Created   int64      `json:"created"`
+	Watch     *Watch     `json:"watch,omitempty"` // only in lists
 	hook      string
 }
 
@@ -415,17 +416,22 @@ func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) erro
 	var bad error
 	for _, s := range sites {
 		log("› " + s.Domain)
-		s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
-		c, err := p.Engine(ctx, s.Server)
-		if err == nil {
-			err = c.Call(ctx, "site.apply", s.Site, nil, log)
-		}
-		if err == nil {
-			err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keepSpec(ctx, tx, &s.Site) })
-		}
-		bad = errors.Join(bad, err)
+		bad = errors.Join(bad, p.setUp(ctx, &t, &s, log))
 	}
 	return bad
+}
+
+// setUp sends the settings of a site to its server.
+func (p *Panel) setUp(ctx context.Context, t *User, s *Site, log func(string)) error {
+	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
+	c, err := p.Engine(ctx, s.Server)
+	if err != nil {
+		return err
+	}
+	if err := c.Call(ctx, "site.apply", s.Site, nil, log); err != nil {
+		return err
+	}
+	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keepSpec(ctx, tx, &s.Site) })
 }
 
 func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm string, files, dbs bool) error {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -62,7 +63,12 @@ func (p *Panel) parcel(ctx context.Context, t *User, site int64, planned bool) (
 		}
 		files := s.Backup || !planned
 		left[s.ID] = !files
-		out.Sites = append(out.Sites, core.ParcelSite{Site: s.Site, Hook: s.hook, Commit: s.Commit, Backup: s.Backup, Files: files})
+		x := core.ParcelSite{Site: s.Site, Hook: s.hook, Commit: s.Commit, Backup: s.Backup, Files: files}
+		var w core.ParcelWatch
+		if err := p.DB.QueryRowContext(ctx, `SELECT every, path, word, slow FROM watches WHERE site = ?`, s.ID).Scan(&w.Every, &w.Path, &w.Word, &w.Slow); err == nil {
+			x.Watch = &w
+		}
+		out.Sites = append(out.Sites, x)
 	}
 	if site != 0 && len(out.Sites) == 0 {
 		return nil, core.ErrNotFound
@@ -518,6 +524,13 @@ func (p *Panel) backSite(ctx context.Context, b *back, s *core.ParcelSite, write
 		}
 		return keepSpec(ctx, tx, &spec)
 	})
+	if err == nil && s.Watch != nil {
+		if err := p.SetWatch(ctx, b.u, spec.ID, func(w *Watch) {
+			w.Every, w.Path, w.Word, w.Slow = s.Watch.Every, s.Watch.Path, s.Watch.Word, s.Watch.Slow
+		}); err != nil {
+			slog.Warn("the watch did not come back", "site", spec.ID, "err", err)
+		}
+	}
 	return spec.ID, err
 }
 

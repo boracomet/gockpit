@@ -287,7 +287,7 @@ func (p *Panel) savePanel(ctx context.Context) {
 		next := c.Next(time.Unix(max(was.OK, p.now()-8*86400), 0))
 		if !next.IsZero() && !next.After(p.Now()) && was.Tried < p.now()-3600 {
 			if err := p.copyPanel(ctx, func(string) {}); err != nil && ctx.Err() == nil {
-				p.tellAdmins(ctx, Letter{Mark: "backup:panel:" + p.day(), Must: true, Subject: core.T("The panel could not be backed up", "Panel yedeklenemedi"), Lines: []core.Text{core.AsError(err).Msg}, Button: core.T("Look at the backups", "Yedeklere bak"), Path: "/backups"})
+				p.aboutServer(ctx, report{topic: "backup", state: "warn", letter: true, Letter: Letter{Mark: "backup:panel:" + p.day(), Subject: core.T("The panel could not be backed up", "Panel yedeklenemedi"), Lines: []core.Text{core.AsError(err).Msg}, Button: core.T("Look at the backups", "Yedeklere bak"), Path: "/backups"}})
 			}
 			return
 		}
