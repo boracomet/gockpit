@@ -52,7 +52,16 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "end", "lead", "all", "forget", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "end", "lead", "all", "forget", "no-logo", "tr", "en"} // these take no value, or on and off
+
+// bare tells whether an option stands alone before the next word. --databases deletes them with a site, and with a number it
+// is the limit of a package.
+func bare(k, next string) bool {
+	if _, err := strconv.Atoi(next); err == nil && k == "databases" {
+		return false
+	}
+	return strings.HasPrefix(next, "--") || slices.Contains(switches, k) && next != "on" && next != "off"
+}
 
 func parse(args []string) (f flags) {
 	f.opts = map[string]string{}
@@ -64,7 +73,7 @@ func parse(args []string) (f flags) {
 		}
 		if name, v, has := strings.Cut(k, "="); has {
 			f.opts[name] = v
-		} else if i+1 == len(args) || strings.HasPrefix(args[i+1], "--") || slices.Contains(switches, k) && args[i+1] != "on" && args[i+1] != "off" {
+		} else if i+1 == len(args) || bare(k, args[i+1]) {
 			f.opts[k] = ""
 		} else {
 			i++
