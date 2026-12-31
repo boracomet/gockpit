@@ -30,8 +30,9 @@ ok stranger "" send "$B" yabanci@iki.test sohbet@bir.test "$r-reklam"; late stra
 ok news-only "" send "$B" can@iki.test haber@bir.test "$r-reklam2"; late news-told "Your letter did not go out" in_box "$B" can@iki.test
 n=$(asked "$B" can@iki.test)
 # A letter in the name of somebody else that their own server never signed. One that looks like spam is dropped, any other
-# one is asked about. Greylisting would let both wait.
-a gockpit mail server --grey off --en >/dev/null
+# one is asked about. Greylisting would let both wait, and
+# the filter needs a moment until it has read that it is off.
+a gockpit mail server --grey off --en >/dev/null; sleep 4
 # forged SUBJECT SENDER [MORE]: brings such a letter to port 25 of the first server
 forged() { b sh -c "printf 'From: can@iki.test\nTo: sohbet@bir.test\nSubject: $1\n${3:-}\nx\n' | curl -s --url smtp://$ipA:25/panel.iki.test --mail-from $2 --mail-rcpt sohbet@bir.test -T -"; }
 forged "$r-spam" sahte@bir.test; late forged-is-spam "dropped: spam" a journalctl --no-pager -t postfix/pipe --since -1min

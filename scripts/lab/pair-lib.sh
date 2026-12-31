@@ -9,6 +9,8 @@ send() { docker exec -i "$1" curl -sk $([ "${5:-}" = -v ] && echo -v) --ssl-reqd
 # in_box SERVER ADDRESS [FOLDER]: the headers of a folder
 in_box() { docker exec "$1" doveadm fetch -u "$2" hdr mailbox "${3:-INBOX}"; }
 box_of() { docker exec "$1" gockpit mail box "$2" --password $P --en; }
+# let_in: wrong passwords belong to the tries here, and who has too many of them within ten minutes is locked out for an hour
+let_in() { a gockpit firewall unban "$ipB" --en >/dev/null 2>&1; b gockpit firewall unban "$ipA" --en >/dev/null 2>&1; }
 # facts DOMAIN: number and account of a website on the first server
 facts() { a gockpit sites --json | tr -d ' \n' | sed 's/{"id":/\n&/g' | grep "\"domain\":\"$1\"" | sed 's/^{"id":\([0-9]*\),.*"account":"\([^"]*\)".*/\1 \2/'; }
 # php USER SITE FROM TO SUBJECT: like mail() in PHP

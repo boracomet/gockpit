@@ -15,6 +15,7 @@ for x in ada@bir.test yavas@bir.test arsiv@bir.test yeni@bir.test; do box_of "$A
 part "out over another server"
 bad out-wrong-password a gockpit mail out uc.test --host mail.iki.test --user satis@uc.test --password falsch-falsch --en
 ok out-says-why "does not take this user name or password" a sh -c "gockpit mail out uc.test --host mail.iki.test --user satis@uc.test --password falsch-falsch --en 2>&1; true"
+let_in
 ok out-other-name "proves another name" a sh -c "gockpit mail out uc.test --host panel.iki.test --user satis@uc.test --password $P --en 2>&1; true"
 for p in 465 587; do
 	ok "out over $p" "It works" a gockpit mail out uc.test --host mail.iki.test --port $p --user satis@uc.test --password $P --en
@@ -55,7 +56,7 @@ ok copy-in "" send "$B" can@iki.test ada@bir.test "$r-kopya2"; late copy-of-in "
 ok copy-inside "" send "$A" ada@bir.test yavas@bir.test "$r-kopya3"; late copy-of-inside "Subject: $r-kopya3" arsiv
 a gockpit sites add site.bir.test --static --en >/dev/null 2>&1; read -r n own <<<"$(facts site.bir.test)"
 ok copy-site "" php "$own" "$n" ada@bir.test can@iki.test "$r-kopya4"; late copy-of-site "Subject: $r-kopya4" arsiv; ok copy-site-trace "site.bir.test" a gockpit mail trace can@iki.test --en
-a gockpit mail server --grey off --en >/dev/null; from satis@uc.test "$r-sahte" sahte@bir.test >/dev/null; late forged-there "Subject: $r-sahte" a doveadm fetch -u satis@uc.test hdr all; a gockpit mail server --grey on --en >/dev/null
+a gockpit mail server --grey off --en >/dev/null; sleep 4; from satis@uc.test "$r-sahte" sahte@bir.test >/dev/null; late forged-there "Subject: $r-sahte" a doveadm fetch -u satis@uc.test hdr all; a gockpit mail server --grey on --en >/dev/null
 bad copy-not-forged a sh -c "doveadm fetch -u arsiv@bir.test hdr all | grep '$r-sahte'"
 is copy-once 1 a sh -c "doveadm fetch -u arsiv@bir.test hdr all | grep -c 'Subject: $r-kopya3'"
 a gockpit mail copy bir.test off --en >/dev/null
@@ -68,6 +69,7 @@ for i in 1 2 3; do put INBOX brief$i; done; put Projeler/2025 projekt; put "MÃ¼Å
 b doveadm flags add -u eski@iki.test '\Seen \Flagged' mailbox INBOX header Subject "$r-brief2" >/dev/null 2>&1
 fetch() { a gockpit mail fetch yeni@bir.test --host mail.iki.test --user eski@iki.test --en "$@" 2>&1; }
 bad fetch-wrong-password fetch --password falsch-falsch
+let_in
 all=$(b sh -c "doveadm search -u eski@iki.test not mailbox Trash not mailbox Junk | wc -l")
 ok fetch "$all letters came over" fetch --password $P; ok fetch-again "0 letters came over, $all were here" fetch --password $P
 new() { a doveadm fetch -u yeni@bir.test "${2:-hdr}" mailbox "$1"; }
