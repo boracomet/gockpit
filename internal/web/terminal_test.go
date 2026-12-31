@@ -308,10 +308,9 @@ func TestTerminalBorders(t *testing.T) {
 	s.keys("exit\r")
 	s.over("")
 	w = word(b)
-	now := here.Panel.Now
-	here.Panel.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	here.Later.Store(int64(2 * time.Minute))
 	b.sit("/servers/1/terminal/open", w).over("parolanızı yeniden")
-	here.Panel.Now = now
+	here.Later.Store(0)
 
 	// An administrator who looks at the panel as a customer gets what the customer has, and not the server.
 	allow(t, "mert@yazilim.example", false)
@@ -395,9 +394,8 @@ func TestTerminalEnds(t *testing.T) {
 		}
 	}
 	two.sit("/terminal/open", "").over("Zaten 4")
-	now := here.Panel.Now
-	defer func() { here.Panel.Now = now }()
-	here.Panel.Now = func() time.Time { return time.Now().Add(31 * time.Minute) }
+	defer here.Later.Store(0)
+	here.Later.Store(int64(31 * time.Minute))
 	here.Panel.CheckTerms(t.Context())
 	b.over("hiçbir şey olmadığı")
 	shells(t, 0)

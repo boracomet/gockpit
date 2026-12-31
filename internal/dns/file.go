@@ -267,6 +267,10 @@ func Read(text, zone string) (*Found, error) {
 	origin, owner := zone, ""
 	ttl := 0
 	entries(text, func(e entry) bool {
+		if out.More > 10*MostRecords { // this is no zone file: the rest is only counted
+			out.More++
+			return true
+		}
 		first := e.words[0]
 		if e.broken.EN != "" {
 			leave(e, e.broken)

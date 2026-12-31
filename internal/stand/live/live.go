@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync/atomic"
+	"time"
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/auth"
@@ -24,6 +26,7 @@ type Live struct {
 	Cloud  *cftest.API  // stands in for Cloudflare
 	Names  *stand.Names // stands in for all name servers
 	Web    *web.Server
+	Later  *atomic.Int64 // moves the clock of the panel forward, while it works
 	Stop   func()
 }
 
@@ -43,6 +46,8 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	later := &atomic.Int64{}
+	p.Now = func() time.Time { return time.Now().Add(time.Duration(later.Load())) }
 	names := stand.NewNames()
 	p.Names = names.Asker()
 	p.Lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, nil } // the names of the sample do not exist
@@ -78,5 +83,5 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	local := &http.Server{Handler: s.Local()}
 	go func() { _ = local.Serve(l) }()
 	go p.Deliver(ctx)
-	return &Live{e, p, cloud, names, s, func() { _ = local.Close(); _ = far.Close(); stop(); _ = os.RemoveAll(dir) }}, nil
+	return &Live{e, p, cloud, names, s, later, func() { _ = local.Close(); _ = far.Close(); stop(); _ = os.RemoveAll(dir) }}, nil
 }
