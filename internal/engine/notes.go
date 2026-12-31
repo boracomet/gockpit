@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -314,9 +315,10 @@ func restoreDoors(root *os.Root, doors map[string]int64) error {
 }
 
 // forgetCubes deletes what webmail kept for all mailboxes of a domain.
-func forgetCubes(ctx context.Context, domain string) error {
-	if !hasNotes() || !exists(cubeDB) {
-		return nil
+func forgetCubes(ctx context.Context, domain string) {
+	if hasNotes() && exists(cubeDB) {
+		if err := notesTool(ctx, nil, io.Discard, "forget", domain); err != nil { // no reason to keep the letters
+			slog.Error("webmail still knows mailboxes of a deleted domain", "domain", domain, "err", err)
+		}
 	}
-	return notesTool(ctx, nil, io.Discard, "forget", domain)
 }

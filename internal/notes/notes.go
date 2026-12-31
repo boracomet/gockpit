@@ -354,11 +354,26 @@ func (h Home) with(ctx context.Context, file, mode, begin string, f func(c *sql.
 	return err
 }
 
+// cube tells whether webmail has been set up here. Its file is there before its tables are.
+func (h Home) cube(ctx context.Context) (bool, error) {
+	if ok, err := regular(h.Cube); !ok {
+		return false, err
+	}
+	db, err := open(h.Cube, "rw")
+	if err != nil {
+		return false, err
+	}
+	defer db.Close()
+	n := 0
+	err = db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('users', 'contacts', '`+members+`')`).Scan(&n)
+	return n == 3, err
+}
+
 const person = `SELECT user_id FROM main.users WHERE username = ? AND mail_host = 'localhost'`
 
 // takeOut writes the rows of a mailbox into a file of their own.
 func (h Home) takeOut(ctx context.Context, address, to string) (there bool, err error) {
-	if ok, err := regular(h.Cube); !ok {
+	if ok, err := h.cube(ctx); !ok {
 		return false, err
 	}
 	err = h.with(ctx, to, "rwc", `BEGIN`, func(c *sql.Conn) error {
@@ -393,7 +408,7 @@ func (h Home) takeOut(ctx context.Context, address, to string) (there bool, err 
 
 // putIn replaces the rows of a mailbox by those of a file. Their numbers are new ones, for the old may be in use.
 func (h Home) putIn(ctx context.Context, address, from string) error {
-	if ok, err := regular(h.Cube); !ok {
+	if ok, err := h.cube(ctx); !ok {
 		return errors.Join(err, core.Conflict(core.T("Mail in the browser is not installed on this server.", "Bu sunucuda tarayıcıdan e-posta kurulu değil.")))
 	}
 	return h.with(ctx, from, "ro", `BEGIN IMMEDIATE`, func(c *sql.Conn) error {
@@ -475,7 +490,7 @@ func (h Home) Forget(ctx context.Context, domain string) error {
 	if d, err := core.Domain("domain", domain); err != nil || d != domain {
 		return core.ErrNotFound
 	}
-	if ok, err := regular(h.Cube); !ok {
+	if ok, err := h.cube(ctx); !ok {
 		return err
 	}
 	return h.with(ctx, "", "", `BEGIN IMMEDIATE`, func(c *sql.Conn) error {

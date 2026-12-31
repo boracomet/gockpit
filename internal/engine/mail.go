@@ -514,7 +514,8 @@ func clearMail(ctx context.Context, boxes, domains []string) error {
 		if here[d] {
 			return used
 		}
-		if err := errors.Join(root.RemoveAll(d), forgetDav(d, ""), forgetCubes(ctx, d), forgetList(d, ""), drop(dkimDir+"/"+d+".key", dkimDir+"/"+d+".txt")); err != nil {
+		forgetCubes(ctx, d)
+		if err := errors.Join(root.RemoveAll(d), forgetDav(d, ""), forgetList(d, ""), drop(dkimDir+"/"+d+".key", dkimDir+"/"+d+".txt")); err != nil {
 			return err
 		}
 	}

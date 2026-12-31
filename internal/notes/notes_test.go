@@ -3,6 +3,7 @@ package notes
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -150,6 +151,36 @@ func TestNotesHostile(t *testing.T) {
 	for _, a := range []string{"../x@a.example", "a@../b", "Ada@a.example", ""} {
 		if err := from.Save(t.Context(), []string{a}, &b); err == nil {
 			t.Error("taken:", a)
+		}
+	}
+}
+
+// Webmail could not be downloaded: its file is there and empty, or not at all.
+func TestNotesWithoutWebmail(t *testing.T) {
+	from, to := home(t), home(t)
+	do(t, from.Cube, `INSERT INTO users (username, mail_host) VALUES ('ada@a.example', 'localhost')`)
+	do(t, from.Dav+"/a.example/ada.db", dav)
+	var b, none bytes.Buffer
+	if err := from.Save(t.Context(), []string{"ada@a.example"}, &b); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if err := os.Remove(to.Cube); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if err := os.WriteFile(to.Cube, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(to.Forget(t.Context(), "a.example"), to.Save(t.Context(), []string{"ada@a.example"}, &none)); err != nil {
+			t.Error(err)
+		}
+		if bad, err := to.Load(t.Context(), bytes.NewReader(b.Bytes())); err != nil || len(bad) != 1 {
+			t.Error(bad, err)
+		}
+		if _, err := os.Stat(to.Dav + "/a.example/ada.db"); err != nil {
+			t.Error("the calendar did not come:", err)
 		}
 	}
 }
