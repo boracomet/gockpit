@@ -402,9 +402,9 @@ func opens(ctx context.Context, address, password string, local bool) bool {
 	return err == nil
 }
 
-// comeBack reads the note that webmail left for somebody who goes from there to the panel. The folder belongs to
+// leftWebmail reads the note that webmail left for somebody who goes from there to the panel. The folder belongs to
 // webmail, so nothing in it is believed: the password in the note has to open the mailbox.
-func comeBack(ctx context.Context, code string) (string, error) {
+func leftWebmail(ctx context.Context, code string) (string, error) {
 	root, err := os.OpenRoot(doorHome)
 	if err != nil {
 		return "", core.ErrNotFound
@@ -445,7 +445,7 @@ func (e *Engine) webmailOps() {
 		return core.MailTicket{Code: code, Hosts: own}, nil
 	})
 	add(e, "mail.back", func(ctx context.Context, in struct{ Code string }, _ func(string)) (any, error) {
-		return comeBack(ctx, in.Code)
+		return leftWebmail(ctx, in.Code)
 	})
 	add(e, "mail.check", func(ctx context.Context, in struct{ Address, Password string }, _ func(string)) (any, error) {
 		return opens(ctx, in.Address, in.Password, false), nil

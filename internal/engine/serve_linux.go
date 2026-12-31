@@ -55,6 +55,7 @@ func Serve(ctx context.Context) error {
 	if err := os.Chown(Socket, 0, gid); err != nil {
 		return err
 	}
+	e.raiseDoor(ctx)
 	go e.Refresh(ctx)
 	go e.refreshMail(ctx)
 	go e.keepCube(ctx)
@@ -66,6 +67,7 @@ func Serve(ctx context.Context) error {
 	go e.Guard(ctx)
 	go e.freshLists(ctx)
 	go e.ownNights(ctx)
+	go e.scanEvery(ctx)
 	go e.keepNets(ctx)
 	go e.freshLands(ctx)
 	errs := make(chan error, 2)
