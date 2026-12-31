@@ -473,6 +473,7 @@ func applyAccount(ctx context.Context, a core.Account) error {
 	}
 	if a.Suspended { // who is inside already would stay there: SFTP, SSH and scheduled jobs that run
 		endAll(ctx, a.Name, uid)
+		endVisits(ctx, func(v *toolVisit) bool { return v.db.Account == a.Name })
 		if exists("/etc/systemd/system/" + tunnelUnit(a.Name)) { // it leads to the page that says so, or to the new server
 			if err := systemctl(ctx, "start", "--no-block", tunnelUnit(a.Name)); err != nil {
 				return err

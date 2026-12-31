@@ -54,6 +54,13 @@ func (p *Panel) fileAsk(ctx context.Context, u, t *User, c *wire.Client, op stri
 	if err := fenced(op, in); err != nil {
 		return err
 	}
+	if !slices.Contains(looks, op) {
+		done, err := p.writing(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		defer done()
+	}
 	if slices.Contains(adds, op) {
 		if in.Most, err = p.spare(ctx, t); err != nil {
 			return err
@@ -186,6 +193,16 @@ func (p *Panel) FileAcross(ctx context.Context, u *User, user, into int64, move 
 	}
 	p.Audit(ctx, u, "files."+op, from.Account+" "+files.Look(in.Paths[0])+" → "+to.Account+" "+files.Look(in.To))
 	return p.Soon(ctx, u, core.Tf(title.EN, title.TR, name), fileLink(to.ID, in.To, ""), func(ctx context.Context, log func(string)) error {
+		for _, id := range []int64{from.ID, to.ID} {
+			if id == from.ID && !move {
+				continue
+			}
+			done, err := p.writing(ctx, id)
+			if err != nil {
+				return err
+			}
+			defer done()
+		}
 		var s files.Size
 		if err := p.fileAsk(ctx, u, from, a, "size", files.In{Paths: in.Paths}, &s, nil); err != nil {
 			return err
@@ -276,6 +293,11 @@ func (p *Panel) FilePut(ctx context.Context, u *User, user int64, in files.In, p
 	if err != nil {
 		return err
 	}
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	most, err := p.spare(ctx, t)
 	if err != nil {
 		return err

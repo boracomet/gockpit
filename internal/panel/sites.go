@@ -146,6 +146,11 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 	if t.Suspended {
 		return m, nil, errPaused
 	}
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		return m, nil, err
+	}
+	defer done()
 	if t.Over {
 		return m, nil, core.Conflict(core.T("The traffic of this month is used up, so new websites wait too. A larger package opens them at once.", "Bu ayın trafiği bitti, yeni siteler de bekliyor. Daha büyük bir paket hemen açar."))
 	}
@@ -254,7 +259,12 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 	m.ID, m.name = s.ID, core.ShowDomain(s.Domain)
 	p.Audit(ctx, u, "site.add", s.Domain)
 	return m, func(ctx context.Context, log func(string)) error {
-		if err := p.bringUp(ctx, &t, &s, log); err != nil {
+		done, err := p.writing(ctx, t.ID)
+		if err == nil {
+			defer done()
+			err = p.bringUp(ctx, &t, &s, log)
+		}
+		if err != nil {
 			_, _ = p.DB.ExecContext(context.WithoutCancel(ctx), `DELETE FROM sites WHERE id = ?`, s.ID)
 			return err
 		}
@@ -385,6 +395,11 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 	if err != nil {
 		return 0, err
 	}
+	done, err := p.writing(ctx, old.User)
+	if err != nil {
+		return 0, err
+	}
+	defer done()
 	t, err := p.user(ctx, p.DB, old.User)
 	if err != nil {
 		return 0, err
@@ -436,6 +451,11 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 	p.Audit(ctx, u, "site.edit", s.Domain)
 	named := !slices.Equal(s.Names(), old.Names())
 	work := func(ctx context.Context, log func(string)) error {
+		done, err := p.writing(ctx, s.User)
+		if err != nil {
+			return err
+		}
+		defer done()
 		if err := c.Call(ctx, "site.apply", s.Site, nil, log); err != nil {
 			return err
 		}
@@ -466,6 +486,11 @@ func (p *Panel) EditSite(ctx context.Context, u *User, id int64, change func(s *
 // applyAll writes all sites of somebody again, for instance after they were paused.
 func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) error {
 	defer p.inTurn(user)()
+	done, err := p.writing(ctx, user)
+	if err != nil {
+		return notNow(err) // the new server gets it at the end of the move
+	}
+	defer done()
 	t, err := p.user(ctx, p.DB, user)
 	if err != nil {
 		return err
@@ -484,6 +509,11 @@ func (p *Panel) applyAll(ctx context.Context, user int64, log func(string)) erro
 
 // setUp sends the settings of a site to its server.
 func (p *Panel) setUp(ctx context.Context, t *User, s *Site, log func(string)) error {
+	done, err := p.writing(ctx, s.User)
+	if err != nil {
+		return err
+	}
+	defer done()
 	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
 	c, err := p.Engine(ctx, s.Server)
 	if err != nil {
@@ -506,6 +536,11 @@ func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm strin
 	if u.only("") != "" || dbs && !u.May(PartDatabases) {
 		return ErrPart
 	}
+	done, err := p.writing(ctx, s.User)
+	if err != nil {
+		return err
+	}
+	defer done()
 	c, err := p.Engine(ctx, s.Server)
 	if err != nil {
 		return err
@@ -542,6 +577,13 @@ func (p *Panel) Ask(ctx context.Context, u *User, id int64, op string, in map[st
 	if err != nil {
 		return err
 	}
+	if slices.Contains([]string{"site.do", "cert.put", "tunnel.end"}, op) { // the others only look
+		done, err := p.writing(ctx, s.User)
+		if err != nil {
+			return err
+		}
+		defer done()
+	}
 	if in == nil {
 		in = map[string]any{}
 	}
@@ -572,8 +614,16 @@ func (p *Panel) RunCommand(ctx context.Context, u *User, id int64, line string) 
 	if line, err = core.Line("command", line, 4000); err != nil || line == "" {
 		return 0, core.Bad("command", core.T("Write a command in one line.", "Tek satırlık bir komut yazın."))
 	}
+	if err := p.Away(ctx, s.User); err != nil {
+		return 0, err
+	}
 	p.Audit(ctx, u, "site.run", s.Domain)
 	return p.Start(ctx, u, core.Text{EN: line, TR: line}, siteLink(id)+"/terminal", func(ctx context.Context, log func(string)) error {
+		done, err := p.writing(ctx, s.User)
+		if err != nil {
+			return err
+		}
+		defer done()
 		log("$ " + line)
 		return c.Call(ctx, "site.run", map[string]any{"id": id, "command": line}, nil, log)
 	})
@@ -585,14 +635,43 @@ func (p *Panel) Deploy(ctx context.Context, u *User, id int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if err := p.Away(ctx, s.User); err != nil {
+		return 0, err
+	}
+	return p.startDeploy(ctx, u, &s)
+}
+
+// startDeploy waits when the account is just moving: nobody tells the git server to call again after that.
+func (p *Panel) startDeploy(ctx context.Context, u *User, s *Site) (int64, error) {
+	id := s.ID
 	p.Audit(ctx, u, "site.deploy", s.Domain)
 	return p.Start(ctx, u, core.Tf("Update %s", "%s güncelleniyor", s.Title()), siteLink(id)+"/deploy", func(ctx context.Context, log func(string)) error {
-		_, err := p.deploy(ctx, &s, log)
-		return err
+		for told := false; ; told = true {
+			s, err := p.Site(ctx, u, id) // it may be on another server by now
+			if err == nil {
+				_, err = p.deploy(ctx, &s, log)
+			}
+			if !errors.Is(err, errAway) {
+				return err
+			}
+			if !told {
+				log("… " + errAway.Msg.In(u.Locale))
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Second):
+			}
+		}
 	})
 }
 
 func (p *Panel) deploy(ctx context.Context, s *Site, log func(string)) (k engine.Commit, err error) {
+	done, err := p.writing(ctx, s.User)
+	if err != nil {
+		return k, err
+	}
+	defer done()
 	c, err := p.Engine(ctx, s.Server)
 	if err != nil {
 		return k, err
@@ -642,7 +721,7 @@ func (p *Panel) Hooked(ctx context.Context, secret, ip string) (int64, error) {
 		return 0, core.ErrNotFound
 	}
 	u.IP = ip
-	return p.Deploy(ctx, &u, s.ID)
+	return p.startDeploy(ctx, &u, &s)
 }
 
 // SetLogin puts a password in front of a site, or takes a name off the list when the password is empty.

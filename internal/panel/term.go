@@ -38,6 +38,7 @@ var (
 
 	whyIdle  = core.T("Closed, because nothing happened here for a while.", "Bir süredir hiçbir şey olmadığı için kapandı.")
 	whyRight = core.T("Closed, because you are no longer signed in or may no longer use the terminal.", "Oturumunuz bittiği ya da terminal izniniz kalmadığı için kapandı.")
+	whyMove  = core.T("Closed, because the account is moving to another server. Open it again in a few minutes.", "Hesap başka bir sunucuya taşındığı için kapandı. Birkaç dakika sonra yeniden açın.")
 	whyStop  = core.T("Closed, because the panel is restarting.", "Panel yeniden başladığı için kapandı.")
 )
 
@@ -178,7 +179,9 @@ func (p *Panel) CheckTerms(ctx context.Context) {
 			continue
 		}
 		var no *core.Error
-		if err := p.mayStay(ctx, t, typed); errors.As(err, &no) {
+		if err := p.mayStay(ctx, t, typed); errors.Is(err, errAway) {
+			t.end(whyMove)
+		} else if errors.As(err, &no) {
 			t.end(whyRight)
 		} else if err != nil {
 			slog.Error("terminal not checked", "err", err)
@@ -258,6 +261,9 @@ func (p *Panel) spot(ctx context.Context, u *User, at ShellPlace) (s spot, err e
 		s = spot{title: o.Account, server: o.Server, spec: engine.Term{Account: o.Account}}
 	}
 	s.owner = &o
+	if err := p.Away(ctx, o.ID); err != nil {
+		return s, err
+	}
 	if u.Role != Admin {
 		if !o.Limits.Shell {
 			return s, errNoShell
