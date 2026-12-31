@@ -410,7 +410,10 @@ func applyAccount(ctx context.Context, a core.Account) error {
 		}
 	}
 	a.Password = ""
-	return save("accounts", a.Name, a)
+	if err := save("accounts", a.Name, a); err != nil {
+		return err
+	}
+	return followCaches(ctx, a)
 }
 
 // disks are paths on the different disks that programs of customers write to. File systems without a disk of their own
@@ -526,6 +529,9 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 		}
 	}
 	endVisits(ctx, func(v *visit) bool { return v.db.Account == name })
+	if err := removeCaches(ctx, name); err != nil {
+		return err
+	}
 	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
 	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
 	// Root never follows a link here: RemoveAll removes the links themselves.

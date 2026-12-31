@@ -375,7 +375,18 @@ func (e *Engine) Refresh(ctx context.Context) {
 			slog.Error("pages not refreshed", "err", err)
 		}
 	}
+	e.refresh(ctx, func(core.Site) bool { return true })
+	have, _ := loadAll[caches]("caches")
+	for _, c := range have {
+		if a, err := owned(c.Account); err == nil && !a.Suspended {
+			_ = followCaches(ctx, a)
+		}
+	}
+}
+
+func (e *Engine) refresh(ctx context.Context, which func(core.Site) bool) {
 	all, err := loadAll[core.Site]("sites")
+	all = slices.DeleteFunc(all, func(s core.Site) bool { return !which(s) })
 	if err != nil || len(all) == 0 {
 		return
 	}
@@ -686,7 +697,8 @@ func siteFiles(st *steps, s *core.Site) error {
 	if s.Kind == core.KindPython {
 		env = append(env, `PYTHONUNBUFFERED="1"`)
 	}
-	for _, k := range sortedKeys(s.App.Env) {
+	env = append(env, cacheEnv(s.Account)...)
+	for _, k := range sortedKeys(s.App.Env) { // the customer's own come last and win
 		env = append(env, k+"="+quote(s.App.Env[k]))
 	}
 	if err := st.put(etc+"/env", strings.Join(env, "\n")+"\n", 0o600); err != nil {

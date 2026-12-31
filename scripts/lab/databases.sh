@@ -11,6 +11,7 @@ bad own-wrong g database move postgres://x:y@127.0.0.1:1/x; ok own-still "Postgr
 ok own-back SQLite g database move sqlite; ok own-kept "echo moved" g cron
 
 part "mysql and mongodb"
+g sites set php.lab.test --php 8.4 >/dev/null # MySQL 8.4 does not talk to a PHP before 7.4
 g accounts | grep -q veli@lab.test || g accounts add veli@lab.test --role customer --account veli >/dev/null
 ok mysql Done. g software install mysql; ok mongodb Done. g software install mongodb; ok own-versions 8.4 g software
 q() { g databases query "$@"; }
@@ -63,7 +64,7 @@ W=https://127.0.0.1:8445; J=/root/jar
 visit() { local u; u=$(g databases open "$1" | grep -o 'https://[^ ]*' | sed "s#https://[^/]*#$W#"); echo "$u" > /root/ticket; rm -f $J; curl -skL -m 60 -c $J -b $J -o /root/page -w '%{url_effective}' "$u" | grep -o "$W/v/[a-z0-9A-Z]*/"; }
 see() { cat /root/page; }
 status() { curl -sk -m 25 -o /dev/null -w '%{http_code}' "$@"; }
-V=$(visit ali_magaza); ok pma-opens "phpMyAdmin" see; ok pma-css 200 status -b $J "${V}themes/pmahomme/css/theme.css"; ok pma-closed 404 status -b $J "${V}config.inc.php"
+V=$(visit ali_magaza); ok pma-opens "phpMyAdmin" see; ok pma-css 200 status -b $J "${V}themes/pmahomme/css/theme.css"; ok pma-script "Messages" curl -sk -b $J "${V}js/messages.php?l=en&v=5"; ok pma-closed 404 status -b $J "${V}config.inc.php"
 ok pma-data ali_magaza curl -sk -b $J -c $J "${V}index.php?route=/server/databases"; curl -sk -b $J "${V}index.php?route=/server/databases" | grep -q veli_ && no "phpMyAdmin shows databases of others"
 ok ticket-once 410 status "$(cat /root/ticket)"; ok visit-needs-cookie 410 status "$V"; ok visit-other-site 410 status -b $J -H "Sec-Fetch-Site: cross-site" -d x=1 "${V}index.php"
 ok visit-user ali ps -o user= -C php-fpm8.3 -C php-fpm8.4; systemctl show 'gockpit-visit-*' -p Slice --value | grep -qv 'gockpit-ali.slice\|^$' && no "a tool runs outside the slice of its customer"
@@ -80,8 +81,31 @@ g databases add pgez --engine postgresql --site php.lab.test >/dev/null; q ali_p
 P=https://127.0.0.1:8443; enter() { local p; p=$(g password "$1@lab.test" | grep -o '[^ ]*$' | tail -1); rm -f /root/$1.jar; curl -sk -c /root/$1.jar -H 'Accept: application/json' --data-urlencode "email=$1@lab.test" --data-urlencode "password=$p" $P/login; }
 ok sign-in '"ok":true' enter ali; ok sign-in-2 '"ok":true' enter veli; N=$(g api GET /databases | tr '{' '\n' | grep '"ali_magaza"' | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
 from() { curl -sk -b /root/$1.jar -c /root/$1.jar -X POST -H 'Accept: application/json' "$P/databases/$N/open"; }
-bad visit-stranger grep url <(from veli); T=$(from ali | grep -o '"url":"[^"]*' | cut -d'"' -f4); [ -n "$T" ] || no "ali cannot open the own database"
-ok ticket-other-person 410 status -b /root/veli.jar "$T"; T=$(from ali | grep -o '"url":"[^"]*' | cut -d'"' -f4)
-V=$(curl -skL -b /root/ali.jar -c /root/ali.jar -o /root/page -w '%{url_effective}' "$T" | grep -o "$W/v/[a-z0-9A-Z]*/"); ok visit-own Adminer see; cp /root/ali.jar /root/old.jar
+bad visit-stranger grep url <(from veli); TK=$(from ali | grep -o '"url":"[^"]*' | cut -d'"' -f4); [ -n "$TK" ] || no "ali cannot open the own database"
+ok ticket-other-person 410 status -b /root/veli.jar "$TK"; TK=$(from ali | grep -o '"url":"[^"]*' | cut -d'"' -f4)
+V=$(curl -skL -b /root/ali.jar -c /root/ali.jar -o /root/page -w '%{url_effective}' "$TK" | grep -o "$W/v/[a-z0-9A-Z]*/"); ok visit-own Adminer see; cp /root/ali.jar /root/old.jar
 curl -sk -b /root/ali.jar -c /root/ali.jar -X POST $P/logout -o /dev/null; ok visit-after-logout 410 status -b /root/old.jar "$V"
 ok drop-ends "" g databases remove ali_pgez --yes; ok tool-remove "" g software remove adminer --yes; bad tool-gone g databases open ali_sepet; ok tool-again Done. g software install adminer
+
+part "fast memory of a customer's own"
+g sites | grep -q wp.lab.test || g sites add wp.lab.test --app wordpress --user ali@lab.test >/dev/null
+ok fast-redis Done. g software install redis; ok fast-memcached Done. g software install memcached; ok fast-on Done. g cache on redis --memory 48 --user ali@lab.test; ok fast-on2 Done. g cache on memcached --memory 32 --user ali@lab.test
+R=/run/gockpit-redis/ali/redis.sock; M=/run/gockpit-memcached/ali/memcached.sock; as() { local u=$1; shift; setpriv --reuid "$u" --regid "$u" --clear-groups "$@"; }
+ok fast-where "unix://$R" g cache --user ali@lab.test; ok fast-own PONG as ali redis-cli -s $R ping; bad fast-stranger as veli redis-cli -s $R ping; bad fast-stranger2 as veli ls /run/gockpit-memcached/ali
+ok fast-user ali stat -c %U $R; ok fast-slice gockpit-ali.slice systemctl show -p Slice gockpit-redis-ali gockpit-memcached-ali; ok fast-cap 50331648 as ali redis-cli -s $R config get maxmemory; ok fast-forgets allkeys-lru as ali redis-cli -s $R config get maxmemory-policy
+ss -lntpH | grep -E 'redis|memcached' | grep -vE '127.0.0.1:(6379|11211)|\[::1\]:(6379|11211)' | grep -q . && no "a private one listens on a port"
+as ali redis-cli -s $R set meyve kiraz >/dev/null; as ali redis-cli -s $R bgsave >/dev/null; sleep 1; find / -xdev -name '*.rdb' -newer /root/ticket -not -path '/proc/*' -not -path '/var/lib/redis/*' 2>/dev/null | grep -q . && no "a private Redis writes to the disk"
+D=/home/ali/sites/php.lab.test; P=$(find $D -maxdepth 2 -name 'index.*' | head -1 | xargs dirname)
+echo '<?php $r = new Redis; $r->connect(substr(getenv("REDIS_URL"), 7)); $m = new Memcached; $m->addServer(getenv("MEMCACHED_SOCKET"), 0); $m->set("a", "nar"); echo $r->get("meyve"), " ", $m->get("a"), " "; try { $o = new Redis; $o->connect("127.0.0.1", 6379, 2); echo "OPEN"; } catch (Exception $e) { echo "closed"; }' > "$P/fast.php"; chown ali:ali "$P/fast.php"
+ok fast-page "kiraz nar closed" curl -sk --resolve php.lab.test:443:127.0.0.1 https://php.lab.test/fast.php; rm -f "$P/fast.php"
+ok fast-wp $R g run wp.lab.test "wp --path=public config get WP_REDIS_PATH"; ok fast-plugin "" g run wp.lab.test "wp --path=public plugin install redis-cache --activate"; ok fast-enable "" g run wp.lab.test "wp --path=public redis enable"; ok fast-status Connected g run wp.lab.test "wp --path=public redis status"
+ok fast-wp-page "WordPress" curl -skL --resolve wp.lab.test:443:127.0.0.1 https://wp.lab.test/; ok fast-wp-keys "wp.lab.test:" as ali redis-cli -s $R --scan --pattern 'wp.lab.test:*'
+ok fast-pause "" g accounts pause ali@lab.test; [ -e $R ] && no "the Redis of a paused account runs"; ok fast-resume "" g accounts resume ali@lab.test; ok fast-again PONG as ali redis-cli -s $R ping
+# What a customer writes into wp-config.php is run, and may never end. Nobody else waits for it.
+printf '<?php while (true) sleep(1);\nrequire_once ABSPATH . "wp-settings.php";\n' > "$P/wp-config.php"; chown ali:ali "$P/wp-config.php"; g cache on redis --memory 64 --user ali@lab.test > /root/slow 2>&1 & W=$!; sleep 4
+ok fast-no-waiting "" timeout 20 gockpit accounts pause veli@lab.test; g accounts resume veli@lab.test >/dev/null; kill -0 $W 2>/dev/null || no "the endless file was not run at all"; wait $W; ok fast-endless Done. cat /root/slow; rm -f "$P/wp-config.php"
+bad fast-much g cache on redis --memory 99999 --user ali@lab.test; bad fast-other g cache on redis --user ali@lab.test --as veli@lab.test
+ok fast-off Done. g cache off redis --user ali@lab.test; ok fast-off2 Done. g cache off memcached --user ali@lab.test; [ -e $R ] || [ -e /etc/systemd/system/gockpit-redis-ali.service ] && no "the Redis is still there"; grep -rq REDIS_URL /etc/gockpit/sites/*/env && no "sites still look for the Redis"
+bad fast-wp-off g run wp.lab.test "wp --path=public config get WP_REDIS_PATH"; ok fast-wp-lives "WordPress" curl -skL --resolve wp.lab.test:443:127.0.0.1 https://wp.lab.test/
+g accounts add gecici@lab.test --role customer --account gecici >/dev/null; ok fast-new Done. g cache on redis --user gecici@lab.test; ok fast-new-there PONG as gecici redis-cli -s /run/gockpit-redis/gecici/redis.sock ping
+ok fast-removed "" g accounts remove gecici@lab.test --yes; ls /etc/systemd/system/gockpit-redis-gecici.service /run/gockpit-redis/gecici >/dev/null 2>&1 && no "the Redis of a removed account is still there"

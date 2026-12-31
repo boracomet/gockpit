@@ -24,8 +24,19 @@ var adminerStart string
 //go:embed tools/phpmyadmin.php
 var phpMyAdminConf string
 
+// writeStart puts the panel's own file next to a tool. It is looked at again with every visit, because the panel may be
+// newer than the tool.
+func writeStart(tool, dir string) error {
+	name, text := "index.php", adminerStart
+	if tool == "phpmyadmin" {
+		name, text = "config.inc.php", phpMyAdminConf
+	}
+	_, err := write(dir+"/"+name, text, 0o644)
+	return err
+}
+
 // toolPages are the only programs of a tool that may be asked for.
-var toolPages = map[string][]string{"adminer": {"index.php"}, "phpmyadmin": {"index.php", "url.php"}}
+var toolPages = map[string][]string{"adminer": {"index.php"}, "phpmyadmin": {"index.php", "url.php", "js/messages.php"}}
 
 func init() {
 	ended := func(name string) { endVisits(context.Background(), func(v *visit) bool { return v.tool == name }) }
@@ -85,7 +96,7 @@ func unpackPhpMyAdmin(ctx context.Context, files []string, dir string) error {
 	for _, p := range []string{"setup", "examples", "doc", "show_config_errors.php"} {
 		args = append(args, "--exclude=*-all-languages/"+p)
 	}
-	return errors.Join(run(ctx, "tar", args...), os.WriteFile(dir+"/config.inc.php", []byte(phpMyAdminConf), 0o644))
+	return errors.Join(run(ctx, "tar", args...), writeStart("phpmyadmin", dir))
 }
 
 func findAdminer(ctx context.Context) (from, error) {
@@ -153,7 +164,7 @@ func unpackAdminer(ctx context.Context, files []string, dir string) error {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, 1<<20))
-	return errors.Join(err, os.WriteFile(dir+"/mongo.php", b, 0o644), copyFile(files[0], dir+"/adminer.php"), os.WriteFile(dir+"/index.php", []byte(adminerStart), 0o644))
+	return errors.Join(err, os.WriteFile(dir+"/mongo.php", b, 0o644), copyFile(files[0], dir+"/adminer.php"), writeStart("adminer", dir))
 }
 
 // unzipTo unpacks plain files and nothing else.

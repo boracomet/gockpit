@@ -763,7 +763,24 @@ func (s *Server) data() {
 		}
 		sites, err := r.P.Sites(ctx, r.U, 0)
 		programs := s.versions(ctx, r.U.Server)["database"]
-		return gin.H{"databases": dbs, "sites": sites, "programs": programs, "kinds": dbKinds(programs)}, err
+		who, _ := strconv.ParseInt(r.Query("user"), 10, 64)
+		caches, away := r.P.Caches(ctx, r.U, who) // without the server the list is still worth showing
+		if away != nil && who != 0 {
+			return nil, away
+		}
+		return gin.H{"databases": dbs, "sites": sites, "programs": programs, "kinds": dbKinds(programs), "caches": caches, "cache_kinds": core.CacheKinds}, err
+	})
+	s.do(anyone, "/databases/cache", func(r *req) (*Done, error) {
+		var in struct {
+			Name   string `json:"name"`
+			Memory int    `json:"memory"`
+			User   int64  `json:"user"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		id, err := r.P.SetCache(r.Request.Context(), r.U, in.User, in.Name, in.Memory)
+		return said("Your sites start anew for a moment.", "Siteleriniz kısa bir an yeniden başlar.").task(id), err
 	})
 	s.do(anyone, "/databases", func(r *req) (*Done, error) {
 		var in panel.NewDatabase
@@ -1416,7 +1433,7 @@ func (s *Server) server() {
 	})
 	s.get(admin, "/software", "software", func(r *req) (any, error) {
 		servers, err := r.P.Servers(r.Request.Context())
-		return gin.H{"groups": s.versions(r.Request.Context(), r.server()), "server": r.server(), "servers": servers, "tools": r.P.Tools(r.Request.Context()), "kinds": core.DBKinds}, err
+		return gin.H{"groups": s.versions(r.Request.Context(), r.server()), "server": r.server(), "servers": servers, "tools": r.P.Tools(r.Request.Context()), "kinds": core.DBKinds, "toolport": core.ToolPort(s.Port)}, err
 	})
 	s.do(admin, "/tools", func(r *req) (*Done, error) {
 		var in struct {

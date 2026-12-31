@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -109,6 +110,9 @@ func beginVisit(ctx context.Context, in openVisit) (*visit, error) {
 	if oldest != "" {
 		endVisits(ctx, func(o *visit) bool { return o.id == oldest })
 	}
+	if err := writeStart(v.tool, v.dir); err != nil {
+		return nil, err
+	}
 	run := visitRun + "/" + v.id
 	if err := errors.Join(os.MkdirAll(visitRun, 0o711), os.Mkdir(run, 0o700), os.Chown(run, uid, gid)); err != nil {
 		return nil, err
@@ -156,6 +160,7 @@ clear_env = yes
 php_admin_value[open_basedir] = `+v.dir+`:/tmp
 php_admin_value[disable_functions] = exec,passthru,shell_exec,system,proc_open,popen,pcntl_exec,mail
 php_admin_value[session.save_path] = /tmp
+php_admin_value[session.gc_maxlifetime] = 43200
 php_admin_value[upload_tmp_dir] = /tmp
 php_admin_value[sys_temp_dir] = /tmp
 php_admin_value[memory_limit] = 256M
@@ -278,6 +283,11 @@ func (e *Engine) serveVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	if !slices.Contains(toolPages[v.tool], file) {
 		fail(w, core.ErrNotFound)
+		return
+	}
+	if v.tool == "phpmyadmin" && at == "" && r.URL.RawQuery == "" { // straight to the database, not to the page about the server
+		w.Header().Set("Location", base+"index.php?route=/database/structure&db="+url.QueryEscape(v.db.Name))
+		w.WriteHeader(http.StatusSeeOther)
 		return
 	}
 	if r.ContentLength < 0 {

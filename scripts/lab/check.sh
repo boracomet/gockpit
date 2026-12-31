@@ -79,7 +79,7 @@ ok db-password Password g databases password ali_dene; ok db-remove "" g databas
 . "$(dirname "$0")/databases.sh"
 
 part "backup and restore"
-ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | tail -1)
+ok backup Done. g backup wp.lab.test; B=$(ls /var/backups/gockpit/ali/*/ -d | while read d; do ls "$d"; done | sort | tail -1)
 rm $H/wp.lab.test/public/wp-config.php; ok restore Done. g restore wp.lab.test "$B" --yes; ok wp-back Kahve page wp.lab.test
 
 part "updates"

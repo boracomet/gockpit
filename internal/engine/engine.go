@@ -45,6 +45,7 @@ func New() *Engine {
 	e.web()
 	e.databases()
 	e.visits()
+	e.caches()
 	e.files()
 	e.services()
 	return e

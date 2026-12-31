@@ -74,6 +74,9 @@ func TestCommands(t *testing.T) {
 		{"databases password yonetici_cli", "Password"},
 		{"databases query yonetici_cli select * from x", "Merhaba"},
 		{"databases remove yonetici_cli --yes", "●"},
+		{"cache", "redis.sock"},
+		{"cache on memcached --memory 32", "Done."},
+		{"cache off redis --user defne@kahve.example", "Done."},
 		{"databases open defne_wp", ":8445/enter/"},
 		{"databases tool", "phpmyadmin, adminer"},
 		{"databases tool mysql adminer", "●"},
@@ -125,7 +128,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "software remove mongodb --yes", "databases export defne_wp"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

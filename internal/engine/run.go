@@ -196,7 +196,13 @@ func wordpress(ctx context.Context, in WordPress, log func(string)) error {
 		`printf '%s\n' "$DB" | wp config create --dbname='` + in.DB + `' --dbuser='` + in.DBUser + `' --dbhost=localhost --prompt=dbpass >/dev/null; ` +
 		`printf '%s\n' "$PW" | wp core install --url='https://` + s.Domain + `' --title="$TITLE" --admin_user='` + in.Admin + `' --admin_email='` + in.Email + `' --skip-email --prompt=admin_password >/dev/null; ` +
 		`wp rewrite structure '/%postname%/' >/dev/null; echo WordPress $(wp core version)`
-	return runAs(ctx, &s, line, strings.NewReader(in.DBPass+"\n"+in.Password+"\n"+in.Title+"\n"), nil, log)
+	if err := runAs(ctx, &s, line, strings.NewReader(in.DBPass+"\n"+in.Password+"\n"+in.Title+"\n"), nil, log); err != nil {
+		return err
+	}
+	if hasCache("redis", s.Account) {
+		return runAs(ctx, &s, wpCacheLines(&s, true), nil, nil, log)
+	}
+	return nil
 }
 
 // Jobs at fixed times

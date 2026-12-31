@@ -73,6 +73,9 @@ func init() {
 		{"databases remove NAME --yes", core.T("delete a database", "veritabanını sil"), databaseRemove},
 		{"databases open NAME", core.T("an address that opens it in phpMyAdmin or Adminer, once", "phpMyAdmin ya da Adminer ile bir kez açan bir adres"), databaseOpen},
 		{"databases tool [KIND TOOL]", core.T("which tool opens which kind: mariadb or mysql with phpmyadmin or adminer", "hangi türü hangi araç açar: mariadb ya da mysql için phpmyadmin ya da adminer"), databaseTool},
+		{"cache [--user EMAIL]", core.T("fast memory of somebody's sites, and where it is", "sitelerin hızlı belleği ve yeri"), cache},
+		{"cache on NAME [--memory MB] [--user EMAIL]", core.T("give the sites an own redis or memcached", "sitelere kendi redis ya da memcached belleğini ver"), cacheOn},
+		{"cache off NAME [--user EMAIL]", core.T("take it away", "kapat"), cacheOff},
 		{"databases export NAME FILE", core.T("write it into a file, - for the output", "bir dosyaya yaz, çıktı için -"), databaseExport},
 		{"databases import NAME FILE", core.T("play a file into it, - for the input", "bir dosyayı içine aktar, girdi için -"), databaseImport},
 		{"databases query NAME SQL", core.T("run SQL, for MongoDB a line such as db.people.find({})", "SQL çalıştır, MongoDB için db.kisiler.find({}) gibi bir satır"), databaseQuery},
@@ -897,6 +900,67 @@ func databaseRemove(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/remove", map[string]string{"confirm": d.Name}))
+}
+
+// forWhom is the number of the person named with --user, 0 for oneself.
+func (c *cmd) forWhom() (int64, error) {
+	if who := c.get("user"); who != "" {
+		p, err := c.person(who)
+		return p.ID, err
+	}
+	return 0, nil
+}
+
+func cache(c *cmd) error {
+	who, err := c.forWhom()
+	if err != nil {
+		return err
+	}
+	var v struct {
+		Caches []core.Cache `json:"caches"`
+	}
+	if err := c.Get(c, "/databases?user="+id(who), &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, x := range v.Caches {
+		state := tr("off", "kapalı")
+		switch {
+		case x.Memory > 0 && x.Running:
+			state = tr("on", "açık")
+		case x.Memory > 0:
+			state = tr("stopped", "durdu")
+		case !x.Installed:
+			state = tr("not installed", "kurulu değil")
+		}
+		most := ""
+		if x.Memory > 0 {
+			most = strconv.Itoa(x.Memory) + " MB"
+		}
+		rows = append(rows, []string{x.Name, state, most, x.URL})
+	}
+	return c.show(v.Caches, []string{tr("kind", "tür"), tr("state", "durum"), tr("memory", "bellek"), tr("where", "yeri")}, rows)
+}
+
+func cacheOn(c *cmd) error {
+	mb := 64
+	if v := c.get("memory"); v != "" {
+		var err error
+		if mb, err = strconv.Atoi(v); err != nil || mb < 1 {
+			return core.Bad("memory", core.T("Write the memory as a number of MB.", "Belleği MB olarak bir sayıyla yazın."))
+		}
+	}
+	return setCache(c, mb)
+}
+
+func cacheOff(c *cmd) error { return setCache(c, 0) }
+
+func setCache(c *cmd, mb int) error {
+	who, err := c.forWhom()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/databases/cache", map[string]any{"name": c.args[0], "memory": mb, "user": who}))
 }
 
 func databaseOpen(c *cmd) error {
