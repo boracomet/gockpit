@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en" data-theme="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Gockpit: run your own server without being an expert</title>
+<meta name="description" content="A web hosting panel for your own server: websites, databases, mail, DNS, certificates and backups from pages in your browser. Not released yet.">
+<meta name="theme-color" content="#d6e5f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="first.js"></script>
+<script src="page.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{t "Skip to the content" "İçeriğe geç"}}</a>
+
+<header class="top wrap">
+  <a class="name" href="#start"><img src="img/logo.svg" width="46" height="40" alt="">Gockpit</a>
+  <nav aria-label="{{a "Sections" "Bölümler"}}">
+    <a href="#jobs">{{t "What it does" "Ne yapar"}}</a>
+    <a href="#panel">{{t "The panel" "Panel"}}</a>
+    <a href="#memory">{{t "Memory" "Bellek"}}</a>
+    <a href="#ready">{{t "What is ready" "Neler hazır"}}</a>
+  </nav>
+  <div class="switches" role="group" aria-label="{{a "Language and colours" "Dil ve görünüm"}}">
+    <button type="button" data-lang="tr" lang="tr" aria-label="Türkçe">TR</button>
+    <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+    <button type="button" class="light" id="theme" aria-label="{{a "Dark colours" "Koyu görünüm"}}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.600 17 7M7 17l-1.400 1.400"/></g></svg></button>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="start">
+  <div class="wrap words">
+    <h1>{{t "Run your own server without being an expert." "Uzman olmadan kendi sunucunuzu yönetin."}}</h1>
+    <p class="lead">{{t "Gockpit is a web hosting panel. You look after websites, databases, mail and backups from pages in your browser." "Gockpit bir web barındırma panelidir. Web siteleri, veritabanları, e-posta ve yedeklerle tarayıcınızdaki sayfalardan ilgilenirsiniz."}}</p>
+    <p class="soon">{{t "Coming soon. It is not released yet." "Yakında. Henüz yayımlanmadı."}}</p>
+    <p class="go"><a class="btn" href="#jobs">{{t "See what it does" "Ne yaptığını görün"}}</a>{{film}}<a class="btn quiet" href="#film">{{t "Watch the film" "Filmi izleyin"}}</a>{{/film}}</p>
+  </div>
+  <div class="scene flight" data-scene="flight" role="img" aria-label="{{a "A squirrel with goggles flies a small blue plane over hills. Servers stand there between trees like houses." "Gözlüklü bir sincap, küçük mavi uçağıyla tepelerin üzerinden uçuyor. Ağaçların arasında evler gibi sunucular duruyor."}}"><canvas aria-hidden="true"></canvas></div>
+  <button type="button" class="still" id="motion" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-play" d="M9 6.500v11l8.500-5.500Z"/></svg><span class="sr on">{{t "Stop the motion" "Hareketi durdur"}}</span><span class="sr off">{{t "Start the motion" "Hareketi başlat"}}</span></button>
+</section>
+
+<section class="plain">
+  <div class="wrap">
+    <p>{{t "A server is a computer that stays on and answers when somebody opens your website." "Sunucu, hep açık duran ve biri web sitenizi açtığında yanıt veren bir bilgisayardır."}}</p>
+    <p>{{t "A hosting panel lets you run it by clicking instead of typing commands." "Barındırma paneli, onu komut yazarak değil tıklayarak yönetmenizi sağlar."}}</p>
+  </div>
+</section>
+{{film}}
+<section class="film wrap" id="film" aria-labelledby="film-h">
+  <h2 id="film-h">{{t "The film" "Film"}}</h2>
+  <a class="play" href="film.mp4"><img src="img/film.webp" width="1600" height="900" loading="lazy" alt=""><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z"/></svg>{{t "Play the film" "Filmi oynat"}} <small>{{size}}</small></span></a>
+  <p class="note">{{t "The file is loaded only when you press play. The film is in English." "Dosya yalnızca oynat düğmesine basınca yüklenir. Film İngilizcedir."}}</p>
+</section>
+{{/film}}
+<section class="jobs wrap" id="jobs" aria-labelledby="jobs-h">
+  <div class="scene shelf" data-scene="shelf" role="img" aria-label="{{a "A web page, a database, a letter, a signpost, a padlock and a storage box fly into one cabinet. Each gets its own shelf." "Bir web sayfası, bir veritabanı, bir mektup, bir yol tabelası, bir asma kilit ve bir kutu aynı dolaba uçuyor. Her birinin kendi rafı var."}}"><canvas aria-hidden="true"></canvas></div>
+  <div>
+    <h2 id="jobs-h">{{t "Six jobs, one program" "Altı iş, tek program"}}</h2>
+    <p class="lead">{{t "A website needs more than its files. Gockpit looks after all six parts and shows them in one place." "Bir web sitesine yalnızca dosyaları yetmez. Gockpit altı işin hepsiyle ilgilenir ve hepsini tek yerde gösterir."}}</p>
+    <dl class="six">
+      <div><dt>{{t "Websites" "Web siteleri"}}</dt><dd>{{t "PHP, Node.js, Python, Go, Ruby, Java or plain files. WordPress and 12 other programs are installed from a list." "PHP, Node.js, Python, Go, Ruby, Java ya da düz dosyalar. WordPress ve 12 program daha listeden kurulur."}}</dd></div>
+      <div><dt>{{t "Databases" "Veritabanları"}}</dt><dd>{{t "Where a site keeps its texts, orders and users. MariaDB and PostgreSQL." "Sitenin yazılarını, siparişlerini ve kullanıcılarını sakladığı yer. MariaDB ve PostgreSQL."}}</dd></div>
+      <div><dt>{{t "E-mail" "E-posta"}}</dt><dd>{{t "Mailboxes under your own name, forwards, automatic replies and a spam filter." "Kendi adınızla posta kutuları, yönlendirme, otomatik yanıt ve spam süzgeci."}}</dd></div>
+      <div><dt>DNS</dt><dd>{{t "The signpost that leads visitors from your name to your server." "Ziyaretçiyi alan adınızdan sunucunuza götüren yol tabelası."}}</dd></div>
+      <div><dt>{{t "Certificates" "Sertifikalar"}}</dt><dd>{{t "The padlock in the address bar. They come from Let's Encrypt and are renewed for you." "Adres çubuğundaki kilit. Let's Encrypt'ten alınır ve sizin yerinize yenilenir."}}</dd></div>
+      <div><dt>{{t "Backups" "Yedekler"}}</dt><dd>{{t "A copy of files and databases every night, and whenever you want one. Copies can also go to S3 storage." "Her gece ve istediğiniz anda dosyaların ve veritabanlarının bir kopyası. Kopyalar S3 depolamaya da gönderilebilir."}}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="look" id="panel" aria-labelledby="panel-h">
+  <div class="wrap">
+    <h2 id="panel-h">{{t "This is what you see" "Göreceğiniz ekran bu"}}</h2>
+    <p class="lead">{{t "Real pictures of the panel, filled with sample data. If you know cPanel or Plesk, you can choose a layout that is arranged like theirs." "Panelin gerçek görüntüleri, içindeki veriler örnektir. cPanel ya da Plesk biliyorsanız onlara benzer dizilmiş bir düzen seçebilirsiniz."}}</p>
+    <fieldset class="pick">
+      <legend class="sr">{{t "Layout in the picture" "Resimdeki düzen"}}</legend>
+      <label><input type="radio" name="layout" id="own" checked>{{t "Gockpit's own" "Gockpit düzeni"}}</label>
+      <label><input type="radio" name="layout" id="cp">{{t "Arranged like cPanel" "cPanel gibi dizilmiş"}}</label>
+      <label><input type="radio" name="layout" id="pl">{{t "Arranged like Plesk" "Plesk gibi dizilmiş"}}</label>
+    </fieldset>
+    <div class="pics">
+      {{pic own "The start page: processor, memory, disk and traffic as small curves, the websites with their state, and the latest work." "Ana sayfa: işlemci, bellek, disk ve trafik küçük eğriler halinde, web siteleri durumlarıyla, altında son işler."}}
+      {{pic cp "The layout arranged like cPanel: tools in groups with icons, facts and limits of the account on the right." "cPanel gibi dizilmiş düzen: araçlar simgeli gruplarda, sağda hesabın bilgileri ve sınırları."}}
+      {{pic pl "The layout arranged like Plesk: a dark menu on the left and one card for each domain." "Plesk gibi dizilmiş düzen: solda koyu menü, her alan adı için bir kart."}}
+    </div>
+    <ul class="three">
+      <li>{{t "In English and Turkish, light and dark." "Türkçe ve İngilizce, açık ve koyu."}}</li>
+      <li>{{t "The same work can be done in the terminal or with single commands." "Aynı işler terminalde ya da tek tek komutlarla da yapılır."}}</li>
+      <li>{{t "Every page also answers as JSON for your own programs." "Her sayfa, kendi programlarınız için JSON olarak da yanıt verir."}}</li>
+    </ul>
+  </div>
+</section>
+
+<section class="memory" id="memory" aria-labelledby="memory-h">
+  <div class="wrap">
+    <h2 id="memory-h">{{t "It fits on a small server" "Küçük bir sunucuya sığar"}}</h2>
+    <p class="lead">{{t "Every program on a server needs memory. Each plane carries what its panel asks for. One brick stands for 256 MB." "Sunucudaki her program bellek ister. Her uçak, panelinin istediği kadarını taşıyor. Bir tuğla 256 MB demek."}}</p>
+    <div class="scene weight" data-scene="weight" role="img" aria-label="{{a "Three planes carry bricks on ropes. The first carries eight. The second carries four, and four lighter ones for swap. The plane of the squirrel carries two, and a small blue piece of them is Gockpit itself." "Üç uçak halatlarla tuğla taşıyor. Birincisinde sekiz tuğla var. İkincisinde dört tuğla, bir de takas alanı için dört açık renkli tuğla var. Sincabın uçağında iki tuğla var, bunların küçük mavi parçası Gockpit'in kendisi."}}"><canvas aria-hidden="true"></canvas></div>
+    <div class="loads">
+      <div><h3>cPanel &amp; WHM</h3><p class="big">2 GB</p><p class="kind">{{t "Published minimum" "Yayımlanan alt sınır"}}</p><p>{{t "Recommended: 4 GB." "Önerilen: 4 GB."}} <a href="https://docs.cpanel.net/installation-guide/system-requirements-almalinux/">docs.cpanel.net</a></p></div>
+      <div><h3>Plesk Obsidian</h3><p class="big">1 GB <span>{{t "+ 1 GB swap" "+ 1 GB takas"}}</span></p><p class="kind">{{t "Published minimum" "Yayımlanan alt sınır"}}</p><p>{{t "For Linux." "Linux için."}} <a href="https://docs.plesk.com/release-notes/obsidian/hardware-requirements/">docs.plesk.com</a></p></div>
+      <div class="us"><h3>Gockpit</h3><p class="big">512 MB</p><p class="kind">{{t "Our own test" "Kendi denememiz"}}</p><p>{{t "No swap. About 58 MB of it is Gockpit itself, the blue piece." "Takas alanı yok. Bunun yaklaşık 58 MB'ı Gockpit'in kendisi, yani mavi parça."}}</p></div>
+    </div>
+    <p class="note">{{t "These are two kinds of number. A published minimum is what the maker asks for. Ours is one test that worked: a container with 512 MB, Debian 12, nginx, MariaDB and a WordPress site. Busy sites need more. Both sources were read on 31 December 2026. Swap is disk space that stands in when memory is full." "Bunlar iki ayrı tür sayı. Yayımlanan alt sınır, üreticinin istediği değerdir. Bizimki ise sorunsuz geçen tek bir deneme: 512 MB bellekli bir kapsayıcıda Debian 12, nginx, MariaDB ve bir WordPress sitesi. Yoğun siteler daha fazlasını ister. İki kaynak da 31 Aralık 2026'da okundu. Takas alanı, bellek dolunca devreye giren disk alanıdır."}}</p>
+  </div>
+</section>
+
+<section class="people wrap" id="people" aria-labelledby="people-h">
+  <div>
+    <h2 id="people-h">{{t "Room for your customers" "Müşterilerinize de yer var"}}</h2>
+    <p class="lead">{{t "If you host sites for others, everybody gets an account of their own. When one server is not enough, more servers join the same panel." "Başkalarının sitelerini barındırıyorsanız herkesin kendi hesabı olur. Bir sunucu yetmediğinde yenileri aynı panele katılır."}}</p>
+    <dl class="roles">
+      <div class="r1"><dt>{{t "Administrator" "Yönetici"}}</dt><dd>{{t "Runs the servers and decides which packages there are." "Sunucuları yönetir, hangi paketlerin olacağını belirler."}}</dd></div>
+      <div class="r2"><dt>{{t "Reseller" "Bayi"}}</dt><dd>{{t "Has customers of their own and opens accounts for them." "Kendi müşterileri olur, onlara hesap açar."}}</dd></div>
+      <div class="r3"><dt>{{t "Customer" "Müşteri"}}</dt><dd>{{t "Sees only their own sites, files, databases and mail." "Yalnızca kendi sitelerini, dosyalarını, veritabanlarını ve e-postasını görür."}}</dd></div>
+      <div class="r4"><dt>{{t "Limits" "Sınırlar"}}</dt><dd>{{t "A package sets how much processor, memory and disk a customer may use. A full box stops at its rim." "Paket, müşterinin ne kadar işlemci, bellek ve disk kullanabileceğini belirler. Dolan kutu taşmaz."}}</dd></div>
+    </dl>
+  </div>
+  <div class="scene share" data-scene="share" role="img" aria-label="{{a "A blue server carries two apricot trays, the resellers. On them and between them stand glass boxes, the customers, filled to different heights. One is full and stops at its rim. Then two more servers arrive and are joined by cables." "Mavi bir sunucunun üzerinde iki kayısı rengi tepsi duruyor, bunlar bayiler. Tepsilerin üzerinde ve arasında cam kutular var, bunlar müşteriler. Kutular farklı yüksekliklerde dolu, biri tam dolu ve kenarında duruyor. Sonra iki sunucu daha gelip kablolarla bağlanıyor."}}"><canvas aria-hidden="true"></canvas></div>
+</section>
+
+<section class="ready wrap" id="ready" aria-labelledby="ready-h">
+  <h2 id="ready-h">{{t "What is ready, and what is not" "Neler hazır, neler değil"}}</h2>
+  <p class="lead">{{t "Gockpit is still being built. This is the state on 31 December 2026." "Gockpit hâlâ yapım aşamasında. 31 Aralık 2026'daki durum bu."}}</p>
+  <div class="two">
+    <div>
+      <h3>{{t "Ready" "Hazır"}}</h3>
+      <ul class="yes">
+        <li>{{t "PHP 5.6 to 8.6, a version for each site" "PHP 5.6'dan 8.6'ya, her siteye ayrı sürüm"}}</li>
+        <li>{{t "nginx, Apache or OpenLiteSpeed, a different one for each site if you like" "nginx, Apache ya da OpenLiteSpeed, isterseniz her sitede farklısı"}}</li>
+        <li>{{t "Git, file manager, FTP, SFTP and scheduled tasks" "Git, dosya yöneticisi, FTP, SFTP ve zamanlanmış görevler"}}</li>
+        <li>{{t "DKIM, SPF and DMARC for mail, DNSSEC for names" "E-posta için DKIM, SPF ve DMARC, alan adları için DNSSEC"}}</li>
+        <li>{{t "ModSecurity with the OWASP rules, site password, blocked addresses" "OWASP kurallarıyla ModSecurity, site parolası, engellenen adresler"}}</li>
+        <li>{{t "Two-step sign-in, activity log and a firewall that gives you a minute to change your mind" "İki adımlı giriş, işlem günlüğü ve vazgeçmeniz için bir dakika bekleyen güvenlik duvarı"}}</li>
+      </ul>
+    </div>
+    <div>
+      <h3>{{t "Not there yet" "Henüz yok"}}</h3>
+      <ul class="no">
+        <li>{{t "Moving accounts over from cPanel or Plesk" "cPanel ya da Plesk'ten hesap taşıma"}}</li>
+        <li>{{t "Mail, DNS and settings inside the backup" "Yedeğin içinde e-posta, DNS ve ayarlar"}}</li>
+        <li>{{t "Webmail and mailing lists" "Tarayıcıdan e-posta ve posta listeleri"}}</li>
+        <li>{{t "MySQL, MongoDB and phpMyAdmin" "MySQL, MongoDB ve phpMyAdmin"}}</li>
+        <li>{{t "Updating the system and the panel from the panel" "Sistemi ve paneli panelden güncelleme"}}</li>
+        <li>{{t "A new password by mail, team members with roles" "E-postayla yeni parola, rolleri olan ekip üyeleri"}}</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="setup" id="setup" aria-labelledby="setup-h">
+  <div class="wrap">
+    <div>
+      <h2 id="setup-h">{{t "One command to set it up" "Kurulum tek komut"}}</h2>
+      <p class="lead">{{t "There is nothing to download yet. This is what it will be like: you type one line on an empty Linux server and get an address, a name and a password." "Henüz indirilecek bir şey yok. Kurulum şöyle olacak: boş bir Linux sunucuda tek satır yazacaksınız; size bir adres, bir ad ve bir parola verilecek."}}</p>
+      <p class="soon">{{t "Coming soon. There is no date yet." "Yakında. Henüz bir tarih yok."}}</p>
+    </div>
+    <figure>
+      <pre><code><b># gockpit setup</b>
+{{t "Setting up Gockpit" "Kuruluyor Gockpit"}}
+
+{{t "Ready. Open this address in your browser:" "Hazır. Tarayıcınızda bu adresi açın:"}}
+
+  https://203.0.113.10:8443
+
+  {{t "E-mail    admin@example.com" "E-posta   admin@example.com"}}
+  {{t "Password  shown only now" "Parola    yalnızca şimdi gösterilir"}}</code></pre>
+      <figcaption>{{t "Shortened. The address is an example." "Kısaltıldı. Adres örnektir."}}</figcaption>
+    </figure>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="name"><img src="img/logo.svg" width="46" height="40" alt="">Gockpit</p>
+    <p>{{t "Gockpit is an independent project. It is not connected with cPanel or Plesk. Their names belong to their owners." "Gockpit bağımsız bir projedir. cPanel ve Plesk ile bir bağı yoktur. Bu adlar sahiplerine aittir."}}</p>
+    <p>{{t "This page sets no cookies, counts no visitors and loads nothing from other addresses. Your choice of language and colours stays in your browser." "Bu sayfa çerez bırakmaz, ziyaretçi saymaz ve başka adreslerden bir şey yüklemez. Dil ve görünüm seçiminiz tarayıcınızda kalır."}}</p>
+  </div>
+</footer>
+</body>
+</html>
