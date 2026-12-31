@@ -217,9 +217,6 @@ func (e *Engine) sites() {
 		}
 		return deployKey(ctx, &s)
 	})
-	add(e, "site.wordpress", func(ctx context.Context, in WordPress, log func(string)) (any, error) {
-		return nil, wordpress(ctx, in, log)
-	})
 	add(e, "site.logs", func(ctx context.Context, in struct {
 		ID    int64
 		Which string
@@ -489,7 +486,7 @@ func (e *Engine) startUnit(ctx context.Context, s *core.Site, again bool, log fu
 	}
 	_ = systemctl(ctx, "reset-failed", s.Unit())
 	err := systemctl(ctx, do, s.Unit())
-	if err == nil && s.Kind.App() {
+	if err == nil && s.Kind.App() && s.App.Start != "" { // without a command there is nothing yet that could run
 		// An app that ends at once is not started. Its site stays, so the customer can upload the missing files.
 		time.Sleep(700 * time.Millisecond)
 		if state, _ := output(ctx, "systemctl", "is-active", s.Unit()); state != "active" {
@@ -944,8 +941,13 @@ func phpFiles(st *steps, s *core.Site, gid int) error {
 	if err := st.put(etc+"/php.d/00-ioncube.ini", loader, 0o644); err != nil {
 		return err
 	}
+	// On the command line people have all rights of the account anyway, and tools such as composer or artisan give up when
+	// PHP may not even look whether some file exists. What they start in turn inherits this folder with the variable.
+	if err := st.put(etc+"/shell.d/99-shell.ini", "open_basedir =\n", 0o644); err != nil {
+		return err
+	}
 	for name, line := range map[string]string{"php": `/usr/bin/php` + p.Version, "composer": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/composer.phar", "wp": "/usr/bin/php" + p.Version + " " + brand.Opt + "/bin/wp.phar"} {
-		if err := st.put(etc+"/bin/"+name, "#!/bin/sh\nPHP_INI_SCAN_DIR="+iniDirs(s)+" exec "+line+` "$@"`+"\n", 0o755); err != nil {
+		if err := st.put(etc+"/bin/"+name, "#!/bin/sh\nPHP_INI_SCAN_DIR="+iniDirs(s)+":"+etc+"/shell.d exec "+line+` "$@"`+"\n", 0o755); err != nil {
 			return err
 		}
 	}

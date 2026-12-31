@@ -71,6 +71,11 @@ var classes = classify([]struct {
 	{in(panel.PartSites, panel.PartStats), `GET /sites/:id/watch`},
 	{wide(panel.PartSites), `POST /sites POST /sites/:id/remove PUT /takeover/put POST /takeover/read POST /takeover POST /takeover/forget`},
 	{wide(panel.PartSites).form(), `GET /sites/new GET /sites/:id/remove GET /takeover`},
+	{in(panel.PartSites), `GET /apps/mine GET /apps/:id GET /apps/:id/log GET /apps/:id/plugins GET /apps/:id/safety POST /apps/:id/update
+		POST /apps/:id/save POST /apps/:id/back POST /apps/:id/forget POST /apps/:id/auto POST /apps/:id/password POST /apps/:id/login
+		POST /apps/:id/parts POST /apps/:id/fix POST /apps/:id/mode`},
+	{wide(panel.PartSites), `GET /apps POST /apps POST /apps/find POST /apps/:id/copy POST /apps/:id/live POST /apps/:id/remove`},
+	{wide(panel.PartSites).form(), `GET /apps/new/:name`},
 	{in(panel.PartTerminal), `POST /sites/:id/run`},
 	{in(panel.PartTerminal).form(), `GET /sites/:id/terminal GET /sites/:id/terminal/open`},
 	{wide(panel.PartTerminal).form(), `GET /terminal GET /terminal/open`},

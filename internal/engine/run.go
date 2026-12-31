@@ -152,60 +152,6 @@ func dropStarter(s *core.Site) error {
 	return root.Remove(name)
 }
 
-// WordPress is what a new WordPress needs to know.
-type WordPress struct {
-	ID       int64
-	Title    string
-	Admin    string
-	Password string
-	Email    string
-	Locale   string
-	DB       string
-	DBUser   string
-	DBPass   string
-}
-
-func wordpress(ctx context.Context, in WordPress, log func(string)) error {
-	s, err := siteByID(in.ID)
-	if err != nil {
-		return err
-	}
-	if s.Kind != core.KindPHP {
-		return core.Conflict(core.T("WordPress needs a PHP site.", "WordPress için PHP sitesi gerekir."))
-	}
-	if err := errors.Join(core.DBName("db", in.DB), core.DBName("db", in.DBUser), core.LoginName("admin", in.Admin)); err != nil {
-		return err
-	}
-	if in.Email, err = core.Email("email", in.Email); err != nil {
-		return err
-	}
-	if in.Title, err = core.Line("title", in.Title, 200); err != nil {
-		return err
-	}
-	if in.Locale != "tr_TR" {
-		in.Locale = "en_US"
-	}
-	if strings.ContainsAny(in.Password+in.DBPass, "\r\n\x00") {
-		return core.Bad("password", core.T("This password cannot be used.", "Bu parola kullanılamaz."))
-	}
-	if err := dropStarter(&s); err != nil {
-		return err
-	}
-	// Everybody on the machine can read the arguments of a program, so the secret parts travel over its input.
-	line := `set -e; read -r DB; read -r PW; read -r TITLE; cd '` + s.Public + `'; ` +
-		`wp core download --locale=` + in.Locale + `; ` +
-		`printf '%s\n' "$DB" | wp config create --dbname='` + in.DB + `' --dbuser='` + in.DBUser + `' --dbhost=localhost --prompt=dbpass >/dev/null; ` +
-		`printf '%s\n' "$PW" | wp core install --url='https://` + s.Domain + `' --title="$TITLE" --admin_user='` + in.Admin + `' --admin_email='` + in.Email + `' --skip-email --prompt=admin_password >/dev/null; ` +
-		`wp rewrite structure '/%postname%/' >/dev/null; echo WordPress $(wp core version)`
-	if err := runAs(ctx, &s, line, strings.NewReader(in.DBPass+"\n"+in.Password+"\n"+in.Title+"\n"), nil, log); err != nil {
-		return err
-	}
-	if hasCache("redis", s.Account) {
-		return runAs(ctx, &s, wpCacheLines(&s, true), nil, nil, log)
-	}
-	return nil
-}
-
 // Jobs at fixed times
 
 type scheduler struct {

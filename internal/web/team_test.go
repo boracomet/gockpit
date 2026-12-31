@@ -155,16 +155,16 @@ func TestRolesAndAddresses(t *testing.T) {
 		may, not    string
 	}{
 		{"everything", defne, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server + `|/customers|/dns/template|/backups/gone|/import/give`},
-		{"websites", defne, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
-		{"one website", defne, panel.SaveMate{Role: panel.RoleSites, Only: true, Sites: []int64{x.site}}, always + `| (/sites|/files|/cron|/backups/of|/account/usage)|^POST /backups$`, never + `|/cloudflare|/sites/new|POST /sites$|/sites/:id/remove$`},
+		{"websites", defne, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/apps|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
+		{"one website", defne, panel.SaveMate{Role: panel.RoleSites, Only: true, Sites: []int64{x.site}}, always + `| (/sites|/apps|/files|/cron|/backups/of|/account/usage)|^POST /backups$`, never + `| /apps$|/apps/(new/|find)|/apps/:id/(copy|live|remove)$|/cloudflare|/sites/new|POST /sites$|/sites/:id/remove$`},
 		{"e-mail", defne, panel.SaveMate{Role: panel.RoleMail}, always + `| /mail`, `^$`},
 		{"databases", defne, panel.SaveMate{Role: panel.RoleDatabases}, always + `| /databases`, `^$`},
 		{"domains", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartDNS}}, always + `| /dns`, `/dns/(template|second)`},
 		{"files", defne, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartFiles}}, always + `| (/files|/scan)|^GET /sites$|^GET /sites/:id$`, `/scan/nights`},
-		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/backups/gone|/sites/new|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template|/boxes/:box/open$`},
+		{"looking", defne, panel.SaveMate{Role: panel.RoleLook}, always + `|^GET |^POST /files/all$`, never + server + `|/customers|/backups/gone|/sites/new|/apps/new/|/takeover|/sites/:id/remove$|/terminal$|/dns/:id/import$|/dns/template|/boxes/:box/open$`},
 		{"looking at e-mail", defne, panel.SaveMate{Role: panel.RoleMail, Look: true}, always + `|^GET /mail`, `/boxes/:box/open$`},
 		{"a reseller", ege, panel.SaveMate{Role: panel.RoleAll}, `.`, never + server},
-		{"websites of a reseller", ege, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
+		{"websites of a reseller", ege, panel.SaveMate{Role: panel.RoleSites}, always + `| (/sites|/apps|/files|/scan|/cron|/backups|/account/usage|/takeover|/terminal)`, never + `|/cloudflare|/scan/nights|/backups/gone`},
 		{"an administrator", boss, panel.SaveMate{Role: panel.RoleAll}, `.`, never},
 		{"customers", boss, panel.SaveMate{Role: panel.RoleCustomers}, `.`, never + server},
 		{"looking at a server", boss, panel.SaveMate{Role: panel.RoleOwn, Parts: []string{panel.PartServer}, Look: true}, always + `|^GET (/servers|/software|/security|/doctor|/dns/second)`, never},
@@ -210,7 +210,7 @@ func TestRolesAndAddresses(t *testing.T) {
 }
 
 func looks(op string) bool {
-	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim|places|sending|ticket|trace|list_people)|account\.usage|cache\.get|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read|all|bin|find|have|info|peek|places|size|tree)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.(rescues|history)|site\.doctor|history)`).MatchString(op)
+	return regexp.MustCompile(`^(sys\.(info|metrics|services)|cron\.last|dns\.ds|software\.list|web\.get|waf\.log|mail\.(usage|queue|dkim|places|sending|ticket|trace|list_people)|account\.usage|cache\.get|app\.(ask|copies)|db\.(sizes|query|export)|site\.(log|key|state|stats|traffic)|files\.(list|get|read|all|bin|find|have|info|peek|places|size|tree)|updates\.list|firewall\.get|backup\.(list|get)|land\.of|scan\.get|doctor\.look|sys\.(rescues|history)|site\.doctor|history)`).MatchString(op)
 }
 
 // Somebody who looks after one website must not learn that there are others. Every page they can reach is read, in every

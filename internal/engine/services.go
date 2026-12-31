@@ -17,6 +17,7 @@ func (e *Engine) services() {
 	e.vault()
 	e.moves()
 	e.imports()
+	e.apps()
 	e.firewall()
 	e.updates()
 	e.mail()
