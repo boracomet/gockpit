@@ -25,6 +25,10 @@ type got struct{ to, subject, plain, html string }
 // postbox is a mail server that takes everything.
 func postbox(t *testing.T) (port int, in chan got) {
 	t.Helper()
+	// Letters of other tests that found no post office would come here when their next try is due.
+	if _, err := here.Panel.DB.ExecContext(context.Background(), `DELETE FROM letters`); err != nil {
+		t.Fatal(err)
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
