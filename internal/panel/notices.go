@@ -144,6 +144,11 @@ func (p *Panel) Invite(ctx context.Context, u *User, id int64) error {
 	if err != nil {
 		return err
 	}
+	if n.Role == Admin {
+		if err := byHand(u); err != nil {
+			return err
+		}
+	}
 	if !p.CanPost(ctx) {
 		return errNoPost
 	}

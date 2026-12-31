@@ -1590,7 +1590,7 @@ func (s *Server) server() {
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		if err := r.P.SetPost(ctx, in); err != nil {
+		if err := r.P.SetPost(ctx, r.U, in); err != nil {
 			return nil, err
 		}
 		r.P.Audit(ctx, r.U, "settings", "post "+in.Host)

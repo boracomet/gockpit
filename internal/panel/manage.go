@@ -122,6 +122,11 @@ func (p *Panel) SetHostname(ctx context.Context, u *User, server int64, name str
 	if _, err := p.Server(ctx, server); err != nil {
 		return 0, err
 	}
+	if server == 1 { // the panel itself is there
+		if err := byHand(u); err != nil {
+			return 0, err
+		}
+	}
 	name, err := core.Domain("hostname", name)
 	if err != nil {
 		return 0, err
