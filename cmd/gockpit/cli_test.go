@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -83,6 +84,29 @@ func TestCommands(t *testing.T) {
 		{"dns add yeni.example", "●"},
 		{"dns set yeni.example test A 192.0.2.9", "●"},
 		{"dns show yeni.example", "192.0.2.9"},
+		{"cloudflare", "dash.cloudflare.com"},
+		{"cloudflare link --token " + cftest.Token, "●"},
+		{"cloudflare", "rapor.example"},
+		{"cloudflare auto --orange off", "●"},
+		{"cloudflare show kahve.example", "flexible"},
+		{"cloudflare set kahve.example --ssl strict --attack on", "●"},
+		{"cloudflare show kahve.example", "ssl strict   attack mode on"},
+		{"cloudflare record kahve.example cli A 192.0.2.44 --straight", "●"},
+		{"cloudflare show kahve.example", "192.0.2.44"},
+		{"cloudflare orange kahve.example cli on", "●"},
+		{"cloudflare remove kahve.example cli --yes", "●"},
+		{"cloudflare purge kahve.example https://kahve.example/a.css", "●"},
+		{"cloudflare site kahve.example --static on --browser 7 --as defne@kahve.example", "●"},
+		{"cloudflare site kahve.example --as defne@kahve.example", "files on"},
+		{"cloudflare site kahve.example --lead --as defne@kahve.example", "Done."},
+		{"cloudflare site kahve.example --static off --as defne@kahve.example", "●"},
+		{"cloudflare unlink --yes", "●"},
+		{"sites add yuk.example --proxy http://203.0.113.10:3000", "Done."},
+		{"sites set yuk.example --targets http://203.0.113.10:3000,http://203.0.113.11:3000 --stick on", "●"},
+		{"sites show yuk.example --json", `"http://203.0.113.11:3000 1"`},
+		{"sites set yuk.example --targets=", "●"},
+		{"sites test kahve.example --for 30", "trycloudflare.com"},
+		{"sites test kahve.example --end", "●"},
 		{"cron add yeni.example @daily php artisan x", "●"},
 		{"cron", "php artisan x"},
 		{"accounts", "ege@ajans.example"},
@@ -117,7 +141,8 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
+		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

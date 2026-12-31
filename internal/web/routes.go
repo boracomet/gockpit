@@ -31,6 +31,7 @@ const (
 func (s *Server) routes() {
 	s.account()
 	s.sites()
+	s.cloudflare()
 	s.data()
 	s.staff()
 	s.server()
@@ -545,7 +546,7 @@ func (s *Server) sites() {
 	s.do(anyone, "/sites/:id/do/:what", func(r *req) (*Done, error) {
 		d := said("Restarted.", "Yeniden başlatıldı.")
 		if r.Param("what") == "purge" {
-			d = said("The stored pages are gone.", "Saklanan sayfalar silindi.")
+			return said("The stored pages are gone.", "Saklanan sayfalar silindi."), r.P.PurgeSite(r.Request.Context(), r.U, r.id())
 		}
 		return d, r.P.Ask(r.Request.Context(), r.U, r.id(), "site.do", map[string]any{"do": r.Param("what")}, nil)
 	})

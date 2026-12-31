@@ -57,6 +57,7 @@ func menu(u *panel.User, at string) []group {
 		{core.T("Databases", "Veritabanları"), core.Text{}, "database", "/databases", false},
 		{core.T("E-mail", "E-posta"), core.Text{}, "mail", "/mail", false},
 		{core.T("Domains", "Alan adları"), core.Text{}, "signpost", "/dns", false},
+		{core.Text{EN: "Cloudflare", TR: "Cloudflare"}, core.Text{}, "link", "/cloudflare", false},
 		{core.T("Schedule", "Zamanlama"), core.Text{}, "clock", "/cron", false},
 		{core.T("File access", "Dosya erişimi"), core.Text{}, "key", "/access", false},
 		{core.T("AI assistant", "Yapay zekâ"), core.Text{}, "spark", "/ai", false},
@@ -242,7 +243,7 @@ func helpers(locale string) template.FuncMap {
 		"howlong":  func(n int) string { return core.Span(n).In(locale) },
 		"from":     func(r core.GateRule) string { return fromText(r, locale) },
 		"part": func(p string) string { // where a tile of another layout wants to go
-			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "gate", "rules", "speed", "deploy", "backups", "logs", "stats", "terminal"}, p) {
+			if !slices.Contains([]string{"settings", "domains", "ssl", "security", "gate", "rules", "speed", "cloudflare", "deploy", "backups", "logs", "stats", "terminal"}, p) {
 				return ""
 			}
 			return p
@@ -310,9 +311,12 @@ func helpers(locale string) template.FuncMap {
 			}
 			return limitText(f, f.Standard)
 		},
-		"span":    func(n any) string { return span(int64(toFloat(n)), tr) },
-		"ports":   portText,
-		"browser": browser,
+		"span":      func(n any) string { return span(int64(toFloat(n)), tr) },
+		"ports":     portText,
+		"browser":   browser,
+		"keep":      func(n int) string { return keepFor(n).In(locale) },
+		"inzone":    shortName,
+		"percentof": func(w float64) int { return int(math.Round(w * 100)) },
 	}
 }
 
@@ -533,6 +537,10 @@ var actions = map[string]core.Text{
 	"cron.save": core.T("Saved a scheduled job", "Zamanlanmış iş kaydetti"), "cron.remove": core.T("Deleted a scheduled job", "Zamanlanmış işi sildi"), "backup.make": core.T("Made a backup", "Yedek aldı"), "backup.restore": core.T("Restored a backup", "Yedeği geri yükledi"), "backup.download": core.T("Downloaded a backup", "Yedeği indirdi"),
 	"mail.domain_add": core.T("Turned mail on for a domain", "Alan adı için e-postayı açtı"), "mail.domain_remove": core.T("Turned mail off for a domain", "Alan adı için e-postayı kapattı"), "mail.box": core.T("Saved a mailbox", "Posta kutusu kaydetti"), "mail.box_remove": core.T("Deleted a mailbox", "Posta kutusunu sildi"), "mail.alias": core.T("Added a mail forward", "E-posta yönlendirmesi ekledi"), "mail.alias_remove": core.T("Deleted a mail forward", "E-posta yönlendirmesini sildi"), "mail.queue_send": core.T("Sent waiting mail again", "Bekleyen postaları yeniden gönderdi"), "mail.queue_remove": core.T("Deleted a waiting letter", "Bekleyen bir postayı sildi"), "mail.queue_empty": core.T("Deleted all waiting mail", "Bekleyen bütün postaları sildi"),
 	"dns.add": core.T("Added a domain", "Alan adı ekledi"), "dns.remove": core.T("Deleted a domain", "Alan adını sildi"), "dns.record": core.T("Saved a DNS record", "DNS kaydı kaydetti"), "dns.record_remove": core.T("Deleted a DNS record", "DNS kaydını sildi"), "dns.dnssec": core.T("Changed DNSSEC", "DNSSEC'i değiştirdi"), "dns.mail": core.T("Added the mail records", "E-posta kayıtlarını ekledi"), "dns.acme": core.T("Proved a domain for a certificate", "Sertifika için alan adını kanıtladı"),
+	"site.test": core.T("Opened a test address", "Test adresi açtı"), "cloud.link": core.T("Linked a Cloudflare account", "Cloudflare hesabı bağladı"), "cloud.unlink": core.T("Unlinked the Cloudflare account", "Cloudflare hesabını ayırdı"),
+	"cloud.record": core.T("Saved a record at Cloudflare", "Cloudflare'de kayıt kaydetti"), "cloud.record.remove": core.T("Deleted a record at Cloudflare", "Cloudflare'de kayıt sildi"), "cloud.setting": core.T("Changed a setting at Cloudflare", "Cloudflare'de ayar değiştirdi"),
+	"cloud.purge": core.T("Cleared the copies at Cloudflare", "Cloudflare'deki kopyaları temizledi"), "cloud.balance": core.T("Changed load balancing at Cloudflare", "Cloudflare'de yük dağıtımını değiştirdi"), "cloud.point": core.T("Led a site here", "Siteyi buraya yönlendirdi"),
+	"cloud.site": core.T("Changed what Cloudflare keeps of a site", "Cloudflare'in siteden sakladıklarını değiştirdi"), "cloud.tunnel": core.T("Switched the tunnel of a site", "Sitenin tünelini açtı ya da kapattı"),
 	"ftp.add": core.T("Added an FTP account", "FTP hesabı ekledi"), "ftp.remove": core.T("Deleted an FTP account", "FTP hesabını sildi"), "key.add": core.T("Added an SSH key", "SSH anahtarı ekledi"), "key.remove": core.T("Deleted an SSH key", "SSH anahtarını sildi"), "access.password": core.T("Changed the SFTP password", "SFTP parolasını değiştirdi"),
 	"account.password": core.T("Changed the password", "Parolasını değiştirdi"), "account.2fa_on": core.T("Turned two-step sign-in on", "İki adımlı girişi açtı"), "account.2fa_off": core.T("Turned two-step sign-in off", "İki adımlı girişi kapattı"), "token.add": core.T("Made an access token", "Erişim anahtarı oluşturdu"), "token.remove": core.T("Deleted an access token", "Erişim anahtarını sildi"),
 	"server.add": core.T("Added a server", "Sunucu ekledi"), "server.remove": core.T("Removed a server", "Sunucuyu kaldırdı"), "server.token": core.T("Made a new join command", "Yeni katılım komutu oluşturdu"), "software.install": core.T("Installed a program", "Program kurdu"), "service": core.T("Controlled a service", "Bir servisi yönetti"), "firewall": core.T("Changed the firewall", "Güvenlik duvarını değiştirdi"), "settings": core.T("Changed the settings", "Ayarları değiştirdi"), "reboot": core.T("Restarted a server", "Sunucuyu yeniden başlattı"), "web.front": core.T("Changed the web server", "Web sunucusunu değiştirdi"),

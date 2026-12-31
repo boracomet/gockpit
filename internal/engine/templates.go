@@ -45,6 +45,17 @@ var nginxSite = tmpl("site", `# {{.S.Domain}} — written by the panel. Changes 
 {{- if .S.Rate}}
 limit_req_zone $binary_remote_addr zone=rate{{.S.ID}}:5m rate={{.S.Rate}}r/s;
 {{- end}}
+{{- if .Backs}}
+upstream panel_app{{.S.ID}} {
+	zone panel_app{{.S.ID}} 64k;
+	{{- if .S.Stick}}
+	ip_hash;
+	{{- end}}
+	{{- range .Backs}}
+	server {{.Host}} {{if .Weight}}weight={{.Weight}} max_fails=2 fail_timeout=15s{{else}}down{{end}};
+	{{- end}}
+}
+{{- end}}
 {{- if and .S.Cache .S.PHP.Version (eq .S.Web "nginx")}}
 fastcgi_cache_path {{.Cache}}/{{.S.ID}} levels=1:2 keys_zone=cache{{.S.ID}}:10m max_size=512m inactive=60m use_temp_path=off;
 {{- end}}
@@ -144,6 +155,10 @@ server {
 	location / { return 503; }
 }
 	{{- else}}
+	{{- if .S.OnlyCloud}}
+	set $panel_direct $panel_through$uri;
+	if ($panel_direct ~ "^0(?!/\.well-known/acme-challenge/)") { return 403; }
+	{{- end}}
 	{{- if or .G.On .W.N.Inside}}
 	# Only what the visitor asked for is judged, not where the site leads it afterwards (index.php, error pages).
 	uninitialized_variable_warn off;
@@ -212,6 +227,11 @@ server {
 		proxy_pass {{.To}};
 		{{- if .S.PHP.Version}}
 		proxy_redirect http://$host/ $scheme://$host/;
+		{{- end}}
+		{{- if .Backs}}
+		proxy_connect_timeout 5s;
+		proxy_next_upstream error timeout http_502 http_504;
+		proxy_next_upstream_tries 3;
 		{{- end}}
 		proxy_http_version 1.1;
 		proxy_set_header Host $host;
