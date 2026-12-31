@@ -63,6 +63,7 @@ func Serve(ctx context.Context) error {
 	go e.Guard(ctx)
 	go e.freshLists(ctx)
 	go e.ownNights(ctx)
+	go e.scanEvery(ctx)
 	go e.keepNets(ctx)
 	go e.freshLands(ctx)
 	errs := make(chan error, 2)

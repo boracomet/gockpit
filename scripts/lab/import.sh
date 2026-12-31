@@ -26,7 +26,7 @@ dig +short @127.0.0.1 x.test ANY | grep -q root && no "a file of the server is i
 bad half c import file $F/half.tar.gz; bad nonsense c import file /etc/hostname --domain a.test; c import drop > /dev/null 2>&1
 
 part "imports from another server"
-getent passwd uzak > /dev/null || useradd -m -s /bin/bash uzak; echo "uzak:Uzak-Parola-2026x" | chpasswd; mkdir -p /home/uzak/htdocs/bulut.test; cp /home/goc/sites/plesk.test/public/index.php /home/uzak/htdocs/bulut.test/
+rm -f /run/nologin; getent passwd uzak > /dev/null || useradd -m -s /bin/bash uzak; echo "uzak:Uzak-Parola-2026x" | chpasswd; mkdir -p /home/uzak/htdocs/bulut.test; cp /home/goc/sites/plesk.test/public/index.php /home/uzak/htdocs/bulut.test/
 sed "s/goc_[a-z0-9_]*/bulutdb/" /home/goc/sites/plesk.test/public/wp-config.php > /home/uzak/htdocs/bulut.test/wp-config.php; chown -R uzak: /home/uzak
 S="--domain bulut.test --login uzak --password Uzak-Parola-2026x"
 ok guest-inside "server on the internet" c import from sftp 127.0.0.1 htdocs/bulut.test $S
