@@ -19,6 +19,7 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
+	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/web"
 )
 
@@ -116,6 +117,9 @@ func main() {
 	case "relay":
 		staySmall()
 		err = engine.Relay(ctx, os.Args[2:])
+	case pictures.Command:
+		debug.SetGCPercent(50)
+		err = pictures.Main(ctx, os.Args[2:])
 	case "sendmail":
 		err = sendmail(os.Args[2:])
 	case "list-letter":

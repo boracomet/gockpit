@@ -125,15 +125,13 @@ func doorVhosts(st *steps) error {
 				return err
 			}
 		}
-		for _, dir := range []string{siteEtc(d.ID), siteLog(d.ID)} {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return err
-			}
-		}
-		if err := st.put(siteEtc(d.ID)+"/logins", "", 0o644); err != nil {
+		web, err := webGroup()
+		if err != nil {
 			return err
 		}
-		var err error
+		if err := errors.Join(os.MkdirAll(siteEtc(d.ID), 0o751), shutLogs(&d, web), st.putFor(siteEtc(d.ID)+"/logins", "", 0o640, web)); err != nil {
+			return err
+		}
 		switch f {
 		case "nginx":
 			err = nginxFile(st, &d)
@@ -315,11 +313,11 @@ func mailNames(m core.MailState) (changed bool, err error) {
 		fmt.Fprintf(&post, "%s %s/key.pem, %s/full.pem\n", n, dir, dir)
 		fmt.Fprintf(&dove, "local_name %s {\n  %s%s/full.pem\n  %s%s/key.pem\n}\n", n, cert, dir, key, dir)
 	}
-	a, err := write(postfixDir+"/names", post.String(), 0o644)
+	a, err := writeFor(postfixDir+"/names", post.String(), 0o640, groupOf("postfix"))
 	if err != nil {
 		return false, err
 	}
-	b, err := write(mailCerts, dove.String(), 0o644)
+	b, err := writeFor(mailCerts, dove.String(), 0o640, groupOf("dovecot"))
 	return a || b, err
 }
 
@@ -400,14 +398,6 @@ func doorFacts(m core.MailState) error {
 }
 
 func doorGroup() int { return groupOf(doorUser) }
-
-func groupOf(name string) int {
-	if g, err := user.LookupGroup(name); err == nil {
-		n, _ := strconv.Atoi(g.Gid)
-		return n
-	}
-	return 0
-}
 
 func ownedBy(path string, uid, gid int) error { return os.Lchown(path, uid, gid) }
 

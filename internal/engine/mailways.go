@@ -124,11 +124,11 @@ func (e *Engine) applyWays(ctx context.Context, m core.MailState) error {
 		return err
 	}
 	for _, name := range waysMaps {
-		mode := os.FileMode(0o644)
+		mode, group := os.FileMode(0o640), groupOf("postfix")
 		if name == "out_keys" {
-			mode = 0o600
+			mode, group = 0o600, 0
 		}
-		changed, err := write(postfixDir+"/"+name, files[name], mode)
+		changed, err := writeFor(postfixDir+"/"+name, files[name], mode, group)
 		if err != nil {
 			return err
 		}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/pictures"
 	"github.com/boracomet/gockpit/internal/wire"
 )
 
@@ -104,7 +105,7 @@ func (s *steps) putFor(path, content string, mode os.FileMode, gid int) error {
 // programs counts the changed files that concern the program of a site and not only the web server.
 func (s *steps) programs() (n int) {
 	for f := range s.changed {
-		if !strings.HasPrefix(f, brand.Etc+"/nginx/") && !strings.HasPrefix(f, brand.Etc+"/apache/") && !strings.HasPrefix(f, brand.Etc+"/litespeed/") && !strings.HasPrefix(f, lsRoot) && !strings.HasSuffix(f, "/litespeed.conf") {
+		if !strings.HasPrefix(f, brand.Etc+"/nginx/") && !strings.HasPrefix(f, "/etc/nginx/") && !strings.HasPrefix(f, brand.Etc+"/apache/") && !strings.HasPrefix(f, brand.Etc+"/litespeed/") && !strings.HasPrefix(f, lsRoot) && !strings.HasSuffix(f, "/litespeed.conf") {
 			n++
 		}
 	}
@@ -152,7 +153,8 @@ func (e *Engine) sites() {
 			Cert   *core.CertInfo `json:"cert"`
 			Rules  string         `json:"rules,omitempty"` // why the last change of the .htaccess file is not in place
 			Test   *Test          `json:"test,omitempty"`
-		}{Cert: certInfo(in.ID), Rules: e.follows.trouble(in.ID), Test: testOf(in.ID)}
+			Small  *Pictures      `json:"pictures,omitempty"`
+		}{Cert: certInfo(in.ID), Rules: e.follows.trouble(in.ID), Test: testOf(in.ID), Small: e.picturesNow(&s)}
 		if s.Kind == core.KindPHP || s.Kind.App() {
 			out.State, _ = output(ctx, "systemctl", "show", s.Unit(), "-p", "ActiveState", "--value")
 			m, _ := output(ctx, "systemctl", "show", s.Unit(), "-p", "MemoryCurrent", "--value")
@@ -327,6 +329,23 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 			return err
 		}
 	}
+	if lacksIonCube(&s) {
+		log("› ionCube")
+		if err := installIonCube(ctx, s.PHP.Version); err != nil { // their server is slow at times, and that is no reason to have no site
+			log("  " + core.AsError(err).Msg.EN + " The site runs without it for now, and its encrypted files do not. Save its settings again to try once more.")
+		}
+	}
+	if s.Pictures && (oldErr != nil || !old.Pictures) {
+		if err := copiesFree(&s); err != nil {
+			return err
+		}
+	}
+	if s.Pictures && !exists(pictures.Encoders["webp"]) {
+		log("› " + pictures.Encoders["webp"])
+		if err := e.install(ctx, "pictures", log); err != nil {
+			return err
+		}
+	}
 	if err := e.needLands(ctx, &s, log); err != nil {
 		return err
 	}
@@ -384,6 +403,12 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 		return err
 	}
 	e.follows.set(&s)
+	if oldErr == nil && old.Pictures && (!s.Pictures || old.Public != s.Public) {
+		if err := e.dropPictures(ctx, &s); err != nil {
+			slog.Error("copies of pictures not taken away", "site", s.Domain, "err", err)
+		}
+	}
+	e.albums.watch(&s)
 	if err := e.moveDoors(ctx); err != nil { // the site may use a name that mail had
 		return err
 	}
@@ -410,6 +435,7 @@ func (e *Engine) Refresh(ctx context.Context) {
 	var again []core.Site
 	for _, s := range all {
 		e.follows.set(&s)
+		e.albums.watch(&s)
 		before := st.programs()
 		s = *seen(s)
 		if err := siteFiles(st, &s); err != nil {
@@ -813,9 +839,27 @@ func shut(pattern string) error {
 	return err
 }
 
-// shutBase does so for what the web servers keep about all sites together.
+// shutTo leaves files to root and one group. A group that is gone means that nobody needs them.
+func shutTo(pattern, group string) error {
+	all, err := filepath.Glob(pattern)
+	for _, f := range all {
+		if st, e := os.Lstat(f); e == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o007 != 0 {
+			err = errors.Join(err, os.Lchown(f, 0, groupOf(group)), os.Chmod(f, 0o640))
+		}
+	}
+	return err
+}
+
+// shutBase does so for what the services keep about all customers together: every site, mailbox and domain.
 func shutBase() error {
-	err := shut(brand.Log + "/*.log")
+	err := errors.Join(shut(brand.Log+"/*.log"), shut(brand.Etc+"/sites/*/litespeed.conf*"), shutTo(postfixDir+"/*", "postfix"), shutTo("/etc/bind/panel.conf", "bind"))
+	keys, _ := filepath.Glob(brand.Etc + "/keys/*")
+	for _, f := range keys { // sshd reads them as the user they belong to
+		err = errors.Join(err, shutTo(f, filepath.Base(f)))
+	}
+	if e := os.Chmod("/var/lib/bind/panel", 0o750); !errors.Is(e, os.ErrNotExist) {
+		err = errors.Join(err, e)
+	}
 	for _, d := range []string{"/nginx", "/apache"} { // only root reads these, before a web server becomes somebody else
 		if e := os.Chmod(brand.Etc+d, 0o700); !errors.Is(e, os.ErrNotExist) {
 			err = errors.Join(err, e)
@@ -846,11 +890,8 @@ func phpFiles(st *steps, s *core.Site, gid int) error {
 	if err := extensions(st, s); err != nil {
 		return err
 	}
-	loader := ""
-	if p.IonCube {
-		if !exists(ionCubeFile(p.Version)) {
-			return core.Conflict(core.Tf("The ionCube loader for PHP %s is not installed.", "PHP %s için ionCube yükleyicisi kurulu değil.", p.Version))
-		}
+	loader := "" // PHP would not start with the name of a file that is not there
+	if p.IonCube && !lacksIonCube(s) {
 		loader = "zend_extension = " + ionCubeFile(p.Version) + "\n"
 	}
 	if err := st.put(etc+"/php.d/00-ioncube.ini", loader, 0o644); err != nil {
@@ -871,7 +912,7 @@ func phpFiles(st *steps, s *core.Site, gid int) error {
 	if !s.Apache() {
 		return nil
 	}
-	if text, err = render(apacheFile, map[string]any{"S": s, "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "Port": s.App.Port, "W": rulesOf(s)}); err != nil {
+	if text, err = render(apacheFile, map[string]any{"S": s, "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Root": filepath.Join(siteDir(s), s.Public), "Port": s.App.Port, "W": rulesOf(s), "Small": copiesOf(s)}); err != nil {
 		return err
 	}
 	return st.putFor(etc+"/apache.conf", text, 0o640, gid)
@@ -896,10 +937,10 @@ func nginxFile(st *steps, s *core.Site) error {
 
 func nginxText(s *core.Site) (string, error) {
 	d := map[string]any{
-		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
+		"S": s, "Name": brand.Name, "V6": v6(), "H2": newNginx(), "Quic": http3For(s), "Root": filepath.Join(siteDir(s), s.Public), "Run": siteRun(s.ID), "Log": siteLog(s.ID), "Etc": siteEtc(s.ID), "Certs": certDir(s.ID),
 		"Names": strings.Join(s.Names(), " "), "Pages": brand.Etc + "/pages", "Acme": acmeDir, "Waf": s.WAF && exists("/usr/share/modsecurity-crs"), "WafRules": brand.Etc + "/modsecurity.conf",
 		"Body": max(s.PHP.Upload+8, 64), "Time": max(s.PHP.Time, 60) + 10, "Cache": "/var/cache/" + brand.Bin,
-		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s),
+		"X": extrasOf(s), "G": gateOf(s), "W": rulesOf(s), "Small": copiesOf(s),
 	}
 	switch {
 	case s.Kind == core.KindProxy:
@@ -922,6 +963,11 @@ func (e *Engine) removeSite(ctx context.Context, id int64, files bool) error {
 		return err
 	}
 	e.follows.drop(id)
+	if s.Pictures {
+		if err := e.dropPictures(ctx, &s); err != nil {
+			return err
+		}
+	}
 	endTest(ctx, id)
 	if exists(unitPath(&s)) {
 		_ = systemctl(ctx, "disable", "--now", s.Unit())

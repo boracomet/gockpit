@@ -63,6 +63,7 @@ ok dns "" g dns add lab.test; ok mail "Mail is on" g mail add lab.test
 ok box "" g mail box info@lab.test --password Kutu-Parola-2026x; late box-login "auth succeeded" doveadm auth test info@lab.test Kutu-Parola-2026x
 ok forward "" g mail forward satis@lab.test info@lab.test; printf 'Subject: selam\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@lab.test
 late delivered selam doveadm fetch -u info@lab.test hdr mailbox INBOX
+for f in /etc/postfix/panel/boxes /etc/postfix/panel/aliases /etc/postfix/panel/names /etc/postfix/panel/lists /etc/postfix/panel/copies /etc/dovecot/panel-names.conf /etc/rspamd/local.d/settings.conf /etc/bind/panel.conf /var/lib/bind/panel/lab.test.db /etc/gockpit/keys/ali; do [ -e $f ] || no "$f is not there at all"; bad "a command line looks at $f" runuser -u veli -- head -c 1 $f; done
 g mail box admin@lab.test --password Kutu-Parola-2026x >/dev/null; ok post taken g post --from panel@lab.test; ok forgot "on its way" curl -sk -H "Accept: application/json" -H "Accept-Language: en" -H "Content-Type: application/json" -d '{"email":"info@lab.test"}' https://127.0.0.1:8443/forgot
 g accounts add info@lab.test --role customer --name Info --account info --invite > /tmp/inv 2>&1; late invited "/reset/" doveadm fetch -u info@lab.test text mailbox INBOX
 g mail box gone@lab.test --password Kutu-Parola-2026x >/dev/null; late gone-box selam sh -c "printf 'Subject: selam\n\neski\n' | gockpit sendmail -f info@lab.test gone@lab.test; sleep 2; doveadm fetch -u gone@lab.test hdr mailbox INBOX"
@@ -96,6 +97,15 @@ posted() { printf "From: info@lab.test\nTo: $1\nSubject: $2\n\nmerhaba\n" | curl
 ok list-write "" posted haber@lab.test Acilis; late list-got "List-Id: Kahve haberleri" doveadm fetch -u kural@lab.test hdr mailbox INBOX; late list-got-too "Subject: Acilis" doveadm fetch -u admin@lab.test hdr mailbox INBOX
 bad list-hidden runuser -u ali -- ls /var/lib/gockpit-lists/lab.test; ok list-remove "" g mail unlist haber@lab.test --yes; bad list-files test -e /var/lib/gockpit-lists/lab.test/haber
 late dig-mx "10 " dig +short @127.0.0.1 lab.test MX; ok dkim v=DKIM1 dig +short @127.0.0.1 TXT panel._domainkey.lab.test
+
+part "file access"
+rm -f /tmp/k /tmp/k.pub; ssh-keygen -q -t ed25519 -N "" -C lab -f /tmp/k; SFTP="-oStrictHostKeyChecking=no -oUserKnownHostsFile=/dev/null -oBatchMode=yes -oLogLevel=ERROR -i /tmp/k -b -"
+bad key-half g access key /tmp/k --as veli@lab.test; ok key "works now" g access key /tmp/k.pub --as veli@lab.test; ok key-list lab g access --as veli@lab.test
+ok sftp veli.lab.test sh -c "echo 'ls sites' | sftp $SFTP veli@127.0.0.1"; bad sftp-neighbour sh -c "echo 'ls $H' | sftp $SFTP veli@127.0.0.1"
+ok key-remove "no longer" g access key remove "$(g access --as veli@lab.test | awk '$3 == "lab" { print $2 }')" --yes --as veli@lab.test; bad sftp-without-key sh -c "echo 'ls sites' | sftp $SFTP veli@127.0.0.1"
+ok ftp-program Done. g software install ftp; ok ftp ready g access ftp grafik --path sites/veli.lab.test --password Ftp-Parola-2026x --as veli@lab.test
+echo resim > /tmp/resim.txt; late ftp-up "" curl -sk --ssl-reqd -T /tmp/resim.txt ftp://127.0.0.1/public/resim.txt -u veli-grafik:Ftp-Parola-2026x; ok ftp-shown resim page veli.lab.test /resim.txt
+bad ftp-outside curl -sk --ssl-reqd -m 10 "ftp://127.0.0.1/../../../../etc/passwd" -u veli-grafik:Ftp-Parola-2026x; ok ftp-remove gone g access ftp remove grafik --yes --as veli@lab.test; bad ftp-gone curl -sk --ssl-reqd -m 10 ftp://127.0.0.1/ -u veli-grafik:Ftp-Parola-2026x
 
 part "cache, waf, commands, logs"
 ok cache "" g sites set wp.lab.test --cache on; page wp.lab.test >/dev/null; page wp.lab.test >/dev/null
