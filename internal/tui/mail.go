@@ -34,6 +34,7 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 			{title: core.T("New forward", "Yeni yönlendirme"), fields: []field{{key: "name", label: core.Tf("From, before @%s", "Nereden, @%s öncesi", title)}, {key: "to", label: core.T("To", "Nereye")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/aliases", map[string]string{"name": v["name"], "to": v["to"]})
 			}},
+			boxesFrom(c, b),
 			spamForm(c, b+"/spam", d.Spam, false),
 			findLetter(c, b),
 			whereMail(c, b, d), sendThrough(c, b+"/out", d.Ways.Out),

@@ -3,6 +3,8 @@ package tui
 import (
 	"cmp"
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -35,6 +37,29 @@ func sendThrough(c *api.Client, path string, now core.MailOut) action {
 	}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 		port, _ := strconv.Atoi(v["port"])
 		return c.Post(ctx, path, core.MailOut{Host: strings.TrimSpace(v["host"]), Port: port, User: v["user"], Password: v["password"]})
+	}}
+}
+
+// boxesFrom makes the mailboxes of a list, a file on the computer where this view runs.
+func boxesFrom(c *api.Client, b string) action {
+	return action{title: core.T("Mailboxes from a list", "Listeden posta kutuları"), fields: []field{
+		{key: "list", label: core.T("File with the list", "Listenin dosyası"), hint: core.T("A line for each: address, password, MB. The last two may be missing", "Her satırda: adres, parola, MB. Son ikisi olmayabilir")},
+	}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+		name := strings.TrimSpace(v["list"])
+		if rest, ok := strings.CutPrefix(name, "~/"); ok {
+			if home, err := os.UserHomeDir(); err == nil {
+				name = filepath.Join(home, rest)
+			}
+		}
+		not := core.Bad("list", core.T("This file cannot be read.", "Bu dosya okunamıyor."))
+		if i, err := os.Stat(name); err != nil || !i.Mode().IsRegular() || i.Size() > 1<<20 {
+			return api.Done{}, not
+		}
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			return api.Done{}, not
+		}
+		return c.Post(ctx, b+"/import", map[string]string{"list": string(raw)})
 	}}
 }
 

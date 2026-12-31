@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/web"
 )
 
@@ -395,6 +396,19 @@ func TestMCPWork(t *testing.T) {
 		t.Errorf("the block is not there: %.400s", text)
 	}
 	h.must("set_mail_spam", map[string]any{"domain": "kahve.example", "strength": "normal", "block": []string{}})
+	h.must("set_mail_copy", map[string]any{"domain": "kahve.example", "copy": "arsiv@posta.example"})
+	if text := h.must("show_mail", map[string]any{"domain": "kahve.example"}); !strings.Contains(text, "arsiv@posta.example") {
+		t.Errorf("the copy is not there: %.400s", text)
+	}
+	h.must("set_mail_copy", map[string]any{"domain": "kahve.example"})
+	h.must("set_mail_place", map[string]any{"domain": "kahve.example", "where": core.MailSpare})
+	h.not("set_mail_place", map[string]any{"domain": "kahve.example", "where": "nowhere"}, "")
+	h.must("set_mail_place", map[string]any{"domain": "kahve.example"})
+	h.not("send_mail_through", map[string]any{"domain": "kahve.example", "host": "smtp.example.com", "port": 587, "user": "kahve"}, "")
+	if text := h.must("add_mailboxes", map[string]any{"domain": "kahve.example", "list": "zeka1\nzeka2,Uzun-Parola-77,200"}); !strings.Contains(text, "zeka1@kahve.example") {
+		t.Errorf("the mailboxes were not made: %.400s", text)
+	}
+	h.not("empty_mailbox", map[string]any{"domain": "ajans.example", "box": 1, "what": "all"}, "")
 	h.must("make_mailing_list", map[string]any{"domain": "kahve.example", "name": "zeka", "title": "Zeka", "kind": "talk", "owners": "defne@kahve.example"})
 	if text := h.must("list_mailing_lists", map[string]any{"domain": "kahve.example"}); !strings.Contains(text, `"name":"zeka"`) {
 		t.Errorf("the list is not there: %.400s", text)
