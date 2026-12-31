@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -34,10 +36,12 @@ type action struct {
 	ask    core.Text // a question before something that cannot be undone
 	fields []field
 	do     func(ctx context.Context, v map[string]string) (api.Done, error)
-	here   func(v map[string]string) tea.Cmd // instead of do, for what only changes the view
-	exists bool                              // when a name is taken, ask what to do with it
-	or     []action                          // what else can be done when it does not work
-	told   bool                              // what comes back is only to read, nothing to keep
+	here   func(v map[string]string) tea.Cmd  // instead of do, for what only changes the view
+	exists bool                               // when a name is taken, ask what to do with it
+	or     []action                           // what else can be done when it does not work
+	run    []string                           // a command of this program that takes the whole screen, instead of do
+	line   func(v map[string]string) []string // the same, made from the fields
+	told   bool                               // what comes back is only to read, nothing to keep
 }
 
 // A field is one line of a form. With options it is a choice.
@@ -363,8 +367,22 @@ func (in *input) insert(r []rune) {
 	in.at += len(r)
 }
 
+// whole gives the screen to a command of this program.
+func (m *model) whole(line []string) tea.Cmd {
+	program, err := os.Executable()
+	if err != nil {
+		program = brand.Bin
+	}
+	x := exec.CommandContext(m.ctx, program, append(slices.Clone(line), "--"+m.c.Locale)...)
+	return tea.ExecProcess(x, func(err error) tea.Msg { return acted{err: err} })
+}
+
 func (m *model) open(a action) tea.Cmd {
 	m.message = ""
+	if a.run != nil {
+		m.menu = nil
+		return m.whole(a.run)
+	}
 	m.form, m.inputs, m.focus, m.sure = &a, nil, 0, false
 	for _, f := range a.fields {
 		in := input{field: f, text: []rune(f.value), at: len([]rune(f.value))}
@@ -392,6 +410,10 @@ func (m *model) send() tea.Cmd {
 	if f := m.form.here; f != nil {
 		m.form, m.menu, m.sure = nil, nil, false
 		return f(v)
+	}
+	if line := m.form.line; line != nil {
+		m.form = nil
+		return m.whole(line(v))
 	}
 	m.busy, m.message = true, ""
 	do := m.form.do

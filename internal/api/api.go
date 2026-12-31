@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 )
@@ -110,6 +112,11 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 		return res, nil
 	}
 	defer res.Body.Close()
+	return nil, refusal(res)
+}
+
+// refusal is why the panel did not do it.
+func refusal(res *http.Response) error {
 	var e struct {
 		Error struct {
 			Status  int       `json:"status"`
@@ -119,9 +126,9 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 		} `json:"error"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&e); err != nil || e.Error.Code == "" {
-		return nil, core.ErrServer
+		return core.ErrServer
 	}
-	return nil, &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
+	return &core.Error{Status: e.Error.Status, Code: e.Error.Code, Field: e.Error.Field, Msg: e.Error.Message}
 }
 
 func (c *Client) Get(ctx context.Context, path string, out any) error {
@@ -133,6 +140,23 @@ func (c *Client) Post(ctx context.Context, path string, in any) (d Done, err err
 		in = struct{}{}
 	}
 	return d, c.Do(ctx, http.MethodPost, path, in, &d)
+}
+
+// Line opens a terminal of the panel, see internal/web/terminal.go.
+func (c *Client) Line(ctx context.Context, path string) (*websocket.Conn, error) {
+	h := http.Header{"Accept-Language": {c.Locale}}
+	if c.As != "" {
+		h.Set("X-As", c.As)
+	}
+	w, res, err := websocket.Dial(ctx, "ws://panel"+path, &websocket.DialOptions{HTTPClient: c.http, HTTPHeader: h})
+	if err == nil {
+		w.SetReadLimit(1 << 20)
+		return w, nil
+	}
+	if res == nil {
+		return nil, ErrAway.With(err)
+	}
+	return nil, refusal(res)
 }
 
 // Put sends a file as it is.

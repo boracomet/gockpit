@@ -50,7 +50,8 @@ var classes = classify([]struct {
 		POST /signin/:id/google/off POST /signin/duty POST /signin/customers POST /signin/brand GET /signin/logo PUT /signin/logo
 		POST /signin/logo/remove
 		GET /plans POST /plans POST /plans/:id POST /plans/:id/remove
-		POST /customers/:id/extra POST /customers/:id/addresses POST /customers/:id/second/remove POST /customers/:id/invite POST /customers/:id/link
+		POST /customers/:id/extra POST /customers/:id/addresses POST /customers/:id/second/remove POST /customers/:id/invite POST /customers/:id/link POST /customers/:id/terminal
+		GET /servers/:id/terminal GET /servers/:id/terminal/open POST /servers/:id/terminal POST /servers/:id/terminal/passkey
 		POST /servers POST /servers/:id/token POST /servers/:id/remove POST /servers/:id/hostname
 		GET /settings POST /settings POST /settings/post POST /settings/storage
 		GET /vpn POST /vpn/make POST /vpn/drop POST /vpn/devices POST /vpn/devices/remove POST /vpn/own POST /vpn/at
@@ -69,7 +70,8 @@ var classes = classify([]struct {
 	{wide(panel.PartSites), `POST /sites POST /sites/:id/remove PUT /takeover/put POST /takeover/read POST /takeover POST /takeover/forget`},
 	{wide(panel.PartSites).form(), `GET /sites/new GET /sites/:id/remove GET /takeover`},
 	{in(panel.PartTerminal), `POST /sites/:id/run`},
-	{in(panel.PartTerminal).form(), `GET /sites/:id/terminal`},
+	{in(panel.PartTerminal).form(), `GET /sites/:id/terminal GET /sites/:id/terminal/open`},
+	{wide(panel.PartTerminal).form(), `GET /terminal GET /terminal/open`},
 	{in(panel.PartGit), `GET /sites/:id/deploy POST /sites/:id/deploy`},
 	{in(panel.PartBackups), `GET /sites/:id/backups POST /sites/:id/backups GET /sites/:id/backups/:name
 		POST /sites/:id/backups/:name/restore POST /sites/:id/backups/:name/remove`},
@@ -87,8 +89,11 @@ var classes = classify([]struct {
 	{in(panel.PartMail), `GET /mail GET /mail/:id POST /mail/:id/boxes POST /mail/:id/boxes/:box/remove POST /mail/:id/aliases
 		POST /mail/:id/aliases/:alias/remove POST /mail/:id/records`},
 	{wide(panel.PartMail), `POST /mail POST /mail/:id/remove`},
-	{in(panel.PartDNS), `GET /dns GET /dns/:id POST /dns/:id/records POST /dns/:id/records/:record/remove POST /dns/:id/dnssec`},
-	{wide(panel.PartDNS), `POST /dns POST /dns/:id/remove`},
+	{in(panel.PartDNS), `GET /dns GET /dns/:id GET /dns/:id/file POST /dns/:id/records POST /dns/:id/records/:record/remove POST /dns/:id/dnssec
+		POST /dns/:id/times POST /dns/:id/import`},
+	{in(panel.PartDNS).form(), `GET /dns/:id/import`},
+	{wide(panel.PartDNS), `POST /dns POST /dns/:id/remove GET /dns/template POST /dns/template POST /dns/template/lines/:record/remove
+		POST /dns/template/reset`},
 	{wide(panel.PartCloud), `GET /cloudflare POST /cloudflare POST /cloudflare/settings POST /cloudflare/remove GET /cloudflare/:zone
 		POST /cloudflare/:zone/records POST /cloudflare/:zone/records/:record/remove POST /cloudflare/:zone/records/:record/orange
 		POST /cloudflare/:zone/set/:what POST /cloudflare/:zone/purge POST /cloudflare/:zone/origins
@@ -103,7 +108,8 @@ var classes = classify([]struct {
 	{wide(panel.PartServer), `GET /servers GET /servers/:id GET /servers/:id/queue POST /servers/:id/queue/:what GET /servers/:id/updates
 		POST /servers/:id/updates/:what POST /servers/:id/reboot POST /servers/:id/services/:name/:what POST /servers/:id/web POST /software/:name/remove POST /tools
 		GET /software POST /software/:name GET /security POST /security POST /security/confirm POST /security/:what POST /scan/nights
-		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels POST /servers/:id/http3`},
+		GET /doctor POST /doctor POST /doctor/aside GET /servers/:id/load POST /servers/:id/levels POST /servers/:id/http3
+		GET /dns/second POST /dns/second POST /dns/second/:id/key POST /dns/second/:id/use POST /dns/second/:id/remove`},
 })
 
 func classify(all []struct {

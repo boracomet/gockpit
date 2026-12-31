@@ -233,6 +233,13 @@ func (p *Panel) dnsWord(ctx context.Context, name, value string) (func(), error)
 			return nil, err
 		}
 		time.Sleep(3 * time.Second)
+		// The word has to be known everywhere, whichever name server is asked.
+		for range 5 {
+			if all := p.Answers(ctx, z); len(all) == 1 || !slices.ContainsFunc(all, func(a Answer) bool { return a.Serial != 0 && !a.Same }) {
+				break
+			}
+			time.Sleep(2 * time.Second)
+		}
 		return func() {
 			_ = p.changeZone(context.WithoutCancel(ctx), root, z.ID, "dns.acme", func(z *Zone) error {
 				z.Records = slices.DeleteFunc(z.Records, func(r core.Record) bool { return r.Name == short && r.Value == value })

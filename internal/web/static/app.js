@@ -304,6 +304,13 @@ async function upload(url, file, on) {
 }
 document.addEventListener("change", async e => {
 	const i = e.target
+	if (i.dataset.into && i.files[0]) {
+		// The text of a file goes into a field, to be looked at before it is sent.
+		if (i.files[0].size > 2 << 20) return toast(words.big)
+		document.getElementById(i.dataset.into).value = await i.files[0].text()
+		i.value = ""
+		return
+	}
 	if (!i.dataset.put || !i.files[0]) return
 	const bar = $("#upload"), p = $("progress", bar)
 	bar.hidden = false
@@ -319,15 +326,20 @@ const keyList = ids => (ids ?? []).map(id => ({ type: "public-key", id: toBytes(
 const send = (url, data) => call(url, { method: "POST", stay: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) })
 const keyError = err => err instanceof DOMException ? { text: err.name === "InvalidStateError" ? words.havekey : words.nokey } : err
 
+// The browser asks for one, and this is what the panel wants to know about it
+async function useKey(q) {
+	const k = await navigator.credentials.get({ publicKey: { challenge: toBytes(q.challenge), rpId: q.host, timeout: q.timeout, userVerification: "required", allowCredentials: keyList(q.have) } })
+	const r = k.response
+	return { id: toText(k.rawId), client: toText(r.clientDataJSON), data: toText(r.authenticatorData), sign: toText(r.signature), handle: r.userHandle ? toText(r.userHandle) : "" }
+}
+
 // Signing in with one, or using it as the second step
 async function showKey(b) {
 	$$(".gate .err").forEach(x => x.remove())
 	b.disabled = true
 	try {
 		const q = (await send("/login/passkey/start", { second: "second" in b.dataset })).data
-		const k = await navigator.credentials.get({ publicKey: { challenge: toBytes(q.challenge), rpId: q.host, timeout: q.timeout, userVerification: "required", allowCredentials: keyList(q.have) } })
-		const r = k.response
-		const d = await send(b.dataset.passkey, { id: toText(k.rawId), client: toText(r.clientDataJSON), data: toText(r.authenticatorData), sign: toText(r.signature), handle: r.userHandle ? toText(r.userHandle) : "", next: b.dataset.next ?? "" })
+		const d = await send(b.dataset.passkey, { ...await useKey(q), next: b.dataset.next ?? "" })
 		location.href = d.go
 	} catch (err) {
 		b.disabled = false

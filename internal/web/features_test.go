@@ -38,7 +38,7 @@ func TestPackagesWithoutAPart(t *testing.T) {
 	t.Cleanup(func() { off() })
 	// Written down here once more, so a slip in the list of the panel shows up.
 	gone := map[string]string{
-		panel.PartFiles: ` /(files|scan)`, panel.PartTerminal: ` /sites/:id/(run|terminal)$`, panel.PartGit: ` /sites/:id/deploy$`, panel.PartBackups: ` /sites/:id/backups`,
+		panel.PartFiles: ` /(files|scan)`, panel.PartTerminal: `( /sites/:id/(run|terminal)| /terminal)$`, panel.PartGit: ` /sites/:id/deploy$`, panel.PartBackups: ` /sites/:id/backups`,
 		panel.PartCron: ` /cron`, panel.PartStats: ` /sites/:id/(logs|stats)$`, panel.PartDatabases: ` /databases`, panel.PartMail: ` /mail`, panel.PartDNS: ` /dns`,
 		panel.PartCloud: `/cloudflare`, panel.PartFTP: ` /access/ftp`, panel.PartSSH: ` /access/(password|keys)`, panel.PartAI: ` /ai$`,
 	}
@@ -50,7 +50,14 @@ func TestPackagesWithoutAPart(t *testing.T) {
 			p, want := enter(t, "defne@kahve.example"), regexp.MustCompile(gone[f.Key])
 			for _, r := range slices.Sorted(maps.Keys(routes)) {
 				method, route, _ := strings.Cut(r, " ")
-				if slices.Contains(strangers, r) || strings.HasPrefix(route, "/customers") || strings.HasPrefix(route, "/plans") {
+				if slices.Contains(strangers, r) || strings.HasPrefix(route, "/customers") || strings.HasPrefix(route, "/plans") ||
+					strings.HasPrefix(route, "/dns/template") || strings.HasPrefix(route, "/dns/second") { // nothing for customers
+					continue
+				}
+				if strings.HasSuffix(route, "/terminal/open") { // no page, only a browser with a page of the panel opens it
+					if w, code := p.try(x.fill(route), nil); f.Key == panel.PartTerminal && (w != nil || code != 403) {
+						t.Errorf("%s: %d", r, code)
+					}
 					continue
 				}
 				if !want.MatchString(r) || r == "POST /scan/nights" {

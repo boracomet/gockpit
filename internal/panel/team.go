@@ -405,6 +405,7 @@ func (p *Panel) SaveMate(ctx context.Context, u *User, in SaveMate) (m User, err
 			return m, err
 		}
 		p.Audit(ctx, u, "team.edit", in.Email+": "+r.Title().EN)
+		p.CheckTerms(ctx)
 		return p.user(ctx, p.DB, m.ID)
 	}
 	if in.Locale != "tr" && in.Locale != "en" {
@@ -487,6 +488,7 @@ func (p *Panel) PauseMate(ctx context.Context, u *User, id int64, on bool) error
 		return err
 	}
 	p.Audit(ctx, u, map[bool]string{true: "team.pause", false: "team.resume"}[on], m.Email)
+	p.CheckTerms(ctx)
 	return nil
 }
 
@@ -500,6 +502,7 @@ func (p *Panel) RemoveMate(ctx context.Context, u *User, id int64) error {
 		return err
 	}
 	p.Audit(ctx, u, "team.remove", m.Email)
+	p.CheckTerms(ctx)
 	return nil
 }
 
@@ -563,7 +566,7 @@ func mailMoves(zone string, domains []string, before, after []core.Record) bool 
 			name := short(r.Name)
 			switch r.Type {
 			case "MX", "NS", "DS":
-			case "A", "AAAA", "CNAME":
+			case "A", "AAAA", "CNAME", "ALIAS":
 				if !ways[name] && !strings.HasPrefix(name, "*") {
 					continue
 				}

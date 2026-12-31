@@ -304,9 +304,9 @@ func TestPasskeys(t *testing.T) {
 	}
 	ask, _ = p.AskPasskey(ctx, v, "")
 	shown = good.Use(ask)
-	p.Now = func() time.Time { return time.Now().Add(6 * time.Minute) }
+	here.Later.Store(int64(6 * time.Minute))
 	_, err := p.PasskeyIn(ctx, v, shown)
-	p.Now = time.Now
+	here.Later.Store(0)
 	if err == nil {
 		t.Error("an answer after six minutes works")
 	}
@@ -449,9 +449,9 @@ func TestSecondStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	n = half(v)
-	p.Now = func() time.Time { return time.Now().Add(11 * time.Minute) }
+	here.Later.Store(int64(11 * time.Minute))
 	_, _, err = p.FinishHalf(ctx, v, n.Half, fresh[2], nil)
-	p.Now = time.Now
+	here.Later.Store(0)
 	if code(err) != "too_late" {
 		t.Errorf("a ticket works after eleven minutes: %v", err)
 	}

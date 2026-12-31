@@ -519,6 +519,19 @@ func TestBrandForm(t *testing.T) {
 	}
 }
 
+func TestDomains(t *testing.T) {
+	s := open(t, "tr")
+	s.to("Domains")
+	s.press("enter")
+	s.wants("Yeni kayıt", "Şu an yanıt veren ad sunucularından aktar", "Bölge dosyasından aktar")
+	s.press("enter")
+	s.wants("Tür, örneğiyle", "‹ A  ")
+	s.press("down", "right", "right", "right", "right", "right", "right")
+	s.wants("‹ SRV  ")
+	s.press("esc", "esc", "n")
+	s.wants("Alan adı ekle", "Yeni alan adları neyle başlar", "İkinci ad sunucusu ekle")
+}
+
 // The sites of an nginx that was here first: a look, what is left out, and then one of them is made.
 func TestTakeover(t *testing.T) {
 	s := open(t, "en")

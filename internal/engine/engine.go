@@ -1,5 +1,6 @@
 // Package engine is the part that runs as root. It knows a fixed list of operations, checks every value itself and
-// never runs a command line that somebody else wrote, except as that customer and inside their sandbox.
+// never runs a command line that somebody else wrote, except as that customer and inside their sandbox. The one exception
+// is the terminal an administrator opens as root, see term.go; root of the server can switch that off for good.
 package engine
 
 import (
@@ -34,6 +35,7 @@ type Engine struct {
 	wall    wall
 	door    *time.Timer // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
+	terms   terms
 	albums  albums
 	keepers keepers
 	kennel  kennel
@@ -96,6 +98,7 @@ func (e *Engine) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/db.import", e.dbImport)
 	mux.HandleFunc("GET /v1/db.export", e.dbExport)
 	mux.HandleFunc("/v1/visit/{id}/{path...}", e.serveVisit)
+	mux.HandleFunc("GET /v1/term.open", e.term)
 	return mux
 }
 

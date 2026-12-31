@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,6 +69,7 @@ func init() {
 		{"restore DOMAIN BACKUP --yes [--files] [--databases]", core.T("bring a backup back", "yedeği geri yükle"), restore},
 		{"logs DOMAIN [--which access|error|app|cron]", core.T("the last lines of a log", "günlüğün son satırları"), logs},
 		{"run DOMAIN COMMAND…", core.T("run a command inside a site", "sitenin içinde komut çalıştır"), runIn},
+		{"terminal [DOMAIN] [--account EMAIL] [--server NAME]", core.T("open a terminal: in a website, in everything of one account, or as root of another server", "terminal aç: bir sitenin içinde, bir hesabın tamamında ya da başka bir sunucuda root olarak"), openTerminal},
 		{"databases", core.T("all databases", "bütün veritabanları"), databases},
 		{"databases add NAME [--engine mysql|postgresql|mongodb] [--site DOMAIN] [--user EMAIL] [--password P]", core.T("make a database", "veritabanı oluştur"), databaseAdd},
 		{"databases password NAME", core.T("give it a new password", "yeni parola ver"), databasePassword},
@@ -87,10 +89,6 @@ func init() {
 		{"mail remove ADDRESS --yes", core.T("delete a mailbox with its mail, or a forward", "posta kutusunu postalarıyla ya da bir yönlendirmeyi sil"), mailRemove},
 		{"mail queue [send|empty] [--server NAME]", core.T("mail that could not be delivered yet; send tries again, empty deletes it", "henüz teslim edilemeyen postalar; send yeniden dener, empty siler"), mailQueue},
 		{"mail records DOMAIN", core.T("the DNS records mail needs", "e-postanın gerektirdiği DNS kayıtları"), mailRecords},
-		{"dns", core.T("domains whose DNS is here", "DNS'i burada olan alan adları"), dns},
-		{"dns add DOMAIN", core.T("keep the DNS of a domain here", "alan adının DNS'ini burada tut"), dnsAdd},
-		{"dns show DOMAIN", core.T("its records", "kayıtları"), dnsShow},
-		{"dns set DOMAIN NAME TYPE VALUE [--ttl 3600] [--prio 10]", core.T("add a record", "kayıt ekle"), dnsSet},
 		{"cron", core.T("scheduled jobs", "zamanlanmış işler"), cron},
 		{"cron add DOMAIN WHEN COMMAND", core.T(`for instance "0 3 * * *" "php artisan backup"`, `örneğin "0 3 * * *" "php artisan backup"`), cronAdd},
 		{"accounts", core.T("resellers and customers", "bayiler ve müşteriler"), accounts},
@@ -107,6 +105,7 @@ func init() {
 		{"team resume EMAIL", core.T("let them in again", "yeniden izin ver"), teamDo("pause", map[string]bool{"on": false})},
 		{"team invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), teamDo("invite", nil)},
 		{"team remove EMAIL --yes", core.T("take them off the team", "ekipten çıkar"), teamDo("remove", nil)},
+		{"accounts terminal EMAIL on|off", core.T("the terminal and SSH for this one person, whatever the package says", "bu kişi için terminal ve SSH, paketi ne derse desin"), accountTerminal},
 		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
 		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
@@ -129,6 +128,7 @@ func init() {
 		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] [--addresses on] [--without mail,ftp] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
 		{"plans set NAME [--iops 500] [--without mail,ftp] [--with ftp] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
 		{"plans remove NAME --yes", core.T("delete a package nobody has", "kimsenin kullanmadığı paketi sil"), planRemove},
+		{"root-terminal [on|off]", core.T("may administrators open a terminal as root of this server in the browser; only root can change it, here", "yöneticiler bu sunucuda tarayıcıdan root terminali açabilsin mi; yalnızca root, burada değiştirebilir"), rootTerminal},
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
 		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
 		{"web [nginx|apache|openlitespeed|litespeed] [--key LICENCE] [--server NAME]", core.T("which web server answers", "hangi web sunucusu yanıt verir"), webServer},
@@ -157,7 +157,7 @@ func init() {
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
 	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
-	commands = slices.Insert(commands, at, slices.Concat(accessCommands, scanCommands(), cloudCommands())...)
+	commands = slices.Insert(commands, at, slices.Concat(dnsCommands(), accessCommands, scanCommands(), cloudCommands())...)
 	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "databases" })
 	commands = slices.Insert(commands, at, fileCommands()...)
 	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "firewall unban IP" })
@@ -233,7 +233,22 @@ func cli(ctx context.Context, what string, f flags) error {
 			return err
 		}
 	}
-	return c.do(x)
+	err := c.do(x)
+	if !f.on("wait") {
+		return err
+	}
+	if err != nil { // the terminal view called: it takes the screen back afterwards
+		fmt.Println("▲ " + inWords(err))
+	}
+	line(tr("Press Enter to go back.", "Dönmek için Enter'a basın."))
+	return nil
+}
+
+// line asks for one line on the terminal.
+func line(question string) string {
+	fmt.Print("\n" + question + " ")
+	s, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	return strings.TrimSpace(s)
 }
 
 func fixed(use string) (out []string) {
@@ -1326,45 +1341,6 @@ func (c *cmd) zone(name string) (panel.Zone, error) {
 		}
 	}
 	return panel.Zone{}, none("The DNS of this domain is not here:", "Bu alan adının DNS'i burada değil:", name)
-}
-
-func dns(c *cmd) error {
-	all, err := c.zones()
-	if err != nil {
-		return err
-	}
-	rows := [][]string{}
-	for _, z := range all {
-		sec := "-"
-		if z.DNSSEC {
-			sec = "DNSSEC"
-		}
-		rows = append(rows, []string{core.ShowDomain(z.Name), strconv.Itoa(len(z.Records)), sec, z.Owner})
-	}
-	return c.show(all, []string{tr("domain", "alan adı"), tr("records", "kayıt"), "dnssec", tr("owner", "sahip")}, rows)
-}
-
-func dnsAdd(c *cmd) error {
-	return c.done(c.Post(c, "/dns", map[string]string{"domain": c.args[0]}))
-}
-
-func dnsShow(c *cmd) error {
-	z, err := c.zone(c.args[0])
-	if err != nil {
-		return err
-	}
-	return records(c, z.Records)
-}
-
-func dnsSet(c *cmd) error {
-	z, err := c.zone(c.args[0])
-	if err != nil {
-		return err
-	}
-	r := core.Record{Name: c.args[1], Type: strings.ToUpper(c.args[2]), Value: strings.Join(c.args[3:], " ")}
-	r.TTL, _ = strconv.Atoi(c.get("ttl"))
-	r.Prio, _ = strconv.Atoi(c.get("prio"))
-	return c.done(c.Post(c, "/dns/"+id(z.ID)+"/records", r))
 }
 
 func cron(c *cmd) error {

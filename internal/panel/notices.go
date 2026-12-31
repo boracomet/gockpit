@@ -113,6 +113,7 @@ func (p *Panel) Reset(ctx context.Context, token, next, ip string) (User, error)
 	if err != nil {
 		return u, err
 	}
+	p.CheckTerms(ctx)
 	u.IP = ip
 	p.limit.Reset(ruleNet, "reset:"+auth.Network(ip))
 	p.limit.Reset(rulePerson, u.Email)

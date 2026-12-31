@@ -57,7 +57,7 @@ func (s *Server) toolDoor(c *gin.Context) {
 // pass keeps administrators out who come from outside, whoever acts for one, and everybody from the pages that are only for
 // administrators. u is nil as long as nobody knows who it is.
 func (s *Server) pass(c *gin.Context, role string, u *panel.User) error {
-	boss := u != nil && (u.OfAdmin() || u.By != nil && u.By.OfAdmin())
+	boss := isBoss(u)
 	if panel.Outside(c.Request.Context()) {
 		if boss || role == panel.Admin {
 			return panel.ErrOutside
@@ -68,6 +68,16 @@ func (s *Server) pass(c *gin.Context, role string, u *panel.User) error {
 		s.P.Came()
 	}
 	return nil
+}
+
+func isBoss(u *panel.User) bool {
+	return u != nil && (u.OfAdmin() || u.By != nil && u.By.OfAdmin())
+}
+
+// left says whether the door closed behind somebody whose request is still open, such as a terminal.
+func (s *Server) left(c *gin.Context, u *panel.User) bool {
+	d := s.P.Door()
+	return d != core.DoorOpen && (d == core.DoorAll || isBoss(u)) && !s.through(c)
 }
 
 // vpnFrom is where a request comes from, nothing for the command line. Only the connection itself counts: what a request says

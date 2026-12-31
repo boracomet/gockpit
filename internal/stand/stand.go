@@ -41,6 +41,7 @@ type Engine struct {
 	Answers map[string]func(in json.RawMessage) (any, error)
 	calls   []Call
 	homes   homes
+	shells  int
 }
 
 // Start listens where the panel looks for its engine. dir is an empty folder.
@@ -94,6 +95,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	op := strings.TrimPrefix(r.URL.Path, "/v1/")
 	if at, ok := strings.CutPrefix(op, "visit/"); ok {
 		tool(w, r, at)
+		return
+	}
+	if op == "term.open" {
+		e.shell(w, r)
 		return
 	}
 	var in json.RawMessage

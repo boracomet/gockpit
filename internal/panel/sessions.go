@@ -149,7 +149,7 @@ func passwordMark(u *User) string {
 // second checks the second step: a passkey of the same person, or a code.
 func (p *Panel) second(ctx context.Context, u *User, v Visit, code string, key *auth.Shown) error {
 	if key != nil {
-		id, err := p.usePasskey(ctx, v, *key)
+		id, err := p.usePasskey(ctx, v, *key, question{})
 		if err == nil && id != u.ID {
 			err = errPasskey
 		}
@@ -250,44 +250,53 @@ func (p *Panel) BySession(ctx context.Context, token, ip string) (*User, error) 
 	if len(token) < 20 {
 		return nil, core.ErrLogin
 	}
-	hash := auth.HashToken(token)
+	u, seen, err := p.session(ctx, auth.HashToken(token), ip)
+	if err != nil {
+		return nil, err
+	}
+	if p.now()-seen > 60 {
+		_, _ = p.DB.ExecContext(ctx, `UPDATE sessions SET seen = ?, ip = ? WHERE hash = ?`, p.now(), ip, u.Session)
+	}
+	return u, nil
+}
+
+// session finds who is signed in with it and when they were there last.
+func (p *Panel) session(ctx context.Context, hash, ip string) (*User, int64, error) {
 	var id, by, seen int64
 	err := p.DB.QueryRowContext(ctx, `SELECT user, COALESCE(by, 0), seen FROM sessions WHERE hash = ?`, hash).Scan(&id, &by, &seen)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && p.now()-seen > int64(sessionLife.Seconds()) {
-		return nil, core.ErrLogin
+		return nil, 0, core.ErrLogin
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	u, err := p.user(ctx, p.DB, id)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if by != 0 {
 		b, err := p.user(ctx, p.DB, by)
 		if err != nil || b.Suspended {
-			return nil, core.ErrLogin
+			return nil, 0, core.ErrLogin
 		}
 		if b.Boss != 0 { // somebody of a team brings along what they may do, and only as long as they may
 			boss, err := p.Acting(ctx, &b)
 			if err != nil {
-				return nil, core.ErrLogin
+				return nil, 0, core.ErrLogin
 			}
 			if _, err := p.Person(ctx, boss, u.ID); err != nil || !boss.Staff() {
-				return nil, core.ErrLogin
+				return nil, 0, core.ErrLogin
 			}
 			u.Mate, u.ReadOnly = &b, boss.ReadOnly
 		}
 		u.By = &b
 	}
 	if u.Suspended && u.By == nil {
-		return nil, core.ErrLogin
+		return nil, 0, core.ErrLogin
 	}
 	u.Session, u.IP = hash, ip
-	if p.now()-seen > 60 {
-		_, _ = p.DB.ExecContext(ctx, `UPDATE sessions SET seen = ?, ip = ? WHERE hash = ?`, p.now(), ip, hash)
-	}
-	return p.Acting(ctx, &u)
+	in, err := p.Acting(ctx, &u)
+	return in, seen, err
 }
 
 // SignOut ends a session. Somebody who looked at the panel as a customer gets the own session back.
@@ -296,6 +305,7 @@ func (p *Panel) SignOut(ctx context.Context, u *User) error {
 		p.Audit(ctx, u.Self(), "logout", "")
 	}
 	_, err := p.DB.ExecContext(ctx, `DELETE FROM sessions WHERE hash = ? OR parent_hash = ?`, u.Session, u.Session)
+	p.CheckTerms(ctx)
 	return err
 }
 
@@ -334,6 +344,7 @@ func (p *Panel) Sessions(ctx context.Context, u *User) ([]Session, error) {
 // EndSessions signs out one device, or with "" all other ones.
 func (p *Panel) EndSessions(ctx context.Context, u *User, id string) error {
 	_, err := p.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user = ?1 AND hash <> ?2 AND (?3 = '' OR substr(hash, 1, 16) = ?3)`, u.ID, u.Session, id)
+	p.CheckTerms(ctx)
 	return err
 }
 
@@ -405,6 +416,7 @@ func (p *Panel) ChangePassword(ctx context.Context, u *User, old, next string) e
 	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return changePassword(ctx, tx, u.ID, hash, u.Session, p.now()) }); err != nil {
 		return err
 	}
+	p.CheckTerms(ctx)
 	p.changedLetter(ctx, u)
 	return nil
 }
@@ -423,6 +435,7 @@ func (p *Panel) ResetPassword(ctx context.Context, email, next string, dropCode 
 	if err != nil {
 		return err
 	}
+	defer p.CheckTerms(ctx)
 	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
 		if dropCode {
 			if err := dropSecond(ctx, tx, u.ID); err != nil {

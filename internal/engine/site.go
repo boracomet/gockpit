@@ -633,11 +633,15 @@ ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), App).serve_forever()
 // sandbox is what every program of a site is locked into: its own files, no other site, no new rights. The other sites of
 // the same customer run as the same user, so file rights alone would not keep a broken-in one away from them.
 func sandbox(s *core.Site) []string {
-	own := siteDir(s) + " " + siteRun(s.ID) + " " + siteLog(s.ID) + "/app.log"
+	return lockedIn(s.Account, siteDir(s)+" "+siteRun(s.ID)+" "+siteLog(s.ID)+"/app.log", siteEtc(s.ID))
+}
+
+// lockedIn keeps programs of an account among their own files. own is what they may change, see what they only read.
+func lockedIn(account, own, see string) []string {
 	return append([]string{
-		"User=" + s.Account, "Group=" + s.Account, "Slice=" + slice(s.Account), "UMask=0022",
+		"User=" + account, "Group=" + account, "Slice=" + slice(account), "UMask=0022",
 		"ProtectHome=tmpfs", "TemporaryFileSystem=" + brand.Etc + ":ro " + brand.Log + ":ro " + brand.Run + ":ro /dev/shm:mode=1777",
-		"BindPaths=" + own, "BindReadOnlyPaths=" + siteEtc(s.ID), "ReadWritePaths=" + own,
+		"BindPaths=" + own, "BindReadOnlyPaths=" + see, "ReadWritePaths=" + own,
 		"InaccessiblePaths=-" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
 	}, append(ownUsers(), hardened...)...)
 }
@@ -858,13 +862,15 @@ func shutTo(pattern, group string) error {
 
 // shutBase does so for what the services keep about all customers together: every site, mailbox and domain.
 func shutBase() error {
-	err := errors.Join(shut(brand.Log+"/*.log"), shut(brand.Etc+"/sites/*/litespeed.conf*"), shutTo(postfixDir+"/*", "postfix"), shutTo("/etc/bind/panel.conf", "bind"))
+	err := errors.Join(shut(brand.Log+"/*.log"), shut(brand.Etc+"/sites/*/litespeed.conf*"), shutTo(postfixDir+"/*", "postfix"), shutTo(zoneConf, "bind"), shutTo(copyConf, "bind"))
 	keys, _ := filepath.Glob(brand.Etc + "/keys/*")
 	for _, f := range keys { // sshd reads them as the user they belong to
 		err = errors.Join(err, shutTo(f, filepath.Base(f)))
 	}
-	if e := os.Chmod("/var/lib/bind/panel", 0o750); !errors.Is(e, os.ErrNotExist) {
-		err = errors.Join(err, e)
+	for d, mode := range map[string]os.FileMode{zoneDir: 0o750, copyDir: 0o750, bindCache: 0o770} {
+		if e := os.Chmod(d, mode); !errors.Is(e, os.ErrNotExist) {
+			err = errors.Join(err, e)
+		}
 	}
 	for _, d := range []string{"/nginx", "/apache"} { // only root reads these, before a web server becomes somebody else
 		if e := os.Chmod(brand.Etc+d, 0o700); !errors.Is(e, os.ErrNotExist) {

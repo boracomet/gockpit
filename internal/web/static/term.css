@@ -1,0 +1,27 @@
+/* The terminal, only on its pages. */
+.term {
+	--t0: light-dark(#59626d, #6b7583); --t8: light-dark(#6c7681, #98a2ae);
+	--t1: light-dark(#b23c26, #ff9f8b); --t9: light-dark(#c4432a, #ffb5a5);
+	--t2: light-dark(#2f7a52, #86d1a8); --t10: light-dark(#2f8159, #a5e0c0);
+	--t3: light-dark(#8a5a10, #f0c27a); --t11: light-dark(#97501a, #f7d59d);
+	--t4: light-dark(#30608f, #9cc0ec); --t12: light-dark(#3a6ea5, #bcd6f5);
+	--t5: light-dark(#84478f, #d9a9e4); --t13: light-dark(#97549f, #e6c3ee);
+	--t6: light-dark(#1f6f7a, #8bd0da); --t14: light-dark(#27808c, #ace0e7);
+	--t7: light-dark(#59626d, #cfd6de); --t15: light-dark(#363c45, #edeff2);
+}
+.term .screen { height: min(62vh, 620px); min-height: 220px; padding: 10px 4px 10px 12px; background: var(--bg); overflow: hidden; resize: vertical }
+.term > .screen, .term > .keys { border-bottom: 1px solid var(--line) }
+.term > footer { border-top: 0 }
+.term .keys { gap: 6px; padding: 8px 12px; overflow-x: auto; scrollbar-width: none }
+.term .keys button { flex: none; min-width: 44px; padding: 4px 10px; font-family: var(--mono); touch-action: manipulation }
+.term button[aria-pressed=true] { background: var(--sand); border-color: var(--warm); color: var(--warm-ink) }
+@media (pointer: coarse) { .term .keys:not([hidden]) { display: flex } }
+@media (pointer: fine) { .term .keys { display: none } }
+.term .xterm .xterm-viewport { background: none }
+.term.live > header p { display: none }
+.term.whole { position: fixed; margin: 0; inset: 0; top: var(--from, 0); z-index: 15; height: var(--room, 100dvh); display: flex; flex-direction: column; border: 0; border-radius: 0 }
+.term.whole .screen { flex: 1; height: auto; min-height: 0; resize: none }
+.term.whole > header { padding: 8px 12px; flex-wrap: nowrap }
+.term.whole > header p, .term.whole > footer { display: none }
+.whole-page { overflow: hidden }
+@media (max-width: 640px) { .term.whole > header h2 { display: none } .term.whole > header > div:first-child { flex: 0; min-width: 0 } .term.whole > header .state { flex: 1; font-size: 0 } .term.whole > header .acts { flex-wrap: nowrap; gap: 6px } .term.whole > header button { padding: 6px 10px } }

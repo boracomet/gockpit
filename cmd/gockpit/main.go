@@ -54,7 +54,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "no-logo", "forever", "deep", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "no-files", "back", "end", "lead", "all", "forget", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "tr", "en"} // these take no value, or on and off
 
 // bare tells whether an option stands alone before the next word. --databases deletes them with a site, and with a number it
 // is the limit of a package.
@@ -150,15 +150,18 @@ func main() {
 		err = cli(ctx, what, f)
 	}
 	if err != nil {
-		msg := err.Error()
-		var e *core.Error
-		if errors.As(err, &e) {
-			msg = e.Msg.In(locale)
-		}
-		fmt.Fprintln(os.Stderr, "▲ "+msg)
+		fmt.Fprintln(os.Stderr, "▲ "+inWords(err))
 		stop()
 		os.Exit(1)
 	}
+}
+
+func inWords(err error) string {
+	var e *core.Error
+	if errors.As(err, &e) {
+		return e.Msg.In(locale)
+	}
+	return err.Error()
 }
 
 func serve(ctx context.Context, f flags) error {

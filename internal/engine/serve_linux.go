@@ -55,6 +55,7 @@ func Serve(ctx context.Context) error {
 	if err := os.Chown(Socket, 0, gid); err != nil {
 		return err
 	}
+	sweepTerms(ctx)
 	e.raiseDoor(ctx)
 	go e.Refresh(ctx)
 	go e.Watch(ctx)
@@ -100,6 +101,7 @@ func Serve(ctx context.Context) error {
 	case <-ctx.Done():
 		err = nil
 	}
+	e.terms.end()
 	for _, s := range servers {
 		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_ = s.Shutdown(stop)

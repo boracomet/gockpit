@@ -6,6 +6,9 @@ In the program
   come from Gocker, too.
   The Go libraries it is built with, each under its own licence. scripts/release.sh puts their licences beside
   every release, in LICENSES.txt.
+  The terminal in the browser is xterm.js 6.0.0 with addon-fit 0.11.0, https://github.com/xtermjs/xterm.js, MIT License:
+  internal/web/static/xterm-6.0.0, unchanged from the packages on npm, with its licence beside it. scripts/xterm.sh
+  fetches it and checks it against the published sha512.
 
 On the page in site/
   The typeface Gabarito, SIL Open Font License 1.1, see site/fonts/OFL.txt.

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/boracomet/gockpit/internal/core"
@@ -29,13 +30,20 @@ func cpanelGroups(v *view) []group {
 		{core.T("Metrics", "Ölçümler"), []item{i("Visitors", "Ziyaretçiler", "person", at(s, "stats")), i("Errors", "Hatalar", "alert", at(s, "logs")), i("Bandwidth", "Bant Genişliği", "chart", at(s, "stats")), i("Raw Access", "Ham Erişim", "text", at(s, "logs")), i("Resource Usage", "Kaynak Kullanımı", "activity", "/account/usage"), i("Site Monitoring", "Site İzleme", "check", at(s, "watch"))}},
 		{core.T("Security", "Güvenlik"), []item{i("SSH Access", "SSH Erişimi", "terminal", "/access#by-ssh"), i("IP Blocker", "IP Engelleyici", "x", at(s, "security")), i("SSL/TLS", "SSL/TLS", "lock", at(s, "ssl")), i("SSL/TLS Status", "SSL/TLS Durumu", "check", at(s, "ssl")), i("ModSecurity", "ModSecurity", "shield", at(s, "security")), i("Virus Scanner", "Virüs Tarayıcısı", "search", "/scan"), i("Two-Factor Authentication", "İki Faktörlü Kimlik Doğrulama", "key", "/account"), i("Passkeys", "Geçiş Anahtarları", "lock", "/account"), i("Manage API Tokens", "API Anahtarlarını Yönet", "code", "/account")}},
 		{core.T("Software", "Yazılım"), []item{i("WordPress and other programs", "WordPress ve diğer programlar", "box", "/sites/new"), i("Select PHP Version", "PHP Sürümü Seç", "code", at(s, "settings")), i("PHP INI Editor", "PHP INI Düzenleyicisi", "sliders", at(s, "settings")), i("Setup Node.js App", "Node.js Uygulaması Kur", "box", "/sites/new"), i("Setup Python App", "Python Uygulaması Kur", "box", "/sites/new"), i("Optimize Website", "Siteyi Hızlandır", "bolt", at(s, "speed"))}},
-		{core.T("Advanced", "Gelişmiş"), []item{i("Cron Jobs", "Cron İşleri", "clock", "/cron"), i("Terminal", "Terminal", "terminal", at(s, "terminal")), i("AI Assistant", "Yapay Zekâ", "spark", "/ai"), i("Activity", "Etkinlik", "activity", "/activity"), i("Running Work", "Süren İşler", "refresh", "/tasks")}},
+		{core.T("Advanced", "Gelişmiş"), []item{i("Cron Jobs", "Cron İşleri", "clock", "/cron"), i("Run a Command", "Komut Çalıştır", "terminal", at(s, "terminal")), i("AI Assistant", "Yapay Zekâ", "spark", "/ai"), i("Activity", "Etkinlik", "activity", "/activity"), i("Running Work", "Süren İşler", "refresh", "/tasks")}},
 		{core.T("Preferences", "Tercihler"), []item{i("Password & Security", "Parola ve Güvenlik", "key", "/account"), i("Contact Information", "İletişim Bilgileri", "bell", "/notices"), i("Change Language", "Dili Değiştir", "globe", "/account"), i("Change Style", "Stili Değiştir", "sliders", "/account"), i("User Manager", "Kullanıcı Yöneticisi", "people", "/team"), i("Team Manager", "Ekip Yöneticisi", "people", "/team")}},
 	}
+	if u.Limits.Shell {
+		for g := range out {
+			if out[g].Title.EN == "Advanced" {
+				out[g].Items = slices.Insert(out[g].Items, 1, i("Terminal", "Terminal", "terminal", "/terminal"))
+			}
+		}
+	}
 	if u.Role != panel.Customer {
-		g := group{core.T("Account Functions", "Hesap İşlevleri"), []item{i("List Accounts", "Hesapları Listele", "people", "/customers"), i("Create a New Account", "Yeni Hesap Oluştur", "plus", "/customers"), i("Packages", "Paketler", "box", "/plans"), i("Sign-in and Logo", "Giriş ve Logo", "lock", "/signin")}}
+		g := group{core.T("Account Functions", "Hesap İşlevleri"), []item{i("List Accounts", "Hesapları Listele", "people", "/customers"), i("Create a New Account", "Yeni Hesap Oluştur", "plus", "/customers"), i("Packages", "Paketler", "box", "/plans"), i("Edit Zone Templates", "Bölge Şablonlarını Düzenle", "copy", "/dns/template"), i("Sign-in and Logo", "Giriş ve Logo", "lock", "/signin")}}
 		if u.Role == panel.Admin {
-			g.Items = append(g.Items, i("Server Information", "Sunucu Bilgisi", "server", "/servers/1"), i("Cluster", "Sunucu Kümesi", "server", "/servers"), i("Service Manager", "Servis Yöneticisi", "gear", "/servers/1"), i("Diagnose and Repair", "Tanı ve Onarım", "heal", "/doctor"), i("PHP and other programs", "PHP ve diğer programlar", "grid", "/software"), i("Host Access Control", "Sunucu Erişim Denetimi", "shield", "/security"), i("Panel behind a VPN", "Paneli VPN Arkasına Al", "lock", "/vpn"), i("Basic Setup", "Temel Kurulum", "sliders", "/settings"))
+			g.Items = append(g.Items, i("Server Information", "Sunucu Bilgisi", "server", "/servers/1"), i("Cluster", "Sunucu Kümesi", "server", "/servers"), i("DNS Cluster", "DNS Kümesi", "signpost", "/dns/second"), i("Service Manager", "Servis Yöneticisi", "gear", "/servers/1"), i("Diagnose and Repair", "Tanı ve Onarım", "heal", "/doctor"), i("PHP and other programs", "PHP ve diğer programlar", "grid", "/software"), i("Host Access Control", "Sunucu Erişim Denetimi", "shield", "/security"), i("Panel behind a VPN", "Paneli VPN Arkasına Al", "lock", "/vpn"), i("Basic Setup", "Temel Kurulum", "sliders", "/settings"))
 		}
 		out = append([]group{g}, out...)
 	}
@@ -49,6 +57,10 @@ func pleskMenu(v *view) []group {
 	home := i("Websites & Domains", "Web Siteleri ve Alan Adları", "globe", "/")
 	home.Here = home.Here || len(v.Path) >= 6 && v.Path[:6] == "/sites"
 	mine := group{Items: []item{home, i("Mail", "Posta", "mail", "/mail"), i("Files", "Dosyalar", "folder", "/files"), i("Databases", "Veritabanları", "database", "/databases"), i("DNS", "DNS", "signpost", "/dns"), i("Cloudflare", "Cloudflare", "link", "/cloudflare"), i("Scheduled Tasks", "Zamanlanmış Görevler", "clock", "/cron"), i("FTP & SSH Access", "FTP ve SSH Erişimi", "key", "/access"), i("Statistics", "İstatistikler", "chart", "/account/usage"), i("Notifications", "Bildirimler", "bell", "/notices"), i("Virus Scan", "Virüs Taraması", "shield", "/scan"), i("AI Assistant", "Yapay Zekâ", "spark", "/ai"), i("Users", "Kullanıcılar", "people", "/team"), i("Account", "Hesap", "person", "/account")}}
+	if v.U.Limits.Shell {
+		at := slices.IndexFunc(mine.Items, func(x item) bool { return x.Path == "/access" })
+		mine.Items = slices.Insert(mine.Items, at+1, i("SSH Terminal", "SSH Terminali", "terminal", "/terminal"))
+	}
 	out := []group{mine}
 	if v.In.Role != panel.Customer {
 		out = append([]group{{core.T("Hosting Services", "Barındırma Hizmetleri"), []item{i("Customers", "Müşteriler", "people", "/customers"), i("Service Plans", "Hizmet Planları", "box", "/plans"), i("Sign-in & Branding", "Giriş ve Marka", "lock", "/signin")}}}, out...)

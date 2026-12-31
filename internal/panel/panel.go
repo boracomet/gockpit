@@ -22,6 +22,7 @@ import (
 	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/cloudflare"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/dns"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/secret"
 	"github.com/boracomet/gockpit/internal/store"
@@ -51,12 +52,14 @@ type Panel struct {
 	passing   sync.Mutex // a round of messages
 	asking    sync.Mutex // a round of questions to the watchdogs
 	clouds    sync.Map   // the domains somebody has at Cloudflare, for a few minutes
+	terms     terms      // open terminals
 	vpn       atomic.Pointer[core.VPN]
 	came      atomic.Int64 // when an administrator last came through the VPN
 	waits     sync.Map     // sites whose copies at Cloudflare are cleared in a moment
 	reading   sync.Mutex   // one archive of another server at a time
 	Port      int          // where the panel answers
 	API       string       // where the API of Cloudflare answers
+	Names     *dns.Asker   // how other name servers are asked, for tests
 	Now       func() time.Time
 
 	Scheme    string // https; only the preview on somebody's own computer has http

@@ -189,6 +189,7 @@ func (s *Server) known(c *gin.Context) (*panel.User, error) {
 			return nil, err
 		}
 		u := *root
+		u.Here = true
 		if as := c.GetHeader("X-As"); as != "" {
 			if u, err = s.P.As(ctx, as); err != nil {
 				return nil, err

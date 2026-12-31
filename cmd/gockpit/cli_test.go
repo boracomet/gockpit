@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,13 +38,27 @@ func run(t *testing.T, args ...string) (string, error) {
 	os.Stdout = w
 	out := make(chan string)
 	go func() { raw, _ := io.ReadAll(r); out <- string(raw) }()
+	in, keys, err := os.Pipe() // what a terminal is told
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = keys.WriteString("size\n")
+	_ = keys.Close()
+	stdin := os.Stdin
+	os.Stdin = in
 	err = cli(t.Context(), args[0], parse(args[1:]))
+	os.Stdin = stdin
+	_ = in.Close()
 	os.Stdout = old
 	_ = w.Close()
 	return <-out, err
 }
 
 func TestCommands(t *testing.T) {
+	zone := filepath.Join(t.TempDir(), "zone")
+	if err := os.WriteFile(zone, []byte("$TTL 1h\ndosya A 192.0.2.77\n$INCLUDE /etc/passwd\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct{ line, want string }{
 		{"help", "gockpit sites add DOMAIN"},
 		{"version", "Gockpit"},
@@ -93,6 +108,31 @@ func TestCommands(t *testing.T) {
 		{"dns add yeni.example", "●"},
 		{"dns set yeni.example test A 192.0.2.9", "●"},
 		{"dns show yeni.example", "192.0.2.9"},
+		{"dns set yeni.example @ CAA 0 issue letsencrypt.org --ttl 300", "●"},
+		{"dns show yeni.example", `0 issue "letsencrypt.org"`},
+		{"dns kinds", "SSHFP"},
+		{"dns export yeni.example", "$ORIGIN yeni.example."},
+		{"dns import yeni.example " + zone, "Nothing has changed yet"},
+		{"dns import yeni.example " + zone, "$INCLUDE"},
+		{"dns import yeni.example " + zone + " --yes", "●"},
+		{"dns show yeni.example", "192.0.2.77"},
+		{"dns import kahve.example --ask --keep", "+"},
+		{"dns import kahve.example --usual --clear", "-"},
+		{"dns remove yeni.example dosya.yeni.example. A --yes", "●"},
+		{"dns times yeni.example --refresh 3600", "●"},
+		{"dns times yeni.example", "3600"},
+		{"dns sign yeni.example on", "dns show yeni.example"},
+		{"dns show yeni.example", "DS"},
+		{"dns sign yeni.example off", "●"},
+		{"dns template", "{{ip}}"},
+		{"dns template add blog CNAME {{domain}}.", "●"},
+		{"dns template", "blog"},
+		{"dns template remove 1", "●"},
+		{"dns template reset --yes", "●"},
+		{"dns second", "Nothing here yet"},
+		{"dns second add --address 203.0.113.7 --name ns9.ornek.example", "Key"},
+		{"dns second", "203.0.113.7"},
+		{"dns drop yeni.example --yes", "●"},
 		{"cloudflare", "dash.cloudflare.com"},
 		{"cloudflare link --token " + cftest.Token, "●"},
 		{"cloudflare", "rapor.example"},
@@ -141,6 +181,12 @@ func TestCommands(t *testing.T) {
 		{"team --as defne@kahve.example", "paused"},
 		{"team resume ayse@ornek.example --as defne@kahve.example", "●"},
 		{"team remove ayse@ornek.example --yes --as defne@kahve.example", "●"},
+		{"accounts terminal kaan@yazilim.example on", "●"},
+		{"terminal --as kaan@yazilim.example", "kaan@panel"},
+		{"accounts terminal kaan@yazilim.example off", "●"},
+		{"terminal kahve.example", "site-1@panel"},
+		{"terminal --account defne@kahve.example", "defne@panel"},
+		{"terminal --server 1", "root@panel"},
 		{"password kaan@yazilim.example", "New password"},
 		{"plans", "Başlangıç"},
 		{"plans add Bayi-adres --role reseller --addresses on", "●"},
@@ -369,6 +415,8 @@ func TestFiles(t *testing.T) {
 
 func TestMistakes(t *testing.T) {
 	for _, line := range []string{"nothing", "team add x@y.example", "team add x@y.example --may king", "team remove nobody@y.example --yes", "sites --as nobody@y.example", "databases --as elif@tasarim.example", "team --as elif@tasarim.example", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "brand --colour red", "brand --for kaan@yazilim.example --name x", "brand --as kaan@yazilim.example", "brand --logo /etc/hosts", "plans add Yanlis --without server", "plans add Yanlis --without mail --with nichts", "accounts more kaan@yazilim.example --disk off", "accounts more kaan@yazilim.example --disk much", "accounts more bora@panel.example --disk 1G", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "databases add x --engine oracle", "databases tool mongodb phpmyadmin", "databases tool mysql", "cache on mongodb", "cache on redis --memory viel", "software remove mongodb --yes", "databases export defne_wp", "takeover", "takeover /not/there", "takeover here --sites other.example --yes", "takeover here --as defne@kahve.example", "vpn nonsense", "vpn own 0.0.0.0/0", "vpn add", "vpn add x --for toaster", "vpn remove nobody", "vpn drop",
+		"terminal yok.example", "terminal --as kaan@yazilim.example", "terminal --server 1 --as kaan@yazilim.example", "accounts terminal kaan@yazilim.example", "accounts terminal kaan@yazilim.example maybe", "root-terminal maybe",
+		"dns import kahve.example", "dns import kahve.example /yok", "dns remove kahve.example yok --yes", "dns remove kahve.example www", "dns set kahve.example @ MX mail.kahve.example --prio x", "dns sign kahve.example maybe", "dns template add x A nowhere", "dns template --as defne@kahve.example", "dns second --as ege@ajans.example", "dns second add", "dns second add yok", "dns second key 99 --yes",
 		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes",
 		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
