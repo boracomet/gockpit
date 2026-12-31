@@ -164,8 +164,8 @@ func TestCommands(t *testing.T) {
 
 func TestMistakes(t *testing.T) {
 	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe",
-		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long",
-		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example"} {
+		"addresses add x.kahve.example --for ege@ajans.example", "addresses add neu.example", "addresses show nothing.example", "addresses remove panel.ajans.example", "addresses allow ege@ajans.example maybe", "addresses allow defne@kahve.example on --as ege@ajans.example", "google --client x --secret sample-secret", "second-step maybe", "second-step codes --as kaan@yazilim.example", "second-step drop bora@panel.example --yes", "passkeys remove 999 --yes", "brand --for ege@ajans.example",
+		"cloudflare show kahve.example", "cloudflare link --token short", "cloudflare set kahve.example --ssl maybe --as defne@kahve.example", "cloudflare remove kahve.example cli", "sites test kahve.example --for 1", "sites test kahve.example --for long"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

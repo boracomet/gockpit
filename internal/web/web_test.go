@@ -120,7 +120,7 @@ func TestEveryPage(t *testing.T) {
 			for _, skin := range []string{"", "cpanel", "plesk"} {
 				for _, lang := range []string{"tr", "en"} {
 					p := enter(t, who)
-					if code, _ := p.post("/account/look", url.Values{"locale": {lang}, "skin": {skin}}); code != 200 {
+					if code, _ := p.post("/account/look", url.Values{"name": {"Deneme"}, "locale": {lang}, "skin": {skin}}); code != 200 {
 						t.Fatalf("the look was not saved: %d", code)
 					}
 					n := p.walk(func(path, body string) {

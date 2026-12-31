@@ -1053,10 +1053,11 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans}
-		if out["traffic"], err = r.P.Traffic(ctx, &x); err != nil {
+		traffic, err := r.P.Traffic(ctx, &x)
+		if err != nil {
 			return nil, err
 		}
+		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic}
 		if x.Role == panel.Reseller {
 			own, err := r.P.Addresses(ctx, &x)
 			if err != nil {

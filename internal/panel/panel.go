@@ -54,7 +54,7 @@ type Panel struct {
 	questions map[string]question // about passkeys, see askNew
 	pictures  sync.Mutex
 	reach     func(ctx context.Context, c *wire.Client, names []string) (yes, no []string, err error)
-	orderCert func(ctx context.Context, server int64, names []string, log func(string)) (cert, key string, err error)
+	orderCert func(ctx context.Context, user, server int64, names []string, log func(string)) (cert, key string, err error)
 }
 
 func Open(ctx context.Context, dir string) (*Panel, error) {
@@ -75,9 +75,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 		Lookup: func(ctx context.Context, name string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", name)
 		}}
-	p.orderCert = func(ctx context.Context, server int64, names []string, log func(string)) (cert, key string, err error) {
-		return p.order(ctx, 0, server, names, log)
-	}
+	p.orderCert = p.order
 	// Work that ran when the panel stopped is not running any more.
 	b, _ := json.Marshal(core.T("The panel was restarted while this ran. Please start it again.", "Bu iş sürerken panel yeniden başladı. Lütfen yeniden başlatın."))
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET state = 'failed', error = ?, ended = ? WHERE state = 'running'`, string(b), time.Now().Unix())

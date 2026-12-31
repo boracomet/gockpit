@@ -1,10 +1,13 @@
 package web
 
 import (
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"net"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -52,7 +55,7 @@ func (s *Server) ai() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"programs": tokens, "address": s.aiAddress(r), "trusted": s.trusted(r.Request.Host), "kinds": aiKinds, "mine": r.U.Via == "" && r.U.By == nil}
+		out := gin.H{"programs": tokens, "address": "https://" + s.aiHost(r) + "/mcp", "trusted": s.trusted(s.aiHost(r)), "kinds": aiKinds, "mine": r.U.Via == "" && r.U.By == nil}
 		if r.U.Role == panel.Admin {
 			host, _, err := net.SplitHostPort(s.address(r.Context))
 			if err != nil {
@@ -90,7 +93,7 @@ func (s *Server) ai() {
 		if err != nil {
 			return nil, err
 		}
-		l, a := r.U.Locale, s.aiAddress(r)
+		l, a := r.U.Locale, "https://"+s.aiHost(r)+"/mcp"
 		d := said("This is shown only once. Whoever has it can use the panel as you: keep it like a password.", "Bu yalnızca bir kez gösterilir. Elinde olan, paneli sizin yerinize kullanabilir: parola gibi saklayın.").to("/ai")
 		if kind.text != nil {
 			return d.secret(kind.where.In(l), kind.text(a, password)), nil
@@ -99,7 +102,19 @@ func (s *Server) ai() {
 	})
 }
 
-func (s *Server) aiAddress(r *req) string { return "https://" + s.address(r.Context) + "/mcp" }
+// aiHost is where programs find the panel. Resellers and their customers get the address of the reseller when it works: it
+// is the one they know, and it has a certificate.
+func (s *Server) aiHost(r *req) string {
+	if r.U.Role == panel.Reseller {
+		all, _ := r.P.Addresses(r.Request.Context(), r.U)
+		for _, a := range all {
+			if a.CertUntil > time.Now().Unix() {
+				return net.JoinHostPort(a.Name, strconv.Itoa(s.Port))
+			}
+		}
+	}
+	return s.addressFor(r.Context, r.U)
+}
 
 // trusted says whether programs accept the certificate of the panel at this address. A person can look at the warning of
 // the browser and go on; a program cannot.
@@ -108,7 +123,7 @@ func (s *Server) trusted(address string) bool {
 	if h, _, err := net.SplitHostPort(address); err == nil {
 		host = h
 	}
-	c, err := s.certs.get()
+	c, err := s.certificate(&tls.ClientHelloInfo{ServerName: host})
 	if err != nil {
 		return false
 	}

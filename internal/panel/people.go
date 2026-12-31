@@ -45,9 +45,9 @@ type User struct {
 	IP       string `json:"-"`
 	Session  string `json:"-"`
 	ReadOnly bool   `json:"-"`
+	Root     bool   `json:"-"` // came over the socket that only root of the server can open
 	Via      string `json:"-"` // the app password a program came with, empty for the person themself
 	Open     string `json:"-"` // a month in which the traffic does not count
-	Root     bool   `json:"-"` // came over the socket that only root of the server can open
 	password string
 	totp     string
 	ready    bool
@@ -55,11 +55,11 @@ type User struct {
 
 func (u *User) Staff() bool { return u.Role != Customer }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, (SELECT count(*) FROM passkeys k WHERE k.user = users.id)`
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, (SELECT count(*) FROM passkeys k WHERE k.user = users.id), over, open`
 
 func scanUser(scan func(...any) error) (u User, err error) {
 	var limits string
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Passkeys); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Passkeys, &u.Over, &u.Open); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}

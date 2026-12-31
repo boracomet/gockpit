@@ -7,6 +7,20 @@ import (
 	"strings"
 )
 
+func (s *Server) CertificateFor(name string) (*tls.Certificate, error) {
+	return s.certificate(&tls.ClientHelloInfo{ServerName: name})
+}
+
+// Changes are the addresses that change something.
+func (s *Server) Changes() (out []string) {
+	for _, r := range s.router.Routes() {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			out = append(out, r.Path)
+		}
+	}
+	return out
+}
+
 // CheckTools looks whether every tool of the AI programs leads to an address that exists.
 func (s *Server) CheckTools() error {
 	field := regexp.MustCompile(`\{\w+\}`)
@@ -39,8 +53,4 @@ func (s *Server) CheckTools() error {
 		}
 	}
 	return nil
-}
-
-func (s *Server) CertificateFor(name string) (*tls.Certificate, error) {
-	return s.certificate(&tls.ClientHelloInfo{ServerName: name})
 }

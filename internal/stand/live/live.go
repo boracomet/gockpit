@@ -39,11 +39,11 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.Lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, nil } // the names of the sample do not exist
 	// Samples never ask a real authority for a certificate.
 	if err := p.SetSetting(ctx, "acme_directory", "http://127.0.0.1:9/"); err != nil {
 		return nil, err
 	}
-	p.Lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, nil } // the names of the sample do not exist
 	if err := stand.Fill(ctx, p); err != nil {
 		return nil, err
 	}

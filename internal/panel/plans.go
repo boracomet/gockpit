@@ -171,6 +171,11 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if pl.Limits.Addresses && u.Via != "" { // it is about signing in, see own
+		if old, err := p.Plan(ctx, u, pl.ID); err != nil || !old.Limits.Addresses {
+			return 0, own(u)
+		}
+	}
 	if pl.ID == 0 {
 		res, err := p.DB.ExecContext(ctx, `INSERT INTO plans (owner, role, name, limits) VALUES (?,?,?,?)`, u.ID, pl.Role, pl.Name, string(raw))
 		if err != nil {

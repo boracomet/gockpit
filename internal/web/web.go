@@ -180,8 +180,8 @@ func (s *Server) who(c *gin.Context) (*panel.User, error) {
 		if l := c.GetHeader("Accept-Language"); l == "tr" || l == "en" {
 			u.Locale = l // the person at the terminal reads the answer
 		}
-		u.ReadOnly = c.GetHeader("X-Look") != ""
 		u.Root = true
+		u.ReadOnly = c.GetHeader("X-Look") != ""
 		return &u, nil
 	}
 	if t, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer "); ok {

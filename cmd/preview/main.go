@@ -2,7 +2,7 @@
 //
 //	go run ./cmd/preview               http://localhost:8099, bora@panel.example or defne@kahve.example, see stand.Password
 //	go run ./cmd/preview tui           the terminal view with the same data
-//	go run ./cmd/preview -port 8123    somewhere else
+//	go run ./cmd/preview -port 8123    somewhere else, as PORT=8123 does
 //
 // http://panel.ajans.localhost:8099 is the address of a reseller there, and a pretend Google is on the port above.
 package main
@@ -24,8 +24,11 @@ import (
 )
 
 func main() {
-	standard, _ := strconv.Atoi(cmp.Or(os.Getenv("PORT"), "8099"))
-	port := flag.Int("port", standard, "where the pages are")
+	usual, err := strconv.Atoi(cmp.Or(os.Getenv("PORT"), "8099"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	port := flag.Int("port", usual, "where the pages are")
 	flag.Parse()
 	ctx := context.Background()
 	l, err := live.Start(ctx, *port)

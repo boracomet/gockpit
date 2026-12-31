@@ -24,7 +24,7 @@ const (
 	cookieHalf = cookie + "-half" // the second step is still missing
 )
 
-func kept(c *gin.Context, name string) string {
+func cookieOf(c *gin.Context, name string) string {
 	if t, err := c.Request.Cookie(name); err == nil {
 		return t.Value
 	}
@@ -134,7 +134,7 @@ func (s *Server) login() {
 		return nil
 	}))
 	second := func(r *req, err error) error {
-		t := kept(r.Context, cookieHalf)
+		t := cookieOf(r.Context, cookieHalf)
 		n, lost := s.P.Half(r.Request.Context(), s.visit(r.Context), t)
 		if lost != nil {
 			keep(r.Context, cookieHalf, "")
@@ -169,7 +169,7 @@ func (s *Server) login() {
 		if in.ID != "" {
 			key = &in.Shown
 		}
-		t := kept(r.Context, cookieHalf)
+		t := cookieOf(r.Context, cookieHalf)
 		token, next, err := s.P.FinishHalf(r.Request.Context(), s.visit(r.Context), t, strings.TrimSpace(in.Code), key)
 		if err == nil {
 			s.entered(r.Context, token, next)
@@ -190,7 +190,7 @@ func (s *Server) login() {
 		}
 		half := ""
 		if in.Second {
-			half = kept(r.Context, cookieHalf)
+			half = cookieOf(r.Context, cookieHalf)
 		}
 		q, err := s.P.AskPasskey(r.Request.Context(), s.visit(r.Context), half)
 		if err == nil {
@@ -228,7 +228,7 @@ func (s *Server) login() {
 		return nil
 	}))
 	s.router.GET("/login/google/back", s.strange(func(r *req) error {
-		ticket := kept(r.Context, cookieGo)
+		ticket := cookieOf(r.Context, cookieGo)
 		keep(r.Context, cookieGo, "") // good for one try
 		me, _ := s.who(r.Context)
 		a, err := s.P.BackFromGoogle(r.Request.Context(), me, s.visit(r.Context), ticket, r.Query("state"), r.Query("code"), r.Query("error"))

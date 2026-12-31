@@ -188,29 +188,6 @@ func TestLogOfWork(t *testing.T) {
 	s.wants("terminal.example")
 }
 
-func TestCloudflare(t *testing.T) {
-	c := api.New("en")
-	if _, err := c.Post(t.Context(), "/cloudflare", map[string]string{"token": cftest.Token}); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = c.Post(context.Background(), "/cloudflare/remove", nil) })
-	s := open(t, "en")
-	s.press("5")
-	s.wants("kahve.example", "flexible", "not encrypted", "straight")
-	s.press("enter")
-	s.wants("New record", "Attack mode on or off")
-	s.press("down", "enter")
-	s.wants("Encryption to this server", "Flexible")
-	for range 2 {
-		s.press("left")
-	}
-	s.wants("Full (strict)")
-	s.press("enter")
-	s.until(func() bool {
-		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
-	})
-}
-
 func TestSignIn(t *testing.T) {
 	s := open(t, "en")
 	s.press("9")
@@ -233,4 +210,27 @@ func TestSignIn(t *testing.T) {
 	s.wants("Client ID", "Client secret")
 	s.press("1", "enter", "s", "enter")
 	s.wants("•", "A client ID ends in")
+}
+
+func TestCloudflare(t *testing.T) {
+	c := api.New("en")
+	if _, err := c.Post(t.Context(), "/cloudflare", map[string]string{"token": cftest.Token}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = c.Post(context.Background(), "/cloudflare/remove", nil) })
+	s := open(t, "en")
+	s.press("5")
+	s.wants("kahve.example", "flexible", "not encrypted", "straight")
+	s.press("enter")
+	s.wants("New record", "Attack mode on or off")
+	s.press("down", "enter")
+	s.wants("Encryption to this server", "Flexible")
+	for range 2 {
+		s.press("left")
+	}
+	s.wants("Full (strict)")
+	s.press("enter")
+	s.until(func() bool {
+		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
+	})
 }

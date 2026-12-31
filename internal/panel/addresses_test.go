@@ -11,25 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
-	"github.com/boracomet/gockpit/internal/stand/live"
 	"github.com/boracomet/gockpit/internal/wire"
 )
-
-var here *live.Live
-
-func TestMain(m *testing.M) {
-	var err error
-	if here, err = live.Start(context.Background(), 8443); err != nil {
-		panic(err)
-	}
-	code := m.Run()
-	here.Stop()
-	os.Exit(code)
-}
 
 func who(t *testing.T, email string) *panel.User {
 	t.Helper()
@@ -68,7 +56,7 @@ func pair(t *testing.T, names []string) (cert, key string) {
 
 func TestAddressNames(t *testing.T) {
 	p, ctx := here.Panel, context.Background()
-	p.Pretend(func(string) bool { return false }, func([]string) (string, string, error) { return "", "", errors.New("no") })
+	p.Pretend(t, func(string) bool { return false }, func([]string) (string, string, error) { return "", "", errors.New("no") })
 	boss, ege, defne := who(t, "bora@panel.example"), who(t, "ege@ajans.example"), who(t, "defne@kahve.example")
 	add := func(u *panel.User, for_ int64, name string) error {
 		_, _, err := p.AddAddress(ctx, u, for_, name)
@@ -93,6 +81,8 @@ func TestAddressNames(t *testing.T) {
 	if err := add(boss, defne.ID, "panel.defne.example"); err == nil {
 		t.Error("a customer gets an address")
 	}
+	before := p.Setting(ctx, "hostname:1")
+	defer func() { _ = p.SetSetting(ctx, "hostname:1", before) }()
 	if err := p.SetSetting(ctx, "hostname:1", "main.example"); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +159,7 @@ func TestAddressLife(t *testing.T) {
 	boss, ege := who(t, "bora@panel.example"), who(t, "ege@ajans.example")
 	leads, orders, refuse := false, 0, false
 	const name = "giris.ege.com.tr"
-	p.Pretend(func(string) bool { return leads }, func(names []string) (string, string, error) {
+	p.Pretend(t, func(string) bool { return leads }, func(names []string) (string, string, error) {
 		if names[0] == name { // others of the sample are due at some time too
 			orders++
 		}
@@ -179,6 +169,15 @@ func TestAddressLife(t *testing.T) {
 		c, k := pair(t, names)
 		return c, k, nil
 	})
+	e, err := p.Engine(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var usual json.RawMessage
+	if err := e.Call(ctx, "sys.info", struct{}{}, &usual, nil); err != nil {
+		t.Fatal(err)
+	}
+	defer here.Engine.Say("sys.info", usual)
 	var info engine.Info
 	info.IPs = []string{"10.0.0.4", "203.0.113.9"}
 	here.Engine.Say("sys.info", info)
@@ -326,7 +325,7 @@ func TestAddressGoneMeanwhile(t *testing.T) {
 	p, ctx := here.Panel, context.Background()
 	boss, ege := who(t, "bora@panel.example"), who(t, "ege@ajans.example")
 	id := make(chan int64, 1)
-	p.Pretend(func(string) bool { return true }, func(names []string) (string, string, error) {
+	p.Pretend(t, func(string) bool { return true }, func(names []string) (string, string, error) {
 		if names[0] == "kurz.ege.com.tr" {
 			if err := p.RemoveAddress(ctx, boss, <-id); err != nil {
 				t.Error(err)
@@ -353,7 +352,7 @@ func TestAddressGoneMeanwhile(t *testing.T) {
 // The right to add addresses can also come with a package. When the reseller goes, the addresses go too.
 func TestAddressPackage(t *testing.T) {
 	p, ctx := here.Panel, context.Background()
-	p.Pretend(func(string) bool { return true }, func(names []string) (string, string, error) {
+	p.Pretend(t, func(string) bool { return true }, func(names []string) (string, string, error) {
 		c, k := pair(t, names)
 		return c, k, nil
 	})
@@ -399,5 +398,68 @@ func TestAddressPackage(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", "panel.ada.example.crt")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the certificate outlives the reseller")
+	}
+}
+
+// Whoever finds an app password must not be able to turn it into a way in: a program changes nothing about signing in, not
+// even when it knows the password. The same goes for somebody who only looks after the account.
+func TestSignInIsForThePerson(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	boss, ege, defne, selin := who(t, "bora@panel.example"), who(t, "ege@ajans.example"), who(t, "defne@kahve.example"), who(t, "selin@butik.example")
+	all, err := p.Addresses(ctx, ege)
+	if err != nil || len(all) == 0 {
+		t.Fatal(err)
+	}
+	id, before := all[0].ID, p.Reseller(ctx, ege.ID)
+	v := panel.Visit{IP: "192.0.2.9", Agent: "test", Place: p.Place(ctx, "panel.ajans.example:8443", true)}
+	token := func(u *panel.User) *panel.User {
+		t.Helper()
+		secret, err := p.AddToken(ctx, u, "AI", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, err := p.ByToken(ctx, secret, "192.0.2.9")
+		if err != nil || x.Via == "" {
+			t.Fatalf("the app password: %+v %v", x, err)
+		}
+		return x
+	}
+	as := func(u *panel.User) *panel.User { x := *u; x.By = boss; return &x }
+	for how, u := range map[string]func(*panel.User) *panel.User{"a program": token, "somebody signed in as them": as} {
+		person, reseller := u(defne), u(ege)
+		for what, err := range map[string]error{
+			"start a passkey":    func() error { _, err := p.StartPasskey(ctx, person, v.Place, stand.Password); return err }(),
+			"add a passkey":      func() error { _, err := p.AddPasskey(ctx, person, v.Place, "x", auth.Made{}); return err }(),
+			"rename a passkey":   p.RenamePasskey(ctx, person, 1, "x"),
+			"remove a passkey":   p.RemovePasskey(ctx, person, 1, stand.Password),
+			"make new codes":     func() error { _, err := p.NewCodes(ctx, person, stand.Password); return err }(),
+			"start an app":       func() error { _, err := p.StartTOTP(ctx, person, "x"); return err }(),
+			"stop the app":       p.StopTOTP(ctx, person, stand.Password),
+			"connect Google":     func() error { _, _, err := p.ConnectGoogle(ctx, person, v, stand.Password); return err }(),
+			"disconnect Google":  p.DropGoogle(ctx, person, stand.Password),
+			"add an address":     func() error { _, _, err := p.AddAddress(ctx, reseller, ege.ID, "p.ajans.example"); return err }(),
+			"check an address":   func() error { _, err := p.CheckAddress(ctx, reseller, id); return err }(),
+			"remove an address":  p.RemoveAddress(ctx, reseller, id),
+			"set up Google":      p.SetGoogle(ctx, reseller, id, "1-x.apps.googleusercontent.com", "sample-secret", true),
+			"switch Google off":  p.StopGoogle(ctx, reseller, id),
+			"change the name":    p.SetBrand(ctx, reseller, ege.ID, "x"),
+			"change the logo":    p.SetLogo(ctx, reseller, ege.ID, []byte("x")),
+			"drop the logo":      p.DropLogo(ctx, reseller, ege.ID),
+			"change the duty":    p.SetCustomerDuty(ctx, reseller, ege.ID, true),
+			"drop a second step": p.DropSecond(ctx, reseller, selin.ID),
+		} {
+			if err == nil || core.AsError(err).Status != 409 {
+				t.Errorf("%s may %s: %v", how, what, err)
+			}
+		}
+	}
+	program := token(boss)
+	for what, err := range map[string]error{"let a reseller add addresses": p.LetAdd(ctx, program, ege.ID, true), "change the duty of everybody": p.SetDuty(ctx, program, "all"), "set up Google for the panel": p.SetGoogle(ctx, program, 0, "1-x.apps.googleusercontent.com", "sample-secret", false)} {
+		if err == nil || core.AsError(err).Status != 409 {
+			t.Errorf("a program of the administrator may %s: %v", what, err)
+		}
+	}
+	if after := p.Reseller(ctx, ege.ID); after != before || p.Duty(ctx) != "" {
+		t.Errorf("something changed: %+v %q", after, p.Duty(ctx))
 	}
 }

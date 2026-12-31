@@ -3,11 +3,16 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"image"
@@ -16,6 +21,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -38,7 +44,8 @@ import (
 type guest struct {
 	*testing.T
 	*http.Client
-	base string
+	base  string
+	token string // an app password instead of a session
 }
 
 var (
@@ -80,7 +87,7 @@ func at(t *testing.T, name string) guest {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
 	}}
 	t.Cleanup(dial.CloseIdleConnections)
-	return guest{t, &http.Client{Jar: jar, Transport: from{dial, address()}}, "https://" + name + ":8443"}
+	return guest{t, &http.Client{Jar: jar, Transport: from{dial, address()}}, "https://" + name + ":8443", ""}
 }
 
 func (g guest) call(method, path, in string, out any) (int, string) {
@@ -89,6 +96,9 @@ func (g guest) call(method, path, in string, out any) (int, string) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Accept-Language", "en")
+	if g.token != "" {
+		req.Header.Set("Authorization", "Bearer "+g.token)
+	}
 	res, err := g.Do(req)
 	if err != nil {
 		g.Fatal(err)
@@ -802,7 +812,7 @@ func TestOwnAddress(t *testing.T) {
 
 	// The page shows the name of the reseller and nothing of ours
 	_, _, body := at(t, "panel.ajans.example").page("/login")
-	if !strings.Contains(body, "Ege Ajans") || strings.Contains(body, "Gockpit") || strings.Contains(body, `class="logo"`) || strings.Contains(body, "favicon.svg") {
+	if !strings.Contains(body, somebody(t, "ege@ajans.example").Name) || strings.Contains(body, "Gockpit") || strings.Contains(body, `class="logo"`) || strings.Contains(body, "favicon.svg") {
 		t.Errorf("the page of the reseller looks like ours: %s", body)
 	}
 	if err := p.SetBrand(ctx, somebody(t, "ege@ajans.example"), somebody(t, "ege@ajans.example").ID, "Ege <Panel>"); err != nil {
@@ -984,7 +994,7 @@ func TestSignInLetters(t *testing.T) {
 	v := visit("panel.ajans.example")
 	withKey(t, u, v, &stand.Device{})
 	l := wait(t, in, "A passkey was added")
-	if l.to != u.Email || !strings.Contains(l.plain, "https://panel.ajans.example:8443/account") || !strings.Contains(l.html, "Ege Ajans") || strings.Contains(l.html, "Gockpit") {
+	if l.to != u.Email || !strings.Contains(l.plain, "https://panel.ajans.example:8443/account") || !strings.Contains(l.html, ege.Name) || strings.Contains(l.html, "Gockpit") {
 		t.Errorf("the letter: %+v", l)
 	}
 	g := google(t, addressOf(t, "panel.ajans.example").ID, true)
@@ -1046,4 +1056,148 @@ func TestCertificates(t *testing.T) {
 	if got := name("own.example"); got != "main.example" {
 		t.Errorf("an address that was removed still has its certificate: %s", got)
 	}
+}
+
+// Programs with an app password change nothing about signing in, whichever address of the panel they try.
+func TestProgramsAndSignIn(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	a := addressOf(t, "panel.ajans.example")
+	one, owner := fmt.Sprintf("/signin/%d", a.ID), jsonID(a.User)
+	selin := jsonID(somebody(t, "selin@butik.example").ID)
+	bodies := map[string]string{
+		"/account/2fa/start": `{}`, "/account/2fa/stop": `{"password":"` + stand.Password + `"}`, "/account/2fa/codes": `{"password":"` + stand.Password + `"}`, "/account/2fa/confirm": `{"code":"123456"}`,
+		"/account/passkeys/start": `{"password":"` + stand.Password + `"}`, "/account/passkeys": `{"name":"x"}`, "/account/passkeys/:id": `{"name":"x"}`, "/account/passkeys/:id/remove": `{"password":"` + stand.Password + `"}`,
+		"/account/google": `{"password":"` + stand.Password + `"}`, "/account/google/remove": `{"password":"` + stand.Password + `"}`,
+		"/signin/addresses": `{"user":` + owner + `,"name":"p.ajans.example"}`, "/signin/:id/check": `{}`, "/signin/:id/remove": `{}`, "/signin/:id/google": `{"client":"1-x.apps.googleusercontent.com","secret":"sample-secret"}`, "/signin/:id/google/off": `{}`,
+		"/signin/duty": `{"who":"all"}`, "/signin/customers": `{"user":` + owner + `,"on":true}`, "/signin/brand": `{"user":` + owner + `,"name":"x"}`, "/signin/logo/remove": `{"user":` + owner + `}`, "/signin/logo": "x",
+		"/customers/:id/addresses": `{"on":false}`, "/customers/:id/second/remove": `{}`,
+	}
+	for _, r := range here.Web.Changes() { // a new one has to be thought of here
+		for _, start := range []string{"/signin", "/account/2fa", "/account/passkeys", "/account/google", "/customers/:id/addresses", "/customers/:id/second"} {
+			if _, ok := bodies[r]; strings.HasPrefix(r, start) && !ok {
+				t.Errorf("nobody tried %s with an app password", r)
+			}
+		}
+	}
+	before, duty := js(p.Reseller(ctx, a.User)), p.Duty(ctx)
+	for _, email := range []string{"bora@panel.example", "ege@ajans.example"} {
+		u := somebody(t, email)
+		secret, err := p.AddToken(ctx, u, "AI", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := at(t, "panel.ajans.example")
+		for route, body := range bodies {
+			path := strings.Replace(route, "/signin/:id", one, 1)
+			path = strings.Replace(path, "/customers/:id/addresses", "/customers/"+owner+"/addresses", 1)
+			path = strings.Replace(path, "/customers/:id", "/customers/"+selin, 1)
+			path = strings.Replace(path, ":id", "1", 1)
+			want := 409
+			if u.Role != panel.Admin && (route == "/signin/duty" || route == "/customers/:id/addresses") {
+				want = 403
+			}
+			g.token = secret
+			method := "POST"
+			if route == "/signin/logo" {
+				method = "PUT"
+			}
+			if code, says := g.call(method, path, body, nil); code != want {
+				t.Errorf("a program of %s at %s: %d %s", email, path, code, says)
+			}
+		}
+	}
+	if js(p.Reseller(ctx, a.User)) != before || p.Duty(ctx) != duty || addressOf(t, a.Name).ID != a.ID {
+		t.Error("something changed")
+	}
+	// It may look, and a secret is not among what it sees.
+	google(t, a.ID, false)
+	g := at(t, "panel.ajans.example")
+	g.token, _ = p.AddToken(ctx, somebody(t, "ege@ajans.example"), "AI", true)
+	if code, body := g.call("GET", one, "", nil); code != 200 || !strings.Contains(body, "apps.googleusercontent.com") || strings.Contains(body, "sample-secret") {
+		t.Errorf("a program that looks: %d %s", code, body)
+	}
+	// Nor does a package that lets resellers add addresses come from a program.
+	boss := somebody(t, "bora@panel.example")
+	boss.Via = "AI"
+	if _, err := p.SavePlan(ctx, boss, panel.Plan{Role: panel.Reseller, Name: "x", Limits: core.Limits{Addresses: true, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1}}); core.AsError(err).Status != 409 {
+		t.Errorf("a program makes such a package: %v", err)
+	}
+}
+
+// An AI program gets the address of the reseller, and hears that it works there when the certificate of that address is real.
+func TestAddressForPrograms(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	a := addressOf(t, "panel.ajans.example")
+	if _, err := wire.Certificate(filepath.Join(p.Dir, "panel")+".crt", filepath.Join(p.Dir, "panel")+".key", []string{"main.example"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	mine := func(at guest, email string) (v struct {
+		Address string
+		Trusted bool
+	}) {
+		t.Helper()
+		if code, body := at.call("POST", "/login", js(map[string]string{"email": email, "password": stand.Password}), nil); code != 200 {
+			t.Fatal(email, code, body)
+		}
+		at.call("GET", "/ai", "", &v)
+		return v
+	}
+	selin, ege, defne, boss := "selin@butik.example", "ege@ajans.example", "defne@kahve.example", "bora@panel.example"
+	const theirs, home = "https://panel.ajans.example:8443/mcp", "https://main.example:8443/mcp"
+	was := a.CertUntil
+	until := func(n int64) {
+		if _, err := p.DB.ExecContext(ctx, `UPDATE addresses SET cert_until = ? WHERE id = ?`, n, a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer until(was)
+	until(time.Now().Add(time.Hour).Unix())
+	for email, want := range map[string]string{selin: theirs, ege: theirs, defne: home, boss: home} { // wherever they are at the moment
+		if v := mine(at(t, "main.example"), email); v.Address != want || v.Trusted {
+			t.Errorf("%s: %+v", email, v)
+		}
+	}
+	file := filepath.Join(p.Dir, "addresses", a.Name)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	crt, key := signed(t, a.Name)
+	for end, raw := range map[string][]byte{".crt": crt, ".key": key} {
+		if err := os.WriteFile(file+end, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Remove(file + end)
+	}
+	if v := mine(at(t, "panel.ajans.example"), selin); v.Address != theirs || !v.Trusted {
+		t.Errorf("with a certificate: %+v", v)
+	}
+	if v := mine(at(t, "main.example"), defne); v.Address != home || v.Trusted {
+		t.Errorf("the panel has none: %+v", v)
+	}
+	until(1) // it ran out
+	if v := mine(at(t, "main.example"), selin); v.Address != home {
+		t.Errorf("an address that does not work: %+v", v)
+	}
+	if v := mine(at(t, "main.example"), ege); v.Address != home {
+		t.Errorf("an address that does not work: %+v", v)
+	}
+}
+
+// signed is a certificate somebody else vouches for.
+func signed(t *testing.T, name string) (crt, key []byte) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	office := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Office"}, NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
+	raw, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name}, NotAfter: time.Now().Add(time.Hour)}, office, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }

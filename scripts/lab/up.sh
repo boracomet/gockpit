@@ -10,8 +10,8 @@ docker build -q -t "$tag" --build-arg "BASE=$base" scripts/lab >/dev/null
 mkdir -p dist
 arch=$(docker version -f '{{.Server.Arch}}')
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags nomsgpack -trimpath -ldflags "-s -w" -o "dist/gockpit-linux-$arch" ./cmd/gockpit
-CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/cloudflare-linux-$arch" ./scripts/lab/cloudflare
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/labca-linux-$arch" ./scripts/lab/ca
+CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/cloudflare-linux-$arch" ./scripts/lab/cloudflare
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags nomsgpack -trimpath -ldflags "-s -w -X github.com/boracomet/gockpit/internal/brand.Version=9.0.0" -o "dist/next-linux-$arch" ./cmd/gockpit
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags nomsgpack -trimpath -ldflags "-s -w" -o "dist/release-linux-$arch" ./cmd/release
 docker run -d --name "$name" --hostname panel.lab --privileged --cgroupns private --security-opt label=disable --tmpfs /run --tmpfs /run/lock "$@" "$tag" >/dev/null

@@ -172,9 +172,9 @@ td.act form, .inline { display: inline-flex; gap: 8px; align-items: center }
 pre { margin: 0; padding: 14px 16px; background: var(--soft); border-radius: var(--r); overflow: auto; font-size: 13px; line-height: 1.55; white-space: pre-wrap; max-height: 60vh; tab-size: 4 }
 .copy { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--soft) }
 .copy code { flex: 1; min-width: 0; max-height: 9em; overflow: auto; white-space: pre-wrap; user-select: all }
+dialog .copy code { max-height: 17em }
 .copy.long { align-items: flex-start }
 .copy.long code { max-height: 26em; padding: 4px 0; tab-size: 3 }
-dialog .copy code { max-height: 17em }
 .copy button { min-height: 30px; padding: 3px 10px }
 
 /* Use of a limit */
