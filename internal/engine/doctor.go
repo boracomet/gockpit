@@ -207,6 +207,8 @@ func serviceWhy(name string) core.Text {
 		return core.T("Sites with a database show errors.", "Veritabanı kullanan siteler hata verir.")
 	case "postfix", "dovecot", "rspamd":
 		return core.T("E-mail does not come or go.", "E-posta gelmez ve gitmez.")
+	case brand.Bin + "-webmail", brand.Bin + "-door":
+		return core.T("Nobody can read mail in the browser. Phones and mail programs go on working.", "Tarayıcıda posta okunamaz. Telefonlar ve posta programları çalışmaya devam eder.")
 	case "named":
 		return core.T("Domains that use this server for DNS cannot be found.", "DNS için bu sunucuyu kullanan alan adları bulunamaz.")
 	case "pure-ftpd":

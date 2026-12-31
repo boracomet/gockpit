@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -20,5 +21,13 @@ nonsense
 `)
 	if all != 2 || len(list) != 2 || list[0].To[0].Why == "" || list[0].To[1].Address != "b@far.example" || list[1].Queue != "active" || list[1].From != "" {
 		t.Errorf("got %d %+v", all, list)
+	}
+}
+
+func TestServiceWhy(t *testing.T) {
+	for _, s := range serviceNames {
+		if unit := s[0] + ".service"; (unit == doorPHP || unit == doorWeb) != strings.Contains(serviceWhy(s[0]).EN, "in the browser") {
+			t.Errorf("%s: %s", s[0], serviceWhy(s[0]).EN)
+		}
 	}
 }
