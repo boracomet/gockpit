@@ -41,9 +41,9 @@ func cpanelGroups(v *view) []group {
 		}
 	}
 	if u.Staff() {
-		g := group{core.T("Account Functions", "Hesap İşlevleri"), []item{i("List Accounts", "Hesapları Listele", "people", "/customers"), i("Create a New Account", "Yeni Hesap Oluştur", "plus", "/customers"), i("Packages", "Paketler", "box", "/plans")}}
+		g := group{core.T("Account Functions", "Hesap İşlevleri"), []item{i("List Accounts", "Hesapları Listele", "people", "/customers"), i("Create a New Account", "Yeni Hesap Oluştur", "plus", "/customers"), i("Packages", "Paketler", "box", "/plans"), i("Edit Zone Templates", "Bölge Şablonlarını Düzenle", "copy", "/dns/template")}}
 		if u.Role == panel.Admin {
-			g.Items = append(g.Items, i("Server Information", "Sunucu Bilgisi", "server", "/servers/1"), i("Cluster", "Sunucu Kümesi", "server", "/servers"), i("Service Manager", "Servis Yöneticisi", "gear", "/servers/1"), i("PHP and other programs", "PHP ve diğer programlar", "grid", "/software"), i("Host Access Control", "Sunucu Erişim Denetimi", "shield", "/security"), i("Basic Setup", "Temel Kurulum", "sliders", "/settings"))
+			g.Items = append(g.Items, i("Server Information", "Sunucu Bilgisi", "server", "/servers/1"), i("Cluster", "Sunucu Kümesi", "server", "/servers"), i("DNS Cluster", "DNS Kümesi", "signpost", "/dns/second"), i("Service Manager", "Servis Yöneticisi", "gear", "/servers/1"), i("PHP and other programs", "PHP ve diğer programlar", "grid", "/software"), i("Host Access Control", "Sunucu Erişim Denetimi", "shield", "/security"), i("Basic Setup", "Temel Kurulum", "sliders", "/settings"))
 		}
 		out = append([]group{g}, out...)
 	}

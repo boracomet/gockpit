@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -80,10 +81,6 @@ func init() {
 		{"mail remove ADDRESS --yes", core.T("delete a mailbox with its mail, or a forward", "posta kutusunu postalarıyla ya da bir yönlendirmeyi sil"), mailRemove},
 		{"mail queue [send|empty] [--server NAME]", core.T("mail that could not be delivered yet; send tries again, empty deletes it", "henüz teslim edilemeyen postalar; send yeniden dener, empty siler"), mailQueue},
 		{"mail records DOMAIN", core.T("the DNS records mail needs", "e-postanın gerektirdiği DNS kayıtları"), mailRecords},
-		{"dns", core.T("domains whose DNS is here", "DNS'i burada olan alan adları"), dns},
-		{"dns add DOMAIN", core.T("keep the DNS of a domain here", "alan adının DNS'ini burada tut"), dnsAdd},
-		{"dns show DOMAIN", core.T("its records", "kayıtları"), dnsShow},
-		{"dns set DOMAIN NAME TYPE VALUE [--ttl 3600] [--prio 10]", core.T("add a record", "kayıt ekle"), dnsSet},
 		{"cron", core.T("scheduled jobs", "zamanlanmış işler"), cron},
 		{"cron add DOMAIN WHEN COMMAND", core.T(`for instance "0 3 * * *" "php artisan backup"`, `örneğin "0 3 * * *" "php artisan backup"`), cronAdd},
 		{"accounts", core.T("resellers and customers", "bayiler ve müşteriler"), accounts},
@@ -124,7 +121,7 @@ func init() {
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
 	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
-	commands = slices.Insert(commands, at, cloudCommands()...)
+	commands = slices.Insert(commands, at, append(dnsCommands(), cloudCommands()...)...)
 }
 
 func help() {
@@ -180,7 +177,7 @@ func cli(ctx context.Context, what string, f flags) error {
 	if len(f.args) > need && need == 0 && !strings.Contains(c.use, "[") {
 		return errors.New(tr("There is no command ", "Böyle bir komut yok: ") + strings.Join(words, " ") + ". " + brand.Bin + " help")
 	}
-	if strings.Contains(c.use, "--yes") && !f.on("yes") {
+	if strings.Contains(c.use, " --yes") && !f.on("yes") {
 		return say("This cannot be undone. Add --yes when you are sure.", "Bu geri alınamaz. Eminseniz --yes ekleyin.")
 	}
 	x := &cmd{ctx, f, api.New(locale)}
@@ -191,7 +188,22 @@ func cli(ctx context.Context, what string, f flags) error {
 		}
 		x.As = p.ID
 	}
-	return c.do(x)
+	err := c.do(x)
+	if !f.on("wait") {
+		return err
+	}
+	if err != nil { // the terminal view called: it takes the screen back afterwards
+		fmt.Println("▲ " + inWords(err))
+	}
+	line(tr("Press Enter to go back.", "Dönmek için Enter'a basın."))
+	return nil
+}
+
+// line asks for one line on the terminal.
+func line(question string) string {
+	fmt.Print("\n" + question + " ")
+	s, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	return strings.TrimSpace(s)
 }
 
 func fixed(use string) (out []string) {
@@ -1128,45 +1140,6 @@ func (c *cmd) zone(name string) (panel.Zone, error) {
 		}
 	}
 	return panel.Zone{}, none("The DNS of this domain is not here:", "Bu alan adının DNS'i burada değil:", name)
-}
-
-func dns(c *cmd) error {
-	all, err := c.zones()
-	if err != nil {
-		return err
-	}
-	rows := [][]string{}
-	for _, z := range all {
-		sec := "-"
-		if z.DNSSEC {
-			sec = "DNSSEC"
-		}
-		rows = append(rows, []string{core.ShowDomain(z.Name), strconv.Itoa(len(z.Records)), sec, z.Owner})
-	}
-	return c.show(all, []string{tr("domain", "alan adı"), tr("records", "kayıt"), "dnssec", tr("owner", "sahip")}, rows)
-}
-
-func dnsAdd(c *cmd) error {
-	return c.done(c.Post(c, "/dns", map[string]string{"domain": c.args[0]}))
-}
-
-func dnsShow(c *cmd) error {
-	z, err := c.zone(c.args[0])
-	if err != nil {
-		return err
-	}
-	return records(c, z.Records)
-}
-
-func dnsSet(c *cmd) error {
-	z, err := c.zone(c.args[0])
-	if err != nil {
-		return err
-	}
-	r := core.Record{Name: c.args[1], Type: strings.ToUpper(c.args[2]), Value: strings.Join(c.args[3:], " ")}
-	r.TTL, _ = strconv.Atoi(c.get("ttl"))
-	r.Prio, _ = strconv.Atoi(c.get("prio"))
-	return c.done(c.Post(c, "/dns/"+id(z.ID)+"/records", r))
 }
 
 func cron(c *cmd) error {

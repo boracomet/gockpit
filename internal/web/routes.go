@@ -925,59 +925,7 @@ func (s *Server) data() {
 		return said("Mail is off for this domain.", "Bu alan adı için e-posta kapalı.").to("/mail"), r.P.RemoveMailDomain(r.Request.Context(), r.U, r.id(), in.Confirm)
 	})
 
-	s.get(anyone, "/dns", "dns", func(r *req) (any, error) {
-		ctx := r.Request.Context()
-		all, err := r.P.Zones(ctx, r.U)
-		ready := slices.ContainsFunc(s.versions(ctx, r.U.Server)["dns"], func(x engine.Software) bool { return x.Installed })
-		return gin.H{"zones": all, "ready": ready, "nameservers": r.P.NameServers(ctx)}, err
-	})
-	s.do(anyone, "/dns", func(r *req) (*Done, error) {
-		var in struct {
-			User   int64  `json:"user"`
-			Domain string `json:"domain"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		id, err := r.P.AddZone(r.Request.Context(), r.U, in.User, in.Domain)
-		return said("The domain is ready.", "Alan adı hazır.").to("/dns/" + strconv.FormatInt(id, 10)), err
-	})
-	s.get(anyone, "/dns/:id", "dns-zone", func(r *req) (any, error) {
-		z, err := r.P.Zone(r.Request.Context(), r.U, r.id())
-		if err != nil {
-			return nil, err
-		}
-		ds, _ := r.P.DS(r.Request.Context(), z)
-		return gin.H{"zone": z, "ds": ds, "types": []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA"}}, nil
-	})
-	s.do(anyone, "/dns/:id/records", func(r *req) (*Done, error) {
-		var in core.Record
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		return said("Saved.", "Kaydedildi."), r.P.SaveRecord(r.Request.Context(), r.U, r.id(), in)
-	})
-	s.do(anyone, "/dns/:id/records/:record/remove", func(r *req) (*Done, error) {
-		return said("The record is gone.", "Kayıt silindi."), r.P.RemoveRecord(r.Request.Context(), r.U, r.id(), r.num("record"))
-	})
-	s.do(anyone, "/dns/:id/dnssec", func(r *req) (*Done, error) {
-		var in struct {
-			On bool `json:"on"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		return said("Saved.", "Kaydedildi."), r.P.SetDNSSEC(r.Request.Context(), r.U, r.id(), in.On)
-	})
-	s.do(anyone, "/dns/:id/remove", func(r *req) (*Done, error) {
-		var in struct {
-			Confirm string `json:"confirm"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		return said("The domain is gone.", "Alan adı silindi.").to("/dns"), r.P.RemoveZone(r.Request.Context(), r.U, r.id(), in.Confirm)
-	})
+	s.dns()
 
 	s.get(anyone, "/access", "access", func(r *req) (any, error) {
 		ctx := r.Request.Context()

@@ -210,3 +210,15 @@ func TestCloudflare(t *testing.T) {
 		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
 	})
 }
+
+func TestDomains(t *testing.T) {
+	s := open(t, "tr")
+	s.press("4", "enter")
+	s.wants("Yeni kayıt", "Şu an yanıt veren ad sunucularından aktar", "Bölge dosyasından aktar")
+	s.press("enter")
+	s.wants("Tür, örneğiyle", "‹ A  ")
+	s.press("down", "right", "right", "right", "right", "right", "right")
+	s.wants("‹ SRV  ")
+	s.press("esc", "esc", "n")
+	s.wants("Alan adı ekle", "Yeni alan adları neyle başlar", "İkinci ad sunucusu ekle")
+}

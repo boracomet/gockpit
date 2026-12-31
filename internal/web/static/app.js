@@ -305,7 +305,12 @@ for (const t of ["dragover", "dragleave", "drop"]) document.addEventListener(t, 
 document.addEventListener("change", async e => {
 	const i = e.target
 	if (i.id === "pick" || i.id === "pick-folder") uploadAll([...i.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f })))
-	else if (i.dataset.put && i.files[0]) {
+	else if (i.dataset.into && i.files[0]) {
+		// The text of a file goes into a field, to be looked at before it is sent.
+		if (i.files[0].size > 2 << 20) return toast(words.big)
+		document.getElementById(i.dataset.into).value = await i.files[0].text()
+		i.value = ""
+	} else if (i.dataset.put && i.files[0]) {
 		const bar = $("#upload"), p = $("progress", bar)
 		bar.hidden = false
 		try { toast((await upload(i.dataset.put, i.files[0], x => p.value = x * 100)).message) } catch (err) { toast(err.text) }

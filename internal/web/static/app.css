@@ -287,5 +287,8 @@ dialog .acts { justify-content: flex-end; margin-top: 4px }
 .files td:nth-child(2) { min-width: 130px }
 @media (max-width: 640px) {
 	.files :is(th, td):is(:nth-child(4), :nth-child(5)) { display: none }
-	.files :is(th, td) { padding-left: 10px; padding-right: 10px }
+	.files :is(th, td), .records :is(th, td) { padding-left: 10px; padding-right: 10px }
+	.records .num { display: none }
+	.records td:first-child { min-width: 4.5em; overflow-wrap: anywhere; white-space: normal }
+	.records td:nth-child(3) { min-width: 7em }
 }

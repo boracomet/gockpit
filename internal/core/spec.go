@@ -178,7 +178,17 @@ type Job struct {
 type Zone struct {
 	Name    string   `json:"name"`
 	DNSSEC  bool     `json:"dnssec,omitempty"`
+	SOA     *SOA     `json:"soa,omitempty"`
 	Records []Record `json:"records"`
+}
+
+// SOA are the numbers at the head of a zone. Zero means the usual one.
+type SOA struct {
+	Mail    string `json:"mail,omitempty"`    // hostmaster@… when empty
+	Refresh int    `json:"refresh,omitempty"` // second servers ask this often
+	Retry   int    `json:"retry,omitempty"`   // and this often after no answer
+	Expire  int    `json:"expire,omitempty"`  // and give up after this long
+	Minimum int    `json:"minimum,omitempty"` // how long others remember that a name does not exist
 }
 
 type Record struct {

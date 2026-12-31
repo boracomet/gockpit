@@ -52,7 +52,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "change", "look", "straight", "end", "lead", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "change", "look", "straight", "end", "lead", "usual", "keep", "clear", "no-key", "wait", "tr", "en"} // these take no value, or on and off
 
 func parse(args []string) (f flags) {
 	f.opts = map[string]string{}
@@ -119,15 +119,18 @@ func main() {
 		err = cli(ctx, what, f)
 	}
 	if err != nil {
-		msg := err.Error()
-		var e *core.Error
-		if errors.As(err, &e) {
-			msg = e.Msg.In(locale)
-		}
-		fmt.Fprintln(os.Stderr, "▲ "+msg)
+		fmt.Fprintln(os.Stderr, "▲ "+inWords(err))
 		stop()
 		os.Exit(1)
 	}
+}
+
+func inWords(err error) string {
+	var e *core.Error
+	if errors.As(err, &e) {
+		return e.Msg.In(locale)
+	}
+	return err.Error()
 }
 
 func serve(ctx context.Context, f flags) error {

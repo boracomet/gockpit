@@ -16,6 +16,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Git with key and webhook, files, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB and PostgreSQL with a table view, SQL, import and export
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
+- DNS records of all usual kinds with a form that explains them (A, AAAA, CNAME, ALIAS, MX, TXT, SRV, CAA, NS, PTR, TLSA, SSHFP); a template for new domains, for the administrator and for each reseller; records taken over from a zone file or from the name servers that answer now, with a list before anything happens, and written out as a zone file; a second name server, one of this panel with one click or a foreign one with a key, and whether it is up to date (a foreign one has to be told about new domains by hand)
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
@@ -43,7 +44,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
-| DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |
 | Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |

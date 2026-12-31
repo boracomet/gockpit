@@ -64,6 +64,8 @@ ALTER TABLE users ADD COLUMN open TEXT NOT NULL DEFAULT '';
 CREATE TABLE traffic (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, site INTEGER NOT NULL, day TEXT NOT NULL, hits INTEGER NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (user, site, day));
 `, `
 ALTER TABLE users ADD COLUMN shell TEXT NOT NULL DEFAULT '';
+`, `
+ALTER TABLE zones ADD COLUMN soa TEXT NOT NULL DEFAULT '';
 `}
 
 // Open opens the file and brings its schema up to date.

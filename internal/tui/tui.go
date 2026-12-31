@@ -34,7 +34,8 @@ type action struct {
 	ask    core.Text // a question before something that cannot be undone
 	fields []field
 	do     func(ctx context.Context, v map[string]string) (api.Done, error)
-	run    []string // a command of this program that takes the whole screen, instead of do
+	run    []string                           // a command of this program that takes the whole screen, instead of do
+	line   func(v map[string]string) []string // the same, made from the fields
 }
 
 // A field is one line of a form. With options it is a choice.
@@ -272,16 +273,21 @@ func (in *input) insert(r []rune) {
 	in.at += len(r)
 }
 
+// whole gives the screen to a command of this program.
+func (m *model) whole(line []string) tea.Cmd {
+	program, err := os.Executable()
+	if err != nil {
+		program = brand.Bin
+	}
+	x := exec.CommandContext(m.ctx, program, append(slices.Clone(line), "--"+m.c.Locale)...)
+	return tea.ExecProcess(x, func(err error) tea.Msg { return acted{err: err} })
+}
+
 func (m *model) open(a action) tea.Cmd {
 	m.message = ""
 	if a.run != nil {
 		m.menu = nil
-		program, err := os.Executable()
-		if err != nil {
-			program = brand.Bin
-		}
-		x := exec.CommandContext(m.ctx, program, append(a.run, "--"+m.c.Locale)...)
-		return tea.ExecProcess(x, func(err error) tea.Msg { return acted{err: err} })
+		return m.whole(a.run)
 	}
 	m.form, m.inputs, m.focus, m.sure = &a, nil, 0, false
 	for _, f := range a.fields {
@@ -306,6 +312,10 @@ func (m *model) send() tea.Cmd {
 	v := map[string]string{}
 	for i := range m.inputs {
 		v[m.inputs[i].key] = m.inputs[i].get()
+	}
+	if line := m.form.line; line != nil {
+		m.form = nil
+		return m.whole(line(v))
 	}
 	m.busy, m.message = true, ""
 	do := m.form.do

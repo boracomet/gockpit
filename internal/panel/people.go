@@ -529,6 +529,9 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 					return err
 				}
 			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, templateKey(t.ID)); err != nil {
+				return err
+			}
 			_, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, t.ID)
 			return err
 		}); err != nil {

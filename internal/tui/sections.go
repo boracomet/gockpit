@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/dns"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
 )
@@ -304,22 +306,22 @@ func domainForm(c *api.Client, path string, title core.Text) action {
 
 func domains(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
 	var v struct {
-		Zones []panel.Zone `json:"zones"`
+		Zones    []panel.Zone `json:"zones"`
+		Template bool         `json:"template"` // may change what new domains begin with
+		Second   bool         `json:"second"`
 	}
 	if err := c.Get(ctx, "/dns", &v); err != nil {
 		return nil, nil, nil, err
 	}
-	types := []option{{"A", "A"}, {"AAAA", "AAAA"}, {"CNAME", "CNAME"}, {"MX", "MX"}, {"TXT", "TXT"}, {"NS", "NS"}, {"SRV", "SRV"}, {"CAA", "CAA"}}
 	var rows []row
 	for _, z := range v.Zones {
 		b := "/dns/" + itoa(z.ID)
 		rows = append(rows, row{cells: []string{core.ShowDomain(z.Name), map[bool]string{true: "DNSSEC"}[z.DNSSEC], z.Owner}, acts: []action{
-			{title: core.T("New record", "Yeni kayıt"), fields: []field{{key: "name", label: core.T("Name", "Ad"), value: "@"}, {key: "type", label: core.T("Kind", "Tür"), options: types}, {key: "value", label: core.T("Value", "Değer")}, {key: "prio", label: core.T("Priority, only for MX and SRV", "Öncelik, yalnızca MX ve SRV için"), value: "10"}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-				r := core.Record{Name: v["name"], Type: v["type"], Value: v["value"], TTL: 3600}
-				if r.Type == "MX" || r.Type == "SRV" {
-					r.Prio, _ = strconv.Atoi(v["prio"])
-				}
-				return c.Post(ctx, b+"/records", r)
+			{title: core.T("New record", "Yeni kayıt"), fields: recordFields(core.Record{Name: "@", Type: "A", Prio: 10, TTL: 3600}), do: saveRecord(c, b+"/records", 0)},
+			{title: core.T("Records and name servers", "Kayıtlar ve ad sunucuları"), run: []string{"dns", "show", z.Name, "--wait"}},
+			{title: core.T("Take over from the name servers that answer now", "Şu an yanıt veren ad sunucularından aktar"), run: []string{"dns", "import", z.Name, "--ask", "--wait"}},
+			{title: core.T("Take over from a zone file", "Bölge dosyasından aktar"), fields: []field{{key: "file", label: core.T("File on this server", "Bu sunucudaki dosya"), hint: core.T("/root/example.com.zone", "/root/ornek.com.zone")}}, line: func(v map[string]string) []string {
+				return []string{"dns", "import", z.Name, "--wait", v["file"]}
 			}},
 			{title: core.T("DNSSEC on or off", "DNSSEC aç ya da kapat"), do: post(c, b+"/dnssec", map[string]bool{"on": !z.DNSSEC})},
 			{title: core.T("Delete…", "Sil…"), ask: core.Tf("This server stops answering for %s.", "Bu sunucu %s için yanıt vermeyi bırakır.", core.ShowDomain(z.Name)), do: post(c, b+"/remove", map[string]string{"confirm": z.Name})},
@@ -329,10 +331,52 @@ func domains(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 			if r.Prio > 0 {
 				v = strconv.Itoa(r.Prio) + " " + v
 			}
-			rows = append(rows, row{cells: []string{"  " + r.Name, r.Type, v}, acts: []action{{title: core.T("Delete…", "Sil…"), ask: core.T("Delete this record?", "Bu kayıt silinsin mi?"), do: post(c, b+"/records/"+itoa(r.ID)+"/remove", nil)}}})
+			rows = append(rows, row{cells: []string{"  " + r.Name, r.Type, v}, acts: []action{
+				{title: core.T("Change", "Değiştir"), fields: recordFields(r), do: saveRecord(c, b+"/records", r.ID)},
+				{title: core.T("Delete…", "Sil…"), ask: core.T("Delete this record?", "Bu kayıt silinsin mi?"), do: post(c, b+"/records/"+itoa(r.ID)+"/remove", nil)}}})
 		}
 	}
-	return nil, rows, []action{domainForm(c, "/dns", core.T("Add a domain", "Alan adı ekle"))}, nil
+	news := []action{domainForm(c, "/dns", core.T("Add a domain", "Alan adı ekle"))}
+	if v.Template {
+		news = append(news, action{title: core.T("What new domains begin with", "Yeni alan adları neyle başlar"), run: []string{"dns", "template", "--wait"}},
+			action{title: core.T("Add a line to it", "Buna bir satır ekle"), fields: recordFields(core.Record{Name: "www", Type: "A", Value: "{{ip}}", Prio: 10, TTL: 3600}), do: saveRecord(c, "/dns/template", 0)})
+	}
+	if v.Second {
+		news = append(news, action{title: core.T("Second name servers", "İkinci ad sunucuları"), run: []string{"dns", "second", "--wait"}},
+			action{title: core.T("Add a second name server", "İkinci ad sunucusu ekle"), fields: []field{{key: "server", label: core.T("Server of this panel", "Bu panelin sunucusu"), hint: core.T("its number; empty for one of somebody else", "numarası; başkasına ait olan için boş")}, {key: "address", label: core.T("Or its IP address", "Ya da IP adresi")}, {key: "name", label: core.T("Its name", "Adı"), hint: core.T("ns2.example.com", "ns2.ornek.com")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				in := panel.NewSecond{Address: v["address"], Name: v["name"]}
+				in.Server, _ = strconv.ParseInt(v["server"], 10, 64)
+				return c.Post(ctx, "/dns/second", in)
+			}})
+	}
+	return nil, rows, news, nil
+}
+
+func recordFields(r core.Record) []field {
+	kinds := []option{}
+	for _, k := range dns.Kinds {
+		x := []rune(k.Example)
+		if len(x) > 40 {
+			x = append(x[:39], '…')
+		}
+		kinds = append(kinds, option{k.Name, k.Name + "  " + string(x)})
+	}
+	return []field{{key: "name", label: core.T("Name", "Ad"), value: r.Name, hint: core.T("@ is the domain itself", "@ alan adının kendisidir")},
+		{key: "type", label: core.T("Kind, with an example", "Tür, örneğiyle"), value: r.Type, options: kinds},
+		{key: "value", label: core.T("Value", "Değer"), value: r.Value},
+		{key: "prio", label: core.T("Priority, only for MX and SRV", "Öncelik, yalnızca MX ve SRV için"), value: strconv.Itoa(r.Prio)},
+		{key: "ttl", label: core.T("Remembered for, in seconds", "Kaç saniye hatırlansın"), value: strconv.Itoa(cmp.Or(r.TTL, 3600))}}
+}
+
+func saveRecord(c *api.Client, path string, id int64) func(context.Context, map[string]string) (api.Done, error) {
+	return func(ctx context.Context, v map[string]string) (api.Done, error) {
+		r := core.Record{ID: id, Name: v["name"], Type: v["type"], Value: v["value"]}
+		r.TTL, _ = strconv.Atoi(v["ttl"])
+		if r.Type == "MX" || r.Type == "SRV" {
+			r.Prio, _ = strconv.Atoi(v["prio"])
+		}
+		return c.Post(ctx, path, r)
+	}
 }
 
 func schedule(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
