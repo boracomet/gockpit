@@ -89,6 +89,7 @@ func init() {
 		{"accounts add EMAIL [--role customer|reseller|admin] [--plan NAME] [--name NAME] [--account SHORT] [--parent EMAIL] [--server NAME] [--invite]", core.T("make an account", "hesap oluştur"), accountAdd},
 		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
+		{"accounts more EMAIL [--disk 5G] [--traffic 50G] [--domains 2] [--shell on] …", core.T("give one account more than its package; it stays when the package changes, 0 takes it back", "bir hesaba paketinden fazlasını ver; paket değişse de kalır, 0 geri alır"), accountMore},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
 		{"team", core.T("who else works in an account, with --as EMAIL for the one of somebody else", "hesapta başka kimler çalışıyor, başkasının hesabı için --as EPOSTA"), team},
 		{"team add EMAIL [--may ROLE] [--parts a,b] [--sites a.com,b.com] [--look] [--name NAME] [--password P] [--invite]", core.T("let somebody work in the account", "birinin hesapta çalışmasına izin ver"), teamSave(true)},
@@ -1236,7 +1237,7 @@ func accounts(c *cmd) error {
 		} else if p.Over {
 			state = tr("traffic used up", "trafik bitti")
 		}
-		rows = append(rows, []string{p.Email, p.Name, p.Account, p.Role, name[p.Plan], state})
+		rows = append(rows, []string{p.Email, p.Name, p.Account, p.Role, name[p.Plan] + plus(p), state})
 	}
 	return c.show(all, []string{tr("e-mail", "e-posta"), tr("name", "ad"), tr("short name", "kısa ad"), tr("kind", "tür"), tr("package", "paket"), tr("state", "durum")}, rows)
 }
@@ -1733,4 +1734,57 @@ func raw(c *cmd) error {
 	}
 	fmt.Println(strings.TrimSpace(string(out)))
 	return nil
+}
+
+// plus marks an account that has more than its package.
+func plus(p panel.User) string {
+	if s := panel.ExtraText(p.Extra, locale); s != "" {
+		return " (" + s + ")"
+	}
+	return ""
+}
+
+func accountMore(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	in, some := map[string]any{}, false
+	for _, f := range panel.Fields {
+		if !c.on(f.Key) {
+			continue
+		}
+		n, err := f.Read(c.get(f.Key))
+		if err != nil {
+			return err
+		}
+		in[f.Key], some = n, true
+	}
+	for _, r := range panel.Switches {
+		if c.on(r.Key) {
+			in[r.Key], some = c.get(r.Key) != "off", true
+		}
+	}
+	if some {
+		return c.done(c.Post(c, "/customers/"+id(p.ID)+"/extra", in))
+	}
+	_, plans, err := c.people()
+	if err != nil {
+		return err
+	}
+	plan := core.Limits{}
+	for _, x := range plans {
+		if x.ID == p.Plan {
+			plan = x.Limits
+		}
+	}
+	rows := [][]string{}
+	for _, f := range panel.Fields {
+		more := "–"
+		if n := f.Of(p.Extra); n > 0 {
+			more = "+" + f.Show(n, locale)
+		}
+		rows = append(rows, []string{f.Title.In(locale), f.Show(f.Of(plan), locale), more, f.Show(f.Of(p.Limits), locale)})
+	}
+	return c.show(p, []string{"", tr("package", "paket"), tr("on top", "ek"), tr("together", "toplam")}, rows)
 }

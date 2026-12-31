@@ -346,6 +346,14 @@ func helpers(locale string) template.FuncMap {
 			}
 			return u
 		},
+		"extra": func(l core.Limits) string { return panel.ExtraText(l, locale) },
+		"extraval": func(f panel.Field, l core.Limits) string {
+			if f.Of(l) == 0 {
+				return ""
+			}
+			return limitValue(f, l)
+		},
+		"switches": func() []panel.Switch { return panel.Switches },
 		"planval": func(f panel.Field, p any) string {
 			if x, ok := p.(panel.Plan); ok {
 				return limitValue(f, x.Limits)
@@ -589,7 +597,7 @@ func actionName(a string) core.Text {
 
 var actions = map[string]core.Text{
 	"login": core.T("Signed in", "Giriş yaptı"), "login.wrong": core.T("Wrong password", "Yanlış parola"), "login.as": core.T("Signed in as a customer", "Müşteri olarak giriş yaptı"), "logout": core.T("Signed out", "Çıkış yaptı"),
-	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
+	"person.add": core.T("Added an account", "Hesap ekledi"), "person.edit": core.T("Changed an account", "Hesabı değiştirdi"), "person.extra": core.T("Changed what an account has on top of its package", "Hesabın paketi dışındaki haklarını değiştirdi"), "person.suspend": core.T("Paused an account", "Hesabı duraklattı"), "person.resume": core.T("Resumed an account", "Hesabı devam ettirdi"), "person.remove": core.T("Deleted an account", "Hesabı sildi"), "traffic.full": core.T("Paused the sites, traffic used up", "Trafik bitti, siteleri duraklattı"), "traffic.open": core.T("Opened the sites again", "Siteleri yeniden açtı"), "traffic.extend": core.T("Opened the sites until the end of the month", "Siteleri ay sonuna kadar açtı"), "person.invite": core.T("Sent an invitation", "Davet gönderdi"),
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "scan.run": core.T("Scanned files for viruses", "Dosyalarda virüs taradı"), "scan_lock": core.T("Locked up a suspicious file", "Şüpheli dosyayı kilitledi"), "scan_back": core.T("Brought a locked file back", "Kilitli dosyayı geri koydu"), "scan_fine": core.T("Called a file harmless", "Bir dosyaya zararsız dedi"), "scan_remove": core.T("Deleted a locked file", "Kilitli dosyayı sildi"), "scan.nights": core.T("Changed the scan of every night", "Gece taramasını değiştirdi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"), "updates.self": core.T("Installed a new version of the panel", "Panelin yeni sürümünü kurdu"), "updates.selfauto": core.T("Changed whether new versions install themselves", "Yeni sürümlerin kendiliğinden kurulmasını değiştirdi"),
 	"team.add": core.T("Added somebody to the team", "Ekibe birini ekledi"), "team.edit": core.T("Changed what somebody of the team may do", "Ekipten birinin yetkilerini değiştirdi"), "team.pause": core.T("Paused somebody of the team", "Ekipten birini duraklattı"), "team.resume": core.T("Let somebody of the team in again", "Ekipten birine yeniden izin verdi"), "team.invite": core.T("Invited somebody of the team", "Ekipten birini davet etti"), "team.remove": core.T("Took somebody off the team", "Ekipten birini çıkardı"),
 	"watch.set": core.T("Changed how a site is watched", "Bir sitenin izlenmesini değiştirdi"), "place.add": core.T("Added a place for messages", "İletiler için yer ekledi"), "place.set": core.T("Changed a place for messages", "İletiler için bir yeri değiştirdi"), "place.remove": core.T("Removed a place for messages", "İletiler için bir yeri kaldırdı"), "place.secret": core.T("Made a new secret for messages", "İletiler için yeni gizli anahtar oluşturdu"),

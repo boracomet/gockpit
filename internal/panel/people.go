@@ -29,7 +29,8 @@ type User struct {
 	Locale    string      `json:"locale"`
 	Skin      string      `json:"skin"`
 	Plan      int64       `json:"plan,omitempty"`
-	Limits    core.Limits `json:"limits"`
+	Limits    core.Limits `json:"limits"`         // the package and Extra together
+	Extra     core.Limits `json:"extra,omitzero"` // only this account, on top of its package
 	Server    int64       `json:"server"`
 	Account   string      `json:"account"`
 	Suspended bool        `json:"suspended"`
@@ -64,13 +65,13 @@ type User struct {
 // Staff tells whether somebody looks after others. Not everybody in the team of a reseller does.
 func (u *User) Staff() bool { return u.May(PartCustomers) }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, (SELECT count(*) FROM passkeys k WHERE k.user = users.id),
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, extra, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, (SELECT count(*) FROM passkeys k WHERE k.user = users.id),
 	COALESCE(boss,0), rights, COALESCE((SELECT b.role FROM users b WHERE b.id = users.boss), ''), COALESCE((SELECT b.parent FROM users b WHERE b.id = users.boss), 0), COALESCE((SELECT b.suspended FROM users b WHERE b.id = users.boss), 0)`
 
 func scanUser(scan func(...any) error) (u User, err error) {
-	var limits, rights string
+	var limits, extra, rights string
 	var paused bool
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Passkeys, &u.Boss, &rights, &u.boss.role, &u.boss.parent, &paused); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &extra, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Passkeys, &u.Boss, &rights, &u.boss.role, &u.boss.parent, &paused); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
@@ -82,6 +83,9 @@ func scanUser(scan func(...any) error) (u User, err error) {
 		if err := json.Unmarshal([]byte(rights), &u.Rights); err != nil {
 			return u, err
 		}
+	}
+	if err := json.Unmarshal([]byte(extra), &u.Extra); err != nil {
+		return u, err
 	}
 	return u, readLimits(limits, &u.Limits)
 }
@@ -380,15 +384,23 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 			return err
 		}
 	}
-	limits := t.Limits
+	var plan *core.Limits
 	if t.Role != Admin && in.Plan != 0 {
 		pl, err := p.Plan(ctx, u, in.Plan)
 		if err != nil || pl.Role != t.Role {
 			return core.Bad("plan", core.T("Choose a package.", "Bir paket seçin."))
 		}
-		limits = pl.Limits
+		plan = &pl.Limits
 	}
 	err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+		now, err := p.user(ctx, tx, t.ID)
+		if err != nil {
+			return err
+		}
+		limits := now.Limits
+		if plan != nil {
+			limits = with(*plan, now.Extra)
+		}
 		if t.Role == Customer && in.Plan != 0 && in.Plan != t.Plan {
 			if err := p.promise(ctx, tx, t.Parent, t.ID, limits); err != nil {
 				return err

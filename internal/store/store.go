@@ -93,6 +93,8 @@ ALTER TABLE users ADD COLUMN boss INTEGER REFERENCES users(id) ON DELETE CASCADE
 ALTER TABLE users ADD COLUMN rights TEXT NOT NULL DEFAULT '{}';
 CREATE INDEX users_boss ON users(boss);
 ALTER TABLE tasks ADD COLUMN by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+`, `
+ALTER TABLE users ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
 `}
 
 // Open opens the file and brings its schema up to date.

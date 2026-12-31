@@ -407,6 +407,7 @@ var tools = []tool{
 	{name: "show_traffic", about: "What visitors downloaded from your websites, by month and by website, and how much of the package is used.", method: look, path: "/account/usage"},
 	{name: "open_traffic", about: "Opens the websites of an account whose traffic is used up, until the end of the month.", role: panel.Reseller, method: act, path: "/customers/{account}/traffic", args: []arg{argPerson}},
 	{name: "remove_account", about: "Deletes an account with its websites, databases and letters for good.", role: panel.Reseller, method: act, path: "/customers/{account}/remove", danger: true, args: []arg{argPerson, argConfirm("Its short name, \"account\" in list_accounts")}},
+	{name: "give_more", about: "Gives one account more than its package has. It stays when the package changes. What is left out stays; 0 takes it back. show_account tells what there is now.", role: panel.Reseller, method: act, path: "/customers/{account}/extra", args: append([]arg{argPerson}, extras()...)},
 	{name: "list_packages", about: "The packages and their limits. -1 means no limit; disk and RAM are in MB.", role: panel.Reseller, method: look, path: "/plans", shape: part("plans")},
 
 	{name: "list_servers", about: "The servers of this panel.", role: panel.Admin, method: look, path: "/servers"},
@@ -534,4 +535,19 @@ func fileLines(_ *req, raw []byte, args map[string]any) (any, error) {
 		out += fmt.Sprintf("\n[the file has %d lines, these are %d to %d]", len(all), from+1, to)
 	}
 	return out, nil
+}
+
+// extras are the arguments of give_more: one for each limit of a package.
+func extras() (out []arg) {
+	for _, f := range panel.Fields {
+		about := "More " + strings.ToLower(f.Title.EN)
+		if f.Unit != "" {
+			about += ", in " + f.Unit
+		}
+		out = append(out, num(f.Key, about))
+	}
+	for _, r := range panel.Switches {
+		out = append(out, yes(r.Key, r.Title.EN))
+	}
+	return out
 }

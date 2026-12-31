@@ -1098,7 +1098,7 @@ func (s *Server) staff() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic, "team": team}
+		out := gin.H{"person": x, "used": used, "sites": sites, "plans": plans, "traffic": traffic, "team": team, "fields": panel.Fields}
 		if x.Role == panel.Reseller {
 			own, err := r.P.Addresses(ctx, &x)
 			if err != nil {
@@ -1121,6 +1121,26 @@ func (s *Server) staff() {
 			return nil, err
 		}
 		return said("Saved.", "Kaydedildi."), r.P.EditPerson(r.Request.Context(), r.U, x.ID, in)
+	})
+	s.do(staff, "/customers/:id/extra", func(r *req) (*Done, error) {
+		x, err := r.P.Person(r.Request.Context(), r.U, r.id())
+		if err != nil {
+			return nil, err
+		}
+		in := x.Extra // a program says only what changes, the form says everything
+		if strings.HasPrefix(r.ContentType(), "application/json") {
+			err = r.read(&in)
+		} else {
+			in = core.Limits{}
+			err = r.numbers(&in, core.T("Write how much more, or leave the field empty.", "Ne kadar fazla olacağını yazın ya da alanı boş bırakın."))
+			for _, k := range panel.Switches {
+				k.Set(&in, r.Request.PostForm.Get(k.Key) == "on")
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		return said("Saved. It stays when the package changes.", "Kaydedildi. Paket değişse de kalır."), r.P.SetExtra(r.Request.Context(), r.U, x.ID, in)
 	})
 	s.do(staff, "/customers/:id/invite", func(r *req) (*Done, error) {
 		return said("A letter with a link for a new password is on its way.", "Yeni parola bağlantısı olan ileti yola çıktı."), r.P.Invite(r.Request.Context(), r.U, r.id())
@@ -1166,42 +1186,14 @@ func (s *Server) staff() {
 				return nil, err
 			}
 		} else {
-			// People write gigabytes and leave a field empty when there is no limit.
-			if err := r.Request.ParseForm(); err != nil {
+			// People leave a field empty when there is no limit.
+			if err := r.numbers(&pl.Limits, core.T("Write a number, or leave the field empty for no limit.", "Bir sayı yazın ya da sınırsız için boş bırakın.")); err != nil {
 				return nil, err
 			}
 			f := r.Request.PostForm
 			pl.Name, pl.Role = f.Get("name"), f.Get("role")
 			on := func(k string) bool { return f.Get(k) == "on" }
 			pl.Limits.Apps, pl.Limits.Shell, pl.Limits.Soft, pl.Limits.Oversell, pl.Limits.Addresses = on("apps"), on("shell"), on("soft"), on("oversell"), on("addresses")
-			raw, err := json.Marshal(pl.Limits)
-			if err != nil {
-				return nil, err
-			}
-			m := map[string]any{}
-			if err := json.Unmarshal(raw, &m); err != nil {
-				return nil, err
-			}
-			for _, x := range panel.Fields {
-				v := strings.ReplaceAll(strings.TrimSpace(f.Get(x.Key)), ",", ".")
-				if v == "" {
-					continue
-				}
-				n, err := strconv.ParseFloat(v, 64)
-				if err != nil || n < 0 || n > 1e9 {
-					return nil, core.Bad(x.Key, core.T("Write a number, or leave the field empty for no limit.", "Bir sayı yazın ya da sınırsız için boş bırakın."))
-				}
-				if x.Unit == "MB" {
-					n *= 1024
-				}
-				m[x.Key] = int(n)
-			}
-			if raw, err = json.Marshal(m); err != nil {
-				return nil, err
-			}
-			if err := json.Unmarshal(raw, &pl.Limits); err != nil {
-				return nil, err
-			}
 		}
 		pl.ID = r.id()
 		_, err := r.P.SavePlan(r.Request.Context(), r.U, pl)
@@ -1590,4 +1582,26 @@ func portLine(l string) (p core.Port, err error) {
 		}
 	}
 	return p, nil
+}
+
+// numbers reads the limits of a form. People write gigabytes; an empty field changes nothing.
+func (r *req) numbers(l *core.Limits, wrong core.Text) error {
+	if err := r.Request.ParseForm(); err != nil {
+		return err
+	}
+	for _, x := range panel.Fields {
+		v := strings.ReplaceAll(strings.TrimSpace(r.Request.PostForm.Get(x.Key)), ",", ".")
+		if v == "" {
+			continue
+		}
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil || !(n >= 0 && n <= 1e9) {
+			return core.Bad(x.Key, wrong)
+		}
+		if x.Unit == "MB" {
+			n *= 1024
+		}
+		x.Set(l, int(n))
+	}
+	return nil
 }

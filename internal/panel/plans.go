@@ -148,7 +148,7 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 		pl.Limits.Customers, pl.Limits.Oversell, pl.Limits.Addresses = 0, false, false
 	}
 	for _, f := range Fields {
-		if n := f.at(&pl.Limits); *n < -1 || *n > 100_000_000 {
+		if n := f.at(&pl.Limits); *n < -1 || *n > mostLimit {
 			return 0, core.Bad(f.Key, core.T("Write a number, or leave the field empty for no limit.", "Bir sayı yazın ya da sınırsız için boş bırakın."))
 		}
 	}
@@ -191,19 +191,24 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	if old.Role != pl.Role && old.People > 0 {
 		return 0, core.Conflict(core.T("People already have this package, so its kind stays.", "Bu paketi kullananlar var, bu yüzden türü değişmez."))
 	}
-	people, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE plan = ?`, pl.ID)
-	if err != nil {
-		return 0, err
-	}
-	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+	var people []User
+	if err := store.Tx(ctx, p.DB, func(tx *sql.Tx) (err error) {
+		if people, err = store.Query(ctx, tx, scanUser, `SELECT `+userCols+` FROM users WHERE plan = ?`, pl.ID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE plans SET role = ?, name = ?, limits = ? WHERE id = ?`, pl.Role, pl.Name, string(raw), pl.ID); err != nil {
 			return err
 		}
 		for _, x := range people {
+			limits := with(pl.Limits, x.Extra)
 			if x.Role == Customer && x.Parent != 0 {
-				if err := p.promise(ctx, tx, x.Parent, x.ID, pl.Limits); err != nil {
+				if err := p.promise(ctx, tx, x.Parent, x.ID, limits); err != nil {
 					return err
 				}
+			}
+			raw, err := json.Marshal(limits)
+			if err != nil {
+				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE users SET limits = ? WHERE id = ?`, string(raw), x.ID); err != nil {
 				return err
@@ -244,8 +249,9 @@ func (p *Panel) RemovePlan(ctx context.Context, u *User, id int64) error {
 // Share is how much of one limit somebody uses.
 type Share struct {
 	Field
-	Used int `json:"used"`
-	Most int `json:"most"`
+	Used  int `json:"used"`
+	Most  int `json:"most"`
+	Extra int `json:"extra,omitempty"` // how much of Most does not come from the package
 }
 
 // Percent is how full the bar on the page is.
@@ -277,7 +283,7 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller {
 			continue
 		}
-		out = append(out, Share{f, n[f.Key], f.Of(u.Limits)})
+		out = append(out, Share{f, n[f.Key], f.Of(u.Limits), f.Of(u.Extra)})
 	}
 	return out, nil
 }

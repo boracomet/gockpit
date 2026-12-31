@@ -272,3 +272,27 @@ func TestTeam(t *testing.T) {
 		t.Errorf("saved as %+v %v", now, err)
 	}
 }
+
+// More than the package for one account, and its mark in the list.
+func TestMoreThanThePackage(t *testing.T) {
+	s := open(t, "en")
+	for range 7 {
+		s.press("tab")
+	}
+	s.wants("kaan@yazilim.example")
+	for range 9 { // the last one, a reseller
+		s.press("down")
+	}
+	s.press("enter")
+	s.wants("Give more than the package")
+	s.press("enter")
+	s.wants("Added to the package")
+	s.press("down") // to the disk space
+	for _, r := range "5G" {
+		s.press(string(r))
+	}
+	for range 16 {
+		s.press("enter")
+	}
+	s.wants("Bayi +")
+}

@@ -10,7 +10,7 @@
 
 {{define "copy"}}<div class="copy"><code>{{.}}</code><button data-copy>{{t "Copy" "Kopyala"}}</button></div>{{end}}
 
-{{define "use"}}<div class="use">{{range .}}{{if or (ge .Most 0) .Used}}<div><span><b>{{tx .Title}}</b><span class="dim">{{share .}}</span></span>{{if gt .Most 0}}<progress max="100" value="{{.Percent}}"{{if ge .Percent 80}} class="high"{{end}} aria-label="{{tx .Title}}"></progress>{{end}}</div>{{end}}{{end}}</div>{{end}}
+{{define "use"}}<div class="use">{{range .}}{{if or (ge .Most 0) .Used}}<div><span><b>{{tx .Title}}</b><span class="dim">{{share .}}{{if and .Extra (gt .Most 0)}} <span class="extra">({{.Show .Extra (t "en" "tr")}} {{t "extra" "ek"}})</span>{{end}}</span></span>{{if gt .Most 0}}<progress max="100" value="{{.Percent}}"{{if ge .Percent 80}} class="high"{{end}} aria-label="{{tx .Title}}"></progress>{{end}}</div>{{end}}{{end}}</div>{{end}}
 
 {{define "over"}}{{if .Over}}<div class="note">{{icon "alert"}}<p>{{t "The traffic of this month is used up, so the websites are paused. They open again on the first of the next month, or at once with a larger package. E-mail goes on." "Bu ayın trafiği bitti, bu yüzden web siteleri duraklatıldı. Gelecek ayın birinde ya da daha büyük bir paketle hemen açılırlar. E-posta çalışmaya devam eder."}}</p></div>{{end}}{{end}}
 

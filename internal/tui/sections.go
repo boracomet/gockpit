@@ -410,6 +410,12 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	for _, p := range v.People {
 		b := "/customers/" + itoa(p.ID)
 		r := row{cells: []string{p.Email, p.Name, roles[p.Role], names[p.Plan], map[bool]string{true: core.T("paused", "duraklatıldı").In(l), false: "●"}[p.Suspended]}}
+		if p.Role != panel.Admin {
+			if panel.ExtraText(p.Extra, l) != "" {
+				r.cells[3] += " +"
+			}
+			r.acts = append(r.acts, more(c, p, b))
+		}
 		if p.Over && !p.Suspended {
 			r.cells[4] = core.T("traffic used up", "trafik bitti").In(l)
 			r.acts = append(r.acts, action{title: core.T("Open the sites until the end of the month", "Siteleri ay sonuna kadar aç"), do: post(c, b+"/traffic", nil)})
@@ -433,6 +439,53 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	return []string{core.T("e-mail", "e-posta").In(l), core.T("name", "ad").In(l), core.T("kind", "tür").In(l), core.T("package", "paket").In(l), ""}, rows, news, nil
 }
 
+// more is the form for what one account has on top of its package.
+func more(c *api.Client, p panel.User, at string) action {
+	var in []field
+	for _, f := range panel.Fields {
+		if f.Key == "customers" && p.Role != panel.Reseller {
+			continue
+		}
+		x := field{key: f.Key, label: unitOf(f), hint: core.T("Added to the package. Empty means nothing more.", "Pakete eklenir. Boş bırakırsanız fazlası olmaz.")}
+		if n := f.Of(p.Extra); n > 0 {
+			x.value = strconv.Itoa(n)
+		}
+		in = append(in, x)
+	}
+	for _, r := range panel.Switches {
+		in = append(in, field{key: r.Key, label: r.Title, value: map[bool]string{true: "on"}[r.Of(p.Extra)], options: yesNo(c.Locale)})
+	}
+	return action{title: core.T("Give more than the package", "Paketinden fazlasını ver"), fields: in, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+		out := map[string]any{}
+		for _, f := range panel.Fields {
+			s, ok := v[f.Key]
+			if !ok {
+				continue
+			}
+			out[f.Key] = 0
+			if strings.TrimSpace(s) != "" {
+				n, err := f.Read(s)
+				if err != nil {
+					return api.Done{}, err
+				}
+				out[f.Key] = n
+			}
+		}
+		for _, r := range panel.Switches {
+			out[r.Key] = v[r.Key] == "on"
+		}
+		return c.Post(ctx, at+"/extra", out)
+	}}
+}
+
+// unitOf is the title of a limit with what it is counted in.
+func unitOf(f panel.Field) core.Text {
+	if f.Unit == "" {
+		return f.Title
+	}
+	return core.Text{EN: f.Title.EN + " (" + f.Unit + ")", TR: f.Title.TR + " (" + f.Unit + ")"}
+}
+
 func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
 	l := c.Locale
 	var v struct {
@@ -450,11 +503,7 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		}
 		for _, f := range panel.Fields {
 			hint := core.T("Empty means no limit.", "Boş bırakırsanız sınırsız olur.")
-			label := f.Title
-			if f.Unit != "" {
-				label = core.Text{EN: label.EN + " (" + f.Unit + ")", TR: label.TR + " (" + f.Unit + ")"}
-			}
-			x := field{key: f.Key, label: label, hint: hint}
+			x := field{key: f.Key, label: unitOf(f), hint: hint}
 			if n := f.Of(p.Limits); n >= 0 {
 				x.value = strconv.Itoa(n)
 			}
