@@ -29,6 +29,7 @@
 html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100% }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 legend { padding: 0 }
+.fields fieldset { display: grid; gap: 10px }
 h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0 }
 h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.02em; font-weight: 650; text-wrap: balance }
 h2 { font-size: 16px; line-height: 1.4; font-weight: 620 }
@@ -240,9 +241,9 @@ dialog .acts { justify-content: flex-end; margin-top: 4px }
 .path i { color: var(--dim); font-style: normal }
 .files td { padding-top: 7px; padding-bottom: 7px }
 .files td:first-child, .files th:first-child { width: 20px; padding-right: 0 }
-.files td a { display: inline-flex; align-items: center; gap: 9px; text-decoration: none }
-.files td a:hover { text-decoration: underline }
-.files svg.icon { color: var(--fill) }
+.files td a, .saved td a { display: inline-flex; align-items: center; gap: 9px; text-decoration: none }
+.files td a:hover, .saved td a:hover { text-decoration: underline }
+.files svg.icon, .saved svg.icon { color: var(--fill) }
 .files input { width: 17px; height: 17px; accent-color: var(--fill); display: block; margin-top: 3px }
 .drop { outline: 2px dashed var(--warm); outline-offset: -6px }
 .editor { min-height: 62vh; font-family: var(--mono) !important; font-size: 13.5px !important; white-space: pre; overflow: auto; tab-size: 4 }

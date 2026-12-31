@@ -21,6 +21,7 @@ func sections() []section {
 		{title: core.T("E-mail", "E-posta"), empty: core.T("No domain with mail yet. Press n to add one.", "Henüz e-postalı alan adı yok. Eklemek için n'ye basın."), load: mail},
 		{title: core.T("Domains", "Alan adları"), empty: core.T("No DNS is kept here. Press n to add a domain.", "Burada tutulan DNS yok. Alan adı eklemek için n'ye basın."), load: domains},
 		{title: core.T("Schedule", "Zamanlama"), empty: core.T("No job yet.", "Henüz iş yok."), load: schedule},
+		{title: core.T("Backups", "Yedekler"), empty: core.T("No backup yet. Press n to make one.", "Henüz yedek yok. Almak için n'ye basın."), load: backups},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
 		{title: core.T("Servers", "Sunucular"), load: servers},
@@ -164,7 +165,7 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			action{title: core.T("Rule for visitors", "Ziyaretçi kuralı"), fields: []field{{key: "do", label: core.T("What happens", "Ne olsun"), options: []option{{"block", core.T("stop them", "durdur").In(l)}, {"allow", core.T("let them in", "içeri al").In(l)}}}, {key: "path", label: core.T("Page or folder", "Sayfa ya da klasör"), hint: core.T("for instance /wp-login.php; empty means all", "örneğin /wp-login.php; boş, hepsi demektir")}, {key: "from", label: core.T("From where", "Nereden"), hint: core.T("addresses, networks or countries; empty means everybody", "adresler, ağlar ya da ülkeler; boş, herkes demektir")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/gate/rules", map[string]any{"do": v["do"], "path": v["path"], "from": words(v["from"])})
 			}},
-			action{title: core.T("Make a backup", "Yedek al"), do: post(c, b+"/backups", nil)},
+			action{title: core.T("Make a backup", "Yedek al"), do: post(c, "/backups", map[string]int64{"site": s.ID})},
 			action{title: core.T("Run a command", "Komut çalıştır"), fields: []field{{key: "command", label: core.T("Command", "Komut")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/run", map[string]string{"command": v["command"]})
 			}})
@@ -363,7 +364,7 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		} else {
 			r.acts = append(r.acts, action{title: core.T("Pause", "Duraklat"), ask: core.Tf("The sites of %s show a notice. Nothing is deleted.", "%s hesabının siteleri bir bildirim gösterir. Hiçbir şey silinmez.", p.Email), do: post(c, b+"/pause", map[string]bool{"on": true})})
 		}
-		r.acts = append(r.acts, action{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all websites, databases, mailboxes and backups.", "%s bütün siteleri, veritabanları, posta kutuları ve yedekleriyle silinir.", p.Email), do: post(c, b+"/remove", map[string]string{"confirm": p.Account})})
+		r.acts = append(r.acts, action{title: core.T("Delete…", "Sil…"), ask: core.Tf("%s is deleted with all websites, databases and mailboxes. The backups stay.", "%s bütün siteleri, veritabanları ve posta kutularıyla silinir. Yedekler kalır.", p.Email), do: post(c, b+"/remove", map[string]string{"confirm": p.Account})})
 		rows = append(rows, r)
 	}
 	var news []action

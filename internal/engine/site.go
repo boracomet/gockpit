@@ -575,16 +575,21 @@ ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), App).serve_forever()
 // sandbox is what every program of a site is locked into: its own files, no other site, no new rights.
 func sandbox(s *core.Site) []string {
 	dir := siteDir(s)
-	return []string{
+	return append([]string{
 		"User=" + s.Account, "Group=" + s.Account, "Slice=" + slice(s.Account), "UMask=0022",
 		"ProtectHome=tmpfs", "BindPaths=" + dir,
 		"ProtectSystem=strict", "ReadWritePaths=" + dir + " " + siteRun(s.ID) + " " + siteLog(s.ID) + "/app.log",
 		"InaccessiblePaths=-" + brand.Etc + "/state -" + brand.Etc + "/certs -" + brand.Backups + " -/var/lib/mysql -/var/lib/postgresql",
-		"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectProc=invisible",
-		"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
-		"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
-		"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
-	}
+		"CapabilityBoundingSet=", "ProtectProc=invisible",
+	}, lockedDown...)
+}
+
+// lockedDown is what no program needs that works for a customer.
+var lockedDown = []string{
+	"PrivateTmp=yes", "PrivateDevices=yes", "NoNewPrivileges=yes",
+	"ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes",
+	"RestrictNamespaces=yes", "RestrictSUIDSGID=yes", "RestrictRealtime=yes", "LockPersonality=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+	"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "RemoveIPC=yes",
 }
 
 func pathOf(s *core.Site) string {

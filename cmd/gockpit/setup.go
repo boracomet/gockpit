@@ -166,19 +166,8 @@ func startEngine(ctx context.Context) error {
 	})
 }
 
-func setup(ctx context.Context, f flags) error {
-	if err := ready(ctx); err != nil {
-		return err
-	}
-	port := 8443
-	if p := f.get("port"); p != "" {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 1 || n > 65535 {
-			return core.Bad("port", core.T("A port is a number from 1 to 65535.", "Port, 1 ile 65535 arasında bir sayıdır."))
-		}
-		port = n
-	}
-	fmt.Println(tr("Setting up", "Kuruluyor"), brand.Name, brand.Version)
+// prepare makes the user of the panel and starts the engine with everything a server needs.
+func prepare(ctx context.Context, port int) error {
 	if _, err := user.Lookup(brand.Bin); err != nil {
 		if err := sh(ctx, "useradd", "--system", "--user-group", "--home-dir", brand.Lib, "--no-create-home", "--shell", "/usr/sbin/nologin", brand.Bin); err != nil {
 			return err
@@ -187,20 +176,25 @@ func setup(ctx context.Context, f flags) error {
 	if err := errors.Join(os.MkdirAll(brand.Etc, 0o755), os.WriteFile(engine.PortFile, []byte(strconv.Itoa(port)), 0o644)); err != nil {
 		return err
 	}
-	if err := startEngine(ctx); err != nil {
+	return startEngine(ctx)
+}
+
+func setup(ctx context.Context, f flags) error {
+	if err := ready(ctx); err != nil {
 		return err
 	}
-	unit := "/etc/systemd/system/" + brand.Bin + ".service"
-	if err := os.WriteFile(unit, []byte(panelUnit(port)), 0o644); err != nil {
+	port, err := portOf(f)
+	if err != nil {
 		return err
 	}
-	if err := errors.Join(sh(ctx, "systemctl", "daemon-reload"), sh(ctx, "systemctl", "enable", brand.Bin+".service"), sh(ctx, "systemctl", "restart", brand.Bin+".service")); err != nil {
+	fmt.Println(tr("Setting up", "Kuruluyor"), brand.Name, brand.Version)
+	if err := prepare(ctx, port); err != nil {
+		return err
+	}
+	if err := startPanel(ctx, port); err != nil {
 		return err
 	}
 	c := api.New(locale)
-	if err := c.Wait(ctx, 20*time.Second); err != nil {
-		return err
-	}
 	who := panel.NewPerson{Email: f.get("email"), Name: f.get("name"), Account: f.get("account"), Password: core.Password(), Locale: locale}
 	if who.Email == "" {
 		who.Email = "admin@" + hostname()
@@ -214,7 +208,7 @@ func setup(ctx context.Context, f flags) error {
 			who.Account = "owner"
 		}
 	}
-	_, err := c.Post(ctx, "/local/first", who)
+	_, err = c.Post(ctx, "/local/first", who)
 	first := err == nil
 	if err != nil && core.AsError(err).Status != 409 {
 		return err

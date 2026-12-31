@@ -35,7 +35,7 @@ var Fields = []Field{
 	{"mailboxes", core.T("Mailboxes", "E-posta kutusu"), core.Text{}, "", 20, func(l *core.Limits) *int { return &l.Mailboxes }},
 	{"ftp", core.T("FTP accounts", "FTP hesabı"), core.Text{}, "", 5, func(l *core.Limits) *int { return &l.FTP }},
 	{"cron", core.T("Scheduled jobs", "Zamanlanmış iş"), core.Text{}, "", 10, func(l *core.Limits) *int { return &l.Cron }},
-	{"backups", core.T("Kept backups", "Saklanan yedek"), core.T("For each site", "Site başına"), "", 7, func(l *core.Limits) *int { return &l.Backups }},
+	{"backups", core.T("Kept backups", "Saklanan yedek"), core.T("As many can be chosen, at every place", "Her yerde en çok bu kadar saklanabilir"), "", 7, func(l *core.Limits) *int { return &l.Backups }},
 	{"customers", core.T("Customers", "Müşteri"), core.T("Resellers only", "Yalnızca bayiler"), "", 0, func(l *core.Limits) *int { return &l.Customers }},
 }
 

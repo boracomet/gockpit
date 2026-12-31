@@ -34,6 +34,7 @@ func (s *Server) routes() {
 	s.data()
 	s.staff()
 	s.server()
+	s.backups()
 }
 
 // Signing in, the own account and the first page
@@ -605,38 +606,6 @@ func (s *Server) sites() {
 		}
 		c.JSON(http.StatusAccepted, Done{OK: true, Task: id})
 	})
-	s.get(anyone, "/sites/:id/backups", "site-backups", func(r *req) (any, error) {
-		all := []engine.Backup{}
-		if err := r.P.Ask(r.Request.Context(), r.U, r.id(), "backup.list", nil, &all); err != nil {
-			return nil, err
-		}
-		return s.sitePage(r, "backups", all)
-	})
-	s.do(anyone, "/sites/:id/backups", func(r *req) (*Done, error) {
-		id, err := r.P.MakeBackup(r.Request.Context(), r.U, r.id())
-		return said("The backup is being made.", "Yedek alınıyor.").task(id), err
-	})
-	s.do(anyone, "/sites/:id/backups/:name/restore", func(r *req) (*Done, error) {
-		var in struct {
-			Files bool `json:"files"`
-			DBs   bool `json:"databases"`
-		}
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		id, err := r.P.RestoreBackup(r.Request.Context(), r.U, r.id(), r.Param("name"), in.Files, in.DBs)
-		return said("The backup is coming back.", "Yedek geri yükleniyor.").task(id), err
-	})
-	s.do(anyone, "/sites/:id/backups/:name/remove", func(r *req) (*Done, error) {
-		return said("The backup is gone.", "Yedek silindi."), r.P.Ask(r.Request.Context(), r.U, r.id(), "backup.remove", map[string]any{"name": r.Param("name")}, nil)
-	})
-	s.router.GET("/sites/:id/backups/:name", s.in(anyone, func(r *req) error {
-		body, name, err := r.P.BackupGet(r.Request.Context(), r.U, r.id(), r.Param("name"))
-		if err != nil {
-			return err
-		}
-		return send(r.Context, body, name, "")
-	}))
 	s.get(anyone, "/sites/:id/logs", "site-logs", func(r *req) (any, error) {
 		which := r.DefaultQuery("which", "access")
 		lines := []string{}
@@ -1099,11 +1068,12 @@ func (s *Server) staff() {
 	s.do(staff, "/customers/:id/remove", func(r *req) (*Done, error) {
 		var in struct {
 			Confirm string `json:"confirm"`
+			Backups bool   `json:"backups"`
 		}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		id, err := r.P.RemovePerson(r.Request.Context(), r.U, r.id(), in.Confirm)
+		id, err := r.P.RemovePerson(r.Request.Context(), r.U, r.id(), in.Confirm, in.Backups)
 		return said("The account is being deleted.", "Hesap siliniyor.").to("/customers").task(id), err
 	})
 	s.do(staff, "/customers/:id/enter", func(r *req) (*Done, error) {
@@ -1468,18 +1438,13 @@ func (s *Server) server() {
 	})
 	s.get(admin, "/settings", "settings", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		far := r.P.Far(ctx)
-		if far == nil {
-			far = &engine.Far{}
-		}
-		far.Secret = ""
 		post := r.P.Post(ctx)
 		post.Password = ""
 		letters, err := r.P.Letters(ctx, 20)
 		if err != nil {
 			return nil, err
 		}
-		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "post": post, "can_post": r.P.CanPost(ctx), "letters": letters}, nil
+		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "post": post, "can_post": r.P.CanPost(ctx), "letters": letters}, nil
 	})
 	s.do(admin, "/settings", func(r *req) (*Done, error) {
 		var in struct {
@@ -1512,14 +1477,6 @@ func (s *Server) server() {
 			return nil, err
 		}
 		return said("Saved. A test letter to "+r.U.Email+" was taken.", "Kaydedildi. "+r.U.Email+" adresine deneme iletisi gönderildi."), nil
-	})
-	s.do(admin, "/settings/storage", func(r *req) (*Done, error) {
-		var in engine.Far
-		if err := r.read(&in); err != nil {
-			return nil, err
-		}
-		r.P.Audit(r.Request.Context(), r.U, "settings", "storage")
-		return said("Saved.", "Kaydedildi."), r.P.SetFar(r.Request.Context(), in)
 	})
 }
 

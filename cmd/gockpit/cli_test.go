@@ -56,8 +56,27 @@ func TestCommands(t *testing.T) {
 		{"sites purge yeni.example", "●"},
 		{"run yeni.example php -v", "●"},
 		{"backup yeni.example", "Done."},
-		{"backups yeni.example", "20261231-030000"},
-		{"restore yeni.example 20261231-030000 --yes", "Done."},
+		{"backups yeni.example", "one site"},
+		{"restore yeni.example latest --yes", "Done."},
+		{"restore yeni.example latest --yes --settings", "Done."},
+		{"backup defne", "Done."},
+		{"backups", "defne@kahve.example"},
+		{"backups defne", "everything"},
+		{"backups files defne aaaa", "info@kahve.example"},
+		{"restore defne aaaa --yes --mailbox info@kahve.example --dns kahve.example", "Done."},
+		{"restore defne aaaa --yes", "Done."},
+		{"backups remove defne bbbb --yes", "●"},
+		{"backups when", "0 3 * * *"},
+		{"backups when 0 4 * * 1 --keep 5", "●"},
+		{"backups when --user defne", "0 4 * * 1"},
+		{"backups when 0 5 * * * --keep 3 --user defne", "●"},
+		{"backups when --user defne --standard", "●"},
+		{"backups places add s3 --endpoint https://s3.example.com --bucket yedek --user a --password b --name Uzak", "●"},
+		{"backups places", "Uzak"},
+		{"backups places test Uzak", "●"},
+		{"backups places remove Uzak --yes", "●"},
+		{"backups password", "Password"},
+		{"backup panel", "Done."},
 		{"logs yeni.example", "GET /"},
 		{"sites gate yeni.example --only TR,DE", "●"},
 		{"sites gate yeni.example", "Germany"},
@@ -112,7 +131,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "restore yok.backup"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

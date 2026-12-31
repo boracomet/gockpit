@@ -442,6 +442,14 @@ func fill(v reflect.Value, prefix string, form url.Values) error {
 		case reflect.Slice:
 			if at.Type().Elem().Kind() == reflect.String {
 				at.Set(reflect.ValueOf(core.Lines(strings.Join(form[name], "\n"))))
+			} else if list, ok := at.Addr().Interface().(*[]int64); ok {
+				for _, x := range form[name] {
+					n, err := strconv.ParseInt(x, 10, 64)
+					if err != nil {
+						return number
+					}
+					*list = append(*list, n)
+				}
 			}
 		case reflect.Map: // NAME=value lines
 			m := map[string]string{}

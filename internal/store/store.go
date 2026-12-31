@@ -53,7 +53,7 @@ CREATE TABLE resets (hash TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES use
 `, `
 ALTER TABLE usage ADD COLUMN iops INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE usage ADD COLUMN io INTEGER NOT NULL DEFAULT 0;
-`}
+`, backupTables}
 
 // Open opens the file and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
