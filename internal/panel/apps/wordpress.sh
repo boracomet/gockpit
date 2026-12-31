@@ -186,7 +186,9 @@ moved() {
 	if [ -n "$DBPASS" ]; then
 		wp config set DB_NAME "$DBNAME" --quiet
 		wp config set DB_USER "$DBNAME" --quiet
-		printf '%s\n' "$DBPASS" | wp config set DB_PASSWORD --prompt=value --quiet >/dev/null
+		P=$DBPASS php -r '$f = file_exists("wp-config.php") ? "wp-config.php" : "../wp-config.php"; $n = 0;
+			$t = preg_replace_callback("/(define\(\s*([\x22\x27])DB_PASSWORD\\2\s*,\s*)(?:\x27(?:[^\x27\\\\]|\\\\.)*\x27|\x22(?:[^\x22\\\\]|\\\\.)*\x22)/", fn($m) => $m[1] . var_export(getenv("P"), true), file_get_contents($f), 1, $n);
+			$n === 1 && file_put_contents($f, $t) || exit(1);' # the password stays out of the list of processes
 	fi
 	wp config delete WP_HOME --quiet 2>/dev/null || true
 	wp config delete WP_SITEURL --quiet 2>/dev/null || true

@@ -211,7 +211,7 @@ type values struct {
 	Release
 }
 
-var valueNames = []string{"ROOT", "URL", "DBTYPE", "DBNAME", "DBPASS", "ADMIN", "PASS", "EMAIL", "TITLE", "LANGUAGE", "KEY", "VERSION", "FILE", "SUM", "OLDURL", "OTHERS", "MORE", "TRIAL", "LIVE", "AUTO", "WHAT", "SPORT"}
+var valueNames = []string{"ROOT", "URL", "DBTYPE", "DBNAME", "DBPASS", "ADMIN", "PASS", "EMAIL", "TITLE", "LANGUAGE", "KEY", "VERSION", "FILE", "SUM", "OLDURL", "OTHERS", "MORE", "TRIAL", "LIVE", "AUTO", "WHAT"}
 
 var plainTitle = strings.NewReplacer("'", "", `"`, "", "$", "", "`", "", `\`, "", "\n", " ", "\r", "")
 
@@ -224,7 +224,7 @@ func (x *place) script(ctx context.Context, do string, v values, loud bool, log 
 	if v.Key == "" {
 		v.Key = core.Secret(40)
 	}
-	in := []string{root, x.Address(), x.at.DB.Engine, x.at.DB.Name, v.DBPass, x.Admin, v.Pass, v.Email, plainTitle.Replace(v.Title), cmp.Or(v.Language, "en"), v.Key, v.Version, v.File, v.Sum, v.OldURL, strings.Join(x.at.Skip, " "), x.Of.more, v.Trial, v.Live, v.Auto, v.What, strconv.Itoa(x.s.App.Port)}
+	in := []string{root, x.Address(), x.at.DB.Engine, x.at.DB.Name, v.DBPass, x.Admin, v.Pass, v.Email, plainTitle.Replace(v.Title), cmp.Or(v.Language, "en"), v.Key, v.Version, v.File, v.Sum, v.OldURL, strings.Join(x.at.Skip, " "), x.Of.more, v.Trial, v.Live, v.Auto, v.What}
 	var b strings.Builder
 	for n, name := range valueNames {
 		b.WriteString("IFS= read -r " + name + "\n")

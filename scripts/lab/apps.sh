@@ -69,7 +69,7 @@ bad folder-twice g apps add wordpress $A/blog; bad folder-out g apps add wordpre
 ok folder-update Done. g apps update $A; ok folder-lives Blogum page $A /blog/
 
 part "one that was there"
-g sites add eskiwp.lab.test --app wordpress --user ali@lab.test --title Eskiden >/dev/null; I=$(g databases query 2>/dev/null; sqlite3 /var/lib/gockpit/panel.db "select a.id from apps a join sites s on s.id=a.site where s.domain='eskiwp.lab.test'")
+g sites add eskiwp.lab.test --app wordpress --user ali@lab.test --title Eskiden >/dev/null; I=$(sqlite3 /var/lib/gockpit/panel.db "select a.id from apps a join sites s on s.id=a.site where s.domain='eskiwp.lab.test'")
 sqlite3 /var/lib/gockpit/panel.db "delete from apps where id=$I"; g apps | grep -q eskiwp && no "it is still in the list"
 ok find eskiwp.lab.test g apps find; ok found eskiwp.lab.test g apps; ok found-backup Done. g apps backup eskiwp.lab.test
 

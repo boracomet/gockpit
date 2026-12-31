@@ -2,7 +2,9 @@ install() {
 	binary
 	settings
 	quiet app/program -config-file miniflux.conf -migrate
-	ADMIN_USERNAME=$ADMIN ADMIN_PASSWORD=$PASS quiet app/program -config-file miniflux.conf -create-admin
+	export CREATE_ADMIN=1 ADMIN_USERNAME="$ADMIN" ADMIN_PASSWORD="$PASS" # it makes its administrator when it starts
+	up "app/program -config-file miniflux.conf"
+	down
 }
 settings() {
 	cd "$S"

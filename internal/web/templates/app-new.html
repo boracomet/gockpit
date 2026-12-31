@@ -17,6 +17,7 @@
 	{{if $a.Langs}}<div class="field"><label for="f-language">{{t "Language" "Dil"}}</label><select id="f-language" name="language">{{range $a.Langs}}<option value="{{.}}"{{if eq . $.U.Locale}} selected{{end}}>{{index $.D.tongues .}}</option>{{end}}</select></div>{{end}}
 	{{if $a.Updates}}<div class="field"><label for="f-auto">{{t "Updates" "Güncellemeler"}}</label><select id="f-auto" name="auto">{{template "autos" "small"}}</select><small>{{t "A backup is made first. When the site does not open afterwards, it comes back by itself." "Önce yedek alınır. Site sonrasında açılmazsa yedek kendiliğinden geri gelir."}}</small></div>{{end}}
 	{{if gt (len $a.Databases) 1}}<details class="more"><summary>{{t "Database" "Veritabanı"}}</summary><div class="field"><label for="f-db">{{t "Where it keeps its data" "Verisini nerede tutsun"}}</label><select id="f-db" name="db">{{range $a.Databases}}<option value="{{.}}">{{template "dbname" .}}</option>{{end}}</select></div></details>{{end}}
+	{{with $a.Through}}<p class="dim">{{t (printf "It is installed with %s, which checks the parts in its own way." .) (printf "%s ile kurulur; parçalarını %s kendi yöntemiyle denetler." . .)}}</p>{{end}}
 	<div class="acts"><button class="main">{{t "Install" "Kur"}}</button><a class="btn bare" href="/apps">{{t "Cancel" "Vazgeç"}}</a></div>
 </div></form>{{end}}
 {{define "dbname"}}{{if eq . "mariadb"}}MariaDB{{else if eq . "postgresql"}}PostgreSQL{{else}}{{t "a file in its own folder" "kendi klasöründe bir dosya"}}{{end}}{{end}}

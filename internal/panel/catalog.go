@@ -15,28 +15,29 @@ var scripts embed.FS
 
 // App is a program of the shop.
 type App struct {
-	Name   string    `json:"name"`
-	Title  string    `json:"title"`
-	Note   core.Text `json:"note"`
-	Group  string    `json:"group"`
-	Kind   core.Kind `json:"kind"`
-	Home   string    `json:"home"`                // the page of its makers
-	Public string    `json:"public,omitempty"`    // the folder visitors see, when it is not the one everything lies in
-	DB     string    `json:"db,omitempty"`        // the databases it can use, the usual one first
-	From   string    `json:"from,omitempty"`      // the oldest version of PHP, Node.js or Python it runs on
-	To     string    `json:"to,omitempty"`        // and the newest
-	Memory int       `json:"memory,omitempty"`    // MB it needs to be installed and to run
-	Login  bool      `json:"login,omitempty"`     // it asks for a first user
-	Mail   bool      `json:"mail,omitempty"`      // …who signs in with the e-mail address
-	Folder bool      `json:"folder,omitempty"`    // it can live in a folder of a site
-	Langs  []string  `json:"languages,omitempty"` // languages it can be set up in
-	Enter  bool      `json:"enter,omitempty"`     // one click signs in
-	Reset  bool      `json:"reset,omitempty"`     // the panel can set a new password
-	Copies bool      `json:"copies,omitempty"`    // it can live at another address
-	Later  core.Text `json:"later,omitzero"`      // what is left to do after the installation
-	Door   string    `json:"door,omitempty"`      // where its people sign in: /wp-admin
-	Fixed  bool      `json:"fixed,omitempty"`     // it is a beginning for own work, so new versions are the work of its owner
-	Itself bool      `json:"itself,omitempty"`    // it brings its own page for updates, which the panel cannot press
+	Name    string    `json:"name"`
+	Title   string    `json:"title"`
+	Note    core.Text `json:"note"`
+	Group   string    `json:"group"`
+	Kind    core.Kind `json:"kind"`
+	Home    string    `json:"home"`                // the page of its makers
+	Public  string    `json:"public,omitempty"`    // the folder visitors see, when it is not the one everything lies in
+	DB      string    `json:"db,omitempty"`        // the databases it can use, the usual one first
+	From    string    `json:"from,omitempty"`      // the oldest version of PHP, Node.js or Python it runs on
+	To      string    `json:"to,omitempty"`        // and the newest
+	Memory  int       `json:"memory,omitempty"`    // MB it needs to be installed and to run
+	Login   bool      `json:"login,omitempty"`     // it asks for a first user
+	Mail    bool      `json:"mail,omitempty"`      // …who signs in with the e-mail address
+	Folder  bool      `json:"folder,omitempty"`    // it can live in a folder of a site
+	Langs   []string  `json:"languages,omitempty"` // languages it can be set up in
+	Enter   bool      `json:"enter,omitempty"`     // one click signs in
+	Reset   bool      `json:"reset,omitempty"`     // the panel can set a new password
+	Copies  bool      `json:"copies,omitempty"`    // it can live at another address
+	Later   core.Text `json:"later,omitzero"`      // what is left to do after the installation
+	Door    string    `json:"door,omitempty"`      // where its people sign in: /wp-admin
+	Fixed   bool      `json:"fixed,omitempty"`     // it is a beginning for own work, so new versions are the work of its owner
+	Itself  bool      `json:"itself,omitempty"`    // it brings its own page for updates, which the panel cannot press
+	Through string    `json:"through,omitempty"`   // Composer, npm or pip fetch its parts, and check them in their own way
 
 	php     core.PHP // what it asks of PHP
 	web     string   // the web server that has to run it
@@ -57,6 +58,11 @@ func init() {
 		text := "\n" + a.own()
 		able := func(name string) bool { return strings.Contains(text, "\n"+name+"() {") }
 		a.Reset, a.Copies, a.Enter, a.Itself = able("password"), able("moved"), able("login"), !a.Fixed && !able("update")
+		for _, x := range [][2]string{{"composer create-project", "Composer"}, {"npm install", "npm"}, {"npx ", "npm"}, {"npm ci", "npm"}, {"pip install", "pip"}} {
+			if strings.Contains(text, x[0]) {
+				a.Through = x[1]
+			}
+		}
 	}
 }
 
@@ -203,7 +209,7 @@ var Catalog = []App{
 		Note: core.T("Connect devices and services by drawing lines.", "Cihazları ve servisleri çizgi çekerek bağlayın.")},
 	{Name: "ntfy", Title: "ntfy", Group: "auto", Kind: core.KindOther, Home: "https://ntfy.sh", Login: true, Door: "/login", from: github("binwiederhier/ntfy", `ntfy_{v}_linux_{arch}\.tar\.gz`), arch: true, start: "./app/ntfy serve --config server.yml --listen-http 127.0.0.1:$PORT",
 		Note: core.T("Your programs send messages to your phone.", "Programlarınız telefonunuza bildirim gönderir.")},
-	{Name: "gotify", Title: "Gotify", Group: "auto", Kind: core.KindOther, Home: "https://gotify.net", Login: true, from: github("gotify/server", `gotify-linux-{arch}\.zip`), arch: true, start: "./app/gotify",
+	{Name: "gotify", Title: "Gotify", Group: "auto", Kind: core.KindOther, Home: "https://gotify.net", Login: true, from: github("gotify/server", `gotify-linux-{arch}\.zip`), arch: true, start: "./app/gotify serve",
 		Note: core.T("A small server for messages of your own programs.", "Kendi programlarınızın bildirimleri için küçük bir sunucu.")},
 	{Name: "semaphore", Title: "Semaphore UI", Group: "auto", Kind: core.KindOther, Home: "https://semaphoreui.com", Login: true, from: github("semaphoreui/semaphore", `semaphore_{v}_linux_{arch}\.tar\.gz`), arch: true, start: "./app/semaphore server --config config.json",
 		Note: core.T("Run Ansible and scripts for servers with a press.", "Sunucular için Ansible ve betikleri tek dokunuşla çalıştırın.")},

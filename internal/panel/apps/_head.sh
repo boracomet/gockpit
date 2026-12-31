@@ -12,6 +12,7 @@ SUB=${URL#https://$HOST} # /blog, or nothing
 AT=$S/$ROOT
 DBHOST=localhost
 [ "$DBTYPE" != postgresql ] || DBHOST=127.0.0.1
+SPORT=${PORT:-0} # where the web server asks a program that answers by itself
 
 # php keeps its sessions where a script may write.
 php() { command php -d session.save_path="$T" "$@"; }
@@ -76,6 +77,7 @@ put() {
 		if [ -d "$x" ] && [ ! -L "$x" ] && [ -e "$to" ]; then cp -a "$x/." "$to/"; else rm -rf "$to" && mv "$x" "$to"; fi
 	done
 	rm -rf "$NEW"
+	chmod -R o-w "$1" # some archives let everybody write
 }
 
 # renew DIR KEPT…: the new files take the place of the old ones, apart from what people made and what belongs to others.

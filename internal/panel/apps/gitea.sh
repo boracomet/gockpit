@@ -1,4 +1,10 @@
+# needs says it in plain words before Gitea stops with its own.
+needs() {
+	have=$(git version | sed 's/[^0-9]*\([0-9]*\.[0-9]*\).*/\1/')
+	[ "$(printf '%s\n' "$1" "$have" | sort -V | head -n 1)" = "$1" ] || { echo "Gitea needs Git $1. The system of this server has $have; Debian 13 and Ubuntu 24.04 have a new one." >&2; exit 1; }
+}
 install() {
+	needs 2.43
 	binary
 	kind=sqlite3
 	case $DBTYPE in mariadb) kind=mysql ;; postgresql) kind=postgres ;; esac
@@ -40,6 +46,7 @@ install() {
 }
 version() { cd "$S" && app/program --version | sed -n 's/^[^0-9]*\([0-9][0-9.]*\).*/\1/p' | head -n 1; }
 update() {
+	needs 2.43
 	binary
 	app/program --config app.ini migrate
 }

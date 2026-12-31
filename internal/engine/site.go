@@ -463,7 +463,7 @@ func (e *Engine) startUnit(ctx context.Context, s *core.Site, again bool, log fu
 	}
 	_ = systemctl(ctx, "reset-failed", s.Unit())
 	err := systemctl(ctx, do, s.Unit())
-	if err == nil && s.Kind.App() {
+	if err == nil && s.Kind.App() && s.App.Start != "" { // without a command there is nothing yet that could run
 		// An app that ends at once is not started. Its site stays, so the customer can upload the missing files.
 		time.Sleep(700 * time.Millisecond)
 		if state, _ := output(ctx, "systemctl", "is-active", s.Unit()); state != "active" {
