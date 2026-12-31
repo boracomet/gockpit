@@ -197,7 +197,12 @@ async function carry(move, from, paths, user, to) {
 	if (!paths.length) return
 	const same = from === user && parent(paths[0]) === to
 	if (same && move) return
-	try { await after(await put(move ? "move" : "copy", { paths, to, into: user, exists: same ? "both" : undefined }, from, paths.length > 1)) } catch (e) { complain(e) }
+	try {
+		const d = await put(move ? "move" : "copy", { paths, to, into: user, exists: same ? "both" : undefined }, from, paths.length > 1)
+		await after(d)
+		// What was put here is chosen now, so the next key means it.
+		if (here.user === user && here.path === to) await here.go(to, { push: false, same: true, select: (d.data?.names ?? paths).map(base) })
+	} catch (e) { complain(e) }
 }
 
 // The folders as a tree

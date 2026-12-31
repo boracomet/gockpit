@@ -147,7 +147,7 @@ bad "more than the package has" f put zuviel.bin $H/public; [ -e $D/zuviel.bin ]
 one "more room" g plans set Dosya --disk 2G; one "now it fits" f put zuviel.bin $H/public
 s 'truncate -s 12G lang.bin'
 g files pack $H/public/lang.zip $H/public/lang.bin >lang.log 2>&1 & work=$!
-for i in $(seq 40); do t=$(g tasks --json | tr -d ' \n' | grep -o '"id":[0-9]*,[^}]*"state":"running"' | grep -o '^"id":[0-9]*' | cut -d: -f2 | head -1); [ -n "$t" ] && break; sleep .2; done
+for i in $(seq 40); do t=$(g tasks --json | python3 -c 'import json, sys; print(next((x["id"] for x in json.load(sys.stdin) if x["state"] == "running"), ""))'); [ -n "$t" ] && break; sleep .2; done
 if [ -n "$t" ]; then ok "stop long work" "●" g tasks stop $t; wait $work && no "stopped work says it is done" || echo "ok   it says that it was stopped"; sleep 1; is "no half archive" "" "$(ls -A $D | grep 'lang.zip\|^\.new')"; else no "long work has no number: $(cat lang.log)"; fi
 systemctl kill -s KILL $unit.service; ok "it is killed and comes back" index.html f $H/public
 systemctl restart gockpit-engine; sleep 1; late "after a restart of the engine" index.html f $H/public
