@@ -53,7 +53,7 @@ func waysServices(ctx context.Context) error {
 		if err := run(ctx, "postconf", "-M", at+"="+name+" unix - - y - - smtp"); err != nil {
 			return err
 		}
-		if err := run(ctx, "postconf", "-P", at+"/syslog_name=postfix/out", at+"/smtp_tls_wrappermode="+wrap, at+"/smtp_tls_security_level=secure", at+"/smtp_tls_CAfile=/etc/ssl/certs/ca-certificates.crt",
+		if err := run(ctx, "postconf", "-P", at+"/syslog_name=postfix/out", at+"/smtp_tls_wrappermode="+wrap, at+"/smtp_tls_security_level=secure", at+"/smtp_tls_servername=hostname", at+"/smtp_tls_CAfile=/etc/ssl/certs/ca-certificates.crt",
 			at+"/smtp_sasl_auth_enable=yes", at+"/smtp_sasl_password_maps=texthash:"+postfixDir+"/out_keys", at+"/smtp_sender_dependent_authentication=yes", at+"/smtp_sasl_security_options=noanonymous"); err != nil {
 			return err
 		}

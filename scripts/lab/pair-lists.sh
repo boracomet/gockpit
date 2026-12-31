@@ -27,8 +27,10 @@ part "lists: who may not"
 ok stranger "" send "$B" yabanci@iki.test sohbet@bir.test "$r-reklam"; late stranger-told "Your letter did not go out" in_box "$B" yabanci@iki.test
 ok news-only "" send "$B" can@iki.test haber@bir.test "$r-reklam2"; late news-told "Your letter did not go out" in_box "$B" can@iki.test
 n=$(asked "$B" can@iki.test)
-# A letter in the name of somebody else, from a place that is not theirs.
+# A letter in the name of somebody else, from a place that is not theirs. Greylisting would let it wait.
+a gockpit mail server --grey off --en >/dev/null
 b sh -c "printf 'From: can@iki.test\nTo: sohbet@bir.test\nSubject: $r-sahte\n\nx\n' | curl -s --url smtp://$ipA:25/panel.bir.test --mail-from sahte@bir.test --mail-rcpt sohbet@bir.test -T -"
+a gockpit mail server --grey on --en >/dev/null
 q=; for i in $(seq 20); do q=$(asked "$B" can@iki.test); [ -n "$q" ] && [ "$q" != "$n" ] && break; sleep 1; done
 [ -n "$q" ] && [ "$q" != "$n" ] && echo "ok   forged-asks" || no "forged-asks: nobody was asked"
 bad forged-stays a sh -c "doveadm fetch -u ada@bir.test hdr all | grep '$r-sahte'"

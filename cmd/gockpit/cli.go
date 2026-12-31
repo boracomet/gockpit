@@ -178,11 +178,13 @@ func cli(ctx context.Context, what string, f flags) error {
 	}
 	c := commands[best]
 	f.args = words[n:]
-	need := 0
+	need, value := 0, false // what stands behind an --option belongs to it
 	for _, w := range strings.Fields(strings.Split(c.use, "[")[0])[n:] {
-		if !strings.HasPrefix(w, "--") {
+		option := strings.HasPrefix(w, "--")
+		if !option && !value {
 			need++
 		}
+		value = option
 	}
 	if f.on("help") || len(f.args) < need {
 		fmt.Printf("%s %s\n  %s\n", brand.Bin, c.use, c.help.In(locale))

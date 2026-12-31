@@ -15,7 +15,7 @@ for x in ada@bir.test yavas@bir.test arsiv@bir.test yeni@bir.test; do box_of "$A
 part "out over another server"
 bad out-wrong-password a gockpit mail out uc.test --host mail.iki.test --user satis@uc.test --password falsch-falsch --en
 ok out-says-why "does not take this user name or password" a sh -c "gockpit mail out uc.test --host mail.iki.test --user satis@uc.test --password falsch-falsch --en 2>&1; true"
-ok out-other-name "cannot prove its name" a sh -c "gockpit mail out uc.test --host panel.iki.test --user satis@uc.test --password $P --en 2>&1; true"
+ok out-other-name "proves another name" a sh -c "gockpit mail out uc.test --host panel.iki.test --user satis@uc.test --password $P --en 2>&1; true"
 for p in 465 587; do
 	ok "out over $p" "It works" a gockpit mail out uc.test --host mail.iki.test --port $p --user satis@uc.test --password $P --en
 	ok "send over $p" "" send "$A" satis@uc.test can@iki.test "$r-ueber$p"; late "arrived over $p" "Subject: $r-ueber$p" in_box "$B" can@iki.test
@@ -55,7 +55,7 @@ ok copy-in "" send "$B" can@iki.test ada@bir.test "$r-kopya2"; late copy-of-in "
 ok copy-inside "" send "$A" ada@bir.test yavas@bir.test "$r-kopya3"; late copy-of-inside "Subject: $r-kopya3" arsiv
 a gockpit sites add site.bir.test --static --en >/dev/null 2>&1; read -r n own <<<"$(facts site.bir.test)"
 ok copy-site "" php "$own" "$n" ada@bir.test can@iki.test "$r-kopya4"; late copy-of-site "Subject: $r-kopya4" arsiv; ok copy-site-trace "site.bir.test" a gockpit mail trace can@iki.test --en
-from satis@uc.test "$r-sahte" sahte@bir.test >/dev/null; sleep 2
+a gockpit mail server --grey off --en >/dev/null; from satis@uc.test "$r-sahte" sahte@bir.test >/dev/null; late forged-there "Subject: $r-sahte" in_box "$A" satis@uc.test; a gockpit mail server --grey on --en >/dev/null
 bad copy-not-forged a sh -c "doveadm fetch -u arsiv@bir.test hdr all | grep '$r-sahte'"
 is copy-once 1 a sh -c "doveadm fetch -u arsiv@bir.test hdr all | grep -c 'Subject: $r-kopya3'"
 a gockpit mail copy bir.test off --en >/dev/null

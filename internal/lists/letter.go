@@ -148,8 +148,9 @@ func (l *letter) bulk() bool {
 
 // The mail server notes at the top what it found out about the sender. Notes of other servers do not count.
 var (
-	reFact = regexp.MustCompile(`^([a-z]+)=([a-z]+)$`)
-	reSafe = regexp.MustCompile(`^[A-Za-z0-9.@_+=-]*$`)
+	reFact   = regexp.MustCompile(`^([a-z]+)=([a-z]+)$`)
+	reSafe   = regexp.MustCompile(`^[A-Za-z0-9.@_+=-]*$`)
+	reQuoted = regexp.MustCompile(`^[A-Za-z0-9.@_+=/:-]$`)
 )
 
 // proven says whether the letter really comes from the address in its From.
@@ -224,14 +225,28 @@ func ownNote(raw, host string) (string, bool) {
 	return raw, strings.HasPrefix(raw, ";")
 }
 
-// plain takes the comments out of a field. ok is false for anything that could hide something.
+// plain takes the comments and the quotes out of a field. The spam filter quotes what has a sign like / in it, as every
+// other signature does. ok is false for anything that could hide something: between quotes stands only what means the same
+// without them, and a space there becomes a line, so that it stays one word.
 func plain(s string) (string, bool) {
 	var b strings.Builder
-	deep := 0
+	deep, quoted := 0, false
 	for _, r := range s {
 		switch {
-		case r == '"' || r == '\\':
+		case r == '\\':
 			return "", false
+		case r == '"':
+			quoted = !quoted
+		case quoted:
+			if r == ' ' {
+				r = '_'
+			}
+			if !reQuoted.MatchString(string(r)) {
+				return "", false
+			}
+			if deep == 0 {
+				b.WriteRune(r)
+			}
 		case r == '(':
 			deep++
 		case r == ')':
@@ -242,7 +257,7 @@ func plain(s string) (string, bool) {
 			b.WriteRune(r)
 		}
 	}
-	return b.String(), deep == 0
+	return b.String(), deep == 0 && !quoted
 }
 
 // away are fields that say something about the way so far, or would lead answers and receipts past the list.
