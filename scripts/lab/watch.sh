@@ -9,6 +9,7 @@ if ! g sites | grep -q node.lab.test; then
 fi
 g accounts | grep -q veli@ || g accounts add veli@lab.test --role customer --name Veli --account veli >/dev/null
 one() { local n=$1; shift; "$@" >$L 2>&1 || no "$n: $(tail -c 300 $L)"; }
+one "nginx in front" g web nginx # the checks before this one may have left another
 now() { local o; o=$(g watch now "$1" 2>&1); case $o in *minute*|*seconds*) no "too many looks: $o";; esac; g watch "$1"; }
 unit() { echo "gockpit-site-$(g sites --json | tr -d ' \n' | grep -o "\"id\":[0-9]*,\"account\":\"[a-z]*\",\"domain\":\"$1\"" | grep -o '[0-9]*' | head -1).service"; }
 # long NAME TEXT SECONDS COMMAND...: like late, with more patience
@@ -99,7 +100,7 @@ chmod 700 $D/bilder; ok "closed folders are only mentioned" "some files cannot b
 mv $H/st.lab.test /root/st; ok "the folder is gone" "folder is gone" g doctor st.lab.test; one "repair" g doctor st.lab.test --repair; ok "it is there again" ali stat -c %U $H/st.lab.test/public; rm -rf $H/st.lab.test; mv /root/st $H/st.lab.test
 
 echo "== the web server"
-C=/etc/nginx/conf.d/gockpit.conf; cp $C /root/keep; echo 'kaputt {' >> $C
+C=/etc/nginx/conf.d/gockpit.conf; one "in order before" g doctor --only web; cp $C /root/keep; echo 'kaputt {' >> $C
 ok "broken settings" "settings of the web server are broken" g doctor; ok "the sites go on" 200 code php.lab.test /
 one "repair" g doctor --only web; ok "they are in order" "in order" g doctor; ok "as they were" "" cmp $C /root/keep; one "nginx takes them" nginx -t
 echo 'kaputt;' > /etc/nginx/conf.d/zz-other.conf; bad "a mistake of somebody else" g doctor --only web; ok "its file is named" "zz-other.conf" g doctor; ok "it stays" "kaputt" cat /etc/nginx/conf.d/zz-other.conf; ok "the sites still go on" 200 code php.lab.test /; rm /etc/nginx/conf.d/zz-other.conf

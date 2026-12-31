@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -629,7 +630,11 @@ func (p *Panel) carry(ctx context.Context, l *Place, n *News) error {
 	mark := map[string]string{"down": "🔴 ", "back": "🟢 ", "warn": "🟠 "}[n.State]
 	text := strings.TrimSpace(n.Title + "\n" + n.Text)
 	if n.Link != "" {
-		n.Link = "https://" + p.Home(ctx) + n.Link
+		home := p.Home(ctx)
+		if u, err := p.user(ctx, p.DB, l.user); err == nil {
+			home = cmp.Or(p.innerHome(u.Role == Admin), home)
+		}
+		n.Link = "https://" + home + n.Link
 		text += "\n" + n.Link
 	}
 	if r := []rune(text); len(r) > 1800 { // Discord takes 2000 letters

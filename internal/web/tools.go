@@ -416,6 +416,7 @@ var tools = []tool{
 	{name: "list_programs", about: "What is installed on a server and what can be.", role: panel.Admin, method: look, path: "/software", args: []arg{num("server", "Its number, 1 when left out")}},
 	{name: "install_program", about: "Installs a program on a server: php-8.4, node-24, mail, dns, ftp …", role: panel.Admin, method: act, path: "/software/{name}", args: []arg{need("name", "Its name from list_programs"), num("server", "Its number, 1 when left out").as("?server")}},
 	{name: "show_security", about: "The firewall, locked out addresses and the last attacks.", role: panel.Admin, method: look, path: "/security", args: []arg{num("server", "Its number, 1 when left out")}},
+	{name: "show_vpn", about: "Whether the panel stands behind a VPN, who needs it, and which devices may come through. Only a person can change this.", role: panel.Admin, method: look, path: "/vpn", shape: vpnShort},
 	{name: "ban_address", about: "Locks an address out of the server, or lets it in again.", role: panel.Admin, method: act, path: "/security/{what}", args: []arg{one("what", "", "ban", "unban").must(), need("ip", "The address"), num("server", "Its number, 1 when left out").as("?server")}},
 }
 

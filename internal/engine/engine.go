@@ -32,6 +32,7 @@ type Engine struct {
 	ops     map[string]op
 	jobs    scheduler
 	wall    wall
+	door    *time.Timer // the panel is closed on trial, see vpn.go; guarded by the lock of the wall
 	follows follows
 	kennel  kennel
 	known   knownSelf
@@ -57,6 +58,7 @@ func New() *Engine {
 	e.visitors()
 	e.tunnels()
 	e.takeover()
+	e.vpn()
 	return e
 }
 

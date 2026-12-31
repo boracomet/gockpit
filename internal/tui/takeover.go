@@ -102,10 +102,7 @@ func number(s string) (n int64) {
 func told(pairs [][2]string) func(context.Context, map[string]string) (api.Done, error) {
 	return func(context.Context, map[string]string) (d api.Done, err error) {
 		for _, p := range pairs {
-			d.Show = append(d.Show, struct {
-				Name  string `json:"name"`
-				Value string `json:"value"`
-			}{p[0], p[1]})
+			d.Show = append(d.Show, api.Shown{Name: p[0], Value: p[1]})
 		}
 		return d, nil
 	}
