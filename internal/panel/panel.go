@@ -30,22 +30,27 @@ type Panel struct {
 	Dir string
 	Box *secret.Box
 
-	place   string // the address of a PostgreSQL database, "" for the file in Dir
-	hasher  *auth.Hasher
-	limit   *auth.Limiter
-	own     tls.Certificate // shown to engines on other servers
-	mu      sync.Mutex
-	clients map[int64]*wire.Client
-	locks   sync.Map // one change at a time for every server
-	running sync.WaitGroup
-	life    context.Context
-	post    chan struct{} // a letter waits
-	away    map[int64]int // answers a server did not give
-	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
-	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
-	Port    int           // where the panel answers
-	API     string        // where the API of Cloudflare answers
-	Now     func() time.Time
+	dataPlace string // the address of a PostgreSQL database, "" for the file in Dir
+	hasher    *auth.Hasher
+	limit     *auth.Limiter
+	own       tls.Certificate // shown to engines on other servers
+	mu        sync.Mutex
+	clients   map[int64]*wire.Client
+	locks     sync.Map // one change at a time for every server
+	running   sync.WaitGroup
+	life      context.Context
+	post      chan struct{} // a letter waits
+	away      map[int64]int // answers a server did not give
+	hosts     map[int64]known
+	looking   sync.Mutex // a round of looks at the sites
+	tending   sync.Mutex // a round of the slow work
+	passing   sync.Mutex // a round of messages
+	asking    sync.Mutex // a round of questions to the watchdogs
+	clouds    sync.Map   // the domains somebody has at Cloudflare, for a few minutes
+	waits     sync.Map   // sites whose copies at Cloudflare are cleared in a moment
+	Port      int        // where the panel answers
+	API       string     // where the API of Cloudflare answers
+	Now       func() time.Time
 }
 
 func Open(ctx context.Context, dir string) (*Panel, error) {
@@ -65,7 +70,7 @@ func Open(ctx context.Context, dir string) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Panel{DB: db, Dir: dir, Box: box, place: place, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now, API: cmp.Or(os.Getenv("GOCKPIT_CLOUDFLARE_API"), cloudflare.Address)}
+	p := &Panel{DB: db, Dir: dir, Box: box, dataPlace: place, hasher: auth.NewHasher(), limit: auth.NewLimiter(time.Now), own: own, clients: map[int64]*wire.Client{}, life: ctx, post: make(chan struct{}, 1), Port: 8443, Now: time.Now, API: cmp.Or(os.Getenv("GOCKPIT_CLOUDFLARE_API"), cloudflare.Address)}
 	if err := p.ownKey(ctx); err != nil {
 		_ = db.Close()
 		return nil, err

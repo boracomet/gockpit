@@ -33,6 +33,7 @@ type Engine struct {
 	jobs    scheduler
 	wall    wall
 	follows follows
+	kennel  kennel
 	known   knownSelf
 
 	scanning atomic.Bool
@@ -44,6 +45,8 @@ type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, e
 func New() *Engine {
 	e := &Engine{ops: map[string]op{}, since: time.Now()}
 	e.system()
+	e.watchdog()
+	e.doctor()
 	e.sites()
 	e.gates()
 	e.web()

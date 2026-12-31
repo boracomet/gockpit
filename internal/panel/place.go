@@ -55,7 +55,7 @@ func openAt(ctx context.Context, dir, place string) (*sql.DB, error) {
 }
 
 // Kept says in words where the panel keeps its own data.
-func (p *Panel) Kept() string { return PlaceText(p.place) }
+func (p *Panel) Kept() string { return PlaceText(p.dataPlace) }
 
 func PlaceText(place string) string {
 	if place == "" {

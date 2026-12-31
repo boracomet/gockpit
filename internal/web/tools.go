@@ -302,6 +302,18 @@ var tools = []tool{
 	{name: "run_command", about: "Runs one line in the folder of a website as its owner, for instance \"composer install\", \"wp plugin list\" or \"npm run build\". It cannot leave the account.", method: act, path: "/sites/{site}/run", danger: true, args: []arg{argSite, need("command", "One line for the shell")}},
 	{name: "deploy_site", about: "Brings the newest version of a website from its git address.", method: act, path: "/sites/{site}/deploy", danger: true, args: []arg{argSite}},
 
+	{name: "show_watch", about: "Whether a website is up, how long its answers take, its share of the time in 24 hours, 7 and 30 days, and when it was away.", method: look, path: "/sites/{site}/watch", args: []arg{argSite}, shape: extra},
+	{name: "set_watch", about: "How a website is watched. Two bad looks in a row make a message.", method: act, path: "/sites/{site}/watch", args: []arg{argSite, num("every", "Minutes between two looks: 1, 5 or 15; 0 stops watching"), text("path", "The page to ask for, / when never set"), text("word", "A word that has to stand on the page, empty for none"), num("slow", "Milliseconds from which an answer is slow")}},
+	{name: "look_at_site", about: "Asks for the page of a website now and says whether it is there.", method: act, path: "/sites/{site}/watch/now", args: []arg{argSite}},
+	{name: "check_site", about: "Finds out why a website does not work: program, files, owner, rights, PHP version, disk space, certificate. Each finding says what a repair would do.", method: look, path: "/sites/{site}/doctor", args: []arg{argSite}, shape: extra},
+	{name: "repair_site", about: "Repairs what check_site found, without deleting files. Findings marked \"alone\" are only repaired when you name them.", method: act, path: "/sites/{site}/doctor", args: []arg{argSite, list("ids", "The findings to repair, all safe ones when left out")}},
+
+	{name: "list_places", about: "Where messages about websites go besides e-mail (Telegram, Slack, Discord, an own address), what each place wants to hear, and which kinds there are.", method: look, path: "/notices"},
+	{name: "add_place", about: "Adds a place for messages. For an own address the answer holds the secret that signs them; it is shown once.", method: act, path: "/notices", args: []arg{one("kind", "address gets JSON by POST", "telegram", "slack", "discord", "address").must(), text("name", "What to call it"), text("token", "Of the Telegram bot, from @BotFather"), text("chat", "Number of the Telegram chat"), text("url", "The webhook of Slack or Discord, or the own address, with https"), list("wants", "Kinds of messages, see list_places"), argOthers}},
+	{name: "change_place", about: "Changes what a place hears. Only the fields you send change.", method: act, path: "/notices/{id}", args: []arg{argPlace, text("name", "What to call it"), list("wants", "Kinds of messages, all of them"), argOthers}},
+	{name: "try_place", about: "Sends a message to a place to see whether it arrives.", method: act, path: "/notices/{id}/try", args: []arg{argPlace}},
+	{name: "remove_place", about: "Sends no more messages to a place and forgets its address.", method: act, path: "/notices/{id}/remove", danger: true, args: []arg{argPlace}},
+
 	{name: "list_backups", about: "The backups of a website.", method: look, path: "/sites/{site}/backups", args: []arg{argSite}, shape: extra},
 	{name: "make_backup", about: "Makes a backup of the files and databases of a website now.", method: act, path: "/sites/{site}/backups", args: []arg{argSite}},
 	{name: "restore_backup", about: "Puts a backup back. What is there now is overwritten.", method: act, path: "/sites/{site}/backups/{name}/restore", danger: true, args: []arg{argSite, need("name", "Its name from list_backups"), yes("files", "Put the files back"), yes("databases", "Put the databases back")}},
@@ -394,6 +406,8 @@ var tools = []tool{
 	{name: "list_servers", about: "The servers of this panel.", role: panel.Admin, method: look, path: "/servers"},
 	{name: "show_server", about: "How a server is: load, memory, disk and its services.", role: panel.Admin, method: look, path: "/servers/{server}", args: []arg{argServer}},
 	{name: "service", about: "Starts, stops or restarts a service of a server.", role: panel.Admin, method: act, path: "/servers/{server}/services/{name}/{what}", danger: true, args: []arg{argServer, need("name", "Its name from show_server"), one("what", "", "start", "stop", "restart").must()}},
+	{name: "check_server", about: "Finds what is wrong with a server: services, settings of the web server, ports, disk, firewall, clock, updates, websites, certificates. Each finding says what a repair would do. Also what was started again by itself.", role: panel.Admin, method: look, path: "/doctor", args: []arg{num("server", "Its number, 1 when left out")}},
+	{name: "repair_server", about: "Repairs what check_server found, without deleting data of customers. Findings marked \"alone\" are only repaired when you name them.", role: panel.Admin, method: act, path: "/doctor", args: []arg{list("ids", "The findings to repair, all safe ones when left out"), num("server", "Its number, 1 when left out").as("?server")}},
 	{name: "show_updates", about: "Programs of a server with a newer version.", role: panel.Admin, method: look, path: "/servers/{server}/updates", args: []arg{argServer}},
 	{name: "install_updates", about: "Installs the updates of a server.", role: panel.Admin, method: act, path: "/servers/{server}/updates/install", args: []arg{argServer, yes("safety", "Only the ones that close holes")}},
 	{name: "update_panel", about: "Puts the newest version of this panel on a server. It is away for a few seconds, the websites keep running.", role: panel.Admin, method: act, path: "/servers/{server}/updates/self", danger: true, args: []arg{argServer}},
@@ -410,6 +424,8 @@ var (
 	argZone     = arg{name: "domain", kind: "zone", about: "The domain", need: true}
 	argCloud    = arg{name: "domain", kind: "text", about: "The domain", need: true}
 	argPerson   = arg{name: "account", kind: "person", about: "E-mail address of the account", need: true}
+	argPlace    = arg{name: "id", kind: "text", about: "Its number from list_places, or mail for the e-mail address", need: true}
+	argOthers   = arg{name: "others", kind: "yes", about: "Also about the websites of customers", staff: true}
 	argServer   = arg{name: "server", kind: "number", about: "Its number from list_servers", need: true}
 )
 

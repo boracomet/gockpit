@@ -109,8 +109,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "Php.Trojan", "Yapay zekâ", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "reseller", "50 MB/s", "Servers", "Services", "installed", "Virus scan", "AI assistant", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Nöbetçi", "defne@kahve.example", "IOPS", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Php.Trojan", "Yapay zekâ", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "address", "reseller", "50 MB/s", "Servers", "Services", "Redis does not run", "installed", "Virus scan", "AI assistant", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {

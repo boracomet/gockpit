@@ -289,3 +289,26 @@ func TestShown(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// The doctor asks this on both databases.
+func TestCheck(t *testing.T) {
+	both(t, func(t *testing.T, open func(*testing.T) *sql.DB) {
+		db := open(t)
+		add(t, db, addUser, "a@example.com", "aa", false)
+		if bad, err := store.Check(t.Context(), db); err != nil || len(bad) != 0 {
+			t.Errorf("a whole database: %q, %v", bad, err)
+		}
+		if t.Name() == "TestCheck/sqlite" { // only there it can be of use
+			if err := store.Reindex(t.Context(), db); err != nil {
+				t.Errorf("the lists for searching: %v", err)
+			}
+			return
+		}
+		if _, err := db.ExecContext(t.Context(), `DROP TABLE messages`); err != nil {
+			t.Fatal(err)
+		}
+		if bad, _ := store.Check(t.Context(), db); len(bad) != 1 || store.OnlyIndexes(bad) {
+			t.Errorf("a table that cannot be read: %q", bad)
+		}
+	})
+}

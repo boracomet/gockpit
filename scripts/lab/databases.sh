@@ -5,6 +5,7 @@ own() { stat -c '%U %a' /var/lib/gockpit/database; }
 ok own-file SQLite g database
 ok own-to-postgres "PostgreSQL" g database move postgres; ok own-place "PostgreSQL" g database; ok own-secret "gockpit 600" own
 ok own-people ali@lab.test g accounts; ok own-writes "" g cron add st.lab.test "0 3 * * *" "echo moved"
+ok own-doctor "database of the panel is whole" g api GET /doctor
 [ -e /var/lib/gockpit/panel.db ] && no "the old file is still in use"; ls /var/lib/gockpit/panel-2*.db >/dev/null 2>&1 || no "there is no copy of the old data"
 bad own-stranger setpriv --reuid ali --regid ali --clear-groups psql -h /var/run/postgresql gockpit -c "select 1"; ok own-root 1 setpriv --reuid gockpit --regid gockpit --clear-groups psql -h /var/run/postgresql gockpit -c "select 1"
 bad own-wrong g database move postgres://x:y@127.0.0.1:1/x; ok own-still "PostgreSQL" g database

@@ -31,6 +31,7 @@ const (
 func (s *Server) routes() {
 	s.account()
 	s.sites()
+	s.watching()
 	s.cloudflare()
 	s.data()
 	s.scan()
@@ -245,8 +246,11 @@ func (s *Server) account() {
 	s.get(anyone, "/", "home", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		out := gin.H{"nameservers": r.P.NameServers(ctx)}
-		var err error
-		if out["sites"], err = r.P.Sites(ctx, r.U, 0); err != nil {
+		sites, err := r.P.Sites(ctx, r.U, 0)
+		if err != nil {
+			return nil, err
+		}
+		if out["sites"], err = withWatch(ctx, r.P, r.U, sites); err != nil {
 			return nil, err
 		}
 		if out["used"], err = r.P.Used(ctx, r.U); err != nil {
@@ -443,7 +447,13 @@ func (s *Server) versions(ctx context.Context, server int64) map[string][]engine
 }
 
 func (s *Server) sites() {
-	s.get(anyone, "/sites", "sites", func(r *req) (any, error) { return r.P.Sites(r.Request.Context(), r.U, 0) })
+	s.get(anyone, "/sites", "sites", func(r *req) (any, error) {
+		all, err := r.P.Sites(r.Request.Context(), r.U, 0)
+		if err != nil {
+			return nil, err
+		}
+		return withWatch(r.Request.Context(), r.P, r.U, all)
+	})
 	s.get(anyone, "/sites/new", "site-new", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": panel.Catalog, "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}

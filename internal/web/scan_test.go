@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -58,9 +59,24 @@ func TestScanLetter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defne := enter(t, "defne@kahve.example")
+	var place int64
+	if code := defne.json("POST", "/notices", `{"kind":"address","name":"tarama","url":"https://tarama.example/x","wants":["virus"]}`, nil); code != 200 {
+		t.Fatalf("no place for messages: %d", code)
+	}
+	if err := here.Panel.DB.QueryRowContext(ctx, `SELECT id FROM places WHERE name = 'tarama'`).Scan(&place); err != nil {
+		t.Fatal(err)
+	}
 	here.Panel.WatchScans(ctx, servers[0])
 	here.Panel.WatchScans(ctx, servers[0])
 	if n := count(); n != 1 {
 		t.Errorf("%d letters", n)
+	}
+	var n int
+	if err := here.Panel.DB.QueryRowContext(ctx, `SELECT count(*) FROM messages WHERE place = ?`, place).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d messages for the place (%v)", n, err)
+	}
+	if code := defne.json("POST", fmt.Sprintf("/notices/%d/remove", place), "{}", nil); code != 200 {
+		t.Errorf("the place stays: %d", code)
 	}
 }

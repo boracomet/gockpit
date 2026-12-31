@@ -147,6 +147,7 @@ func (e *Engine) sites() {
 		}
 		return out, nil
 	})
+	add(e, "site.look", func(ctx context.Context, in []core.Look, _ func(string)) (any, error) { return lookAt(ctx, in) })
 	add(e, "site.do", func(ctx context.Context, in struct {
 		ID int64
 		Do string
