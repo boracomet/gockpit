@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -100,16 +101,22 @@ func (p *Panel) Vaults(ctx context.Context, u *User) ([]VaultRow, error) {
 	return store.Query(ctx, p.DB, func(scan func(...any) error) (r VaultRow, err error) {
 		var bad string
 		err = scan(&r.ID, &r.Account, &r.User, &r.Server, &r.Email, &r.Name, &r.Last, &r.Gone, &r.Newest, &r.Size, &bad)
-		r.Error = decodeText(bad)
+		if r.Error = decodeText(bad); r.Error != nil && u.Role != Admin {
+			r.Error = &notArrived
+		}
 		return r, err
 	}, `SELECT v.id, v.account, COALESCE(v.user, 0), v.server, v.email, v.name, v.last, v.gone, COALESCE((SELECT max(at) FROM snaps WHERE vault = v.id), 0),
 		COALESCE((SELECT size FROM snaps WHERE vault = v.id AND tag NOT LIKE '%-%' ORDER BY at DESC LIMIT 1), 0), COALESCE((SELECT error FROM copies c JOIN places l ON l.id = c.place WHERE c.vault = v.id AND l.off = 0 AND error <> '' LIMIT 1), '')
 		FROM vaults v WHERE `+where+` ORDER BY v.gone > 0, v.account`, args...)
 }
 
-func (p *Panel) repo(v *Vault, pl *Place) (engine.Repo, error) {
+// repo is what the engine needs to know about the backups of an account at a place. The folder there is always named by
+// the account. u reads what the engine says about it.
+func (p *Panel) repo(u *User, v *Vault, pl *Place) (engine.Repo, error) {
 	secret, err := p.Box.Open("vault:"+v.Account, v.secret)
-	return engine.Repo{Place: pl.Place, Name: v.Account, Secret: secret}, err
+	r := engine.Repo{Place: pl.Place, Name: v.Account, Secret: secret}
+	r.Place.Quiet = !pl.belongsTo(u)
+	return r, err
 }
 
 // Snap is one backup of an account at one place.
@@ -138,17 +145,20 @@ func scanSnap(scan func(...any) error) (s Snap, err error) {
 
 const snapCols = `SELECT id, place, at, tag, size, added FROM snaps WHERE `
 
-// Snaps lists the backups the panel knows. site 0 means all; otherwise those a site is in.
-func (p *Panel) Snaps(ctx context.Context, v *Vault, site int64) ([]Snap, error) {
+// Snaps lists the backups the panel knows and u may use. site 0 means all; otherwise those a site is in.
+func (p *Panel) Snaps(ctx context.Context, u *User, v *Vault, site int64) ([]Snap, error) {
 	where, args := "vault = ?", []any{v.ID}
 	if site != 0 {
 		where, args = where+" AND (tag NOT LIKE '%-%' OR tag LIKE '%-' || ?)", append(args, site)
 	}
-	return store.Query(ctx, p.DB, scanSnap, snapCols+where+` ORDER BY at DESC, place`, args...)
-}
-
-func (p *Panel) snap(ctx context.Context, v *Vault, place int64, id string) (Snap, error) {
-	return scanSnap(p.DB.QueryRowContext(ctx, snapCols+`vault = ? AND place = ? AND id = ?`, v.ID, place, id).Scan)
+	places, err := p.reach(ctx, u, v)
+	if err != nil {
+		return nil, err
+	}
+	all, err := store.Query(ctx, p.DB, scanSnap, snapCols+where+` ORDER BY at DESC, place`, args...)
+	return slices.DeleteFunc(all, func(s Snap) bool {
+		return !slices.ContainsFunc(places, func(pl Place) bool { return pl.ID == s.Place })
+	}), err
 }
 
 // Copy says how the last backup of an account at a place went.
@@ -162,22 +172,33 @@ type Copy struct {
 	Error *core.Text `json:"error,omitempty"`
 }
 
+// notArrived is all that others learn about a place of the administrators.
+var notArrived = core.T("The last copy did not arrive.", "Son kopya ulaşmadı.")
+
 func (p *Panel) Copies(ctx context.Context, u *User, v *Vault) ([]Copy, error) {
-	places, err := p.places(ctx)
+	t, err := p.user(ctx, p.DB, v.User)
+	if err != nil {
+		return nil, err
+	}
+	places, err := p.placesOf(ctx, &t)
 	if err != nil {
 		return nil, err
 	}
 	out := []Copy{}
 	for _, pl := range places {
-		c := Copy{Place: pl.ID, Name: pl.Title(u.Locale)}
+		if !pl.takes(&t) {
+			continue
+		}
+		c := Copy{Place: pl.ID, Name: pl.titleFor(u)}
 		var bad string
 		err := p.DB.QueryRowContext(ctx, `SELECT ok, tried, tries, next, error FROM copies WHERE vault = ? AND place = ?`, v.ID, pl.ID).Scan(&c.OK, &c.Tried, &c.Tries, &c.Next, &bad)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		if c.Error = decodeText(bad); !pl.Off {
-			out = append(out, c)
+		if c.Error = decodeText(bad); c.Error != nil && pl.Owner == 0 && u.Role != Admin {
+			c.Error = &notArrived
 		}
+		out = append(out, c)
 	}
 	return out, nil
 }
@@ -196,23 +217,75 @@ func (p *Panel) noteCopy(ctx context.Context, v *Vault, pl *Place, err error) {
 	_ = p.DB.QueryRowContext(ctx, `SELECT tries FROM copies WHERE vault = ? AND place = ?`, v.ID, pl.ID).Scan(&tries)
 	next := p.now() + int64(again[min(tries, len(again)-1)].Seconds())
 	_, _ = p.DB.ExecContext(ctx, `INSERT INTO copies (vault, place, tried, tries, next, error) VALUES (?1,?2,?3,1,?4,?5) ON CONFLICT DO UPDATE SET tried = ?3, tries = tries + 1, next = ?4, error = ?5`, v.ID, pl.ID, p.now(), next, msg.EN+"\n"+msg.TR)
-	slog.Warn("backup failed", "account", v.Account, "place", pl.Title("en"), "err", err)
-	if tries+1 == 3 {
-		p.tellAdmins(ctx, Letter{Mark: "backup:" + itoa(pl.ID) + ":" + p.day(), Must: true,
-			Subject: core.Tf("Backups do not reach %s", "Yedekler %s konumuna ulaşmıyor", pl.Title("en")),
-			Lines:   []core.Text{core.Tf("The backup of %s failed three times.", "%s hesabının yedeği üç kez başarısız oldu.", v.Account), msg, core.T("The panel goes on trying.", "Panel denemeye devam ediyor.")},
-			Button:  core.T("Look at the backups", "Yedeklere bak"), Path: "/backups"})
+	slog.Warn("backup failed", "account", v.Account, "place", pl.ID, "err", err)
+	if tries+1 != 3 {
+		return
+	}
+	l := Letter{Mark: "backup:" + itoa(pl.ID) + ":" + p.day(), Must: true,
+		Subject: core.Tf("Backups do not reach %s", "Yedekler %s konumuna ulaşmıyor", pl.Title("en")),
+		Lines:   []core.Text{core.Tf("The backup of %s failed three times.", "%s hesabının yedeği üç kez başarısız oldu.", v.Account), msg, core.T("The panel goes on trying.", "Panel denemeye devam ediyor.")},
+		Button:  core.T("Look at the backups", "Yedeklere bak"), Path: "/backups/places"}
+	if pl.Owner == 0 {
+		p.tellAdmins(ctx, l)
+	} else if o, err := p.user(ctx, p.DB, pl.Owner); err == nil {
+		p.tell(ctx, &o, l)
 	}
 }
 
-// The locks of accounts lie far below those of servers, mail and DNS.
-func (p *Panel) lockAccount(user int64) func() { return p.lock(-1_000_000_000 - user) }
+// later puts a planned backup off for a moment, because something else is going on with the account or the place.
+func (p *Panel) later(ctx context.Context, v *Vault, places ...Place) {
+	for _, pl := range places {
+		_, _ = p.DB.ExecContext(context.WithoutCancel(ctx), `INSERT INTO copies (vault, place, next) VALUES (?1,?2,?3) ON CONFLICT DO UPDATE SET next = ?3`, v.ID, pl.ID, p.now()+600)
+	}
+}
+
+// A gate stands before every account: several backups may go on at once, but nothing else while it is brought back. Copies
+// on their way to somebody's own place make room then, because such a place may take hours.
+type gate struct {
+	sync.RWMutex
+	mu   sync.Mutex
+	slow map[*context.CancelFunc]bool
+}
+
+func (p *Panel) gate(user int64) *gate {
+	g, _ := p.gates.LoadOrStore(user, &gate{slow: map[*context.CancelFunc]bool{}})
+	return g.(*gate)
+}
+
+// lockAccount keeps an account for one change.
+func (p *Panel) lockAccount(user int64) func() {
+	g := p.gate(user)
+	g.mu.Lock()
+	for stop := range g.slow {
+		(*stop)()
+	}
+	g.mu.Unlock()
+	g.Lock()
+	return g.Unlock
+}
+
+// copyLock keeps two copies of an account to the same place apart.
+func (p *Panel) copyLock(vault, place int64) *sync.Mutex {
+	m, _ := p.locks.LoadOrStore([2]int64{vault, place}, &sync.Mutex{})
+	return m.(*sync.Mutex)
+}
 
 func (p *Panel) lockVault(id int64) func() { return p.lock(-2_000_000_000 - id) }
 
-// save makes a backup of an account at every place given. site 0 means everything.
-func (p *Panel) save(ctx context.Context, user, site int64, kind string, places []Place, log func(string)) error {
-	defer p.lockAccount(user)()
+// save makes a backup of an account at every place given. site 0 means everything. u reads the log.
+func (p *Panel) save(ctx context.Context, u *User, user, site int64, kind string, places []Place, log func(string)) error {
+	g := p.gate(user)
+	if kind != "plan" {
+		g.RLock()
+	} else if !g.TryRLock() { // others are waiting behind this account
+		if t, err := p.user(ctx, p.DB, user); err == nil {
+			if v, err := p.vaultOf(ctx, &t); err == nil {
+				p.later(ctx, &v, places...)
+			}
+		}
+		return nil
+	}
+	defer g.RUnlock()
 	t, err := p.user(ctx, p.DB, user) // it may have changed while this waited
 	if err != nil {
 		return err
@@ -221,7 +294,6 @@ func (p *Panel) save(ctx context.Context, user, site int64, kind string, places 
 	if err != nil {
 		return err
 	}
-	defer p.lockVault(v.ID)()
 	c, err := p.Engine(ctx, t.Server)
 	if err != nil {
 		return err
@@ -234,10 +306,6 @@ func (p *Panel) save(ctx context.Context, user, site int64, kind string, places 
 	plan, err := p.PlanOf(ctx, &t)
 	if err != nil {
 		return err
-	}
-	keep := plan.Keep
-	if kind == "hand" {
-		keep = plan.Most
 	}
 	parcel, err := p.parcel(ctx, &t, site, kind == "plan")
 	if err != nil {
@@ -252,26 +320,54 @@ func (p *Panel) save(ctx context.Context, user, site int64, kind string, places 
 			leave = append(leave, "sites/"+s.Dir)
 		}
 	}
+	one := func(pl *Place) (put bool, err error) {
+		m := p.copyLock(v.ID, pl.ID)
+		if kind != "plan" {
+			m.Lock()
+		} else if !m.TryLock() {
+			return true, nil
+		}
+		defer m.Unlock()
+		ctx, stop := context.WithCancel(ctx)
+		defer stop()
+		if pl.Guard {
+			g.mu.Lock()
+			g.slow[&stop] = true
+			g.mu.Unlock()
+			defer func() {
+				g.mu.Lock()
+				delete(g.slow, &stop)
+				g.mu.Unlock()
+			}()
+		}
+		r, err := p.repo(u, &v, pl)
+		if err != nil {
+			return false, err
+		}
+		var s engine.Snap
+		if err = c.Call(ctx, "vault.save", map[string]any{"place": r.Place, "name": r.Name, "secret": r.Secret, "parcel": parcel, "tags": []string{tag}, "home": home, "leave": leave, "count": tag, "keep": pl.keep(&t, &plan, kind == "hand")}, &s, log); err == nil {
+			log("✓ " + size(s.Size) + " (+" + size(s.Added) + ")")
+			err = p.lookAgain(ctx, u, &v, pl)
+		}
+		return err != nil && ctx.Err() != nil, err
+	}
 	var bad error
 	for _, pl := range places {
-		log("› " + pl.Title(t.Locale))
-		r, err := p.repo(&v, &pl)
-		if err == nil {
-			var s engine.Snap
-			err = c.Call(ctx, "vault.save", map[string]any{"place": r.Place, "name": r.Name, "secret": r.Secret, "parcel": parcel, "tags": []string{tag}, "home": home, "leave": leave, "count": tag, "keep": min(keep, mostKept)}, &s, log)
-			if err == nil {
-				log("✓ " + size(s.Size) + " (+" + size(s.Added) + ")")
-				err = p.lookAgain(ctx, &v, &pl)
-			}
-		}
+		log("› " + pl.titleFor(u))
+		put, err := one(&pl)
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if put {
+			log("  " + core.T("Something else is going on with this account. The copy is made a little later.", "Bu hesapta başka bir işlem sürüyor. Kopya biraz sonra alınacak.").In(u.Locale))
+			p.later(ctx, &v, pl)
+			continue
 		}
 		if kind != "move" {
 			p.noteCopy(ctx, &v, &pl, err)
 		}
 		if err != nil {
-			log("! " + core.AsError(err).Msg.In(t.Locale))
+			log("! " + core.AsError(err).Msg.In(u.Locale))
 			bad = err
 		}
 	}
@@ -290,12 +386,12 @@ func size(n int64) string {
 }
 
 // lookAgain asks a place which backups are really there.
-func (p *Panel) lookAgain(ctx context.Context, v *Vault, pl *Place) error {
+func (p *Panel) lookAgain(ctx context.Context, u *User, v *Vault, pl *Place) error {
 	c, err := p.Engine(ctx, v.Server)
 	if err != nil {
 		return err
 	}
-	r, err := p.repo(v, pl)
+	r, err := p.repo(u, v, pl)
 	if err != nil {
 		return err
 	}
@@ -325,21 +421,16 @@ func (p *Panel) LookAgain(ctx context.Context, u *User, vault int64) error {
 	if err != nil {
 		return err
 	}
-	places, err := p.places(ctx)
+	places, err := p.reach(ctx, u, &v)
 	if err != nil {
 		return err
 	}
 	for _, pl := range places {
 		if !pl.Off {
-			err = errors.Join(err, p.lookAgain(ctx, &v, &pl))
+			err = errors.Join(err, p.lookAgain(ctx, u, &v, &pl))
 		}
 	}
 	return err
-}
-
-func (p *Panel) openPlaces(ctx context.Context) ([]Place, error) {
-	all, err := p.places(ctx)
-	return slices.DeleteFunc(all, func(pl Place) bool { return pl.Off }), err
 }
 
 var errNoBackups = core.Conflict(core.T("The package of this account has no backups.", "Bu hesabın paketinde yedekleme yok."))
@@ -358,39 +449,52 @@ func (p *Panel) MakeBackup(ctx context.Context, u *User, user, site int64) (int6
 	if err != nil {
 		return 0, err
 	}
-	if t.Limits.Backups == 0 {
-		return 0, errNoBackups
-	}
 	if site == 0 {
 		title = core.Tf("Back up %s", "%s yedekleniyor", t.Account)
 		if t.ID != u.ID {
 			link += "?user=" + itoa(t.ID)
 		}
 	}
-	places, err := p.openPlaces(ctx)
+	places, err := p.placesOf(ctx, &t)
 	if err != nil {
 		return 0, err
 	}
+	if places = slices.DeleteFunc(places, func(pl Place) bool { return !pl.takes(&t) }); len(places) == 0 {
+		return 0, errNoBackups
+	}
+	if _, busy := p.byHand.LoadOrStore(t.ID, true); busy {
+		return 0, core.Conflict(core.T("A backup of this account is already being made.", "Bu hesabın yedeği zaten alınıyor."))
+	}
 	p.Audit(ctx, u, "backup.make", title.EN[len("Back up "):])
-	return p.start(ctx, u, title, link, 24*time.Hour, func(ctx context.Context, log func(string)) error {
-		return p.save(ctx, t.ID, site, "hand", places, log)
+	id, err := p.start(ctx, u, title, link, 24*time.Hour, func(ctx context.Context, log func(string)) error {
+		defer p.byHand.Delete(t.ID)
+		return p.save(ctx, u, t.ID, site, "hand", places, log)
 	})
+	if err != nil {
+		p.byHand.Delete(t.ID)
+	}
+	return id, err
 }
 
-// source finds a backup u may use.
-func (p *Panel) source(ctx context.Context, u *User, vault, place int64, id string) (v Vault, s Snap, src engine.Source, err error) {
+// source finds a backup u may use: of an account u looks after, at a place within reach.
+func (p *Panel) source(ctx context.Context, u *User, vault, place int64, id string) (v Vault, s Snap, src engine.Source, title string, err error) {
 	if v, err = p.Vault(ctx, u, vault); err != nil {
 		return
 	}
-	if s, err = p.snap(ctx, &v, place, id); err != nil {
-		return
-	}
-	pl, err := p.place(ctx, place)
+	places, err := p.reach(ctx, u, &v)
 	if err != nil {
 		return
 	}
-	src.Snap = s.ID
-	src.Repo, err = p.repo(&v, &pl)
+	i := slices.IndexFunc(places, func(pl Place) bool { return pl.ID == place })
+	if i < 0 {
+		err = core.ErrNotFound
+		return
+	}
+	if s, err = scanSnap(p.DB.QueryRowContext(ctx, snapCols+`vault = ? AND place = ? AND id = ?`, v.ID, place, id).Scan); err != nil {
+		return
+	}
+	src.Snap, title = s.ID, places[i].titleFor(u)
+	src.Repo, err = p.repo(u, &v, &places[i])
 	return
 }
 
@@ -406,14 +510,9 @@ type Inside struct {
 
 func (p *Panel) Look(ctx context.Context, u *User, vault, place int64, id, at string) (in Inside, err error) {
 	var src engine.Source
-	if in.Vault, in.Snap, src, err = p.source(ctx, u, vault, place, id); err != nil {
+	if in.Vault, in.Snap, src, in.Place, err = p.source(ctx, u, vault, place, id); err != nil {
 		return in, err
 	}
-	pl, err := p.place(ctx, place)
-	if err != nil {
-		return in, err
-	}
-	in.Place = pl.Title(u.Locale)
 	c, err := p.Engine(ctx, in.Vault.Server)
 	if err != nil {
 		return in, err
@@ -454,7 +553,7 @@ func (p *Panel) Look(ctx context.Context, u *User, vault, place int64, id, at st
 
 // Download sends a folder as an archive or a file as it is. at begins with home, mail or meta; "" is the whole backup.
 func (p *Panel) Download(ctx context.Context, u *User, vault, place int64, id, at string) (r io.ReadCloser, name string, err error) {
-	v, s, src, err := p.source(ctx, u, vault, place, id)
+	v, s, src, _, err := p.source(ctx, u, vault, place, id)
 	if err != nil {
 		return nil, "", err
 	}
@@ -485,7 +584,7 @@ func (p *Panel) Download(ctx context.Context, u *User, vault, place int64, id, a
 }
 
 func (p *Panel) RemoveSnap(ctx context.Context, u *User, vault, place int64, id string) error {
-	v, _, src, err := p.source(ctx, u, vault, place, id)
+	v, _, src, _, err := p.source(ctx, u, vault, place, id)
 	if err != nil {
 		return err
 	}
@@ -515,13 +614,13 @@ func (p *Panel) EraseVault(ctx context.Context, u *User, vault int64, confirm st
 	}
 	p.Audit(ctx, u, "backup.erase", v.Account)
 	return p.Start(ctx, u, core.Tf("Delete the backups of %s", "%s yedekleri siliniyor", v.Account), "/backups", func(ctx context.Context, log func(string)) error {
-		return p.eraseVault(ctx, &v, log)
+		return p.eraseVault(ctx, u, &v, log)
 	})
 }
 
-func (p *Panel) eraseVault(ctx context.Context, v *Vault, log func(string)) error {
+func (p *Panel) eraseVault(ctx context.Context, u *User, v *Vault, log func(string)) error {
 	defer p.lockVault(v.ID)()
-	places, err := p.places(ctx)
+	places, err := p.reach(ctx, u, v)
 	if err != nil {
 		return err
 	}
@@ -530,8 +629,8 @@ func (p *Panel) eraseVault(ctx context.Context, v *Vault, log func(string)) erro
 		return err
 	}
 	for _, pl := range places {
-		log("› " + pl.Title("en"))
-		r, err := p.repo(v, &pl)
+		log("› " + pl.titleFor(u))
+		r, err := p.repo(u, v, &pl)
 		if err != nil {
 			return err
 		}
@@ -543,37 +642,33 @@ func (p *Panel) eraseVault(ctx context.Context, v *Vault, log func(string)) erro
 	return err
 }
 
-// nightly makes the backups that are due, and tries again what failed. Accounts of one server come one after the other.
+// nightly makes the backups that are due, and tries again what failed. What goes to the places of the administrators runs
+// server by server, one account after the other. What goes to other people's own places runs beside it, a few at a time:
+// nobody else has to wait when such a place is slow.
 func (p *Panel) nightly(ctx context.Context) {
-	if !p.saving.TryLock() {
-		return
-	}
-	free := true
-	defer func() {
-		if free {
-			p.saving.Unlock()
-		}
-	}()
 	p.savePanel(ctx)
 	type due struct {
 		t      User
 		places []Place
-		kind   string
 	}
-	open, err := p.openPlaces(ctx)
-	if err != nil || len(open) == 0 {
-		return
+	const own = 1
+	var open [2]bool
+	for i := range open {
+		if open[i] = p.saving[i].TryLock(); open[i] {
+			defer func() {
+				if open[i] {
+					p.saving[i].Unlock()
+				}
+			}()
+		}
 	}
 	people, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE suspended = 0 AND (EXISTS (SELECT 1 FROM sites WHERE user = users.id) OR EXISTS (SELECT 1 FROM mail_domains WHERE user = users.id)
 		OR EXISTS (SELECT 1 FROM zones WHERE user = users.id) OR EXISTS (SELECT 1 FROM databases WHERE user = users.id)) ORDER BY server, id`)
 	if err != nil {
 		return
 	}
-	work, n := map[int64][]due{}, 0
+	work, turn := [2]map[int64][]due{{}, {}}, int64(0)
 	for _, t := range people {
-		if t.Limits.Backups == 0 {
-			continue
-		}
 		v, err := p.vaultOf(ctx, &t)
 		if err != nil {
 			continue
@@ -582,56 +677,80 @@ func (p *Panel) nightly(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		d := due{t: t, kind: "plan"}
-		if c, err := core.ParseCron(b.When); err == nil && b.When != "" && b.Keep > 0 {
-			if next := c.Next(time.Unix(v.Last, 0)); !next.IsZero() && !next.After(p.Now()) {
-				d.places = open
-				if _, err := p.DB.ExecContext(ctx, `UPDATE vaults SET last = ? WHERE id = ?`, p.now(), v.ID); err != nil {
+		places, err := p.placesOf(ctx, &t)
+		if err != nil {
+			continue
+		}
+		type mark struct{ place, last, next int64 }
+		marks := must(store.Query(ctx, p.DB, func(scan func(...any) error) (m mark, err error) { return m, scan(&m.place, &m.last, &m.next) }, `SELECT place, last, next FROM copies WHERE vault = ?`, v.ID))
+		d := [2]due{{t: t}, {t: t}}
+		for _, pl := range places {
+			i := 0
+			if pl.Guard {
+				i = own
+			}
+			if !open[i] || !pl.takes(&t) {
+				continue
+			}
+			m := mark{}
+			if k := slices.IndexFunc(marks, func(m mark) bool { return m.place == pl.ID }); k >= 0 {
+				m = marks[k]
+			}
+			again, planned := m.next > 0 && m.next <= p.now(), false
+			if when := pl.when(&b); when != "" {
+				if c, err := core.ParseCron(when); err == nil {
+					next := c.Next(time.Unix(cmp.Or(m.last, max(v.Last, pl.created)), 0))
+					planned = !next.IsZero() && !next.After(p.Now())
+				}
+			}
+			if planned {
+				if _, err := p.DB.ExecContext(ctx, `INSERT INTO copies (vault, place, last) VALUES (?1,?2,?3) ON CONFLICT DO UPDATE SET last = ?3`, v.ID, pl.ID, p.now()); err != nil {
 					continue
 				}
 			}
-		}
-		if len(d.places) == 0 {
-			failed := must(store.Query(ctx, p.DB, func(scan func(...any) error) (id int64, err error) { return id, scan(&id) }, `SELECT place FROM copies WHERE vault = ? AND next > 0 AND next <= ?`, v.ID, p.now()))
-			for _, pl := range open {
-				if slices.Contains(failed, pl.ID) {
-					d.places = append(d.places, pl)
-				}
+			if planned || again {
+				d[i].places = append(d[i].places, pl)
 			}
 		}
-		if len(d.places) > 0 {
-			work[t.Server] = append(work[t.Server], d)
-			n++
+		for i := range d {
+			if len(d[i].places) > 0 {
+				key := t.Server
+				if i == own {
+					key, turn = turn%4, turn+1
+				}
+				work[i][key] = append(work[i][key], d[i])
+			}
 		}
-	}
-	if n == 0 {
-		return
 	}
 	root, err := p.Root(ctx)
 	if err != nil {
 		return
 	}
-	free = false
-	if _, err = p.start(ctx, root, core.T("Planned backups", "Planlı yedekler"), "/backups", 20*time.Hour, func(ctx context.Context, log func(string)) error {
-		defer p.saving.Unlock()
-		var wg sync.WaitGroup
-		var mu sync.Mutex
-		var bad error
-		for _, list := range work {
-			wg.Go(func() {
-				for _, d := range list {
-					say := func(l string) { log(d.t.Account + ": " + strings.TrimSpace(l)) }
-					if err := p.save(ctx, d.t.ID, 0, d.kind, d.places, say); err != nil {
-						mu.Lock()
-						bad = err
-						mu.Unlock()
-					}
-				}
-			})
+	for i, title := range []core.Text{core.T("Planned backups", "Planlı yedekler"), core.T("Planned backups at people's own places", "Kişilerin kendi yerlerine planlı yedekler")} {
+		if len(work[i]) == 0 {
+			continue
 		}
-		wg.Wait()
-		return bad
-	}); err != nil {
-		free = true
+		if _, err = p.start(ctx, root, title, "/backups", 20*time.Hour, func(ctx context.Context, log func(string)) error {
+			defer p.saving[i].Unlock()
+			var wg sync.WaitGroup
+			var mu sync.Mutex
+			var bad error
+			for _, list := range work[i] {
+				wg.Go(func() {
+					for _, d := range list {
+						say := func(l string) { log(d.t.Account + ": " + strings.TrimSpace(l)) }
+						if err := p.save(ctx, root, d.t.ID, 0, "plan", d.places, say); err != nil {
+							mu.Lock()
+							bad = err
+							mu.Unlock()
+						}
+					}
+				})
+			}
+			wg.Wait()
+			return bad
+		}); err == nil {
+			open[i] = false // the task gives it back
+		}
 	}
 }

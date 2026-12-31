@@ -155,7 +155,7 @@ func echo(t *testing.T) (address, key string) {
 
 func TestSFTP(t *testing.T) {
 	address, key := echo(t)
-	got, print, err := HostKey(t.Context(), address)
+	got, print, err := HostKey(t.Context(), address, false)
 	if err != nil || got != key || !strings.HasPrefix(print, "SHA256:") {
 		t.Fatalf("the key is %q %q %v", got, print, err)
 	}

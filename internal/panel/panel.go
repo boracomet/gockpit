@@ -36,7 +36,9 @@ type Panel struct {
 	life    context.Context
 	post    chan struct{} // a letter waits
 	away    map[int64]int // answers a server did not give
-	saving  sync.Mutex    // a round of backups runs
+	saving  [2]sync.Mutex // a round of backups runs: to the administrators' places, and to those of others
+	gates   sync.Map      // one for every account
+	byHand  sync.Map      // accounts somebody backs up right now
 	Port    int           // where the panel answers
 	Now     func() time.Time
 }

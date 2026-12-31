@@ -35,7 +35,8 @@ var Fields = []Field{
 	{"mailboxes", core.T("Mailboxes", "E-posta kutusu"), core.Text{}, "", 20, func(l *core.Limits) *int { return &l.Mailboxes }},
 	{"ftp", core.T("FTP accounts", "FTP hesabı"), core.Text{}, "", 5, func(l *core.Limits) *int { return &l.FTP }},
 	{"cron", core.T("Scheduled jobs", "Zamanlanmış iş"), core.Text{}, "", 10, func(l *core.Limits) *int { return &l.Cron }},
-	{"backups", core.T("Kept backups", "Saklanan yedek"), core.T("As many can be chosen, at every place", "Her yerde en çok bu kadar saklanabilir"), "", 7, func(l *core.Limits) *int { return &l.Backups }},
+	{"backups", core.T("Kept backups", "Saklanan yedek"), core.T("On the server, where they count as disk space, and at places you share", "Sunucuda (disk alanından sayılır) ve paylaştığınız yerlerde"), "", 7, func(l *core.Limits) *int { return &l.Backups }},
+	{"targets", core.T("Own backup places", "Kendi yedek yeri"), core.T("Such as an S3 storage or another server of theirs. 0 means none", "Kendi S3 deposu ya da başka bir sunucusu gibi. 0 ise ekleyemez"), "", 3, func(l *core.Limits) *int { return &l.Targets }},
 	{"customers", core.T("Customers", "Müşteri"), core.T("Resellers only", "Yalnızca bayiler"), "", 0, func(l *core.Limits) *int { return &l.Customers }},
 }
 
@@ -100,7 +101,7 @@ func scanPlan(scan func(...any) error) (pl Plan, err error) {
 
 // readLimits reads what the database kept. Limits that did not exist yet when it was written are open.
 func readLimits(raw string, l *core.Limits) error {
-	l.IOPS, l.IO = -1, -1
+	l.IOPS, l.IO, l.Targets = -1, -1, -1
 	return json.Unmarshal([]byte(raw), l)
 }
 
@@ -257,17 +258,17 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 	if u.Role == Reseller {
 		who = "IN (SELECT id FROM users WHERE id = ?1 OR parent = ?1)"
 	}
-	var domains, dbs, boxes, ftp, cron, customers int
+	var domains, dbs, boxes, ftp, cron, customers, targets int
 	var disk, memory int64
 	var cpu float64
 	var procs, iops, io int
 	err := p.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sites WHERE user `+who+`), (SELECT count(*) FROM databases WHERE user `+who+`), (SELECT count(*) FROM mailboxes WHERE user `+who+`), (SELECT count(*) FROM ftp WHERE user `+who+`),
 		(SELECT count(*) FROM jobs WHERE user `+who+`), (SELECT count(*) FROM users WHERE parent = ?1), (SELECT COALESCE(sum(disk),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(memory),0) FROM usage WHERE user `+who+`),
-		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`)`, u.ID).Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io)
+		(SELECT COALESCE(sum(cpu),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(procs),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(iops),0) FROM usage WHERE user `+who+`), (SELECT COALESCE(sum(io),0) FROM usage WHERE user `+who+`), (SELECT count(*) FROM places WHERE owner `+who+`)`, u.ID).Scan(&domains, &dbs, &boxes, &ftp, &cron, &customers, &disk, &memory, &cpu, &procs, &iops, &io, &targets)
 	if err != nil {
 		return nil, err
 	}
-	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6}
+	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "targets": targets, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6}
 	out := []Share{}
 	for _, f := range Fields {
 		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller {
@@ -289,7 +290,7 @@ func (p *Panel) room(ctx context.Context, u *User, key string) error {
 			if s.Key == key && s.Most >= 0 && s.Used+1 > s.Most {
 				return core.Conflict(core.Text{EN: fmt.Sprintf("%s: the package allows %d, and all are used.", s.Title.EN, s.Most), TR: fmt.Sprintf("%s: paket %d tane veriyor ve hepsi dolu.", s.Title.TR, s.Most)})
 			}
-			if s.Key == "disk" && s.Most > 0 && s.Used >= s.Most {
+			if s.Key == "disk" && key != "targets" && s.Most > 0 && s.Used >= s.Most {
 				return errFull
 			}
 		}

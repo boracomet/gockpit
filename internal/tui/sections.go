@@ -22,6 +22,7 @@ func sections() []section {
 		{title: core.T("Domains", "Alan adları"), empty: core.T("No DNS is kept here. Press n to add a domain.", "Burada tutulan DNS yok. Alan adı eklemek için n'ye basın."), load: domains},
 		{title: core.T("Schedule", "Zamanlama"), empty: core.T("No job yet.", "Henüz iş yok."), load: schedule},
 		{title: core.T("Backups", "Yedekler"), empty: core.T("No backup yet. Press n to make one.", "Henüz yedek yok. Almak için n'ye basın."), load: backups},
+		{title: core.T("Backup places", "Yedek yerleri"), empty: core.T("No place yet. Press n to add one.", "Henüz yer yok. Eklemek için n'ye basın."), load: places},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
 		{title: core.T("Packages", "Paketler"), empty: core.T("No packages yet. Press n to make one.", "Henüz paket yok. Oluşturmak için n'ye basın."), load: packages},
 		{title: core.T("Servers", "Sunucular"), load: servers},

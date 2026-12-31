@@ -53,7 +53,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "settings", "standard", "off", "backups", "tr", "en"} // these take no value
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "invite", "safety", "remove", "temporary", "settings", "standard", "off", "on", "backups", "tr", "en"} // these take no value
 
 func parse(args []string) (f flags) {
 	f.opts = map[string]string{}
@@ -112,7 +112,7 @@ func main() {
 	case "update":
 		err = update(ctx, f)
 	case "bridge":
-		err = bridge.Run(append(args, "")[0]) // restic adds the name of the collection
+		err = bridge.Run(args)
 	case "restore":
 		if lostServer(f) {
 			err = restorePanel(ctx, f)

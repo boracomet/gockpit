@@ -1091,7 +1091,7 @@ func (s *Server) staff() {
 		return gin.H{"plans": plans, "fields": panel.Fields}, err
 	})
 	save := func(r *req) (*Done, error) {
-		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
+		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Targets: -1, Customers: -1}}
 		if strings.HasPrefix(r.ContentType(), "application/json") {
 			if err := r.read(&pl); err != nil {
 				return nil, err

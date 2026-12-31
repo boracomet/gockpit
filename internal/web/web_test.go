@@ -181,15 +181,30 @@ func TestBorders(t *testing.T) {
 	if code, body := boss.get(backup); code != 200 || !strings.Contains(body, "info@kahve.example") {
 		t.Fatalf("the backup does not open: %d", code)
 	}
+	// Defne has a storage of her own, with a backup in it.
+	defne := enter(t, "defne@kahve.example")
+	defne.send("/backups/places", `{"kind":"s3","name":"Defne S3","endpoint":"https://depo.kahve.example","bucket":"defne-kova","user":"DEFNE-ANAHTAR","password":"defne-gizli-anahtar"}`)
+	place := defne.place("Defne S3")
+	defne.send("/backups", `{}`)
+	lies := defne.at(place.ID)
+	if code, _ := defne.get(lies); code != 200 {
+		t.Fatalf("the own backup does not open: %d", code)
+	}
+	own := "/backups/places/" + jsonID(place.ID)
+
 	kaan := enter(t, "kaan@yazilim.example")
-	for _, path := range []string{foreign, foreign + "/settings", foreign + "/logs", foreign + "/backups", foreign + "/gate", "/backups?user=3", backup, backup + "?path=sites", backup + "/get", "/backups/gone/1", "/backups/places", "/backups/panel/file", "/databases/1", "/mail/1", "/dns/1", "/customers", "/customers/1", "/plans", "/servers", "/servers/1", "/software", "/security", "/settings", "/files?site=" + strings.TrimPrefix(foreign, "/sites/")} {
+	if _, body := kaan.get("/backups/places"); strings.Contains(body, "efne") {
+		t.Error("Kaan sees the storage of Defne")
+	}
+	for _, path := range []string{lies, lies + "/get", foreign, foreign + "/settings", foreign + "/logs", foreign + "/backups", foreign + "/gate", "/backups?user=3", backup, backup + "?path=sites", backup + "/get", "/backups/gone/1", "/backups/panel/file", "/databases/1", "/mail/1", "/dns/1", "/customers", "/customers/1", "/plans", "/servers", "/servers/1", "/software", "/security", "/settings", "/files?site=" + strings.TrimPrefix(foreign, "/sites/")} {
 		if code, body := kaan.get(path); code == 200 && !strings.HasPrefix(path, "/files") || strings.Contains(body, "wp-config") {
 			t.Errorf("Kaan sees %s: %d", path, code)
 		}
 	}
 	before := len(here.Engine.Calls(""))
 	for path, in := range map[string]string{
-		foreign: `{"php":{"version":"8.2"}}`, foreign + "/remove": `{"confirm":"kahve.example"}`, foreign + "/run": `{"command":"id"}`, foreign + "/gate": `{"mode":""}`, foreign + "/gate/rules": `{"do":"allow"}`, foreign + "/gate/ready": `{"name":"ai"}`, foreign + "/gate/do/remove": `{"at":1}`, "/backups": `{"user":3}`, "/backups/plan": `{"user":3,"when":"0 1 * * *","keep":1}`, "/backups/look": `{"vault":1}`, backup + "/restore": `{"all":true}`, backup + "/remove": `{}`, "/backups/gone/1/erase": `{"confirm":"defne"}`, "/backups/places": `{"id":1,"kind":"local","off":true}`, "/backups/standard": `{"when":"","keep":1}`, "/backups/panel/password": `{}`, "/backups/panel": `{}`, "/backups/all": `{}`, foreign + "/do/restart": `{}`, foreign + "/certificate": `{}`,
+		own + "/test": `{}`, own + "/remove": `{}`, lies + "/restore": `{"all":true}`, lies + "/remove": `{}`, "/backups/places": `{"id":` + jsonID(place.ID) + `,"kind":"s3","name":"x","endpoint":"https://evil.example","bucket":"kova"}`,
+		foreign: `{"php":{"version":"8.2"}}`, foreign + "/remove": `{"confirm":"kahve.example"}`, foreign + "/run": `{"command":"id"}`, foreign + "/gate": `{"mode":""}`, foreign + "/gate/rules": `{"do":"allow"}`, foreign + "/gate/ready": `{"name":"ai"}`, foreign + "/gate/do/remove": `{"at":1}`, "/backups": `{"user":3}`, "/backups/plan": `{"user":3,"when":"0 1 * * *","keep":1}`, "/backups/look": `{"vault":1}`, backup + "/restore": `{"all":true}`, backup + "/remove": `{}`, "/backups/gone/1/erase": `{"confirm":"defne"}`, "/backups/places/1/test": `{}`, "/backups/places/1/remove": `{}`, "/backups/standard": `{"when":"","keep":1}`, "/backups/panel/password": `{}`, "/backups/panel": `{}`, "/backups/all": `{}`, foreign + "/do/restart": `{}`, foreign + "/certificate": `{}`,
 		"/databases/1/query": `{"sql":"select 1"}`, "/databases/1/password": `{}`, "/databases/1/remove": `{"confirm":"defne_wp"}`, "/mail/1/boxes": `{"name":"x","password":"Abcdefg-123456"}`, "/dns/1/records": `{"name":"@","type":"A","value":"192.0.2.1"}`,
 		"/cron": `{"site":1,"when":"* * * * *","command":"id"}`, "/customers": `{"role":"admin","email":"x@y.example","name":"x"}`, "/customers/1/enter": `{}`, "/plans": `{"name":"x"}`,
 		"/servers": `{"name":"x"}`, "/servers/1/reboot": `{}`, "/servers/1/services/nginx/stop": `{}`, "/software/php-5.6": `{}`, "/security": `{"on":false}`, "/settings": `{}`, "/local/password": `{"email":"bora@panel.example","password":"Abcdefg-123456"}`, "/local/first": `{"email":"x@y.example","password":"Abcdefg-123456"}`,
@@ -203,8 +218,21 @@ func TestBorders(t *testing.T) {
 			t.Errorf("the engine was asked for %s", c.Op)
 		}
 	}
+	if code := kaan.json("POST", "/backups/places", `{"id":1,"kind":"local","off":true}`, nil); code < 400 {
+		t.Error("Kaan turns the backups on the server off")
+	}
 	// A reseller sees only the own customers.
 	ege := enter(t, "ege@ajans.example")
+	for _, path := range []string{lies, lies + "/get", backup, "/backups?user=3"} {
+		if code, _ := ege.get(path); code == 200 {
+			t.Errorf("a reseller sees %s", path)
+		}
+	}
+	for _, path := range []string{own + "/test", own + "/remove", lies + "/remove", lies + "/restore"} {
+		if code := ege.json("POST", path, `{"all":true}`, nil); code < 400 {
+			t.Errorf("a reseller changes %s", path)
+		}
+	}
 	if code, _ := ege.get("/servers"); code == 200 {
 		t.Error("a reseller sees the servers")
 	}

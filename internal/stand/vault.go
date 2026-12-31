@@ -18,6 +18,7 @@ import (
 func (e *Engine) vaults() {
 	type in struct {
 		Name   string
+		Place  engine.Place
 		Snap   string
 		Path   string
 		Tags   []string
@@ -27,7 +28,7 @@ func (e *Engine) vaults() {
 	var mu sync.Mutex
 	now := time.Now().Unix()
 	first := func(c string) string { return strings.Repeat(c, 64) }
-	snaps := map[string][]engine.Snap{"defne": {{ID: first("a"), At: now - 11*3600, Tags: []string{"plan"}, Size: 184 << 20, Added: 2 << 20}, {ID: first("b"), At: now - 35*3600, Tags: []string{"plan"}, Size: 183 << 20, Added: 3 << 20}}}
+	snaps := map[string][]engine.Snap{"defne@local": {{ID: first("a"), At: now - 11*3600, Tags: []string{"plan"}, Size: 184 << 20, Added: 2 << 20}, {ID: first("b"), At: now - 35*3600, Tags: []string{"plan"}, Size: 183 << 20, Added: 3 << 20}}}
 	parcels := map[string]json.RawMessage{}
 	sample, _ := json.Marshal(core.Parcel{Format: 1, Made: now - 11*3600, Account: "defne", IPs: []string{"203.0.113.10"}, Sites: []core.ParcelSite{{Site: core.Site{ID: 1, Account: "defne", Domain: "kahve.example", Kind: core.KindPHP, Dir: "kahve.example", Public: "public", PHP: core.PHP{Version: "8.3"}}, Files: true}},
 		Databases: []core.ParcelDB{{Engine: "mariadb", Name: "defne_wp", User: "defne_wp", Site: 1}}, Mail: []core.ParcelMail{{Domain: "kahve.example", Boxes: []core.Mailbox{{Address: "info@kahve.example", Hash: "$6$sample$sample", Quota: 1024}}}},
@@ -40,6 +41,7 @@ func (e *Engine) vaults() {
 			}
 			mu.Lock()
 			defer mu.Unlock()
+			x.Name += "@" + x.Place.Kind + x.Place.Endpoint + x.Place.Host + x.Place.Bucket + x.Place.Path
 			return f(x)
 		})
 	}

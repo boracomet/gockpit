@@ -38,7 +38,7 @@ func runDAV(in io.Reader, out io.Writer) error {
 
 func davClient() *http.Client {
 	return &http.Client{
-		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: (&net.Dialer{Timeout: 15 * time.Second}).DialContext, TLSHandshakeTimeout: 15 * time.Second,
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, address string) (net.Conn, error) { return connect(ctx, address) }, TLSHandshakeTimeout: 15 * time.Second,
 			ResponseHeaderTimeout: 5 * time.Minute, MaxIdleConnsPerHost: 10, IdleConnTimeout: time.Minute, DisableCompression: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, // the password stays here
 	}

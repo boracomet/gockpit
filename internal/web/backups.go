@@ -24,7 +24,7 @@ func (s *Server) backups() {
 			return nil, err
 		}
 		out := gin.H{"vault": v, "person": t}
-		if out["backups"], err = r.P.Snaps(ctx, &v, 0); err != nil {
+		if out["backups"], err = r.P.Snaps(ctx, r.U, &v, 0); err != nil {
 			return nil, err
 		}
 		if out["copies"], err = r.P.Copies(ctx, r.U, &v); err != nil {
@@ -33,7 +33,7 @@ func (s *Server) backups() {
 		if out["plan"], err = r.P.PlanOf(ctx, &t); err != nil {
 			return nil, err
 		}
-		if out["places"], err = r.P.Places(ctx, r.U); err != nil {
+		if out["places"], err = r.P.Places(ctx, r.U, &v); err != nil {
 			return nil, err
 		}
 		if out["sites"], err = r.P.Sites(ctx, r.U, t.ID); err != nil {
@@ -134,11 +134,11 @@ func (s *Server) backups() {
 		if err != nil {
 			return nil, err
 		}
-		snaps, err := r.P.Snaps(ctx, &v, 0)
+		snaps, err := r.P.Snaps(ctx, r.U, &v, 0)
 		if err != nil {
 			return nil, err
 		}
-		places, err := r.P.Places(ctx, r.U)
+		places, err := r.P.Places(ctx, r.U, &v)
 		return gin.H{"vault": v, "backups": snaps, "places": places}, err
 	})
 
@@ -152,48 +152,62 @@ func (s *Server) backups() {
 		if err != nil {
 			return nil, err
 		}
-		snaps, err := r.P.Snaps(ctx, &v, x.ID)
+		snaps, err := r.P.Snaps(ctx, r.U, &v, x.ID)
 		if err != nil {
 			return nil, err
 		}
-		places, err := r.P.Places(ctx, r.U)
+		places, err := r.P.Places(ctx, r.U, &v)
 		if err != nil {
 			return nil, err
 		}
 		return s.sitePage(r, "backups", gin.H{"vault": v, "backups": snaps, "places": places})
 	})
 
-	s.get(admin, "/backups/places", "backup-places", func(r *req) (any, error) {
+	s.get(anyone, "/backups/places", "backup-places", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		places, err := r.P.Places(ctx, r.U)
+		own, others, err := r.P.MyPlaces(ctx, r.U)
 		if err != nil {
 			return nil, err
 		}
-		own, err := r.P.PanelBackup(ctx, r.U)
+		v, err := r.P.VaultFor(ctx, r.U, r.U.ID)
 		if err != nil {
 			return nil, err
 		}
-		servers, err := r.P.Servers(ctx)
-		return gin.H{"places": places, "plan": r.P.StandardPlan(ctx), "panel": own, "servers": servers}, err
+		out := gin.H{"places": own, "others": others, "most": r.U.Limits.Targets}
+		if out["copies"], err = r.P.Copies(ctx, r.U, &v); err != nil {
+			return nil, err
+		}
+		if out["below"], err = r.P.Below(ctx, r.U); err != nil || r.U.Role != panel.Admin {
+			return out, err
+		}
+		out["plan"] = r.P.StandardPlan(ctx)
+		if out["panel"], err = r.P.PanelBackup(ctx, r.U); err != nil {
+			return nil, err
+		}
+		out["servers"], err = r.P.Servers(ctx)
+		return out, err
 	})
-	s.do(admin, "/backups/places", func(r *req) (*Done, error) {
+	s.do(anyone, "/backups/places", func(r *req) (*Done, error) {
 		var in panel.Place
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		print, err := r.P.SavePlace(r.Request.Context(), r.U, in)
+		_, print, err := r.P.SavePlace(r.Request.Context(), r.U, in)
 		if err != nil {
 			return nil, err
 		}
 		if print != "" {
 			return said("It works. A small backup went there and back. The key of that server is "+print+". From now on only this one is trusted.", "Çalışıyor. Küçük bir yedek gidip geri geldi. O sunucunun anahtarı "+print+". Bundan sonra yalnızca ona güvenilir."), nil
 		}
+		if in.Off || in.ID == 1 {
+			return said("Saved.", "Kaydedildi."), nil
+		}
 		return said("Saved. A small backup went there and back.", "Kaydedildi. Küçük bir yedek gidip geri geldi."), nil
 	})
-	s.do(admin, "/backups/places/:id/test", func(r *req) (*Done, error) {
+	s.do(anyone, "/backups/places/:id/test", func(r *req) (*Done, error) {
 		return said("It works. A small backup went there and back.", "Çalışıyor. Küçük bir yedek gidip geri geldi."), r.P.TestPlace(r.Request.Context(), r.U, r.id())
 	})
-	s.do(admin, "/backups/places/:id/remove", func(r *req) (*Done, error) {
+	s.do(anyone, "/backups/places/:id/remove", func(r *req) (*Done, error) {
 		return said("Taken out. What lies there stays there.", "Çıkarıldı. Oradaki yedekler yerinde duruyor."), r.P.RemovePlace(r.Request.Context(), r.U, r.id())
 	})
 	s.do(admin, "/backups/standard", func(r *req) (*Done, error) {

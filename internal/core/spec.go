@@ -124,7 +124,8 @@ type Limits struct {
 	Mailboxes int  `json:"mailboxes" form:"mailboxes"`
 	FTP       int  `json:"ftp" form:"ftp"`
 	Cron      int  `json:"cron" form:"cron"`
-	Backups   int  `json:"backups" form:"backups"`
+	Backups   int  `json:"backups" form:"backups"`     // kept on the server and at places somebody shares
+	Targets   int  `json:"targets" form:"targets"`     // backup places of their own
 	Customers int  `json:"customers" form:"customers"` // resellers only
 	Apps      bool `json:"apps" form:"apps"`           // Node.js, Python and other programs
 	Shell     bool `json:"shell" form:"shell"`         // a command line over SSH

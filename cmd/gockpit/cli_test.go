@@ -74,6 +74,14 @@ func TestCommands(t *testing.T) {
 		{"backups places add s3 --endpoint https://s3.example.com --bucket yedek --user a --password b --name Uzak", "●"},
 		{"backups places", "Uzak"},
 		{"backups places test Uzak", "●"},
+		{"backups places change Uzak --when never --keep 4 --share ege@ajans.example", "●"},
+		{"backups places", "never ×4"},
+		{"backups places change Uzak --when 0_5_*_*_* --share none --off", "●"},
+		{"backups places", "off"},
+		{"backups places --as defne", "This server"},
+		{"backups places add sftp --host depo.example.com --user a --password b --name Benim --as defne", "●"},
+		{"backups places --as defne", "Benim"},
+		{"backups places remove Benim --yes --as defne", "●"},
 		{"backups places remove Uzak --yes", "●"},
 		{"backups password", "Password"},
 		{"backup panel", "Done."},
@@ -121,7 +129,7 @@ func TestCommands(t *testing.T) {
 		{"api GET /sites", `"kahve.example"`},
 		{"sites remove yeni.example --yes --files", "●"},
 	} {
-		got, err := run(t, strings.Fields(c.line)...)
+		got, err := run(t, words(c.line)...)
 		if err != nil {
 			t.Errorf("%s: %v", c.line, err)
 		} else if !strings.Contains(got, c.want) {
@@ -130,8 +138,19 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+// words cuts a line at its spaces. A _ stands for a space inside a word.
+func words(line string) []string {
+	all := strings.Fields(line)
+	for i := range all {
+		if strings.HasPrefix(all[i], "0_") {
+			all[i] = strings.ReplaceAll(all[i], "_", " ")
+		}
+	}
+	return all
+}
+
 func TestMistakes(t *testing.T) {
-	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "restore yok.backup"} {
+	for _, line := range []string{"nothing", "sites remove kahve.example", "sites show", "sites show yok.example", "accounts pause", "sites nonsense x", "sites gate kahve.example --only QQ", "sites rule kahve.example maybe", "sites rule kahve.example remove 99", "servers nothing", "sites add bad_name", "firewall maybe", "restore defne aaaa", "restore defne yok --yes", "backups yok", "backups places add ftp --host x", "backups places add local --path /mnt/x --as defne", "backups places add s3 --endpoint https://127.0.0.1:9000 --bucket kova --user a --password b --as defne", "backups places change yok --off", "restore yok.backup"} {
 		if got, err := run(t, strings.Fields(line)...); err == nil {
 			t.Errorf("%s works: %s", line, got)
 		}

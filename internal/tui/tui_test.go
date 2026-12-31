@@ -108,8 +108,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Zamanlama", "Bu sunucu", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "Schedule", "everything", "reseller", "50 MB/s", "Servers", "Services", "installed", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Zamanlama", "Bu sunucu", "açık", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "Schedule", "everything", "This server", "reseller", "50 MB/s", "Servers", "Services", "installed", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -185,4 +185,29 @@ func TestLogOfWork(t *testing.T) {
 	s.wants("Bitti", "● Tamam.")
 	s.press("esc", "1")
 	s.wants("terminal.example")
+}
+
+func TestMakePlace(t *testing.T) {
+	s := open(t, "tr")
+	write := func(words string) {
+		for _, r := range words {
+			s.press(string(r))
+		}
+		s.press("enter")
+	}
+	s.press("7", "n", "enter")
+	for _, w := range []string{"Uzak depo", "https://s3.example.com", "kova", "", "", "anahtar", "gizli-parola", "", "yedek", "", "0 4 * * *", "5"} {
+		write(w)
+	}
+	s.wants("Uzak depo", "0 4 * * * ×5", "açık")
+	s.press("down", "enter")
+	s.wants("Dene", "Zamanları değiştir", "Kapat", "Çıkar…")
+	s.press("down", "down", "enter")
+	s.wants("kapalı")
+	s.press("enter", "down", "down", "down", "enter")
+	s.wants("Oradaki yedekler kalır")
+	s.press("e")
+	if strings.Contains(s.text(), "Uzak depo") {
+		t.Errorf("the place is still there:\n%s", s.text())
+	}
 }

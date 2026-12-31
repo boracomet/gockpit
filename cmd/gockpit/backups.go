@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,8 +20,9 @@ var backupCommands = []command{
 	{"backups get ACCOUNT BACKUP FILE [--path home/sites/…]", core.T("download a backup, or one part of it", "yedeği ya da bir parçasını indir"), backupGet},
 	{"backups remove ACCOUNT BACKUP --yes", core.T("delete a backup", "yedeği sil"), backupRemove},
 	{"backups when [WHEN] [--keep 7] [--user EMAIL] [--standard]", core.T("when backups are made and how many stay", "yedekler ne zaman alınır, kaç tanesi kalır"), backupWhen},
-	{"backups places", core.T("where backups go", "yedekler nereye gider"), backupPlaces},
-	{"backups places add KIND [--name N] [--endpoint URL] [--bucket B] [--region R] [--host SERVER:22] [--path FOLDER] [--user U] [--password P] [--key FILE]", core.T("add s3, sftp, webdav or local; tests it first", "s3, sftp, webdav ya da local ekle; önce dener"), backupPlaceAdd},
+	{"backups places", core.T("where backups go: your own places and those you may use", "yedekler nereye gider: kendi yerleriniz ve kullanabildikleriniz"), backupPlaces},
+	{"backups places add KIND [--name N] [--endpoint URL] [--bucket B] [--region R] [--host SERVER:22] [--path FOLDER] [--user U] [--password P] [--key FILE] [--when WHEN] [--keep 7] [--share all|none|EMAIL,EMAIL]", core.T("add s3, sftp, webdav, google, azure, and for administrators local; tests it first", "s3, sftp, webdav, google, azure ya da yöneticiler için local ekle; önce dener"), backupPlaceAdd},
+	{"backups places change NAME [--when WHEN] [--keep 7] [--share all|none|EMAIL,EMAIL] [--off] [--on] …", core.T("change a place; everything that add knows; --when never means only by hand", "yeri değiştir; add ile aynı seçenekler; --when never yalnızca elle demektir"), backupPlaceChange},
 	{"backups places test NAME", core.T("send a small backup there and back", "küçük bir yedek gönderip geri al"), backupPlaceDo("test")},
 	{"backups places remove NAME --yes", core.T("take a place out; what lies there stays", "yeri çıkar; oradaki yedekler kalır"), backupPlaceDo("remove")},
 	{"backups password", core.T("make the password for the backups of the panel itself", "panelin kendi yedekleri için parola oluştur"), backupPassword},
@@ -257,7 +259,13 @@ func backupWhen(c *cmd) error {
 		if err := c.Get(c, "/backups/places", &in); err != nil {
 			return err
 		}
-		plan = in.Plan
+		if plan = in.Plan; plan.Keep == 0 { // only administrators choose for everybody; the others mean themselves
+			b, _, err := c.vault("")
+			if err != nil {
+				return err
+			}
+			plan, user, who = b.Plan, b.Vault.User, b.Vault.Email
+		}
 	}
 	if len(c.args) == 0 && !c.on("keep") && !c.on("standard") {
 		w := plan.When
@@ -284,12 +292,15 @@ func backupWhen(c *cmd) error {
 	return c.done(c.Post(c, "/backups/plan", map[string]any{"user": user, "when": plan.When, "keep": plan.Keep, "standard": c.on("standard")}))
 }
 
-func (c *cmd) places() (out struct {
-	Places []panel.Place     `json:"places"`
-	Panel  panel.PanelBackup `json:"panel"`
-}, err error) {
-	return out, c.Get(c, "/backups/places", &out)
+type placesPage struct {
+	Places []panel.Place      `json:"places"`
+	Others []panel.Place      `json:"others"`
+	Below  []panel.User       `json:"below"`
+	Copies []panel.Copy       `json:"copies"`
+	Panel  *panel.PanelBackup `json:"panel"`
 }
+
+func (c *cmd) places() (out placesPage, err error) { return out, c.Get(c, "/backups/places", &out) }
 
 func backupPlaces(c *cmd) error {
 	all, err := c.places()
@@ -297,36 +308,109 @@ func backupPlaces(c *cmd) error {
 		return err
 	}
 	rows := [][]string{}
-	for _, p := range all.Places {
-		state := "●"
-		if p.Off {
+	for i, p := range append(slices.Clone(all.Places), all.Others...) {
+		state, whose, times := "●", tr("own", "kendi"), p.When
+		switch {
+		case p.Over:
+			state = "▲ " + tr("more than the package allows", "paketin izin verdiğinden fazla")
+		case p.Off:
 			state = tr("off", "kapalı")
 		}
-		rows = append(rows, []string{id(p.ID), p.Title(locale), p.Kind, state})
+		for _, x := range all.Copies {
+			if x.Place == p.ID && x.Error != nil {
+				state = "▲ " + x.Error.In(locale)
+			}
+		}
+		if i >= len(all.Places) {
+			whose = tr("from above", "yukarıdan")
+		} else if p.Shared == "all" || p.Shared == "some" {
+			whose = tr("shared", "paylaşılan")
+		}
+		if p.Keep > 0 {
+			times = strings.TrimSpace(times + " ×" + strconv.Itoa(p.Keep))
+		}
+		rows = append(rows, []string{id(p.ID), p.Title(locale), p.Kind, whose, times, state})
 	}
-	if err := c.show(all, []string{tr("number", "numara"), tr("name", "ad"), tr("kind", "tür"), tr("state", "durum")}, rows); err != nil || c.on("json") {
+	if err := c.show(all, []string{tr("number", "numara"), tr("name", "ad"), tr("kind", "tür"), tr("whose", "kimin"), tr("times", "zaman"), tr("state", "durum")}, rows); err != nil || c.on("json") {
 		return err
 	}
-	if !all.Panel.On {
+	if all.Panel != nil && !all.Panel.On {
 		fmt.Println("▲ " + tr("The panel itself is not backed up yet: backups password", "Panelin kendisi henüz yedeklenmiyor: backups password"))
 	}
 	return nil
 }
 
-func (f flags) place(kind string) (p panel.Place, err error) {
-	p.Kind, p.Name, p.Endpoint, p.Bucket, p.Region, p.Host, p.Path, p.User, p.Password = kind, f.get("name"), f.get("endpoint"), f.get("bucket"), f.get("region"), f.get("host"), f.get("path"), f.get("user"), f.get("password")
+// placeOf finds one of the own places by its name or number.
+func (c *cmd) placeOf(name string) (p panel.Place, all placesPage, err error) {
+	if all, err = c.places(); err != nil {
+		return p, all, err
+	}
+	for _, p := range all.Places {
+		if id(p.ID) == name || p.Name == name || p.Title(locale) == name {
+			return p, all, nil
+		}
+	}
+	return p, all, none("There is no place", "Böyle bir yer yok:", name)
+}
+
+// fill puts what was written at the command line into a place and leaves the rest as it is.
+func (f flags) fill(p *panel.Place) error {
+	for name, at := range map[string]*string{"name": &p.Name, "endpoint": &p.Endpoint, "bucket": &p.Bucket, "region": &p.Region, "host": &p.Host, "path": &p.Path, "user": &p.User, "password": &p.Password, "when": &p.When} {
+		if f.on(name) {
+			*at = f.get(name)
+		}
+	}
+	if f.on("off") || f.on("on") {
+		p.Off = f.on("off")
+	}
 	if k := f.get("key"); k != "" {
 		raw, err := os.ReadFile(k)
 		if err != nil {
-			return p, err
+			return err
 		}
 		p.Key = string(raw)
+	}
+	if f.on("keep") {
+		n, err := strconv.Atoi(f.get("keep"))
+		if err != nil {
+			return err
+		}
+		p.Keep = n
+	}
+	return nil
+}
+
+func (f flags) place(kind string) (p panel.Place, err error) {
+	p.Kind, p.Place.Kind = kind, kind
+	if err := f.fill(&p); err != nil {
+		return p, err
 	}
 	if p.Password == "" && p.Key == "" && p.User != "" {
 		p.Password, err = askPassword(tr("Password", "Parola"), "BACKUP_PASSWORD")
 	}
-	p.Place.Kind = kind
 	return p, err
+}
+
+// share reads all, none or some e-mail addresses.
+func (c *cmd) share(p *panel.Place, below []panel.User) error {
+	if !c.on("share") {
+		return nil
+	}
+	p.With = nil
+	if p.Shared = c.get("share"); p.Shared == "all" || p.Shared == "none" {
+		return nil
+	}
+	for mail := range strings.SplitSeq(p.Shared, ",") {
+		i := slices.IndexFunc(below, func(u panel.User) bool {
+			return strings.EqualFold(u.Email, strings.TrimSpace(mail)) || u.Account == strings.TrimSpace(mail)
+		})
+		if i < 0 {
+			return none("There is no account", "Böyle bir hesap yok:", mail)
+		}
+		p.With = append(p.With, below[i].ID)
+	}
+	p.Shared = "some"
+	return nil
 }
 
 func backupPlaceAdd(c *cmd) error {
@@ -334,22 +418,34 @@ func backupPlaceAdd(c *cmd) error {
 	if err != nil {
 		return err
 	}
+	all, err := c.places()
+	if err != nil {
+		return err
+	}
+	if err := c.share(&p, all.Below); err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/backups/places", p))
+}
+
+func backupPlaceChange(c *cmd) error {
+	p, all, err := c.placeOf(strings.Join(c.args, " "))
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(c.fill(&p), c.share(&p, all.Below)); err != nil {
+		return err
+	}
 	return c.done(c.Post(c, "/backups/places", p))
 }
 
 func backupPlaceDo(what string) func(*cmd) error {
 	return func(c *cmd) error {
-		all, err := c.places()
+		p, _, err := c.placeOf(strings.Join(c.args, " "))
 		if err != nil {
 			return err
 		}
-		name := strings.Join(c.args, " ")
-		for _, p := range all.Places {
-			if id(p.ID) == name || p.Name == name || p.Title(locale) == name {
-				return c.done(c.Post(c, "/backups/places/"+id(p.ID)+"/"+what, nil))
-			}
-		}
-		return none("There is no place", "Böyle bir yer yok:", name)
+		return c.done(c.Post(c, "/backups/places/"+id(p.ID)+"/"+what, nil))
 	}
 }
 

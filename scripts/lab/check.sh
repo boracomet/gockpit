@@ -77,6 +77,7 @@ ok pg Password g databases add pdene --engine postgresql --site php.lab.test; ok
 ok db-password Password g databases password ali_dene; ok db-remove "" g databases remove ali_pdene --yes
 
 . "$(dirname "$0")/backup.sh"
+. "$(dirname "$0")/own.sh"
 
 part "updates"
 ok updates-look "" g updates look; ok updates-auto Saved g updates auto on; ok updates-safety Done. g updates install --safety
