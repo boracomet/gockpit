@@ -86,7 +86,19 @@ func TestAccountComesBack(t *testing.T) {
 	if code := ege.json("POST", s.newest()+"/restore", `{"all":true}`, nil); code == 200 {
 		t.Fatal("a reseller brought back an account of somebody else")
 	}
+	cleared := func() (n int) {
+		for _, c := range here.Engine.Calls("mail.clear") {
+			if strings.Contains(string(c.In), "ada.example") {
+				n++
+			}
+		}
+		return n
+	}
+	n := cleared()
 	p.send(s.newest()+"/restore", `{"all":true}`)
+	if cleared() != n+1 {
+		t.Error("the mail of an earlier owner would lie in the new mailboxes")
+	}
 	var there struct{ People []panel.User }
 	p.json("GET", "/customers", "", &there)
 	id = 0

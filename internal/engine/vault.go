@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -9,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -638,6 +638,11 @@ func restoreFiles(ctx context.Context, in filesArgs, log func(string)) error {
 		if from != "." || to != "." {
 			return core.Bad("path", core.T("These files lie outside the folder of the sites.", "Bu dosyalar sitelerin klasörünün dışında."))
 		}
+		if in.Stage == "" {
+			if err := in.beside(ctx, a.Name, false); err != nil {
+				return err
+			}
+		}
 		from, to = "sites", "sites"
 	}
 	dir := true
@@ -669,6 +674,59 @@ func restoreFiles(ctx context.Context, in filesArgs, log func(string)) error {
 	}
 	const line = `to=$1; shift; for d; do [ ! -d "$d" ] || (cd -- "$d" && find . -mindepth 1 -maxdepth 1 ! -name .home -exec rm -rf -- {} +) || exit; done; mkdir -p -- "$to" && cd -- "$to" && `
 	return inside(ctx, in.Account, home(in.Account), line+unpack+"--no-overwrite-dir", args, pr)
+}
+
+// beside brings back what lies next to "sites" in the home folder of a customer without a command line. That folder
+// belongs to root, so the engine makes the names and the customer fills them.
+func (s *Source) beside(ctx context.Context, account string, clean bool) error {
+	all, _, err := s.look(ctx, s.Snap, "/home")
+	if err != nil {
+		return err
+	}
+	b, err := openBox(account)
+	if err != nil {
+		return err
+	}
+	defer b.Close()
+	if clean {
+		now, err := fs.ReadDir(b.FS(), ".")
+		if err != nil {
+			return err
+		}
+		for _, x := range now {
+			if x.Name() != "sites" {
+				if err := b.RemoveAll(x.Name()); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for _, x := range all {
+		if x.Name == "sites" || x.Link {
+			continue
+		}
+		line, read := `cat > "$1"`, s.file
+		if x.Dir {
+			line, read = `cd -- "$1" && `+unpack+"--no-overwrite-dir", s.tar
+			err = b.mkdirs(x.Name)
+		} else {
+			var f *os.File
+			if f, err = b.create(x.Name); err == nil {
+				err = f.Close()
+			}
+		}
+		if err != nil {
+			return readable(err)
+		}
+		pr, pw := io.Pipe()
+		go func() { pw.CloseWithError(read(ctx, "/home/"+x.Name, pw)) }()
+		err = inside(ctx, account, home(account), line, []string{x.Name}, pr)
+		_ = pr.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type dbArgs struct {
@@ -716,30 +774,7 @@ func restoreDB(ctx context.Context, in dbArgs) error {
 	if err != nil {
 		return err
 	}
-	if in.To.Engine == "postgresql" {
-		r = forOlder(r)
-	}
 	return loadDB(ctx, in.To, r, true)
-}
-
-// forOlder takes a setting out of the beginning of a dump that PostgreSQL 17 writes and older ones do not know. Debian 13
-// has the newer one and Debian 12 the older one.
-func forOlder(r io.Reader) io.Reader {
-	b := bufio.NewReaderSize(r, 4<<10)
-	head, _ := b.Peek(4 << 10)
-	at := 0
-	for line := range bytes.Lines(head) {
-		if bytes.HasPrefix(line, []byte("CREATE ")) || bytes.HasPrefix(line, []byte("COPY ")) || bytes.HasPrefix(line, []byte("INSERT ")) {
-			break // from here on it may be data
-		}
-		if string(line) == "SET transaction_timeout = 0;\n" {
-			start := bytes.Clone(head[:at])
-			_, _ = b.Discard(at + len(line))
-			return io.MultiReader(bytes.NewReader(start), b)
-		}
-		at += len(line)
-	}
-	return b
 }
 
 // existingDB makes a database and its user when they are missing. A hash gives the user the password it had.

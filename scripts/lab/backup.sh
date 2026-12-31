@@ -15,9 +15,10 @@ ok own-dns "" a dns add evim.test; ok own-mail "Mail is on" a mail add evim.test
 ok own-site Done. a sites add evim.test --php 8.3; ok own-cron "" a cron add evim.test "0 5 * * *" "php -v"; ok own-record "" a dns set evim.test deneme A 192.0.2.77; ok own-dnssec "" a api POST "/dns/$(gockpit api GET /dns --as ali@lab.test | grep -o '"zones":\[{"id":[0-9]*' | tr -dc 0-9)/dnssec" '{"on":true}'
 ok own-ftp "" a api POST /access/ftp '{"name":"dosya","password":"Dosya-Parola-2026x","path":"sites"}'
 echo '<?php $d = new mysqli("localhost", "ali_eski", "Veri-Parola-2026x", "ali_eski"); echo "db=", $d->query("select b from t")->fetch_row()[0];' > $H/evim.test/public/db.php; chown ali: $H/evim.test/public/db.php
-ok own-db "" a databases add eski --site evim.test --password Veri-Parola-2026x; ok own-row "" a databases query ali_eski "create table t(a int, b text); insert into t values (1,'elma')"; ok own-db-page db=elma page evim.test /db.php
+ok own-db "" a databases add eski --site evim.test --password Veri-Parola-2026x; ok own-row "" a databases query ali_eski "create table t(a int, b text); insert into t values (1,'elma')"; ok own-more "" a databases query ali_eski "create table n(a int); create view v as select b from t; create trigger k after insert on t for each row insert into n values (new.a)"; ok own-db-page db=elma page evim.test /db.php
 ok own-pg "" a databases add peski --engine postgresql; ok own-pg-row "" a databases query ali_peski "create table t(a int, b text); insert into t values (1,'armut')"
 late own-mail-in selam sh -c "printf 'Subject: selam\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@evim.test; sleep 2; doveadm fetch -u info@evim.test hdr mailbox INBOX"
+mkdir -p /home/ali/belge; echo gizli > /home/ali/belge/not.txt; echo liste > /home/ali/liste.txt; chown -R ali: /home/ali/belge /home/ali/liste.txt # beside "sites"
 M=$(mails); K=$(dkim); DS=$(dig +short @127.0.0.1 evim.test DNSKEY | sort | md5sum); C=$(echo | openssl s_client -connect 127.0.0.1:443 -servername evim.test 2>/dev/null | openssl x509 -noout -fingerprint)
 ok whole-backup Done. g backup ali
 bad stranger-restores g restore ali latest --yes --as bayi2@lab.test
@@ -25,7 +26,8 @@ ok wipe "" g accounts remove ali@lab.test --yes
 bad gone-user id ali; bad gone-home test -e /home/ali; bad gone-mail test -e /var/vmail/evim.test; [ -z "$(dig +short @127.0.0.1 deneme.evim.test)" ] || no "the DNS of a deleted account answers"; [ -z "$(mariadb -Ne "show databases like 'ali%'")" ] || no "databases of a deleted account are left"
 ok gone-account "deleted account" g backups
 ok back Done. g restore ali latest --yes
-late back-page evim.test page evim.test; late back-db-page db=elma page evim.test /db.php; ok back-pg armut g databases query ali_peski "select * from t"
+late back-page evim.test page evim.test; late back-db-page db=elma page evim.test /db.php; ok back-view elma g databases query ali_eski "select b from v"; ok back-trigger 7 g databases query ali_eski "insert into t values (7,'ayva'); select a from n"; ok back-pg armut g databases query ali_peski "select * from t"
+ok back-beside gizli cat /home/ali/belge/not.txt; ok back-list liste cat /home/ali/liste.txt; [ "$(stat -c %U /home/ali/belge/not.txt)" = ali ] || no "a file beside the sites belongs to somebody else"; [ -z "$(mariadb -Ne "select user from mysql.user where user like 'visit%'")" ] && ! mariadb -Ne "show create user ali_eski@localhost" | grep -q " OR " || no "a way into the database stayed open"
 ok back-login "auth succeeded" doveadm auth test info@evim.test Kutu-Parola-2026x; [ "$(mails)" = "$M" ] && echo "ok   back-mail ($M)" || no "mail: $M before, $(mails) now"
 late back-record 192.0.2.77 dig +short @127.0.0.1 deneme.evim.test; [ "$(dkim)" = "$K" ] && echo "ok   back-dkim" || no "the key that signs mail is another one"
 [ "$(dig +short @127.0.0.1 evim.test DNSKEY | sort | md5sum)" = "$DS" ] && echo "ok   back-dnssec" || no "the keys that sign the DNS are others"
