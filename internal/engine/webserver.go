@@ -205,6 +205,12 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 	st := &steps{changed: map[string]bool{}}
 	var again []*core.Site
 	move := func() error {
+		if name == "nginx" {
+			// While it was away nobody noticed what happened to its file.
+			if err := nginxMain(st); err != nil {
+				return err
+			}
+		}
 		if err := visitorFiles(st); err != nil {
 			return err
 		}
