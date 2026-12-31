@@ -25,6 +25,12 @@ var Kinds = []Kind{KindPHP, KindNode, KindPython, KindStatic, KindOther, KindPro
 var WebServers = []string{"nginx", "apache", "openlitespeed", "litespeed"}
 
 // App tells whether the kind is a program of the customer that keeps running.
+// NoName is the ending of names the panel makes up for sites without a domain. No such name ever exists in the DNS.
+const NoName = ".test"
+
+// Nameless tells whether the site still waits for a real domain.
+func (s Site) Nameless() bool { return strings.HasSuffix(s.Domain, NoName) }
+
 func (k Kind) App() bool { return k == KindNode || k == KindPython || k == KindOther }
 
 // Site is everything the engine needs to know about one site. The panel owns it, the engine makes it true.
@@ -43,6 +49,9 @@ type Site struct {
 	App   App    `json:"app"`
 	Proxy string `json:"proxy,omitempty"`
 
+	Targets []string `json:"targets,omitempty"` // a proxy with more than one target, see Weighted
+	Stick   bool     `json:"stick,omitempty"`   // a visitor stays with the target of the first visit
+
 	Cert       string            `json:"cert"` // self, acme or own
 	ForceHTTPS bool              `json:"force_https"`
 	HSTS       bool              `json:"hsts,omitempty"`
@@ -57,8 +66,9 @@ type Site struct {
 	Pages      map[string]string `json:"pages,omitempty"` // 404 → /404.html
 	WAF        bool              `json:"waf,omitempty"`
 	Cache      bool              `json:"cache,omitempty"`
-	Rate       int               `json:"rate,omitempty"`  // requests a second and visitor, 0 = no limit
-	Nginx      string            `json:"nginx,omitempty"` // extra lines, written by administrators only
+	OnlyCloud  bool              `json:"only_cloud,omitempty"` // whoever does not come through Cloudflare stays outside
+	Rate       int               `json:"rate,omitempty"`       // requests a second and visitor, 0 = no limit
+	Nginx      string            `json:"nginx,omitempty"`      // extra lines, written by administrators only
 	Git        Git               `json:"git"`
 }
 
@@ -296,8 +306,11 @@ func (s *Site) Clean() (err error) {
 		if s.Proxy, err = Target("proxy", s.Proxy); err != nil {
 			return err
 		}
+		if err := s.targets(); err != nil {
+			return err
+		}
 	} else {
-		s.Proxy = ""
+		s.Proxy, s.Targets, s.Stick = "", nil, false
 	}
 	if !slices.Contains([]string{"self", "acme", "own"}, s.Cert) {
 		s.Cert = "self"

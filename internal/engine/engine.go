@@ -44,6 +44,8 @@ func New() *Engine {
 	e.databases()
 	e.files()
 	e.services()
+	e.visitors()
+	e.tunnels()
 	return e
 }
 
