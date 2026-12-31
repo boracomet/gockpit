@@ -81,7 +81,7 @@ func (s *Server) program(c *gin.Context, strict bool) *req {
 	}
 	c.Set("user", u)
 	if !u.May(panel.PartAI) {
-		s.fail(c, panel.ErrPart)
+		s.fail(c, u.Refusal([]string{panel.PartAI}))
 		return nil
 	}
 	return &req{Context: c, s: s, U: u, P: s.P}

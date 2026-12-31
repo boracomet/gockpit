@@ -19,6 +19,7 @@ type class struct {
 	self  bool     // about the person at the keyboard, not about the account they work in
 	owner bool     // only for the owner of the account, for nobody of the team
 	free  bool     // even for somebody who changes nothing
+	kept  bool     // the owner has it whatever the package leaves out
 	acts  bool     // a page with nothing to read, only good for those who may change something
 }
 
@@ -70,7 +71,8 @@ var classes = classify([]struct {
 	{in(panel.PartGit), `GET /sites/:id/deploy POST /sites/:id/deploy`},
 	{in(panel.PartBackups), `GET /sites/:id/backups POST /sites/:id/backups GET /sites/:id/backups/:name
 		POST /sites/:id/backups/:name/restore POST /sites/:id/backups/:name/remove`},
-	{in(panel.PartStats), `GET /sites/:id/logs GET /sites/:id/stats GET /account/usage`},
+	{in(panel.PartStats), `GET /sites/:id/logs GET /sites/:id/stats`},
+	{class{parts: []string{panel.PartStats}, kept: true}, `GET /account/usage`},
 	{in(panel.PartFiles), `GET /files GET /files/edit GET /files/get PUT /files/put POST /files/:op`},
 	{wide(panel.PartFiles), `GET /scan POST /scan POST /scan/:what`},
 
@@ -121,6 +123,9 @@ func classify(all []struct {
 func (c class) open(u *panel.User) bool {
 	if u.Mate != nil && (c.owner || c.self && u.By != nil || c.wide && u.Mate.Rights.Only) {
 		return false
+	}
+	if u.Mate == nil && c.kept {
+		return true
 	}
 	return len(c.parts) == 0 || slices.ContainsFunc(c.parts, u.May)
 }
@@ -183,7 +188,7 @@ func allowed(u *panel.User, role, method, route string) (*panel.User, error) {
 		return u, core.ErrDenied
 	}
 	if known && !c.open(u) {
-		return u, panel.ErrPart
+		return u, u.Refusal(c.parts)
 	}
 	if !c.may(u, method) {
 		return u, core.ErrDenied

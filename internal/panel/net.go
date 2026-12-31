@@ -855,12 +855,23 @@ func (p *Panel) pushFTP(ctx context.Context, server int64) error {
 	if err != nil {
 		return err
 	}
+	shut := []string{} // those whose package has no FTP
+	owners, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE server = ? AND id IN (SELECT user FROM ftp)`, server)
+	if err != nil {
+		return err
+	}
+	for _, u := range owners {
+		if slices.Contains(u.Off, PartFTP) {
+			shut = append(shut, u.Account)
+		}
+	}
 	users, err := store.Query(ctx, p.DB, func(scan func(...any) error) (f core.FTPUser, err error) {
 		return f, scan(&f.Name, &f.Hash, &f.Account, &f.Path)
 	}, `SELECT f.name, f.hash, u.account, f.path FROM ftp f JOIN users u ON u.id = f.user WHERE u.server = ? AND u.suspended = 0`, server)
 	if err != nil {
 		return err
 	}
+	users = slices.DeleteFunc(users, func(f core.FTPUser) bool { return slices.Contains(shut, f.Account) })
 	key := "ftp:" + strconv.FormatInt(server, 10)
 	if len(users) == 0 && p.Setting(ctx, key) == "" {
 		return nil

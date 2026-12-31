@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,6 +32,7 @@ type User struct {
 	Plan      int64       `json:"plan,omitempty"`
 	Limits    core.Limits `json:"limits"`         // the package and Extra together
 	Extra     core.Limits `json:"extra,omitzero"` // only this account, on top of its package
+	Off       []string    `json:"off,omitempty"`  // parts of the panel their package leaves out, or that of their reseller
 	Server    int64       `json:"server"`
 	Account   string      `json:"account"`
 	Suspended bool        `json:"suspended"`
@@ -66,12 +68,12 @@ type User struct {
 func (u *User) Staff() bool { return u.May(PartCustomers) }
 
 const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, extra, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, (SELECT count(*) FROM passkeys k WHERE k.user = users.id),
-	COALESCE(boss,0), rights, COALESCE((SELECT b.role FROM users b WHERE b.id = users.boss), ''), COALESCE((SELECT b.parent FROM users b WHERE b.id = users.boss), 0), COALESCE((SELECT b.suspended FROM users b WHERE b.id = users.boss), 0)`
+	COALESCE((SELECT r.limits FROM users r WHERE r.id = users.parent AND r.role = 'reseller'), ''), COALESCE(boss,0), rights, COALESCE((SELECT b.role FROM users b WHERE b.id = users.boss), ''), COALESCE((SELECT b.parent FROM users b WHERE b.id = users.boss), 0), COALESCE((SELECT b.suspended FROM users b WHERE b.id = users.boss), 0)`
 
 func scanUser(scan func(...any) error) (u User, err error) {
-	var limits, extra, rights string
+	var limits, extra, above, rights string
 	var paused bool
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &extra, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Passkeys, &u.Boss, &rights, &u.boss.role, &u.boss.parent, &paused); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &extra, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Passkeys, &above, &u.Boss, &rights, &u.boss.role, &u.boss.parent, &paused); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
@@ -87,7 +89,23 @@ func scanUser(scan func(...any) error) (u User, err error) {
 	if err := json.Unmarshal([]byte(extra), &u.Extra); err != nil {
 		return u, err
 	}
-	return u, readLimits(limits, &u.Limits)
+	if err := readLimits(limits, &u.Limits); err != nil {
+		return u, err
+	}
+	u.Off = u.Limits.Off
+	if strings.Contains(above, `"off":[`) { // what a reseller does not have, their customers do not have either
+		var r core.Limits
+		if err := json.Unmarshal([]byte(above), &r); err != nil {
+			return u, err
+		}
+		for _, k := range r.Off {
+			if !slices.Contains(u.Off, k) {
+				u.Off = append(slices.Clip(u.Off), k)
+			}
+		}
+	}
+	u.Limits = without(u.Limits, u.Off)
+	return u, nil
 }
 
 type querier interface {
@@ -304,6 +322,7 @@ func (p *Panel) promise(ctx context.Context, q querier, parent, except int64, ad
 	if r.Role != Reseller {
 		return nil
 	}
+	add = without(add, slices.Concat(add.Off, r.Off))
 	kids, err := store.Query(ctx, q, scanUser, `SELECT `+userCols+` FROM users WHERE parent = ? AND id <> ?`, parent, except)
 	if err != nil {
 		return err
@@ -393,24 +412,26 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 		plan = &pl.Limits
 	}
 	err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
-		now, err := p.user(ctx, tx, t.ID)
-		if err != nil {
-			return err
-		}
-		limits := now.Limits
 		if plan != nil {
-			limits = with(*plan, now.Extra)
-		}
-		if t.Role == Customer && in.Plan != 0 && in.Plan != t.Plan {
-			if err := p.promise(ctx, tx, t.Parent, t.ID, limits); err != nil {
+			now, err := p.user(ctx, tx, t.ID)
+			if err != nil {
+				return err
+			}
+			limits := with(*plan, now.Extra)
+			if t.Role == Customer && in.Plan != t.Plan {
+				if err := p.promise(ctx, tx, t.Parent, t.ID, limits); err != nil {
+					return err
+				}
+			}
+			raw, err := json.Marshal(limits)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE users SET limits = ?, plan = ? WHERE id = ?`, string(raw), in.Plan, t.ID); err != nil {
 				return err
 			}
 		}
-		raw, err := json.Marshal(limits)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET email = ?, name = ?, note = ?, limits = ?, plan = CASE WHEN ?5 = 0 THEN plan ELSE ?5 END WHERE id = ?6`, in.Email, in.Name, in.Note, string(raw), in.Plan, t.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET email = ?, name = ?, note = ? WHERE id = ?`, in.Email, in.Name, in.Note, t.ID); err != nil {
 			if strings.Contains(err.Error(), "users.email") {
 				return core.Bad("email", core.T("Somebody already uses this address.", "Bu adresi zaten biri kullanıyor."))
 			}
@@ -425,11 +446,53 @@ func (p *Panel) EditPerson(ctx context.Context, u *User, id int64, in ChangePers
 		return err
 	}
 	p.Audit(ctx, u, "person.edit", in.Email)
+	return p.refit(ctx, u, &t)
+}
+
+// refit brings the server in line with new limits of somebody. t is how they were before.
+func (p *Panel) refit(ctx context.Context, u, t *User) error {
+	now, err := p.user(ctx, p.DB, t.ID)
+	if err != nil {
+		return err
+	}
 	if err := p.applyAccount(ctx, t.ID, ""); err != nil {
 		return err
 	}
+	if !slices.Equal(slices.Sorted(slices.Values(t.Off)), slices.Sorted(slices.Values(now.Off))) {
+		if now.Role == Reseller { // it goes for all their customers
+			_, err = p.Start(ctx, u, core.Tf("New limits for the customers of %s", "%s müşterileri için yeni sınırlar", now.Email), "/customers", func(ctx context.Context, log func(string)) error {
+				return p.refitAll(ctx, []User{now}, log)
+			})
+		} else {
+			err = p.pushFTP(ctx, now.Server)
+		}
+	}
 	p.meter(ctx)
-	return nil
+	return err
+}
+
+// refitAll does the same for many, and for the customers of resellers among them.
+func (p *Panel) refitAll(ctx context.Context, people []User, log func(string)) error {
+	var bad error
+	servers := map[int64]bool{}
+	for _, x := range people {
+		all := []User{x}
+		if x.Role == Reseller {
+			kids, err := store.Query(ctx, p.DB, scanUser, `SELECT `+userCols+` FROM users WHERE parent = ? ORDER BY id`, x.ID)
+			bad = errors.Join(bad, err)
+			all = append(all, kids...)
+		}
+		for _, k := range all {
+			log(k.Email)
+			bad = errors.Join(bad, p.applyAccount(ctx, k.ID, ""))
+			servers[k.Server] = true
+		}
+	}
+	for s := range servers {
+		bad = errors.Join(bad, p.pushFTP(ctx, s))
+	}
+	p.meter(ctx)
+	return bad
 }
 
 // Suspend pauses somebody with all their sites, and a reseller with all their customers.
@@ -573,8 +636,12 @@ func (p *Panel) applyAccount(ctx context.Context, id int64, password string) err
 		return err
 	}
 	a := core.Account{Name: t.Account, Disk: t.Limits.Disk, RAM: t.Limits.RAM, CPU: t.Limits.CPU, Procs: t.Limits.Procs, IOPS: t.Limits.IOPS, IO: t.Limits.IO, Shell: t.Limits.Shell && t.Role != Admin, Suspended: t.Suspended, Password: password}
-	for _, k := range keys {
-		a.Keys = append(a.Keys, k.Key)
+	if slices.Contains(t.Off, PartSSH) {
+		a.Password = core.Secret(24) // nobody knows it, so the old one opens nothing any more
+	} else {
+		for _, k := range keys {
+			a.Keys = append(a.Keys, k.Key)
+		}
 	}
 	if err := c.Call(ctx, "account.apply", a, nil, nil); err != nil {
 		return err

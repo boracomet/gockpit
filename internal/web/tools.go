@@ -408,7 +408,9 @@ var tools = []tool{
 	{name: "open_traffic", about: "Opens the websites of an account whose traffic is used up, until the end of the month.", role: panel.Reseller, method: act, path: "/customers/{account}/traffic", args: []arg{argPerson}},
 	{name: "remove_account", about: "Deletes an account with its websites, databases and letters for good.", role: panel.Reseller, method: act, path: "/customers/{account}/remove", danger: true, args: []arg{argPerson, argConfirm("Its short name, \"account\" in list_accounts")}},
 	{name: "give_more", about: "Gives one account more than its package has. It stays when the package changes. What is left out stays; 0 takes it back. show_account tells what there is now.", role: panel.Reseller, method: act, path: "/customers/{account}/extra", args: append([]arg{argPerson}, extras()...)},
-	{name: "list_packages", about: "The packages and their limits. -1 means no limit; disk and RAM are in MB.", role: panel.Reseller, method: look, path: "/plans", shape: part("plans")},
+	{name: "list_packages", about: "The packages and their limits. -1 means no limit; disk, RAM and traffic are in MB. \"off\" are the parts of the panel it does not have.", role: panel.Reseller, method: look, path: "/plans", shape: part("plans")},
+	{name: "add_package", about: "Makes a package. A limit that is left out has no limit.", role: panel.Reseller, method: act, path: "/plans", args: append([]arg{need("name", "What it is called"), one("role", "For whom", "customer", "reseller")}, limitArgs()...)},
+	{name: "change_package", about: "Changes a package for everybody who has it. What is left out stays.", role: panel.Reseller, method: act, path: "/plans/{package}", danger: true, args: append([]arg{{name: "package", kind: "package", about: "Its name", need: true}, text("name", "A new name")}, limitArgs()...)},
 
 	{name: "list_servers", about: "The servers of this panel.", role: panel.Admin, method: look, path: "/servers"},
 	{name: "show_server", about: "How a server is: load, memory, disk and its services.", role: panel.Admin, method: look, path: "/servers/{server}", args: []arg{argServer}},
@@ -550,4 +552,23 @@ func extras() (out []arg) {
 		out = append(out, yes(r.Key, r.Title.EN))
 	}
 	return out
+}
+
+// limitArgs are the arguments for the limits of a package.
+func limitArgs() (out []arg) {
+	for _, f := range panel.Fields {
+		about := f.Title.EN
+		if f.Unit != "" {
+			about += " in " + f.Unit
+		}
+		out = append(out, num(f.Key, about+"; -1: no limit").as("limits."+f.Key))
+	}
+	for _, r := range panel.Switches {
+		out = append(out, yes(r.Key, r.Title.EN).as("limits."+r.Key))
+	}
+	var keys []string
+	for _, p := range panel.Features {
+		keys = append(keys, p.Key)
+	}
+	return append(out, list("off", "Parts of the panel it does not have, all of them: "+strings.Join(keys, ", ")).as("limits.off"))
 }

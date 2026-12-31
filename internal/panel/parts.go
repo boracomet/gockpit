@@ -2,6 +2,7 @@ package panel
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/boracomet/gockpit/internal/core"
 )
@@ -62,8 +63,67 @@ func partOf(key string) (Part, bool) {
 	return Parts[i], true
 }
 
+// Features are the parts a package can leave out.
+var Features = slices.DeleteFunc(slices.Clone(Parts), func(p Part) bool { return p.Key == PartSites || p.Key == PartCustomers || p.Key == PartServer })
+
+// Offers are the parts somebody can put into a package or leave out of it. Nobody hands out what they do not have.
+func (u *User) Offers() []Part {
+	return slices.DeleteFunc(slices.Clone(Features), func(p Part) bool { return !u.May(p.Key) })
+}
+
+// PartNames writes parts in words.
+func PartNames(keys []string, locale string) string {
+	var out []string
+	for _, p := range Parts { // in the order of the list
+		if slices.Contains(keys, p.Key) {
+			out = append(out, p.Title.In(locale))
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// checkOff puts the parts a package leaves out in order.
+func checkOff(keys []string) ([]string, error) {
+	var out []string
+	for _, k := range keys {
+		if !slices.ContainsFunc(Features, func(p Part) bool { return p.Key == k }) {
+			return nil, core.Bad("off", core.Tf("There is no part called %s that a package can leave out.", "Paketin dışında bırakılabilecek %s adında bir bölüm yok.", k))
+		}
+		if !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// partOfLimit says which part a number of a package belongs to.
+var partOfLimit = map[string]string{"databases": PartDatabases, "mailboxes": PartMail, "ftp": PartFTP, "cron": PartCron, "backups": PartBackups}
+
+// without takes what belongs to missing parts out of the limits.
+func without(l core.Limits, off []string) core.Limits {
+	for _, f := range Fields {
+		if slices.Contains(off, partOfLimit[f.Key]) {
+			f.Set(&l, 0)
+		}
+	}
+	l.Shell = l.Shell && !slices.Contains(off, PartSSH)
+	return l
+}
+
+// Refusal says why somebody cannot use any of these parts: it is not in the package, or the owner has not let them.
+func (u *User) Refusal(parts []string) error {
+	if u.Mate == nil || len(parts) > 0 && !slices.ContainsFunc(parts, func(k string) bool { return !slices.Contains(u.Off, k) }) {
+		return ErrOff
+	}
+	return ErrPart
+}
+
 // May tells whether a part of the panel is there for somebody.
 func (u *User) May(part string) bool {
+	if slices.Contains(u.Off, part) {
+		return false
+	}
 	if part == PartServer && u.Role != Admin || part == PartCustomers && u.Role == Customer {
 		return false
 	}

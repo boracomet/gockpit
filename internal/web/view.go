@@ -63,7 +63,8 @@ func fits(u *panel.User, all []group) []group {
 			if _, part, ok := strings.Cut(i.Path, "?for="); ok {
 				return !opens(u, http.MethodGet, "/sites/1/"+part)
 			}
-			return !opens(u, http.MethodGet, i.Path)
+			page, part, ok := strings.Cut(i.Path, "#by-") // one page for two parts
+			return ok && !u.May(part) || !opens(u, http.MethodGet, page)
 		})
 	}
 	return slices.DeleteFunc(all, func(g group) bool { return len(g.Items) == 0 })
@@ -354,6 +355,7 @@ func helpers(locale string) template.FuncMap {
 			return limitValue(f, l)
 		},
 		"switches": func() []panel.Switch { return panel.Switches },
+		"parts":    func(keys []string) string { return panel.PartNames(keys, locale) },
 		"planval": func(f panel.Field, p any) string {
 			if x, ok := p.(panel.Plan); ok {
 				return limitValue(f, x.Limits)

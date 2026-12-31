@@ -507,7 +507,7 @@ func (m *model) draw() string {
 		body = append(body, strings.Split(ansi.Wordwrap(m.form.ask.In(m.c.Locale), w, ""), "\n")...)
 		body = append(body, "", m.t("y  yes      n  no", "e  evet     h  hayır"))
 	case m.form != nil:
-		body = m.drawForm(w, warm, dim, chosen)
+		body = m.drawForm(w, h, warm, dim, chosen)
 	case m.log != nil:
 		body = append(body, "", warm.Render(m.t("At work", "Çalışıyor")), "")
 		if m.logEnd {
@@ -652,8 +652,8 @@ func (m *model) drawList(w, h int, bold, dim, chosen, bad lipgloss.Style) []stri
 	return out
 }
 
-func (m *model) drawForm(w int, bold, dim, chosen lipgloss.Style) []string {
-	out := []string{"", bold.Render(m.form.title.In(m.c.Locale)), ""}
+func (m *model) drawForm(w, h int, bold, dim, chosen lipgloss.Style) []string {
+	out, end := []string{"", bold.Render(m.form.title.In(m.c.Locale)), ""}, 0
 	for i := range m.inputs {
 		in := &m.inputs[i]
 		here := i == m.focus
@@ -688,10 +688,15 @@ func (m *model) drawForm(w int, bold, dim, chosen lipgloss.Style) []string {
 		}
 		out = append(out, "    "+v)
 		if here && in.hint.EN != "" {
-			out = append(out, "    "+dim.Render(in.hint.In(m.c.Locale)))
+			for l := range strings.SplitSeq(ansi.Wordwrap(in.hint.In(m.c.Locale), w-6, ""), "\n") {
+				out = append(out, "    "+dim.Render(l))
+			}
+		}
+		if here {
+			end = len(out)
 		}
 	}
-	return out
+	return out[max(0, end-h):] // a long form moves along
 }
 
 func pad(s string, w int) string {

@@ -117,8 +117,8 @@ func init() {
 		{"second-step codes", core.T("ten new recovery codes, with --as EMAIL", "on yeni kurtarma kodu, --as EPOSTA ile"), secondCodes},
 		{"second-step drop EMAIL --yes", core.T("for somebody who lost phone and codes: the password alone opens the account again", "telefonunu ve kodlarını kaybeden için: hesabı yeniden yalnızca parola açar"), secondDrop},
 		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
-		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] [--addresses on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
-		{"plans set NAME [--iops 500] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
+		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] [--addresses on] [--without mail,ftp] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
+		{"plans set NAME [--iops 500] [--without mail,ftp] [--with ftp] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
 		{"plans remove NAME --yes", core.T("delete a package nobody has", "kimsenin kullanmadığı paketi sil"), planRemove},
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
 		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
@@ -1481,12 +1481,14 @@ func plans(c *cmd) error {
 	for _, f := range panel.Fields {
 		head = append(head, f.Title.In(locale))
 	}
+	head = append(head, tr("without", "olmayanlar"))
 	rows := [][]string{}
 	for _, p := range all {
 		r := []string{p.Name, p.Role}
 		for _, f := range panel.Fields {
 			r = append(r, f.Show(f.Of(p.Limits), locale))
 		}
+		r = append(r, strings.Join(p.Limits.Off, ","))
 		rows = append(rows, r)
 	}
 	return c.show(all, head, rows)
@@ -1537,6 +1539,13 @@ func planSave(fresh bool) func(*cmd) error {
 			if c.on(flag) {
 				*to = c.get(flag) != "off"
 			}
+		}
+		p.Limits.Off = append(p.Limits.Off, names(c.get("without"))...)
+		for _, k := range names(c.get("with")) {
+			if !slices.ContainsFunc(panel.Features, func(f panel.Part) bool { return f.Key == k }) {
+				return core.Bad("with", core.Tf("There is no part called %s.", "%s adında bir bölüm yok.", k))
+			}
+			p.Limits.Off = slices.DeleteFunc(p.Limits.Off, func(have string) bool { return have == k })
 		}
 		return c.done(c.Post(c, at, p))
 	}

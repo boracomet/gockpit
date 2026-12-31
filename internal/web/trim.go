@@ -17,7 +17,7 @@ import (
 // about it, and a page that is new is right from the start. This is for the eye only: the check does the refusing.
 
 // limited tells whether a page has to be trimmed for somebody.
-func limited(u *panel.User) bool { return u != nil && (u.Mate != nil || u.ReadOnly) }
+func limited(u *panel.User) bool { return u != nil && (u.Mate != nil || u.ReadOnly || len(u.Off) > 0) }
 
 func trim(page []byte, u *panel.User, at string) ([]byte, error) {
 	part := !bytes.HasPrefix(page, []byte("<!doctype"))

@@ -29,6 +29,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -182,7 +183,7 @@ func made(t *testing.T, by *panel.User, role, email string) *panel.User {
 	}
 	in := panel.NewPerson{Role: role, Email: email, Name: "Somebody", Password: stand.Password, Locale: "en"}
 	for _, pl := range plans {
-		if pl.Role == role && (by.Role != panel.Reseller || pl.Limits == stand.Small) {
+		if pl.Role == role && (by.Role != panel.Reseller || reflect.DeepEqual(pl.Limits, stand.Small)) {
 			in.Plan = pl.ID
 		}
 	}

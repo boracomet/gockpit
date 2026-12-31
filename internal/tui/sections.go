@@ -486,6 +486,15 @@ func unitOf(f panel.Field) core.Text {
 	return core.Text{EN: f.Title.EN + " (" + f.Unit + ")", TR: f.Title.TR + " (" + f.Unit + ")"}
 }
 
+func offHint() core.Text {
+	var all []string
+	for _, p := range panel.Features {
+		all = append(all, p.Key)
+	}
+	s := strings.Join(all, ", ")
+	return core.Tf("Any of %s", "Şunlardan seçin: %s", s)
+}
+
 func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
 	l := c.Locale
 	var v struct {
@@ -512,11 +521,13 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		if p.Role == panel.Reseller {
 			out = append(out, field{key: "addresses", label: core.T("Own addresses of the panel", "Panel için kendi adresleri"), value: on[p.Limits.Addresses], options: yesNo(l)})
 		}
+		out = append(out, field{key: "off", label: core.T("Parts it does not have", "Olmayan bölümler"), hint: offHint(), value: strings.Join(p.Limits.Off, ", ")})
 		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)}, field{key: "soft", label: core.T("Sites stay open when the traffic is used up", "Trafik bitince siteler açık kalsın"), value: on[p.Limits.Soft], options: yesNo(l)})
 	}
 	save := func(p panel.Plan, at string) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, v map[string]string) (api.Done, error) {
 			p.Name, p.Limits.Apps, p.Limits.Shell, p.Limits.Soft = v["name"], v["apps"] == "on", v["shell"] == "on", v["soft"] == "on"
+			p.Limits.Off = words(v["off"])
 			if _, ok := v["addresses"]; ok {
 				p.Limits.Addresses = v["addresses"] == "on"
 			}
@@ -550,6 +561,9 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			if slices.Contains(shown, f.Key) {
 				r.cells = append(r.cells, strings.TrimSuffix(f.Show(f.Of(p.Limits), l), " IOPS"))
 			}
+		}
+		if len(p.Limits.Off) > 0 {
+			r.note = core.T("without", "olmadan").In(l) + " " + strings.Join(p.Limits.Off, ", ")
 		}
 		r.acts = []action{{title: core.T("Change", "Değiştir"), fields: form(p), do: save(p, at)}, {title: core.T("Delete…", "Sil…"), ask: core.Tf("Delete the package %s?", "%s paketi silinsin mi?", p.Name), do: post(c, at+"/remove", nil)}}
 		rows = append(rows, r)

@@ -13,6 +13,7 @@ import (
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
 
@@ -295,4 +296,31 @@ func TestMoreThanThePackage(t *testing.T) {
 		s.press("enter")
 	}
 	s.wants("Bayi +")
+}
+
+// A package without some parts of the panel.
+func TestPackageWithoutParts(t *testing.T) {
+	s := open(t, "en")
+	for range 8 {
+		s.press("tab")
+	}
+	s.wants("Başlangıç")
+	s.press("n")
+	s.wants("New package")
+	for _, r := range "Kisa" {
+		s.press(string(r))
+	}
+	for range len(panel.Fields) + 2 { // the name and for whom come before the limits
+		s.press("down")
+	}
+	s.wants("Parts it does not have", "databases, mail")
+	for _, r := range "mail,ftp" {
+		s.press(string(r))
+	}
+	s.press("enter", "enter", "enter", "enter")
+	s.wants("Kisa")
+	for range 5 {
+		s.press("down")
+	}
+	s.wants("without ftp, mail")
 }

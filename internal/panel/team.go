@@ -192,6 +192,7 @@ func (u *User) onlyZones() string {
 var (
 	errTeam = core.Conflict(core.T("Only the owner of this account can do this.", "Bunu yalnızca hesabın sahibi yapabilir."))
 	ErrPart = &core.Error{Status: 403, Code: "not_yours", Msg: core.T("This is not part of what you do here. The owner of the account can change that.", "Bu, buradaki görevinizin dışında. Hesabın sahibi bunu değiştirebilir.")}
+	ErrOff  = &core.Error{Status: 403, Code: "not_in_package", Msg: core.T("The package of this account does not have this part.", "Bu hesabın paketinde bu bölüm yok.")}
 )
 
 // Mate is somebody of a team, for the page about it.

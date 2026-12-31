@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -147,6 +148,9 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	if pl.Role == Customer {
 		pl.Limits.Customers, pl.Limits.Oversell, pl.Limits.Addresses = 0, false, false
 	}
+	if pl.Limits.Off, err = checkOff(pl.Limits.Off); err != nil {
+		return 0, err
+	}
 	for _, f := range Fields {
 		if n := f.at(&pl.Limits); *n < -1 || *n > mostLimit {
 			return 0, core.Bad(f.Key, core.T("Write a number, or leave the field empty for no limit.", "Bir sayı yazın ya da sınırsız için boş bırakın."))
@@ -221,13 +225,7 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 	p.Audit(ctx, u, "plan.edit", pl.Name)
 	if len(people) > 0 {
 		_, err = p.Start(ctx, u, core.Tf("New limits for %s", "%s için yeni sınırlar", pl.Name), "/plans", func(ctx context.Context, log func(string)) error {
-			var bad error
-			for _, x := range people {
-				log(x.Email)
-				bad = errors.Join(bad, p.applyAccount(ctx, x.ID, ""))
-			}
-			p.meter(ctx)
-			return bad
+			return p.refitAll(ctx, people, log)
 		})
 	}
 	return pl.ID, err
@@ -280,7 +278,7 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 	n := map[string]int{"domains": domains, "databases": dbs, "mailboxes": boxes, "ftp": ftp, "cron": cron, "customers": customers, "disk": int(disk >> 20), "ram": int(memory >> 20), "cpu": int(cpu), "procs": procs, "iops": iops, "io": io / 1e6, "traffic": int(traffic >> 20)}
 	out := []Share{}
 	for _, f := range Fields {
-		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller {
+		if f.Key == "backups" || f.Key == "customers" && u.Role != Reseller || slices.Contains(u.Off, partOfLimit[f.Key]) {
 			continue
 		}
 		out = append(out, Share{f, n[f.Key], f.Of(u.Limits), f.Of(u.Extra)})
@@ -291,6 +289,9 @@ func (p *Panel) Used(ctx context.Context, u *User) ([]Share, error) {
 // room refuses what a package has no place for. A reseller's own limits hold for all customers together.
 func (p *Panel) room(ctx context.Context, u *User, key string) error {
 	check := func(x *User) error {
+		if part, _ := partOf(partOfLimit[key]); part.Key != "" && slices.Contains(x.Off, part.Key) {
+			return core.Conflict(core.Text{EN: part.Title.EN + ": the package of this account does not have this part.", TR: part.Title.TR + ": bu hesabın paketinde bu bölüm yok."})
+		}
 		all, err := p.Used(ctx, x)
 		if err != nil {
 			return err

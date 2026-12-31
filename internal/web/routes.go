@@ -425,7 +425,7 @@ func (s *Server) sites() {
 	})
 	s.get(anyone, "/sites/new", "site-new", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": panel.Catalog, "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}
+		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": catalog(r.U), "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}
 		if r.U.Staff() {
 			people, err := r.P.People(ctx, r.U, "")
 			if err != nil {
@@ -1177,11 +1177,21 @@ func (s *Server) staff() {
 	})
 	s.get(staff, "/plans", "plans", func(r *req) (any, error) {
 		plans, err := r.P.Plans(r.Request.Context(), r.U)
-		return gin.H{"plans": plans, "fields": panel.Fields}, err
+		return gin.H{"plans": plans, "fields": panel.Fields, "features": r.U.Offers()}, err
 	})
 	save := func(r *req) (*Done, error) {
 		pl := panel.Plan{Limits: core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1}}
+		var old panel.Plan
+		if r.id() != 0 {
+			var err error
+			if old, err = r.P.Plan(r.Request.Context(), r.U, r.id()); err != nil {
+				return nil, err
+			}
+		}
 		if strings.HasPrefix(r.ContentType(), "application/json") {
+			if old.ID != 0 {
+				pl = old // a program says only what changes
+			}
 			if err := r.read(&pl); err != nil {
 				return nil, err
 			}
@@ -1194,6 +1204,15 @@ func (s *Server) staff() {
 			pl.Name, pl.Role = f.Get("name"), f.Get("role")
 			on := func(k string) bool { return f.Get(k) == "on" }
 			pl.Limits.Apps, pl.Limits.Shell, pl.Limits.Soft, pl.Limits.Oversell, pl.Limits.Addresses = on("apps"), on("shell"), on("soft"), on("oversell"), on("addresses")
+			pl.Limits.Off = slices.Clone(old.Limits.Off)
+			if f.Has("_parts") { // the list has only what they can hand out
+				for _, x := range r.U.Offers() {
+					pl.Limits.Off = slices.DeleteFunc(pl.Limits.Off, func(k string) bool { return k == x.Key })
+					if !slices.Contains(f["parts"], x.Key) {
+						pl.Limits.Off = append(pl.Limits.Off, x.Key)
+					}
+				}
+			}
 		}
 		pl.ID = r.id()
 		_, err := r.P.SavePlan(r.Request.Context(), r.U, pl)
@@ -1604,4 +1623,9 @@ func (r *req) numbers(l *core.Limits, wrong core.Text) error {
 		x.Set(l, int(n))
 	}
 	return nil
+}
+
+// catalog are the programs somebody can install. Most of them need a database.
+func catalog(u *panel.User) []panel.App {
+	return slices.DeleteFunc(slices.Clone(panel.Catalog), func(a panel.App) bool { return a.DB != "" && slices.Contains(u.Off, panel.PartDatabases) })
 }

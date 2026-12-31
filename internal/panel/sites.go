@@ -613,7 +613,7 @@ func (p *Panel) Hooked(ctx context.Context, secret, ip string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if u.Suspended {
+	if u.Suspended || !u.May(PartGit) {
 		return 0, core.ErrNotFound
 	}
 	u.IP = ip
@@ -997,6 +997,10 @@ func (p *Panel) nightly(ctx context.Context) {
 		return
 	}
 	sites, err := store.Query(ctx, p.DB, scanSite, `SELECT `+siteCols+` WHERE s.backup = 1 AND u.suspended = 0 ORDER BY s.server, s.id`)
+	sites = slices.DeleteFunc(sites, func(s Site) bool { // nothing is kept for them, so nothing is made
+		t, err := p.user(ctx, p.DB, s.User)
+		return err == nil && t.Limits.Backups == 0
+	})
 	if err != nil || len(sites) == 0 {
 		return
 	}

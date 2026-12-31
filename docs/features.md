@@ -17,6 +17,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
+- A package can leave parts of the panel out (mail, domains, databases, FTP, SSH, schedule, backups, Cloudflare, Git, AI programs …): they are gone from every menu and refused at the address, for the command line and AI programs too. SSH, FTP and AI programs close at once; mailboxes, databases and jobs that are there go on
 - More than the package for one account (5 GB, two websites, SSH …): added on top, shown where the use is shown, and it stays when the package changes. A reseller gives it out of what they have
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Resellers have addresses of their own for the panel, with own certificate, name and logo; only they and their customers sign in there; the administrator adds them or lets the reseller do it
@@ -52,7 +53,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | History of a server over weeks, own levels for warnings, security advice | C P Y L | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | DNS: template, more kinds, import, second server | C P Y | next |
-| Feature lists | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Take over settings of an existing nginx or Apache server | - | next |
 | HTTP/3, smaller pictures (WebP, AVIF) on the way out | P L | next |

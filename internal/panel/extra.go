@@ -117,9 +117,5 @@ func (p *Panel) SetExtra(ctx context.Context, u *User, id int64, x core.Limits) 
 		what = "–"
 	}
 	p.Audit(ctx, u, "person.extra", t.Email+": "+what)
-	if err := p.applyAccount(ctx, t.ID, ""); err != nil {
-		return err
-	}
-	p.meter(ctx)
-	return nil
+	return p.refit(ctx, u, &t)
 }
