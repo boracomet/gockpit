@@ -13,6 +13,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/api"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand/live"
 )
