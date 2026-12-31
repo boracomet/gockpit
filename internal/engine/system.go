@@ -525,6 +525,7 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 			}
 		}
 	}
+	endVisits(ctx, func(v *visit) bool { return v.db.Account == name })
 	_ = systemctl(ctx, "stop", slice(name), fmt.Sprintf("user-%d.slice", uid))
 	_ = run(ctx, "pkill", "-KILL", "-u", strconv.Itoa(uid))
 	// Root never follows a link here: RemoveAll removes the links themselves.

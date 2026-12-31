@@ -6,6 +6,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
+	"github.com/boracomet/gockpit/internal/wire"
 )
 
 //go:embed *.json
@@ -82,6 +84,10 @@ func (e *Engine) Calls(op string) (out []Call) {
 
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	op := strings.TrimPrefix(r.URL.Path, "/v1/")
+	if at, ok := strings.CutPrefix(op, "visit/"); ok {
+		tool(w, r, at)
+		return
+	}
 	var in json.RawMessage
 	_ = json.NewDecoder(r.Body).Decode(&in)
 	e.mu.Lock()
@@ -100,6 +106,23 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		end["out"] = out
 	}
 	_ = json.NewEncoder(w).Encode(end)
+}
+
+// tool stands in for phpMyAdmin and Adminer, for one that means harm: it tries to reach over to the panel.
+func tool(w http.ResponseWriter, r *http.Request, at string) {
+	if strings.HasSuffix(at, "/gone") {
+		w.Header().Set(wire.Refused, "1")
+		w.WriteHeader(http.StatusGone)
+		_ = json.NewEncoder(w).Encode(wire.Line{Done: true, Err: &core.Error{Status: http.StatusGone, Code: "over"}})
+		return
+	}
+	h := w.Header()
+	h.Add("Set-Cookie", "tool_sid=1; Path=/; Domain=panel.example")
+	h.Add("Set-Cookie", "__Host-gockpit=stolen; Path=/; Secure")
+	h.Set("Strict-Transport-Security", "max-age=1")
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "tool at=%s base=%s cookie=[%s] auth=[%s] query=%s", at, r.Header.Get("X-Base"), r.Header.Get("Cookie"), r.Header.Get("Authorization"), r.URL.RawQuery)
 }
 
 func ptr(s string) *string { return &s }
@@ -126,6 +149,7 @@ func (e *Engine) samples() {
 	}
 	e.Say("site.stats", engine.Stats{Days: days, Pages: []engine.Count{{Name: "/", N: 9120}, {Name: "/menu", N: 4210}, {Name: "/iletisim", N: 1100}}, From: []engine.Count{{Name: "google.com", N: 3100}, {Name: "instagram.com", N: 940}}, Codes: []engine.Count{{Name: "200", N: 28100}, {Name: "404", N: 312}}})
 	e.Say("backup.list", []engine.Backup{{Name: "20261231-030000", At: now - 11*3600, Size: 184 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}, {Name: "20261230-030000", At: now - 35*3600, Size: 183 << 20, Databases: []engine.Database{{Name: "defne_wp"}}}})
+	e.Say("visit.open", map[string]string{"id": "sampleVisitSampleVisit00"})
 	e.Say("db.sizes", map[string]int64{"mariadb/defne_wp": 38 << 20, "postgresql/defne_stok": 4 << 20, "mongodb/defne_sepet": 9 << 20})
 	e.Say("db.query", []engine.Result{{Columns: []string{"ID", "post_title", "post_status"}, Rows: [][]*string{{ptr("1"), ptr("Merhaba dünya"), ptr("publish")}, {ptr("2"), ptr("Menü"), ptr("publish")}, {ptr("3"), ptr("Taslak"), nil}}, Affected: 3}})
 	e.Say("account.usage", []engine.Usage{{Name: "yonetici", Disk: 5 << 30, Memory: 310 << 20, CPU: 4, Procs: 14, IOPS: 60, IO: 3e6}, {Name: "defne", Disk: 2400 << 20, Memory: 420 << 20, CPU: 11, Procs: 21, IOPS: 240, IO: 9e6}})

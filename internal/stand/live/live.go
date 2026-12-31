@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/boracomet/gockpit/internal/api"
+	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
 	"github.com/boracomet/gockpit/internal/stand/pgtest"
@@ -19,6 +20,7 @@ type Live struct {
 	Engine *stand.Engine
 	Panel  *panel.Panel
 	Web    *web.Server
+	Tools  http.Handler // what answers at the port of the tools
 	Stop   func()
 }
 
@@ -53,6 +55,7 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	tools := s.Tools(core.ToolPort(port))
 	api.Socket = filepath.Join(dir, "p.sock")
 	l, err := net.Listen("unix", api.Socket)
 	if err != nil {
@@ -61,5 +64,5 @@ func Start(ctx context.Context, port int) (*Live, error) {
 	local := &http.Server{Handler: s.Local()}
 	go func() { _ = local.Serve(l) }()
 	go p.Deliver(ctx)
-	return &Live{e, p, s, func() { _ = local.Close(); stop(); drop(); _ = os.RemoveAll(dir) }}, nil
+	return &Live{e, p, s, tools, func() { _ = local.Close(); stop(); drop(); _ = os.RemoveAll(dir) }}, nil
 }

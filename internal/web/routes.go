@@ -803,7 +803,7 @@ func (s *Server) data() {
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"db": d, "table": r.Query("table"), "at": 0}
+		out := gin.H{"db": d, "table": r.Query("table"), "at": 0, "tool": r.P.ToolFor(ctx, d.Engine, s.versions(ctx, d.Server)["tools"])}
 		if out["tables"], err = r.P.Tables(ctx, r.U, d.ID); err != nil {
 			return nil, err
 		}
@@ -816,6 +816,7 @@ func (s *Server) data() {
 		}
 		return out, nil
 	})
+	s.router.POST("/databases/:id/open", s.in(anyone, s.openVisit))
 	s.do(anyone, "/databases/:id/query", func(r *req) (*Done, error) {
 		var in struct {
 			SQL string `json:"sql"`
@@ -1415,7 +1416,28 @@ func (s *Server) server() {
 	})
 	s.get(admin, "/software", "software", func(r *req) (any, error) {
 		servers, err := r.P.Servers(r.Request.Context())
-		return gin.H{"groups": s.versions(r.Request.Context(), r.server()), "server": r.server(), "servers": servers}, err
+		return gin.H{"groups": s.versions(r.Request.Context(), r.server()), "server": r.server(), "servers": servers, "tools": r.P.Tools(r.Request.Context()), "kinds": core.DBKinds}, err
+	})
+	s.do(admin, "/tools", func(r *req) (*Done, error) {
+		var in struct {
+			MariaDB string `json:"mariadb"`
+			MySQL   string `json:"mysql"`
+			PG      string `json:"postgresql"`
+			Mongo   string `json:"mongodb"`
+		}
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		want := map[string]string{}
+		for kind, tool := range map[string]string{"mariadb": in.MariaDB, "mysql": in.MySQL, "postgresql": in.PG, "mongodb": in.Mongo} {
+			if tool != "" {
+				want[kind] = tool
+			}
+		}
+		if len(want) == 0 {
+			return nil, core.Bad("", core.T("Choose a kind of database and a tool.", "Bir veritabanı türü ve bir araç seçin."))
+		}
+		return said("Saved.", "Kaydedildi."), r.P.SetTools(r.Request.Context(), r.U, want)
 	})
 	s.do(admin, "/software/:name", func(r *req) (*Done, error) {
 		id, err := r.P.Install(r.Request.Context(), r.U, r.server(), r.Param("name"))

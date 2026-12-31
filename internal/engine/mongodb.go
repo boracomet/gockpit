@@ -119,18 +119,18 @@ func findMongo(ctx context.Context) (from, error) {
 	if f.version == "" {
 		return f, away(list, fmt.Errorf("no version for %s on %s", target, arch()))
 	}
-	return f, nil
+	tools, err := findMongoTools(ctx, target)
+	f.also = []from{tools}
+	return f, err
 }
 
-// unpackMongo also brings the programs that write and read backups. They have versions of their own and come along with
-// every new version of the server.
-func unpackMongo(ctx context.Context, archive, dir string) error {
-	if err := run(ctx, "tar", "-xzf", archive, "-C", dir, "--strip-components=1", "--no-same-owner", "--no-same-permissions", "--wildcards", "*/bin/mongod", "*/LICENSE*", "*/THIRD-PARTY-NOTICES"); err != nil {
-		return err
-	}
+// findMongoTools finds the programs that write and read backups. They have versions of their own and come along with every
+// new version of the server.
+func findMongoTools(ctx context.Context, target string) (from, error) {
 	const list = "https://downloads.mongodb.org/tools/db/release.json"
 	var in struct {
 		Versions []struct {
+			Version   string
 			Downloads []struct {
 				Name, Arch string
 				Archive    mongoArchive
@@ -138,31 +138,25 @@ func unpackMongo(ctx context.Context, archive, dir string) error {
 		}
 	}
 	if err := jsonAt(ctx, list, &in); err != nil {
-		return err
+		return from{}, err
 	}
-	rel := osRelease()
-	target, _ := mongoTarget(rel["ID"], rel["VERSION_ID"], arch())
 	if target == "ubuntu2604" {
 		target = "ubuntu2404" // the tools have no build of their own for it yet
 	}
 	for _, v := range in.Versions {
 		for _, d := range v.Downloads {
-			if d.Name != target || d.Arch != runtime.GOARCH && d.Arch != arch() || len(d.Archive.Sum) != 64 {
-				continue
+			if d.Name == target && (d.Arch == runtime.GOARCH || d.Arch == arch()) && len(d.Archive.Sum) == 64 {
+				return from{version: v.Version, url: d.Archive.URL, sum: d.Archive.Sum}, nil
 			}
-			to := dir + "/tools.tgz"
-			sum, err := fetchFile(ctx, d.Archive.URL, to, 300<<20, nil)
-			if err != nil {
-				return err
-			}
-			defer os.Remove(to)
-			if sum != d.Archive.Sum {
-				return &core.Error{Status: 502, Code: "checksum", Msg: core.Tf("%s is not the file its maker published. Nothing was installed.", "%s, yayıncısının yayımladığı dosya değil. Hiçbir şey kurulmadı.", d.Archive.URL)}
-			}
-			return run(ctx, "tar", "-xzf", to, "-C", dir, "--strip-components=1", "--no-same-owner", "--no-same-permissions", "--wildcards", "*/bin/mongodump", "*/bin/mongorestore")
 		}
 	}
-	return away(list, fmt.Errorf("no tools for %s on %s", target, arch()))
+	return from{}, away(list, fmt.Errorf("no tools for %s on %s", target, arch()))
+}
+
+func unpackMongo(ctx context.Context, files []string, dir string) error {
+	args := []string{"-C", dir, "--strip-components=1", "--no-same-owner", "--no-same-permissions", "--wildcards"}
+	return errors.Join(run(ctx, "tar", append([]string{"-xzf", files[0]}, append(args, "*/bin/mongod", "*/LICENSE*", "*/THIRD-PARTY-NOTICES")...)...),
+		run(ctx, "tar", append([]string{"-xzf", files[1]}, append(args, "*/bin/mongodump", "*/bin/mongorestore")...)...))
 }
 
 func beginMongo(ctx context.Context) error {

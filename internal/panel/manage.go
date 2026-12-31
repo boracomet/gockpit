@@ -36,7 +36,7 @@ func (p *Panel) Uninstall(ctx context.Context, u *User, server int64, name strin
 	if err != nil {
 		return err
 	}
-	var n int
+	var n int // nobody keeps anything in a tool, so its name is never one of these
 	if err := p.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM databases WHERE server = ? AND engine = ?`, server, name).Scan(&n); err != nil {
 		return err
 	}

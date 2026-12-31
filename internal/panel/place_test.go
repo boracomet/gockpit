@@ -30,9 +30,8 @@ func TestMove(t *testing.T) {
 	}
 	defer drop()
 	ctx, dir := t.Context(), t.TempDir()
-	clock := time.Now()
+	clock := time.Now() // stands still: several moves may come within a second
 	move := func(to string, replace bool) (string, error) {
-		clock = clock.Add(time.Second)
 		return Move(context.WithoutCancel(ctx), dir, to, replace, clock)
 	}
 	is := func(want string, words string) {

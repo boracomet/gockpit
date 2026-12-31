@@ -242,6 +242,7 @@ func databases(ctx context.Context, c *api.Client) ([]string, []row, []action, e
 	for _, d := range v.Databases {
 		b := "/databases/" + itoa(d.ID)
 		rows = append(rows, row{cells: []string{d.Name, d.Engine, d.Login, size(d.Size), d.Owner}, acts: []action{
+			{title: core.T("Address for phpMyAdmin or Adminer", "phpMyAdmin ya da Adminer için adres"), do: post(c, b+"/open", nil)},
 			{title: core.T("New password", "Yeni parola"), do: post(c, b+"/password", map[string]string{"password": ""})},
 			{title: core.T("Delete…", "Sil…"), ask: core.Tf("The database %s is deleted with all its data.", "%s veritabanı bütün verileriyle silinir.", d.Name), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
 		}})
@@ -558,7 +559,7 @@ func programs(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		return nil, nil, nil, err
 	}
 	var rows []row
-	for _, g := range []string{"php", "node", "python", "web", "database", "mail", "dns", "access", "other"} {
+	for _, g := range []string{"php", "node", "python", "web", "database", "tools", "mail", "dns", "access", "other"} {
 		for _, p := range v.Groups[g] {
 			r := row{cells: []string{map[bool]string{true: "● ", false: "  "}[p.Installed] + p.Title, map[bool]string{true: "ionCube"}[p.IonCube] + p.Version, map[bool]string{true: core.T("installed", "kurulu").In(l)}[p.Installed]}, note: p.Note.In(l)}
 			switch {

@@ -65,6 +65,8 @@ var packets = []packet{
 	{"mongodb", "database", "MongoDB", mongoNote(), nil, ownBin("mongodb", "mongod"), installMaker("mongodb")},
 	{"redis", "database", "Redis", core.T("Keeps often used data in memory, so sites answer faster.", "Sık kullanılan verileri bellekte tutar, siteler daha hızlı yanıt verir."), []string{"redis-server"}, "/usr/bin/redis-server", starts("redis-server")},
 	{"memcached", "database", "Memcached", core.T("A simple memory cache for PHP programs.", "PHP programları için basit bir bellek önbelleği."), []string{"memcached"}, "/usr/bin/memcached", starts("memcached")},
+	{"phpmyadmin", "tools", "phpMyAdmin", core.T("Known from most hosting providers, for MariaDB and MySQL.", "Çoğu hosting firmasından tanıdık, MariaDB ve MySQL için."), nil, ownDir("phpmyadmin") + "/current/index.php", installMaker("phpmyadmin")},
+	{"adminer", "tools", "Adminer", core.T("Small and quick. Opens every kind of database; for MongoDB its maker still calls it a trial.", "Küçük ve hızlı. Her tür veritabanını açar; MongoDB desteğine yayıncısı hâlâ deneme diyor."), nil, ownDir("adminer") + "/current/index.php", installMaker("adminer")},
 	{"apache", "web", "Apache", core.T("For sites that need .htaccess files. Each site gets its own Apache behind Nginx.", ".htaccess dosyası gereken siteler için. Her site, Nginx'in arkasında kendi Apache'sini alır."), []string{"apache2"}, "/usr/sbin/apache2", func(_ *Engine, ctx context.Context, _ func(string)) error {
 		return systemctl(ctx, "disable", "--now", "apache2.service")
 	}},

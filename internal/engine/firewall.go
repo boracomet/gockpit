@@ -285,7 +285,11 @@ func putWall(ctx context.Context, f core.Firewall) error {
 			ids = append(ids, uid)
 		}
 	}
-	text := Rules(f, append(sshPorts(ctx), panelPort()), ids, closedPorts)
+	always := append(sshPorts(ctx), panelPort())
+	if exists(PortFile) { // the panel itself runs here
+		always = append(always, core.ToolPort(panelPort()))
+	}
+	text := Rules(f, always, ids, closedPorts)
 	for _, b := range keep {
 		if a, err := netip.ParseAddr(b.IP); err == nil && b.Left > 0 {
 			text += fmt.Sprintf("add element %s %s { %s timeout %ds }\n", table, set("ban", a), a, b.Left)

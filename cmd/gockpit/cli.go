@@ -71,6 +71,8 @@ func init() {
 		{"databases add NAME [--engine mysql|postgresql|mongodb] [--site DOMAIN] [--user EMAIL] [--password P]", core.T("make a database", "veritabanı oluştur"), databaseAdd},
 		{"databases password NAME", core.T("give it a new password", "yeni parola ver"), databasePassword},
 		{"databases remove NAME --yes", core.T("delete a database", "veritabanını sil"), databaseRemove},
+		{"databases open NAME", core.T("an address that opens it in phpMyAdmin or Adminer, once", "phpMyAdmin ya da Adminer ile bir kez açan bir adres"), databaseOpen},
+		{"databases tool [KIND TOOL]", core.T("which tool opens which kind: mariadb or mysql with phpmyadmin or adminer", "hangi türü hangi araç açar: mariadb ya da mysql için phpmyadmin ya da adminer"), databaseTool},
 		{"databases export NAME FILE", core.T("write it into a file, - for the output", "bir dosyaya yaz, çıktı için -"), databaseExport},
 		{"databases import NAME FILE", core.T("play a file into it, - for the input", "bir dosyayı içine aktar, girdi için -"), databaseImport},
 		{"databases query NAME SQL", core.T("run SQL, for MongoDB a line such as db.people.find({})", "SQL çalıştır, MongoDB için db.kisiler.find({}) gibi bir satır"), databaseQuery},
@@ -102,8 +104,8 @@ func init() {
 		{"servers add NAME", core.T("the command that joins another server", "başka bir sunucuyu bağlayan komut"), serverAdd},
 		{"web [nginx|apache|openlitespeed|litespeed] [--key LICENCE] [--server NAME]", core.T("which web server answers", "hangi web sunucusu yanıt verir"), webServer},
 		{"software [--server NAME]", core.T("what is installed", "kurulu programlar"), software},
-		{"software install NAME [--server NAME]", core.T("for instance php-8.4, node-24, mysql, mongodb, mail, dns, ftp", "örneğin php-8.4, node-24, mysql, mongodb, mail, dns, ftp"), softwareInstall},
-		{"software remove NAME --yes [--server NAME]", core.T("take a program away: mysql, mongodb", "bir programı kaldır: mysql, mongodb"), softwareRemove},
+		{"software install NAME [--server NAME]", core.T("for instance php-8.4, node-24, mysql, phpmyadmin, mail, dns", "örneğin php-8.4, node-24, mysql, phpmyadmin, mail, dns"), softwareInstall},
+		{"software remove NAME --yes [--server NAME]", core.T("take one away: mysql, mongodb, phpmyadmin, adminer", "birini kaldır: mysql, mongodb, phpmyadmin, adminer"), softwareRemove},
 		{"updates [look] [--server NAME]", core.T("programs with a newer version", "yeni sürümü olan programlar"), updates},
 		{"updates install [--safety] [--server NAME]", core.T("install them; --safety only takes the ones that close holes", "güncellemeleri kur; --safety yalnızca açık kapatanları alır"), updatesInstall},
 		{"updates auto [on|off] [--server NAME]", core.T("security updates every night by themselves", "güvenlik güncellemeleri her gece kendiliğinden"), updatesAuto},
@@ -897,6 +899,35 @@ func databaseRemove(c *cmd) error {
 	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/remove", map[string]string{"confirm": d.Name}))
 }
 
+func databaseOpen(c *cmd) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/open", nil))
+}
+
+func databaseTool(c *cmd) error {
+	if len(c.args) == 2 {
+		return c.done(c.Post(c, "/tools", map[string]string{c.args[0]: c.args[1]}))
+	}
+	if len(c.args) > 0 {
+		return core.Bad("", core.T("Say the kind of database and the tool, for instance: mysql adminer.", "Veritabanı türünü ve aracı yazın, örneğin: mysql adminer."))
+	}
+	var v struct {
+		Kinds []core.DBKind     `json:"kinds"`
+		Tools map[string]string `json:"tools"`
+	}
+	if err := c.Get(c, "/software", &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, k := range v.Kinds {
+		rows = append(rows, []string{k.Name, v.Tools[k.Name], strings.Join(k.Tools, ", ")})
+	}
+	return c.show(v.Tools, []string{tr("kind", "tür"), tr("opens in", "açan araç"), tr("choice", "seçenekler")}, rows)
+}
+
 func databaseExport(c *cmd) error {
 	d, err := c.database(c.args[0])
 	if err != nil {
@@ -1568,7 +1599,7 @@ func software(c *cmd) error {
 		return err
 	}
 	rows := [][]string{}
-	for _, g := range []string{"php", "node", "python", "web", "database", "mail", "dns", "access", "other"} {
+	for _, g := range []string{"php", "node", "python", "web", "database", "tools", "mail", "dns", "access", "other"} {
 		for _, p := range v.Groups[g] {
 			mark, extra := " ", ""
 			if p.Installed {

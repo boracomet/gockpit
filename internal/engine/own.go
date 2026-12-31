@@ -32,12 +32,14 @@ import (
 // maker is one of these programs.
 type maker struct {
 	name, title string
-	port        int
+	port        int                                     // 0 for one that has no service
 	need        uint64                                  // free space it wants, in bytes
 	why         func() core.Text                        // says why it cannot be installed here, empty when it can
 	find        func(ctx context.Context) (from, error) // looks for the newest version
-	unpack      func(ctx context.Context, archive, dir string) error
+	unpack      func(ctx context.Context, files []string, dir string) error
 	packages    []string // of the system; "a|b" takes the one that is there
+	before      func(e *Engine, ctx context.Context, log func(string)) error
+	changed     func(name string) // told when another version, or none, is there now
 	begin       func(ctx context.Context) error
 	alive       func(ctx context.Context) error // answers when the program does
 	held        func(ctx context.Context) ([]string, error)
@@ -48,6 +50,7 @@ type from struct {
 	version, url string
 	sum          string // SHA-256, or
 	sign, key    string // the address of the signature and the key it has to be made with
+	also         []from // other files that belong to it
 }
 
 var makers = map[string]maker{}
@@ -75,7 +78,7 @@ func (m maker) install(e *Engine, ctx context.Context, log func(string)) error {
 		return core.Conflict(t)
 	}
 	first := ownVersion(m.name) == ""
-	if first && listens(m.port) {
+	if first && m.port != 0 && listens(m.port) {
 		return core.Conflict(core.Tf("Another program already uses port %d on this server.", "Bu sunucuda %d portunu zaten başka bir program kullanıyor.", m.port))
 	}
 	f, err := m.find(ctx)
@@ -88,10 +91,23 @@ func (m maker) install(e *Engine, ctx context.Context, log func(string)) error {
 	if err := e.systemPackages(ctx, log, m.packages); err != nil {
 		return err
 	}
+	if m.before != nil {
+		if err := m.before(e, ctx, log); err != nil {
+			return err
+		}
+	}
 	if err := bring(ctx, m, f, log); err != nil {
 		return err
 	}
 	old := ownVersion(m.name)
+	if m.port == 0 {
+		log("› " + m.title + " " + f.version)
+		err := link(ownDir(m.name)+"/current", f.version)
+		if m.changed(m.name); err == nil && old != "" {
+			err = os.RemoveAll(ownDir(m.name) + "/" + old)
+		}
+		return err
+	}
 	if first {
 		if err := m.first(ctx, f.version, log); err != nil {
 			_ = systemctl(context.WithoutCancel(ctx), "disable", "--now", ownUnit(m.name))
@@ -174,6 +190,11 @@ func (m maker) remove(ctx context.Context) error {
 	if ownVersion(m.name) == "" {
 		return core.ErrNotFound
 	}
+	if m.port == 0 {
+		err := os.RemoveAll(ownDir(m.name))
+		m.changed(m.name)
+		return err
+	}
 	names, err := m.held(ctx)
 	if err != nil {
 		return core.Conflict(core.Tf("%s does not say what it holds, so nothing was removed.", "%s içinde ne olduğunu söylemiyor, bu yüzden hiçbir şey kaldırılmadı.", m.title)).With(err)
@@ -251,9 +272,32 @@ func bring(ctx context.Context, m maker, f from, log func(string)) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
+	paths := []string{}
+	for i, one := range append([]from{f}, f.also...) {
+		p := fmt.Sprintf("%s/archive%d", tmp, i)
+		if err := download(ctx, one, p, log); err != nil {
+			return err
+		}
+		paths = append(paths, p)
+	}
+	files := tmp + "/files"
+	if err := os.Mkdir(files, 0o755); err != nil {
+		return err
+	}
+	if err := m.unpack(ctx, paths, files); err != nil {
+		return err
+	}
+	to := dir + "/" + f.version
+	if err := os.RemoveAll(to); err != nil {
+		return err
+	}
+	return os.Rename(files, to)
+}
+
+// download gets one file and proves that it is the one its maker published.
+func download(ctx context.Context, f from, to string, log func(string)) error {
 	log("› " + f.url)
-	archive := tmp + "/archive"
-	sum, err := fetchFile(ctx, f.url, archive, 2<<30, log)
+	sum, err := fetchFile(ctx, f.url, to, 2<<30, log)
 	if err != nil {
 		return err
 	}
@@ -268,27 +312,16 @@ func bring(ctx context.Context, m maker, f from, log func(string)) error {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(os.WriteFile(tmp+"/sign", sign, 0o600), os.WriteFile(tmp+"/key.gpg", []byte(f.key), 0o600)); err != nil {
+		if err := errors.Join(os.WriteFile(to+".sign", sign, 0o600), os.WriteFile(to+".key", []byte(f.key), 0o600)); err != nil {
 			return err
 		}
-		if err := run(ctx, "gpgv", "--keyring", tmp+"/key.gpg", tmp+"/sign", archive); err != nil {
+		if err := run(ctx, "gpgv", "--keyring", to+".key", to+".sign", to); err != nil {
 			return bad.With(err)
 		}
 	default:
 		return bad
 	}
-	files := tmp + "/files"
-	if err := os.Mkdir(files, 0o755); err != nil {
-		return err
-	}
-	if err := m.unpack(ctx, archive, files); err != nil {
-		return err
-	}
-	to := dir + "/" + f.version
-	if err := os.RemoveAll(to); err != nil {
-		return err
-	}
-	return os.Rename(files, to)
+	return nil
 }
 
 var reOwnVersion = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,3}$`)

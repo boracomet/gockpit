@@ -152,14 +152,15 @@ func helpers(locale string) template.FuncMap {
 			}
 			return ""
 		},
-		"brand":   func() string { return brand.Name },
-		"version": func() string { return brand.Version },
-		"icon":    icon,
-		"logo":    func() template.HTML { return template.HTML(logoSVG) },
-		"domain":  core.ShowDomain,
-		"bytes":   func(n any) string { return size(toFloat(n)) },
-		"mb":      func(n int) string { return size(float64(n) * (1 << 20)) },
-		"ago":     func(at int64) string { return ago(time.Unix(at, 0), time.Now(), tr) },
+		"toolname": func(name string) string { return panel.ToolTitles[name] },
+		"brand":    func() string { return brand.Name },
+		"version":  func() string { return brand.Version },
+		"icon":     icon,
+		"logo":     func() template.HTML { return template.HTML(logoSVG) },
+		"domain":   core.ShowDomain,
+		"bytes":    func(n any) string { return size(toFloat(n)) },
+		"mb":       func(n int) string { return size(float64(n) * (1 << 20)) },
+		"ago":      func(at int64) string { return ago(time.Unix(at, 0), time.Now(), tr) },
 		"when": func(at any) string {
 			var t time.Time
 			switch v := at.(type) {
@@ -529,7 +530,7 @@ var actions = map[string]core.Text{
 	"account.forgot": core.T("Asked for a new password", "Yeni parola istedi"), "account.reset": core.T("Chose a new password by e-mail", "E-postayla yeni parola belirledi"), "updates.install": core.T("Installed updates", "Güncellemeleri kurdu"), "updates.auto": core.T("Changed the nightly updates", "Gece güncellemelerini değiştirdi"),
 	"plan.add": core.T("Added a package", "Paket ekledi"), "plan.edit": core.T("Changed a package", "Paketi değiştirdi"), "plan.remove": core.T("Deleted a package", "Paketi sildi"),
 	"site.add": core.T("Added a site", "Site ekledi"), "site.edit": core.T("Changed a site", "Siteyi değiştirdi"), "site.remove": core.T("Deleted a site", "Siteyi sildi"), "site.run": core.T("Ran a command", "Komut çalıştırdı"), "site.deploy": core.T("Updated a site from git", "Siteyi git'ten güncelledi"), "site.copy": core.T("Copied a site", "Siteyi kopyaladı"),
-	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
+	"cert.get": core.T("Asked for a certificate", "Sertifika istedi"), "db.add": core.T("Added a database", "Veritabanı ekledi"), "db.password": core.T("Changed a database password", "Veritabanı parolasını değiştirdi"), "db.remove": core.T("Deleted a database", "Veritabanını sildi"), "db.import": core.T("Imported a database", "Veritabanı içe aktardı"), "db.open": core.T("Opened a database in a tool", "Bir veritabanını araçla açtı"), "db.tool": core.T("Chose the tool for databases", "Veritabanı aracını seçti"), "db.export": core.T("Downloaded a database", "Veritabanını indirdi"),
 	"cron.save": core.T("Saved a scheduled job", "Zamanlanmış iş kaydetti"), "cron.remove": core.T("Deleted a scheduled job", "Zamanlanmış işi sildi"), "backup.make": core.T("Made a backup", "Yedek aldı"), "backup.restore": core.T("Restored a backup", "Yedeği geri yükledi"), "backup.download": core.T("Downloaded a backup", "Yedeği indirdi"),
 	"mail.domain_add": core.T("Turned mail on for a domain", "Alan adı için e-postayı açtı"), "mail.domain_remove": core.T("Turned mail off for a domain", "Alan adı için e-postayı kapattı"), "mail.box": core.T("Saved a mailbox", "Posta kutusu kaydetti"), "mail.box_remove": core.T("Deleted a mailbox", "Posta kutusunu sildi"), "mail.alias": core.T("Added a mail forward", "E-posta yönlendirmesi ekledi"), "mail.alias_remove": core.T("Deleted a mail forward", "E-posta yönlendirmesini sildi"), "mail.queue_send": core.T("Sent waiting mail again", "Bekleyen postaları yeniden gönderdi"), "mail.queue_remove": core.T("Deleted a waiting letter", "Bekleyen bir postayı sildi"), "mail.queue_empty": core.T("Deleted all waiting mail", "Bekleyen bütün postaları sildi"),
 	"dns.add": core.T("Added a domain", "Alan adı ekledi"), "dns.remove": core.T("Deleted a domain", "Alan adını sildi"), "dns.record": core.T("Saved a DNS record", "DNS kaydı kaydetti"), "dns.record_remove": core.T("Deleted a DNS record", "DNS kaydını sildi"), "dns.dnssec": core.T("Changed DNSSEC", "DNSSEC'i değiştirdi"), "dns.mail": core.T("Added the mail records", "E-posta kayıtlarını ekledi"), "dns.acme": core.T("Proved a domain for a certificate", "Sertifika için alan adını kanıtladı"),

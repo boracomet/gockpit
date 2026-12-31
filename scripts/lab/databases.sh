@@ -55,3 +55,33 @@ ok my-remove "" g databases remove veli_kasa --yes; ok mongo-remove "" g databas
 O=/opt/gockpit/mongodb; N=$(readlink $O/current); mv $O/$N $O/9.0.1; ln -sfn 9.0.1 $O/current; systemctl restart gockpit-mongodb
 ok own-news 9.0.1 g updates look; ok own-newer Done. g updates install --safety; ok own-newest "$N" readlink $O/current; ok own-old-data kiraz q ali_sepet "db.t.findOne()"; [ -e $O/9.0.1 ] && no "the old version is still there"
 ss -ltnH | grep -E ':(3307|27017|33060) ' | grep -vq 127.0.0.1 && no "a database listens to the whole world"
+
+part "tools for databases"
+ok adminer Done. g software install adminer; ok phpmyadmin Done. g software install phpmyadmin; ok tool-choice Saved g databases tool mysql phpmyadmin
+W=https://127.0.0.1:8445; J=/root/jar
+# visit DATABASE [JAR]: opens it and prints the address of the visit; the page is in /root/page
+visit() { local u; u=$(g databases open "$1" | grep -o 'https://[^ ]*' | sed "s#https://[^/]*#$W#"); echo "$u" > /root/ticket; rm -f $J; curl -skL -m 60 -c $J -b $J -o /root/page -w '%{url_effective}' "$u" | grep -o "$W/v/[a-z0-9A-Z]*/"; }
+see() { cat /root/page; }
+status() { curl -sk -m 25 -o /dev/null -w '%{http_code}' "$@"; }
+V=$(visit ali_magaza); ok pma-opens "phpMyAdmin" see; ok pma-css 200 status -b $J "${V}themes/pmahomme/css/theme.css"; ok pma-closed 404 status -b $J "${V}config.inc.php"
+ok pma-data ali_magaza curl -sk -b $J -c $J "${V}index.php?route=/server/databases"; curl -sk -b $J "${V}index.php?route=/server/databases" | grep -q veli_ && no "phpMyAdmin shows databases of others"
+ok ticket-once 410 status "$(cat /root/ticket)"; ok visit-needs-cookie 410 status "$V"; ok visit-other-site 410 status -b $J -H "Sec-Fetch-Site: cross-site" -d x=1 "${V}index.php"
+ok visit-user ali ps -o user= -C php-fpm8.3 -C php-fpm8.4; systemctl show 'gockpit-visit-*' -p Slice --value | grep -qv 'gockpit-ali.slice\|^$' && no "a tool runs outside the slice of its customer"
+bad visit-socket setpriv --reuid veli --regid veli --clear-groups ls "$(ls -d /run/gockpit/visits/*/ | head -1)"; g api GET /databases | grep -q "$(basename "$V")" && no "the visit stands in the list"
+ok visit-ends 410 status -b $J "${V}.end"; ok visit-over 410 status -b $J "$V"; systemctl list-units 'gockpit-visit-*' --no-legend | grep -q . && no "a tool runs on after its visit"
+# What is made on a visit keeps working after it
+g databases tool mysql adminer >/dev/null; V=$(visit ali_magaza); A="${V}?username=ali_magaza&db=ali_magaza&sql="; K=$(curl -sk -b $J -c $J "$A" | grep -o "name='token' value='[^']*'" | head -1 | cut -d"'" -f4)
+ok adminer-sql "kiraz" curl -sk -b $J -c $J "$A" --data-urlencode "query=create view gez as select b from t; select * from gez" --data-urlencode "token=$K"
+ok adminer-fixed 303 status -b $J "${V}?server=127.0.0.1&username=root&db=mysql"; ok adminer-sqlite 303 status -b $J "${V}?sqlite=&username=ali_magaza&db=/etc/passwd"; status -b $J "${V}.end" >/dev/null
+ok visit-made-view kiraz q ali_magaza "select * from gez"
+V=$(visit ali_sepet); ok adminer-mongo "ali_sepet" see; ok adminer-mongo-row kiraz curl -sk -b $J -c $J "${V}?mongo=&username=ali_sepet&db=ali_sepet&select=t"
+g databases add pgez --engine postgresql --site php.lab.test >/dev/null; q ali_pgez "create table t(b text); insert into t values ('kiraz')" >/dev/null; V=$(visit ali_pgez); ok adminer-pg-row kiraz curl -sk -b $J -c $J "${V}?pgsql=&username=ali_pgez&db=ali_pgez&ns=public&select=t"
+# From a browser: only for the person who opened it, only while that person is signed in
+P=https://127.0.0.1:8443; enter() { local p; p=$(g password "$1@lab.test" | grep -o '[^ ]*$' | tail -1); rm -f /root/$1.jar; curl -sk -c /root/$1.jar -H 'Accept: application/json' --data-urlencode "email=$1@lab.test" --data-urlencode "password=$p" $P/login; }
+ok sign-in '"ok":true' enter ali; ok sign-in-2 '"ok":true' enter veli; N=$(g api GET /databases | tr '{' '\n' | grep '"ali_magaza"' | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+from() { curl -sk -b /root/$1.jar -c /root/$1.jar -X POST -H 'Accept: application/json' "$P/databases/$N/open"; }
+bad visit-stranger grep url <(from veli); T=$(from ali | grep -o '"url":"[^"]*' | cut -d'"' -f4); [ -n "$T" ] || no "ali cannot open the own database"
+ok ticket-other-person 410 status -b /root/veli.jar "$T"; T=$(from ali | grep -o '"url":"[^"]*' | cut -d'"' -f4)
+V=$(curl -skL -b /root/ali.jar -c /root/ali.jar -o /root/page -w '%{url_effective}' "$T" | grep -o "$W/v/[a-z0-9A-Z]*/"); ok visit-own Adminer see; cp /root/ali.jar /root/old.jar
+curl -sk -b /root/ali.jar -c /root/ali.jar -X POST $P/logout -o /dev/null; ok visit-after-logout 410 status -b /root/old.jar "$V"
+ok drop-ends "" g databases remove ali_pgez --yes; ok tool-remove "" g software remove adminer --yes; bad tool-gone g databases open ali_sepet; ok tool-again Done. g software install adminer

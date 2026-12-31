@@ -92,8 +92,8 @@ func findMySQL(ctx context.Context) (f from, err error) {
 }
 
 // unpackMySQL takes the server, its two clients and their libraries. The rest of the archive is for people who build things.
-func unpackMySQL(ctx context.Context, archive, dir string) error {
-	args := []string{"-xJf", archive, "-C", dir, "--strip-components=1", "--no-same-owner", "--no-same-permissions", "--wildcards"}
+func unpackMySQL(ctx context.Context, files []string, dir string) error {
+	args := []string{"-xJf", files[0], "-C", dir, "--strip-components=1", "--no-same-owner", "--no-same-permissions", "--wildcards"}
 	for _, p := range []string{"bin/mysqld", "bin/mysql", "bin/mysqldump", "lib/private/*", "share/*", "LICENSE"} {
 		args = append(args, "*/"+p)
 	}

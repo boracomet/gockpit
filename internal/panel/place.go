@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -117,14 +118,22 @@ func Move(ctx context.Context, dir, to string, replace bool, now time.Time) (cop
 		return "", away(err)
 	}
 	defer old.Close()
-	stamp := now.Format("20060102-150405") + ".db"
-	copied = filepath.Join(dir, "panel-"+stamp)
+	free := func(what string) string { // two moves may come within a second
+		at := filepath.Join(dir, what+now.Format("20060102-150405"))
+		for n, name := 2, at+".db"; ; n++ {
+			if _, err := os.Lstat(name); err != nil {
+				return name
+			}
+			name = fmt.Sprintf("%s-%d.db", at, n)
+		}
+	}
+	copied = free("panel-")
 	if err := store.Snapshot(ctx, old, copied); err != nil {
 		return "", err
 	}
 	path := filepath.Join(dir, fileDB)
 	if to != "" {
-		err = moveOver(ctx, old, dir, to, replace, filepath.Join(dir, "replaced-"+stamp))
+		err = moveOver(ctx, old, dir, to, replace, free("replaced-"))
 	} else if _, there := os.Lstat(path); there == nil {
 		err = core.Conflict(core.Tf("%s is in the way. Move it away first.", "%s yolda duruyor. Önce onu kaldırın.", path))
 	} else if err = store.Snapshot(ctx, old, path+".new"); err == nil {
