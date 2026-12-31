@@ -527,7 +527,7 @@ func (p *Panel) SetWatch(ctx context.Context, u *User, id int64, change func(*Wa
 	return err
 }
 
-var ruleLook = auth.Rule{Name: "look", Free: 6, First: 10 * time.Second, Max: 5 * time.Minute, Forget: 10 * time.Minute}
+var ruleLook = auth.Rule{Name: "look", Free: 20, First: 10 * time.Second, Max: 5 * time.Minute, Forget: 10 * time.Minute}
 
 // LookNow looks at a site at once. It counts like every other look.
 func (p *Panel) LookNow(ctx context.Context, u *User, id int64) (Watch, error) {

@@ -41,6 +41,7 @@ type Panel struct {
 	looking sync.Mutex // a round of looks at the sites
 	tending sync.Mutex // a round of the slow work
 	passing sync.Mutex // a round of messages
+	asking  sync.Mutex // a round of questions to the watchdogs
 	Port    int        // where the panel answers
 	Now     func() time.Time
 }

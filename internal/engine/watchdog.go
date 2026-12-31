@@ -313,9 +313,10 @@ func (k *kennel) add(name, what string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.load()
-	r := Rescue{N: 1, At: time.Now().Unix(), Name: name, Title: serviceTitle(name), What: what}
+	// The number is the time, so that it goes on growing when a server is set up anew.
+	r := Rescue{N: time.Now().Unix(), At: time.Now().Unix(), Name: name, Title: serviceTitle(name), What: what}
 	if n := len(k.list); n > 0 {
-		r.N = k.list[n-1].N + 1
+		r.N = max(r.N, k.list[n-1].N+1)
 	}
 	if k.list = append(k.list, r); len(k.list) > dogKeep {
 		k.list = slices.Clone(k.list[len(k.list)-dogKeep:])

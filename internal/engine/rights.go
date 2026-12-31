@@ -48,7 +48,8 @@ func lacks(name string, st fs.FileInfo, inPublic bool) fs.FileMode {
 			need |= 0o005
 		}
 	case st.Mode().IsRegular():
-		if need = 0o400; inPublic && slices.Contains(shown, strings.ToLower(path.Ext(name))) {
+		// The web server looks into index.php before it hands it on. Other programs may be closed on purpose.
+		if need = 0o400; inPublic && (path.Base(name) == "index.php" || slices.Contains(shown, strings.ToLower(path.Ext(name)))) {
 			need |= 0o004
 		}
 	}

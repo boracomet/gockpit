@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -658,6 +659,10 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 					return e.restartSite(ctx, s, log)
 				})
 			}
+			put(a)
+		} else if (r.Code == 403 || r.Code == 404) && (s.Kind == core.KindPHP || s.Kind == core.KindStatic) {
+			a := ill(siteID(s.ID, "page"), core.Warn, core.Tf("%s: the first page answers with error %d", "%s: ilk sayfa %d hatasıyla yanıt veriyor", name, r.Code), core.T("Mostly there is no index.php or index.html in its folder, or the wrong folder is shown.", "Çoğu zaman klasöründe index.php ya da index.html yoktur ya da yanlış klasör gösteriliyordur."))
+			a.Detail, a.Link = "sites/"+path.Join(s.Dir, s.Public), "/sites/"+siteName(s.ID)+"/settings"
 			put(a)
 		} else {
 			put(well(siteID(s.ID, "page"), core.Tf("%s answers, and its files and rights are in order", "%s yanıt veriyor; dosyaları ve izinleri düzgün", name)))

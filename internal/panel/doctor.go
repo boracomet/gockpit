@@ -251,6 +251,10 @@ func (p *Panel) Rescues(ctx context.Context, u *User, server int64) ([]engine.Re
 
 // askWatchdogs tells the administrators what the watchdogs did since the last time.
 func (p *Panel) askWatchdogs(ctx context.Context) {
+	if !p.asking.TryLock() {
+		return
+	}
+	defer p.asking.Unlock()
 	for _, s := range must(p.Servers(ctx)) {
 		if !s.Joined {
 			continue
