@@ -75,7 +75,7 @@ const load = (x, a, name, parts, sink) => { // a cloud, two ropes and what hangs
 load(X + 60, W.mcp, 'cPanel', [[2048, '2 GB', '#b0b8c2', W.mcp + .75]], 40)
 load(X + 460, W.mpl, 'Plesk', [[1024, '1 GB', '#b0b8c2', W.mpl + .55], [1024, '<span>1 GB<br><span style="font-size:32px;font-weight:700">swap</span></span>', 'repeating-linear-gradient(135deg,#8b95a1 0 14px,#7d8793 14px 28px)', W.swap + .1]], 40)
 el(4, '<div class="small" style="width:1060px;font-size:22px">cPanel &amp; WHM and Plesk Obsidian for Linux: minimum RAM in their own documentation, 31 December 2026. Gockpit: our own test in a container with 512 MB and no swap, Debian 12, with nginx, MariaDB and WordPress.</div>', X, 985, show(W.mcp + 1))
-el(4, `<div style="font-size:44px;font-weight:800;color:#f3bd8c;white-space:nowrap">The panel itself: 58 MB</div>`, 1330, 226, show(W.wp + 1.2))
+el(4, `<div style="font-size:44px;font-weight:800;color:#f3bd8c;white-space:nowrap">The panel itself: 58 MB</div>`, 1330, 176, show(W.wp + 1.2))
 
 // ---- 5 people: from you to resellers to their customers, and to more servers
 el(5, '<h1>Your customers fly along</h1>', X, 96, show(Q.people.at - .3))
@@ -99,7 +99,7 @@ const LINE = 'gockpit sites add shop.example --app wordpress'
 // ---- 7 end
 el(7, '<h1 style="font-size:210px">Gockpit</h1>', X, 300, show(Q.end.at - .35, 60, 1.2))
 el(7, '<h2 style="font-size:62px;font-weight:700;color:#272b31">The pilot’s seat is yours.</h2>', X + 8, 552, show(W.seat - .1))
-el(7, '<div class="small" style="font-size:24px">Independent project, not affiliated with cPanel or Plesk.<br>Go gopher by Renée French, CC BY 4.0. Voice and effects: elevenlabs.io</div>', X + 8, 950, show(Q.end.end + .2))
+el(7, '<div class="small" style="font-size:24px">Independent project, not affiliated with cPanel or Plesk.<br>Voice and effects: elevenlabs.io</div>', X + 8, 950, show(Q.end.end + .2))
 
 // ---- the sky and what is in it
 const NS = 'http://www.w3.org/2000/svg', S = document.querySelector('#sky'), F = document.querySelector('#front')
@@ -112,21 +112,21 @@ const far = field('far', 9, 60, 640, .7, 1.3, .55), mid = field('mid', 6, 90, 70
 const sea = (id, y, r, k) => { let d = ''; for (let i = 0; i < 34; i++) { const R = r * (.8 + .5 * seed(i + k)); d += `<circle cx="${i * 92}" cy="${y + 26 * seed(i * 2 + k)}" r="${R}"/>` } g(id).innerHTML = d + `<rect x="-200" y="${y}" width="3600" height="400"/>` }
 sea('sea2', 1010, 78, 3); sea('sea1', 1062, 74, 9)
 
-// ---- the plane: the gopher of the logo in its cloud, with wings and a propeller. Drawn around (32, 40).
-g('plane').innerHTML = `<g id="wings"><path d="M14 45 L-19 40.5Q-23.500 40.500-23 44.500 -22.500 48-18 48.500L14 51Z" fill="#3a6ea5"/><path d="M-19 40.500Q-23.500 40.500-23 44.500 -22.500 48-18 48.500L-12.500 48.900V41.400Z" fill="#eba25f"/><path d="M50 45 L83 40.500Q87.500 40.500 87 44.500 86.500 48 82 48.500L50 51Z" fill="#3a6ea5"/><path d="M83 40.500Q87.500 40.500 87 44.500 86.500 48 82 48.500L76.500 48.900V41.400Z" fill="#eba25f"/></g>
-<g stroke="#4a5461" stroke-width="1.500"><path d="M24 53l-3 6M40 53l3 6"/></g><g fill="#4a5461"><ellipse cx="20.500" cy="60.500" rx="2.300" ry="3"/><ellipse cx="43.500" cy="60.500" rx="2.300" ry="3"/></g>
+// ---- the plane: the squirrel of the logo, drawn around (32, 38), with parts that move
+const C = { fur: '#eba25f', deep: '#d4843c', cream: '#f9e0c2', dark: '#272b31', blue: '#5b8fd0', navy: '#3a6ea5' }
+g('plane').innerHTML = `<g id="tail"><path fill="${C.deep}" d="M27 41.500C13 41.500 4 33.500 4 22 4 13 9.500 7 16 7 21 7 24.300 10.500 23.300 14.300 22.500 17.300 19.500 17.200 18.800 20.300 17.900 25 21.500 29 27.500 31.500Z"/><path fill="none" stroke="${C.fur}" stroke-width="2.600" stroke-linecap="round" d="M16.800 11.200C11.500 11.600 8.800 16.300 9.100 22 9.500 28.500 13.500 33 19 35"/></g>
 <path id="scarf" fill="#d9583f"/>
-<path fill="#eba25f" d="M13.500 53V31a18.500 18.500 0 0 1 .3-3.300 4.400 4.400 0 1 1 7.500-11.800 18.500 18.500 0 0 1 21.400 0 4.400 4.400 0 1 1 7.500 11.800 18.500 18.500 0 0 1 .3 3.300v22Z"/>
-<path d="M13.900 27.400Q32 14.500 50.100 27.400L50.300 23.600Q32 9.500 13.700 23.600Z" fill="#4a3527" opacity="0"/>
-<g id="goggles"><path d="M15.200 22.800Q32 11.500 48.800 22.800" fill="none" stroke="#4a5461" stroke-width="2.600"/><g fill="#9cc0ec" stroke="#4a5461" stroke-width="1.700"><rect x="20.200" y="12.600" width="10.600" height="7.600" rx="3.600"/><rect x="33.200" y="12.600" width="10.600" height="7.600" rx="3.600"/></g><path d="M23 15l3-1M36 15l3-1" stroke="#fff" stroke-width="1.200" stroke-linecap="round"/></g>
-<g id="eyes"><circle cx="23.800" cy="28.400" r="5.600" fill="#fff"/><circle cx="40.200" cy="28.400" r="5.600" fill="#fff"/><g id="pupils" fill="#272b31"><circle cx="24.600" cy="28.600" r="2.500"/><circle cx="39.400" cy="28.600" r="2.500"/></g></g><g id="lids" stroke="#b8763d" stroke-width="1.300" stroke-linecap="round" fill="#eba25f"><circle cx="23.800" cy="28.400" r="5.700" stroke="none"/><circle cx="40.200" cy="28.400" r="5.700" stroke="none"/><path d="M19.500 29.500q4.300 2.600 8.600 0M35.900 29.500q4.300 2.600 8.600 0" fill="none"/></g>
-<path fill="#f7d3ac" d="M26.600 37a5.400 3.300 0 1 0 10.800 0 5.400 3.300 0 1 0-10.800 0"/><path fill="#272b31" d="M29.100 35a2.900 2 0 1 0 5.800 0 2.900 2 0 1 0-5.800 0"/><path fill="#fff" d="M29.600 39.400h2.100v4.200h-2.100ZM32.300 39.400h2.100v4.200h-2.100Z"/>
-<g id="paw"><path d="M50 44Q56 36 57 28" stroke="#eba25f" stroke-width="5.500" stroke-linecap="round" fill="none"/><circle cx="57.200" cy="26.600" r="3.600" fill="#f7d3ac"/></g>
-<path fill="#5b8fd0" d="M14.500 53.500a11.700 11.700 0 1 1 9.900-17.900 12 12 0 0 1 1.200 9.200 14 14 0 0 1 12.800 0 12 12 0 0 1 1.200-9.200 11.700 11.700 0 1 1 9.900 17.900Z"/><path fill="#7fabdf" d="M6.500 40.500a8 8 0 0 1 9.500-5.200q-5 .4-7 4.600ZM48.500 35.300a8 8 0 0 1 8.500 3.600q-4-2.600-8.500-3.600Z"/>
-<g id="prop"><circle cx="32" cy="48.500" r="12.500" fill="#edf3fa" opacity=".34"/><g id="blades" fill="#f4f7fb" opacity=".62"><path d="M31 48.500Q28.800 41 32 36 35.200 41 33 48.500Z"/><path d="M31 48.500Q28.800 41 32 36 35.200 41 33 48.500Z" transform="rotate(120 32 48.500)"/><path d="M31 48.500Q28.800 41 32 36 35.200 41 33 48.500Z" transform="rotate(240 32 48.500)"/></g><circle cx="32" cy="48.500" r="3.300" fill="#eba25f"/><circle cx="31.100" cy="47.500" r="1" fill="#fff" opacity=".7"/></g>`
+<g id="paw"><path d="M48.500 40Q54 34 55.500 27" stroke="${C.deep}" stroke-width="4.600" stroke-linecap="round" fill="none"/><circle cx="55.700" cy="25.800" r="3" fill="${C.cream}"/></g>
+<g id="head"><g transform="translate(39 29.300) scale(1.100)"><path fill="${C.deep}" d="M-9.800-4C-12.200-8-11.800-13.500-9.600-15.600-6.400-14.600-4.300-11.500-4-8ZM9.800-4C12.200-8 11.800-13.500 9.600-15.600 6.400-14.600 4.300-11.500 4-8Z"/><path fill="${C.fur}" d="M0-10.500C7-10.500 11.600-5.600 11.600.6 11.600 7 6.500 11 0 11S-11.600 7-11.600.6C-11.600-5.600-7-10.500 0-10.500Z"/>
+<g id="face"><path fill="${C.cream}" d="M0 2.200C2.400.6 6.600 1.800 6.600 5.600 6.600 9.200 3.600 11 0 11S-6.600 9.200-6.600 5.600C-6.600 1.800-2.400.6 0 2.200Z"/><g fill="${C.dark}"><circle cx="-5.300" cy="-1.200" r="2.200"/><circle cx="5.300" cy="-1.200" r="2.200"/></g><g id="glint" fill="#fff"><circle cx="-4.600" cy="-2" r=".7"/><circle cx="6" cy="-2" r=".7"/></g><g id="lids"><circle cx="-5.300" cy="-1.200" r="2.500" fill="${C.fur}"/><circle cx="5.300" cy="-1.200" r="2.500" fill="${C.fur}"/><path d="M-7.500-1q2.200 1.500 4.400 0M3.100-1q2.200 1.500 4.400 0" fill="none" stroke="${C.dark}" stroke-width=".9" stroke-linecap="round"/></g>
+<path fill="${C.dark}" d="M-1.700 2.600H1.700Q2.200 2.600 1.900 3.100L.6 4.800Q0 5.400-.6 4.800L-1.900 3.100Q-2.200 2.600-1.700 2.600Z"/><path fill="#fff" d="M-1.500 6.200H1.500V8.700Q1.500 9.300.9 9.300H-.9Q-1.500 9.300-1.500 8.700Z"/></g>
+<path d="M-10.800-3.500Q0-11.500 10.800-3.500" fill="none" stroke="${C.dark}" stroke-width="1.900"/><g fill="#cfe1f4" stroke="${C.dark}" stroke-width="1.300"><rect x="-7.400" y="-9.800" width="6.700" height="5" rx="2.300"/><rect x=".7" y="-9.800" width="6.700" height="5" rx="2.300"/></g><path d="M-6-8l1.800-.7M2.100-8l1.800-.7" stroke="#fff" stroke-width=".9" stroke-linecap="round"/></g></g>
+<path fill="${C.navy}" d="M3.500 33H9.500Q11 33 11.800 34.300L16 42H8Z"/><path fill="${C.blue}" d="M5.500 41.500Q5.500 40 7 40H45C54 40 59 43 59 47.500S54 55.500 45 55.500H33C19 55.500 8.500 50.500 5.500 41.500Z"/><path fill="#7fabdf" d="M9 42.200H45Q50 42.200 53 43.600 50 43.300 45 43.400H12Q9.600 43.400 9 42.200Z"/><path fill="${C.navy}" d="M53 41.500Q59 43.300 59 47.500T53 53.700Z"/>
+<path id="wing" fill="${C.navy}"/>
+<ellipse cx="61" cy="47.500" rx="1.900" ry="11.500" fill="#dfe8f2" opacity=".42"/><path id="blade" fill="#7d8995" d="M61.200 36.500Q63.500 42 62 47.500T61.200 58.500Q58.800 53 60.300 47.500T61.200 36.500Z"/><circle cx="60" cy="47.500" r="2.500" fill="${C.fur}"/>`
 
 // the seat of the plane at every stop: [x, y, scale]
-const SEAT = [[1470, 520, 8.1], [1530, 560, 6.8], [1540, 520, 6.6], [1560, 500, 6.6], [1520, 470, 6.4], [1610, 760, 5], [1590, 420, 5.6], [1440, 510, 8.4]]
+const SEAT = [[1420, 520, 8.2], [1520, 560, 6.6], [1530, 520, 6.4], [1570, 470, 5.8], [1520, 450, 6.2], [1620, 770, 4.8], [1610, 420, 5.2], [1430, 510, 8.4]]
 function plane(t, night) {
   const c = cam(t); let i = Math.min(SEAT.length - 1, Math.floor(c)), u = c - i, a = SEAT[i], b = SEAT[Math.min(i + 1, SEAT.length - 1)]
   let x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u), s = lerp(a[2], b[2], u), r = 0
@@ -135,14 +135,18 @@ function plane(t, night) {
   const heavy = spring(P(t, W.m512 + .1, 1.4)) * (1 - io(P(t, go[5], .5)))
   y += 9 * Math.sin(t * 1.55) + 5 * Math.sin(t * 2.7 + 1) + heavy * 12; r += 1.3 * Math.sin(t * 1.1)
   const e = t - (Q.end.end + 1.1); if (e > 0) { const v = Math.pow(cl(e / 2.6), 2.2); x += v * 900; y -= v * 760; r -= 14 * io(e / 1.2); s *= 1 - .35 * v }
-  T(g('plane'), `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${r.toFixed(3)}) scale(${s.toFixed(4)}) translate(-32 -40)`)
-  T(g('blades'), `rotate(${(t * 1190) % 360} 32 48.5)`); T(g('wings'), `translate(0 ${.35 * Math.sin(t * 3)}) `)
-  const lookX = t < 2.3 ? 1.6 : -1.7 + .5 * Math.sin(t * .7), lookY = .3 + .5 * Math.sin(t * .9), front = P(t, Q.end.at - .4, .5); T(g('pupils'), `translate(${lerp(lookX, 0, front).toFixed(2)} ${lerp(lookY, .2, front).toFixed(2)})`)
-  const bl = [3.1, 7.4, 11.9, 16.2, 21.8, 26.5, 31, 35.7, 40.9, 46.1, 51.3, 56.4, 60.8, 66, 70.2].some(k => t > k && t < k + .13); g('lids').style.display = bl ? '' : 'none'
-  const w = k => Math.sin(t * 7 - k * 1.1) * k * .55; g('scarf').setAttribute('d', `M44 41Q54 ${33 + w(1)} 61 ${35 + w(2)}T75 ${31 + w(3)}L77 ${36 + w(3)}Q69 ${36 + w(2.500)} 62 ${40 + w(2)}T46 48Z`)
-  const wave = Math.max(io(P(t, 2.5, .4)) * (1 - io(P(t, Q.meet.at + 1.9, .4))), io(P(t, W.seat - .1, .4))); g('paw').style.display = wave > .01 ? '' : 'none'; T(g('paw'), `rotate(${(1 - wave) * 60 + 11 * Math.sin(t * 9) * wave} 50 46)`)
+  T(g('plane'), `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${r.toFixed(3)}) scale(${s.toFixed(4)}) translate(-32 -38)`)
+  const wave = Math.max(io(P(t, 2.5, .4)) * (1 - io(P(t, Q.meet.at + 1.9, .4))), io(P(t, W.seat - .1, .4)))
+  T(g('blade'), `translate(0 47.5) scale(1 ${(Math.cos(t * 41)).toFixed(3)}) translate(0 -47.5)`)
+  T(g('tail'), `rotate(${(3.2 * Math.sin(t * 2.1) + 1.4 * Math.sin(t * 5.3)).toFixed(2)} 25 40)`)
+  const roll = Math.max(-1, Math.min(1, r / 9)); g('wing').setAttribute('d', `M24.500 46.300H41Q43.500 46.300 42.600 48.600L${37.500 + roll} ${59.300 + 3 * roll}Q36.700 ${61 + 3 * roll} 34.900 ${61 + 3 * roll}H29Q27 ${61 + 3 * roll} 26.600 ${59 + 3 * roll}L22.800 48.600Q22 46.300 24.500 46.300Z`)
+  const front = P(t, Q.end.at - .4, .5), ahead = t < 2.3 ? 1 : -1, look = lerp(ahead * (1.1 + .25 * Math.sin(t * .7)), 0, front); T(g('face'), `translate(${look.toFixed(2)} ${(.25 * Math.sin(t * .9)).toFixed(2)})`)
+  T(g('head'), `rotate(${(1.8 * Math.sin(t * 1.3 + 1) - r * .35).toFixed(2)} 39 40) translate(0 ${(.35 * Math.sin(t * 3.1)).toFixed(2)})`)
+  g('lids').style.display = [3.1, 7.4, 11.9, 16.2, 21.8, 26.5, 31, 35.7, 40.9, 46.1, 51.3, 56.4, 60.8, 66, 71.2, 75].some(k => t > k && t < k + .13) ? '' : 'none'
+  const w = k => Math.sin(t * 7 + k * 1.1) * k * .45; g('scarf').setAttribute('d', `M33 38.500Q26 ${36.500 + w(1)} 20 ${38 + w(2)}T7 ${36.500 + w(3)}L6 ${32.800 + w(3)}Q13 ${32.500 + w(2.500)} 20 ${34 + w(2)}T33 34Z`)
+  g('paw').style.display = wave > .01 ? '' : 'none'; T(g('paw'), `rotate(${((1 - wave) * 70 + 12 * Math.sin(t * 9) * wave).toFixed(2)} 48.500 41)`)
   // what it carries in the scene about memory
-  const h = 512 * MB, o = P(t, W.m512, .15), d = (1 - spring(P(t, W.m512, 1.1))) * -70, off = P(t, go[5], .45), bx = x, by = y + 26 * s * .82
+  const h = 512 * MB, o = P(t, W.m512, .15), d = (1 - spring(P(t, W.m512, 1.1))) * -70, off = P(t, go[5], .45), bx = x, by = y + 21 * s
   g('rope').innerHTML = o > 0 && off < 1 ? `<g opacity="${o * (1 - off)}" transform="translate(${off * -260} ${off * 200}) rotate(${(1.6 * Math.sin(t * 1.9)).toFixed(2)} ${bx} ${by})"><path d="M${bx - 78} ${by - 30}V${by + 74 + d}M${bx + 78} ${by - 30}V${by + 74 + d}" stroke="#9cc0ec" stroke-width="5"/><rect x="${bx - 118}" y="${by + 72 + d}" width="236" height="${h}" rx="20" fill="#eba25f"/><text x="${bx}" y="${by + 72 + d + h / 2 + 17}" text-anchor="middle" font-family="G" font-weight="800" font-size="50" fill="#272b31">512 MB</text><text x="${bx}" y="${by + 72 + d + h + 56}" text-anchor="middle" font-family="G" font-weight="700" font-size="38" fill="#edeff2">Gockpit</text><text x="${bx}" y="${by + 72 + d + h + 98}" text-anchor="middle" font-family="G" font-weight="600" font-size="28" fill="#abb3be" opacity="${P(t, W.wp, .4)}">with WordPress and MariaDB</text></g>` : ''
 }
 
