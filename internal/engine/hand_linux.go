@@ -21,7 +21,8 @@ func hand(in *os.Root, name string, uid, gid int, top fs.FileInfo) (changed bool
 	}
 	s, ok := st.Sys().(*syscall.Stat_t)
 	home, ok2 := top.Sys().(*syscall.Stat_t)
-	if !ok || !ok2 || s.Dev != home.Dev || !st.IsDir() && s.Nlink != 1 {
+	plain := st.IsDir() || st.Mode().IsRegular() || st.Mode().Type() == fs.ModeSymlink // no device, whoever put it there
+	if !ok || !ok2 || !plain || s.Dev != home.Dev || !st.IsDir() && s.Nlink != 1 {
 		return false, nil, nil
 	}
 	if int(s.Uid) == uid && int(s.Gid) == gid {

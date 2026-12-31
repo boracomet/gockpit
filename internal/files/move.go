@@ -32,7 +32,7 @@ type pair struct{ from, to string }
 // pairs says what goes where: several things into a folder, or one thing to a new name.
 func (h *Home) pairs(in *In) ([]pair, error) {
 	if len(in.Paths) == 0 {
-		if in.Path == "." || in.To == "." {
+		if in.Path == "." || in.To == "." || in.Path == Bin || inside(in.Path, locked) {
 			return nil, errStays
 		}
 		return []pair{{in.Path, in.To}}, nil
@@ -42,7 +42,7 @@ func (h *Home) pairs(in *In) ([]pair, error) {
 	}
 	var out []pair
 	for _, p := range in.Paths {
-		if p == "." {
+		if p == "." || p == Bin || inside(p, locked) {
 			return nil, errStays
 		}
 		out = append(out, pair{p, path.Join(in.To, path.Base(p))})
@@ -649,6 +649,8 @@ func (h *Home) chmod(j *job, in *In) (any, error) {
 				}
 			case !st.Mode().IsRegular() || in.Kind == "folders":
 				return nil
+			case in.Kind == "" && name != p && st.Mode()&0o100 == 0:
+				m &^= 0o111 // 755 opens folders, but makes no programs of pictures
 			}
 			if st.Mode().Perm() != m {
 				if err := h.root.Chmod(name, m); errors.Is(err, fs.ErrPermission) {

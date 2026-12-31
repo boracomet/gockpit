@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"hash/maphash"
 	"io"
 	"io/fs"
 	"os"
@@ -265,6 +266,9 @@ func (m *metered) Write(p []byte) (int, error) {
 func (h *Home) pack(j *job, in *In) (any, error) {
 	if len(in.Paths) == 0 || slices.Contains(in.Paths, ".") {
 		return nil, core.Bad("paths", core.T("Choose what to pack.", "Neyin paketleneceğini seçin."))
+	}
+	if slices.ContainsFunc(in.Paths, func(p string) bool { return p == Bin || inside(p, locked) }) {
+		return nil, errStays
 	}
 	kind := in.Kind
 	if kind == "" {
@@ -535,9 +539,17 @@ func (h *Home) unpack(j *job, in *In) (any, error) {
 	// First only a look: is there room, and is anything in the way? An archive can lie about both, so everything is
 	// counted again when it is written.
 	var bytes int64
+	seed, seen, twice := maphash.MakeSeed(), map[uint64]struct{}{}, map[string]bool{}
 	err = entries(j, f, st.Size(), kind, func(e *Entry) error {
 		if !want(e) {
 			return nil
+		}
+		if !e.Dir && e.To == "" && !e.odd { // an archive that was added to holds a name again: the later one counts
+			k := maphash.String(seed, e.name)
+			if _, ok := seen[k]; ok {
+				twice[e.name] = true
+			}
+			seen[k] = struct{}{}
 		}
 		if bytes += max(e.Size, 0); j.limited && bytes > j.left {
 			return errFull
@@ -553,7 +565,8 @@ func (h *Home) unpack(j *job, in *In) (any, error) {
 		return nil, first(j, err)
 	}
 	j.all = bytes
-	u := &unpacker{j: j, to: to, exists: in.Exists}
+	u := &unpacker{j: j, to: to, exists: in.Exists, twice: twice}
+	seen = nil
 	err = entries(j, f, st.Size(), kind, func(e *Entry) error {
 		if !want(e) {
 			return nil
@@ -586,6 +599,7 @@ type unpacker struct {
 	to     *os.Root
 	exists string
 	links  []Entry
+	twice  map[string]bool   // names that are in the archive more than once
 	names  map[string]string // when things keep apart as a whole: what the first folder of each is called now
 }
 
@@ -643,7 +657,11 @@ func (u *unpacker) put(e *Entry) error {
 		if !e.at.IsZero() {
 			_ = u.to.Chtimes(part, e.at, e.at)
 		}
-		_, err = settle(u.to, part, e.name, u.exists)
+		exists := u.exists
+		if exists == "" && u.twice[e.name] {
+			exists = "replace"
+		}
+		_, err = settle(u.to, part, e.name, exists)
 	}
 	if err != nil {
 		_ = u.to.Remove(part)

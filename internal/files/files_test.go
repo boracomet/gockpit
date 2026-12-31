@@ -551,6 +551,48 @@ func TestRights(t *testing.T) {
 	}
 	x.no("", "chmod", In{Path: pub + "/a/out", Mode: "666"})
 	x.no("conflict", "chmod", In{Path: "sites", Mode: "777", Deep: true})
+
+	// 755 for a folder opens the folders in it. A picture does not become a program, but one stays one.
+	x.put(pub+"/a/b/bild.png", "")
+	x.put(pub+"/a/b/run.sh", "")
+	if err := os.Chmod(at+"/a/b/run.sh", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rights := func(want string) {
+		t.Helper()
+		got := ""
+		for _, n := range []string{"a", "a/b", "a/b/bild.png", "a/b/run.sh"} {
+			st, err := os.Stat(at + "/" + n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got += octal(st.Mode()) + " "
+		}
+		if got != want {
+			t.Errorf("the rights are %s, not %s", got, want)
+		}
+	}
+	x.ok("chmod", In{Path: pub + "/a", Mode: "755", Deep: true})
+	rights("755 755 644 755 ")
+	x.ok("chmod", In{Path: pub + "/a", Mode: "700", Deep: true})
+	rights("700 700 600 700 ")
+	x.ok("chmod", In{Path: pub + "/a", Mode: "755", Deep: true, Kind: "files"}) // who asks for it gets it
+	rights("700 700 755 755 ")
+}
+
+// An archive that somebody added to holds a name twice. The later one counts, and what lay there before is asked about.
+func TestNameTwice(t *testing.T) {
+	x := newHouse(t)
+	x.put(pub+"/a.tar.gz", tarOf(item{name: "x/f", text: "old"}, item{name: "/x/f", text: "new"}, item{name: "end", text: "end"}))
+	x.ok("unpack", In{Path: pub + "/a.tar.gz", To: pub + "/to"})
+	if got := x.text(pub+"/to/x/f") + x.text(pub+"/to/end"); got != "newend" {
+		t.Errorf("unpacked: %q", got)
+	}
+	x.no("exists", "unpack", In{Path: pub + "/a.tar.gz", To: pub + "/to"})
+	x.ok("unpack", In{Path: pub + "/a.tar.gz", To: pub + "/to2", Exists: "skip"})
+	if got := x.text(pub + "/to2/x/f"); got != "old" {
+		t.Errorf("with skip the first one counts, not %q", got)
+	}
 }
 
 func TestPacking(t *testing.T) {
@@ -910,6 +952,12 @@ func TestLocked(t *testing.T) {
 	}
 	x.no("conflict", "remove", In{Paths: []string{locked + "/bad.php"}})
 	x.no("conflict", "move", In{Path: locked + "/bad.php", To: pub + "/bad.php"})
+	for _, p := range []string{Bin, locked, locked + "/x"} {
+		for op, in := range map[string]In{"copy": {Paths: []string{p}, To: pub}, "move": {Paths: []string{p}, To: pub}, "pack": {Paths: []string{p}, To: pub + "/x.zip"}} {
+			x.no("conflict", op, in)
+		}
+		x.no("conflict", "copy", In{Path: p, To: pub + "/y"})
+	}
 }
 
 // Before an upload the names that are taken can be asked for, those of a whole folder too.

@@ -26,15 +26,18 @@ func Answer(w http.ResponseWriter, r *http.Request, name string, f func(ctx cont
 		_ = enc.Encode(l)
 		_ = flush.Flush()
 	}
-	_ = flush.Flush() // the other side waits for a sign of life, and the work may be silent for long
 	if f == nil {
 		write(Line{Done: true, Err: &core.Error{Status: 501, Code: "unknown_op", Msg: core.T("This server runs an older version. Update it first.", "Bu sunucuda eski bir sürüm çalışıyor. Önce güncelleyin.")}})
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
 	if err != nil {
+		slog.Warn("request not read", "op", name, "err", err)
 		return
 	}
+	// The other side waits for a sign of life, and the work may be silent for long. Not before the request is read: the
+	// first byte of an answer closes it.
+	_ = flush.Flush()
 	var out any
 	func() {
 		defer func() {
