@@ -84,8 +84,8 @@ func (c *cmd) who(user int64) int64 {
 	return me.User
 }
 
-// places does the same for several, which have to belong together.
-func (c *cmd) places(all []string) (user int64, out []string, err error) {
+// filePlaces does the same for several, which have to belong together.
+func (c *cmd) filePlaces(all []string) (user int64, out []string, err error) {
 	for i, s := range all {
 		u, p, err := c.place(s)
 		if err != nil {
@@ -344,7 +344,7 @@ func (m *measured) Read(b []byte) (int, error) {
 }
 
 func fileGet(c *cmd) error {
-	user, all, err := c.places(c.args)
+	user, all, err := c.filePlaces(c.args)
 	if err != nil {
 		return err
 	}
@@ -534,7 +534,7 @@ func fileFolder(c *cmd) error {
 func fileCarry(op string) func(*cmd) error {
 	return func(c *cmd) error {
 		last := len(c.args) - 1
-		user, from, err := c.places(c.args[:last])
+		user, from, err := c.filePlaces(c.args[:last])
 		if err != nil {
 			return err
 		}
@@ -565,7 +565,7 @@ func fileRename(c *cmd) error {
 }
 
 func fileRemove(c *cmd) error {
-	user, all, err := c.places(c.args)
+	user, all, err := c.filePlaces(c.args)
 	if err != nil {
 		return err
 	}
@@ -625,7 +625,7 @@ func fileBinDo(op string) func(*cmd) error {
 }
 
 func filePack(c *cmd) error {
-	user, all, err := c.places(c.args)
+	user, all, err := c.filePlaces(c.args)
 	if err != nil {
 		return err
 	}
@@ -691,7 +691,7 @@ func fileRights(c *cmd) error {
 }
 
 func fileOwn(c *cmd) error {
-	user, all, err := c.places(c.args)
+	user, all, err := c.filePlaces(c.args)
 	if err != nil {
 		return err
 	}

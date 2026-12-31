@@ -155,6 +155,9 @@ func testWeb(ctx context.Context) error {
 // reloadWeb lets the web servers read their settings again.
 func (e *Engine) reloadWeb(ctx context.Context) error {
 	f := front()
+	if isStopped(strings.TrimSuffix(webUnit(f), ".service")) { // somebody wanted it off, and it reads its settings when it starts
+		return nil
+	}
 	if err := systemctl(ctx, "reload-or-restart", webUnit(f)); err != nil {
 		return err
 	}
@@ -196,12 +199,18 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 	if err != nil {
 		return err
 	}
-	if err := save("web", "front", frontState{name}); err != nil {
+	if err := errors.Join(save("web", "front", frontState{name}), setStopped(strings.TrimSuffix(webUnit(name), ".service"), false)); err != nil {
 		return err
 	}
 	st := &steps{changed: map[string]bool{}}
 	var again []*core.Site
 	move := func() error {
+		if name == "nginx" {
+			// While it was away nobody noticed what happened to its file.
+			if err := nginxMain(st); err != nil {
+				return err
+			}
+		}
 		if err := visitorFiles(st); err != nil {
 			return err
 		}
@@ -236,9 +245,11 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 			if err := systemctl(ctx, "disable", "--now", webUnit(was)); err != nil {
 				return err
 			}
+			_ = systemctl(ctx, "reset-failed", webUnit(was)) // LiteSpeed says 255 when it is asked to stop
 		}
 		if name != "nginx" && name != "apache" || name == "nginx" && was == "openlitespeed" {
 			_ = systemctl(ctx, "stop", "lsws.service") // it has to let go of its old ports
+			_ = systemctl(ctx, "reset-failed", "lsws.service")
 		}
 		if err := systemctl(ctx, "enable", webUnit(name)); err != nil {
 			return err
@@ -262,6 +273,7 @@ func (e *Engine) setFront(ctx context.Context, name, key string, log func(string
 		_ = systemctl(ctx, "daemon-reload")
 		if was != name {
 			_ = systemctl(ctx, "disable", "--now", webUnit(name))
+			_ = systemctl(ctx, "reset-failed", webUnit(name))
 		}
 		_ = systemctl(ctx, "enable", webUnit(was))
 		_ = systemctl(ctx, "restart", webUnit(was))

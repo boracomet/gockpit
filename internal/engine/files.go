@@ -29,7 +29,8 @@ import (
 // Two things are left for root: the bin in a home folder that belongs to root, and giving back lost files.
 
 // box is the home folder of a customer. os.Root keeps every path inside it, whatever links are in there, so root can
-// work on files the customer controls.
+// work on files the customer controls. The virus scan and the move from another server do that; people work as the
+// customer, through the keeper below.
 type box struct {
 	*os.Root
 	uid, gid int
@@ -50,6 +51,23 @@ func openBox(account string) (*box, error) {
 	return &box{r, uid, gid}, nil
 }
 
+func (b *box) mkdirs(dir string) error { return mkdirAll(b.Root, dir, b.uid, b.gid) }
+
+// create opens a file for writing. New ones belong to the customer; a pipe or a device is refused.
+func (b *box) create(name string) (*os.File, error) {
+	if st, err := b.Stat(name); err == nil && !st.Mode().IsRegular() {
+		return nil, core.Conflict(core.Tf("%s is not a file.", "%s bir dosya değil.", path.Base(name)))
+	}
+	f, err := b.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|syscall.O_NONBLOCK, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.Chown(b.uid, b.gid); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}
+
 func (b *box) open(name string) (*os.File, os.FileInfo, error) {
 	f, err := b.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -63,6 +81,40 @@ func (b *box) open(name string) (*os.File, os.FileInfo, error) {
 		return nil, nil, errors.Join(err, f.Close())
 	}
 	return f, st, nil
+}
+
+// readable turns the errors of files into sentences.
+func readable(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrNotExist):
+		return core.ErrNotFound.With(err)
+	case errors.Is(err, fs.ErrExist):
+		return core.Conflict(core.T("Something with this name is already there.", "Bu adda bir şey zaten var.")).With(err)
+	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+		return core.Conflict(core.T("There is no space left.", "Yer kalmadı.")).With(err)
+	case errors.Is(err, syscall.ENOTEMPTY), errors.Is(err, syscall.EISDIR), errors.Is(err, syscall.ENOTDIR):
+		return core.Conflict(core.T("This does not work with a folder.", "Bu, bir klasörle yapılamaz.")).With(err)
+	case strings.Contains(err.Error(), "escapes from parent"):
+		return core.Conflict(core.T("This link leads out of your files.", "Bu bağlantı dosyalarınızın dışına çıkıyor.")).With(err)
+	}
+	return err
+}
+
+var errFull = core.Conflict(core.T("This needs more space than your package has left.", "Bunun için paketinizde kalan yerden fazlası gerekiyor."))
+
+// atMost copies until a budget is used up.
+func atMost(w io.Writer, r io.Reader, left *int64, limited bool) error {
+	if !limited {
+		_, err := io.Copy(w, r)
+		return err
+	}
+	n, err := io.Copy(w, io.LimitReader(r, *left+1))
+	if *left -= n; *left < 0 {
+		return errFull
+	}
+	return err
 }
 
 // keepers are the programs that look after the files of the customers.

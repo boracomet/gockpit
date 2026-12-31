@@ -553,6 +553,7 @@ const does = {
 	uploadDir: { icon: "folder", text: () => W.upload_folder, when: p => p.can, run: p => pickFiles(p, true) },
 	fetch: { icon: "globe", text: () => W.fetch, when: p => p.can, run: load },
 	all: { text: () => W.choose_all, when: p => p.list.length > 0, run: p => p.all(true), key: ctrl("A") },
+	scan: { icon: "shield", text: () => W.scan, when: () => true, run: p => { location.href = "/scan?" + query({ user: p.user }) } },
 	reload: { icon: "refresh", text: () => W.reload, when: () => true, run: p => p.go(p.path, { push: false, same: true }) },
 }
 const can = (id, p) => !!does[id].when(p, p.chosen())
@@ -912,7 +913,7 @@ const two = button("columns", mk("span", null, W.two), () => { keep.two = !keep.
 const find = mk("a.btn", { title: W.search_hint, "aria-label": W.search_hint }, icon("search"), mk("span", null, W.search)), bin = mk("a.btn", { title: W.bin, "aria-label": W.bin }, icon("trash"), mk("span", null, W.bin))
 const bar = mk("div.fm-bar", { role: "toolbar", "aria-label": W.tools },
 	pull("plus", W.new, () => items(here, ["folder", "file"]), "main"), pull("upload", W.upload, () => items(here, ["upload", "uploadDir", "fetch"])),
-	mk("span.group", null, ["download", "copy", "move", "rename", "remove", "paste"].map(act), pull("dots", W.more, () => tidy(items(here, here.on.size ? ["edit", "peek", "unpack", "pack", "-", "clip", "cut", "double", "-", "rights", "size", "own", "info", "-", "erase"] : ["all", "reload"])))),
+	mk("span.group", null, ["download", "copy", "move", "rename", "remove", "paste"].map(act), pull("dots", W.more, () => tidy(items(here, here.on.size ? ["edit", "peek", "unpack", "pack", "-", "clip", "cut", "double", "-", "rights", "size", "own", "info", "-", "erase"] : ["all", "reload", "-", "scan"])))),
 	mk("span.group.end", null, find, bin, pull("sliders", W.view, () => [
 		{ text: W.as_list, on: keep.view === "list", run: () => set("view", "list") }, { text: W.as_tiles, on: keep.view === "tiles", run: () => set("view", "tiles") }, "-",
 		...["name", "size", "at", "kind"].map(k => ({ text: say("sort_by", W[k === "at" ? "changed" : k]), on: keep.sort === k, run: () => sortBy(k) })), "-",

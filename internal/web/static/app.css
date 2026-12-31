@@ -108,6 +108,8 @@ button svg.icon, .btn svg.icon { width: 16px; height: 16px }
 .card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 18px; border-bottom: 1px solid var(--line) }
 .card > header:last-child { border-bottom: 0 }
 .card > header > div:first-child { flex: 1; min-width: 200px }
+#take > * + * { margin-top: 24px }
+.old > header > label { flex: 1; min-width: 200px }
 .card > header p { color: var(--dim); font-size: 14px }
 .card > .body { padding: 18px }
 .card > .body > * + * { margin-top: 16px }
@@ -116,6 +118,7 @@ button svg.icon, .btn svg.icon { width: 16px; height: 16px }
 .rows > li, .rows > form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 18px; min-height: 56px }
 .rows > li + li { border-top: 1px solid var(--line) }
 .rows .what { flex: 1 1 240px; min-width: 0 }
+.rows > li > svg.icon + .what { flex-basis: 180px } /* leaves room for a button on a phone */
 .rows .what b { font-weight: 600 }
 .rows .what small { display: block }
 .rows a.what { text-decoration: none; color: var(--ink) }
@@ -162,6 +165,8 @@ td.act form, .inline { display: inline-flex; gap: 8px; align-items: center }
 .state.here::before { background: var(--warm); border-color: var(--warm) }
 .state.bad { color: var(--bad) }
 .state.bad::before { border: 0; border-radius: 0; width: 11px; height: 10px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%) }
+.state.slow { color: var(--warm-ink) }
+.state.slow::before { border-radius: 2px; rotate: 45deg; width: 8px; height: 8px; background: var(--warm); border-color: var(--warm) }
 .state.busy::before { border-color: var(--warm) transparent var(--warm) var(--warm); animation: turn 1s linear infinite }
 @keyframes turn { to { rotate: 1turn } }
 @media (prefers-reduced-motion: reduce) { .state.busy::before { animation-duration: 6s } }
@@ -172,6 +177,16 @@ pre { margin: 0; padding: 14px 16px; background: var(--soft); border-radius: var
 .copy.long { align-items: flex-start }
 .copy.long code { max-height: 26em; padding: 4px 0; tab-size: 3 }
 .copy button { min-height: 30px; padding: 3px 10px }
+
+.card > * + .fold { border-top: 1px solid var(--line) }
+.fold > .body { padding: 18px }
+.steps { margin: 0; padding-left: 22px; list-style: decimal }
+.steps > li + li { margin-top: 16px }
+.steps > li::marker { color: var(--warm-ink); font-weight: 600 }
+.steps p { color: var(--dim); max-width: 68ch; overflow-wrap: anywhere }
+.steps .copy { margin-top: 8px }
+.qr { display: block; width: 260px; max-width: 100%; height: auto; border-radius: var(--r) }
+.field > .copy + .btn, .field > .qr + a { margin-top: 8px }
 
 /* Use of a limit */
 .use { display: grid; gap: 16px 28px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)) }
@@ -189,6 +204,7 @@ progress::-moz-progress-bar { background: var(--fill); border-radius: 3px }
 .tiles > .meter:nth-child(even) .chart { --fill: var(--warm) }
 .chart .col { fill: var(--fill) }
 .chart g:last-child .col { fill: var(--warm) }
+.chart .gone { fill: var(--bad) }
 .chart .hit { fill: transparent }
 .chart g:hover .hit { fill: var(--soft) }
 .meter { padding: 16px 18px }
@@ -223,6 +239,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--fill); outl
 .fix.after span { border: 1px solid var(--edge); border-left: 0; border-radius: 0 var(--r) var(--r) 0 }
 summary { cursor: pointer; font-weight: 550; padding: 4px 0 }
 details[open] > summary { margin-bottom: 14px }
+details.said { margin-top: 6px }
+details.said summary { font-size: 13px; color: var(--dim); font-weight: 500 }
+details.said[open] > summary { margin-bottom: 6px }
+.rows .what small.cure { margin-top: 4px; color: var(--ink) }
+.steps { counter-reset: step; display: grid; gap: 8px }
+.steps li { display: flex; gap: 10px; counter-increment: step }
+.steps li::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--sand); color: var(--warm-ink); font-size: 13px; font-weight: 600; display: grid; place-items: center }
+.checks { display: grid; gap: 10px }
 details.fold > summary { padding: 14px 18px }
 details.fold[open] > summary { margin-bottom: 0; border-bottom: 1px solid var(--line) }
 .more > .fields + .fields { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line) }

@@ -30,13 +30,18 @@ const (
 func (s *Server) routes() {
 	s.account()
 	s.sites()
+	s.takeover()
+	s.watching()
 	s.cloudflare()
 	s.files()
 	s.data()
+	s.scan()
 	s.staff()
 	s.server()
 	s.ai()
+	s.vpn()
 	s.mcp()
+	s.api()
 }
 
 // Signing in, the own account and the first page
@@ -120,6 +125,9 @@ func (s *Server) forgotten() {
 	})
 	s.open(http.MethodGet, "/reset/:token", "reset", func(r *req) (any, *Done, error) {
 		u, err := s.P.ResetFor(r.Request.Context(), r.Param("token"))
+		if err == nil {
+			err = s.pass(r.Context, "", &u)
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -131,6 +139,11 @@ func (s *Server) forgotten() {
 		}
 		if err := r.read(&in); err != nil {
 			return nil, nil, err
+		}
+		if u, err := s.P.ResetFor(r.Request.Context(), r.Param("token")); err == nil {
+			if err := s.pass(r.Context, "", &u); err != nil {
+				return nil, nil, err
+			}
 		}
 		u, err := s.P.Reset(r.Request.Context(), r.Param("token"), in.Password, ip(r.Context))
 		if err != nil {
@@ -243,8 +256,11 @@ func (s *Server) account() {
 	s.get(anyone, "/", "home", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		out := gin.H{"nameservers": r.P.NameServers(ctx)}
-		var err error
-		if out["sites"], err = r.P.Sites(ctx, r.U, 0); err != nil {
+		sites, err := r.P.Sites(ctx, r.U, 0)
+		if err != nil {
+			return nil, err
+		}
+		if out["sites"], err = withWatch(ctx, r.P, r.U, sites); err != nil {
 			return nil, err
 		}
 		if out["used"], err = r.P.Used(ctx, r.U); err != nil {
@@ -431,7 +447,13 @@ func (s *Server) versions(ctx context.Context, server int64) map[string][]engine
 }
 
 func (s *Server) sites() {
-	s.get(anyone, "/sites", "sites", func(r *req) (any, error) { return r.P.Sites(r.Request.Context(), r.U, 0) })
+	s.get(anyone, "/sites", "sites", func(r *req) (any, error) {
+		all, err := r.P.Sites(r.Request.Context(), r.U, 0)
+		if err != nil {
+			return nil, err
+		}
+		return withWatch(r.Request.Context(), r.P, r.U, all)
+	})
 	s.get(anyone, "/sites/new", "site-new", func(r *req) (any, error) {
 		ctx := r.Request.Context()
 		out := gin.H{"versions": s.versions(ctx, r.U.Server), "apps": panel.Catalog, "kinds": core.Kinds, "webs": s.webs(ctx, r.U.Server)}
@@ -604,7 +626,7 @@ func (s *Server) sites() {
 		if err != nil {
 			return nil, err
 		}
-		return s.sitePage(r, "deploy", gin.H{"key": key, "hook": "https://" + s.address(r.Context) + "/hook/" + hook})
+		return s.sitePage(r, "deploy", gin.H{"key": key, "hook": "https://" + s.outer(r.Context) + "/hook/" + hook})
 	})
 	s.do(anyone, "/sites/:id/deploy", func(r *req) (*Done, error) {
 		id, err := r.P.Deploy(r.Request.Context(), r.U, r.id())
@@ -1238,7 +1260,7 @@ func (s *Server) server() {
 		return out, nil
 	})
 	command := func(r *req, token string) string {
-		host := s.address(r.Context)
+		host := s.outer(r.Context)
 		pin := s.pin()
 		return "curl -fsSk --pinnedpubkey 'sha256//" + s.keyPin() + "' https://" + host + "/join/" + brand.Bin + " -o /usr/local/bin/" + brand.Bin + " && chmod +x /usr/local/bin/" + brand.Bin + " && " + brand.Bin + " join " + host + " " + pin + " " + token
 	}
@@ -1314,6 +1336,16 @@ func (s *Server) server() {
 				return nil, err
 			}
 			return said("Saved.", "Kaydedildi."), r.P.AutoUpdates(ctx, r.U, r.id(), in.On)
+		case "self":
+			return said("The new version is being installed. The panel is away for a few seconds, the websites keep running.", "Yeni sürüm kuruluyor. Panel birkaç saniye kapalı kalır, web siteleri çalışmaya devam eder."), r.P.UpdateSelf(ctx, r.U, r.id())
+		case "selfauto":
+			var in struct {
+				On bool `json:"on"`
+			}
+			if err := r.read(&in); err != nil {
+				return nil, err
+			}
+			return said("Saved.", "Kaydedildi."), r.P.AutoSelf(ctx, r.U, r.id(), in.On)
 		}
 		return nil, core.ErrNotFound
 	})
@@ -1385,7 +1417,7 @@ func (s *Server) server() {
 		servers, err := r.P.Servers(r.Request.Context())
 		var waf []string
 		_ = r.call("waf.log", nil, &waf)
-		return gin.H{"wall": w, "server": r.server(), "servers": servers, "waf": waf, "me": ip(r.Context)}, err
+		return gin.H{"wall": w, "server": r.server(), "servers": servers, "waf": waf, "me": ip(r.Context), "door": r.P.Door()}, err
 	})
 	s.do(admin, "/security", func(r *req) (*Done, error) {
 		var in struct {
@@ -1447,7 +1479,7 @@ func (s *Server) server() {
 		if err != nil {
 			return nil, err
 		}
-		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "post": post, "can_post": r.P.CanPost(ctx), "letters": letters}, nil
+		return gin.H{"nameservers": strings.Join(r.P.NameServers(ctx), "\n"), "far": far, "hostname": r.P.Setting(ctx, "hostname:1"), "version": brand.Version, "post": post, "can_post": r.P.CanPost(ctx), "letters": letters, "door": r.P.Door()}, nil
 	})
 	s.do(admin, "/settings", func(r *req) (*Done, error) {
 		var in struct {

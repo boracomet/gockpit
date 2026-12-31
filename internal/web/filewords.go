@@ -9,7 +9,7 @@ var fileWords = map[string]core.Text{
 	"two": core.T("Two windows", "İki pencere"), "two_hint": core.T("Two windows side by side", "Yan yana iki pencere"), "tools": core.T("Tools", "Araçlar"),
 	"place": core.T("Website or account", "Site ya da hesap"), "all_files": core.T("All files", "Tüm dosyalar"), "all_of": core.T("%s: all files", "%s: tüm dosyalar"),
 	"home": core.T("Home folder", "Ana klasör"), "folder": core.T("Folder", "Klasör"), "folders": core.T("Folders", "Klasörler"), "file": core.T("File", "Dosya"),
-	"up": core.T("One folder up", "Üst klasör"), "reload": core.T("Read again", "Yenile"), "filter": core.T("Filter", "Süz"), "type_path": core.T("Type the path", "Yolu yaz"),
+	"up": core.T("One folder up", "Üst klasör"), "reload": core.T("Read again", "Yenile"), "scan": core.T("Look for viruses", "Virüs ara"), "filter": core.T("Filter", "Süz"), "type_path": core.T("Type the path", "Yolu yaz"),
 	"things": core.T("%s items", "%s öğe"), "of_all": core.T("of %s", "(toplam %s)"), "chosen": core.T("%s chosen", "%s seçili"), "cut_off": core.T("There are more. Use the search to find them.", "Daha fazlası var. Bulmak için aramayı kullanın."),
 	"empty": core.T("This folder is empty", "Bu klasör boş"), "empty_hint": core.T("Drop files here, or press Upload.", "Dosyaları buraya bırakın ya da Yükle'ye basın."), "no_files": core.T("There are no files yet", "Henüz dosya yok"), "new_site": core.T("Make a website", "Web sitesi oluştur"),
 	"choose": core.T("Choose %s", "%s öğesini seç"), "choose_all": core.T("Choose all", "Tümünü seç"),

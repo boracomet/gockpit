@@ -126,11 +126,12 @@ type letterBody struct {
 	Lines  []string `json:"lines"`
 	Button string   `json:"button,omitempty"`
 	Path   string   `json:"path,omitempty"`
+	Boss   bool     `json:"boss,omitempty"` // for an administrator, who may need the VPN
 }
 
 // Tell writes to somebody. It only fails when the database does: sending happens later and is tried again.
 func (p *Panel) Tell(ctx context.Context, u *User, l Letter) error {
-	b := letterBody{Path: l.Path}
+	b := letterBody{Path: l.Path, Boss: u.Role == Admin}
 	for _, t := range l.Lines {
 		b.Lines = append(b.Lines, t.In(u.Locale))
 	}
@@ -176,11 +177,12 @@ func (p *Panel) week() string { y, w := p.Now().UTC().ISOWeek(); return fmt.Spri
 // waits say how long to wait after each failed try.
 var waits = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour, 8 * time.Hour, 24 * time.Hour}
 
-// Deliver sends letters until ctx ends.
+// Deliver sends letters and messages until ctx ends.
 func (p *Panel) Deliver(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
+		go p.passOn(ctx) // a slow mail server does not hold up the other messages
 		p.deliver(ctx)
 		select {
 		case <-ctx.Done():
@@ -235,6 +237,9 @@ func (p *Panel) send(ctx context.Context, to, locale, subject, sealed string) er
 	host, _, _ := net.SplitHostPort(home)
 	if o.From == "" {
 		o.From = "panel@" + host
+	}
+	if in := p.innerHome(b.Boss); in != "" {
+		home = in
 	}
 	if b.Path != "" {
 		b.Path = "https://" + home + b.Path

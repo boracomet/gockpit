@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
@@ -31,6 +33,7 @@ type Call struct {
 }
 
 type Engine struct {
+	VPN     *VPN
 	mu      sync.Mutex
 	Answers map[string]func(in json.RawMessage) (any, error)
 	calls   []Call
@@ -48,7 +51,8 @@ func Start(dir string) (*Engine, func(), error) {
 		e.Say(n, json.RawMessage(raw))
 	}
 	e.samples()
-	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
+	e.vpn()
+	e.Say("updates.list", engine.Updates{Looked: time.Now().Unix() - 3*3600, Self: engine.Self{Now: brand.Version, New: "0.2.0", Date: "2026-12-31", Safety: true, Notes: core.T("Traffic a month as a limit, and a repair tool.", "Aylık trafik sınırı ve onarma aracı.")}, List: []engine.Update{{Name: "nginx", From: "1.26.3-3", To: "1.26.3-3+deb13u2", Safety: true}, {Name: "openssl", From: "3.5.1-1", To: "3.5.4-1~deb13u1", Safety: true}, {Name: "curl", From: "8.14.1-2", To: "8.14.1-2+deb13u3"}}})
 	e.homes.dir = filepath.Join(dir, "home")
 	engine.Socket = filepath.Join(dir, "e.sock")
 	l, err := net.Listen("unix", engine.Socket)
@@ -95,6 +99,9 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	e.calls = append(e.calls, Call{op, in})
 	f := e.Answers[op]
 	e.mu.Unlock()
+	if op == "site.apply" {
+		e.homes.add(in)
+	}
 	if f == nil && strings.HasPrefix(op, "files.") {
 		e.homes.serve(w, r, in)
 		return
@@ -127,6 +134,10 @@ func (e *Engine) samples() {
 	}
 	e.Say("sys.metrics", map[string]any{"hour": wave(180, 20), "day": wave(144, 600)})
 	e.Say("sys.hash", "$6$sample$sample")
+	e.Say("scan.get", engine.Scan{At: now - 5*3600, Files: 18342, Seconds: 214, Ready: true, Nights: true,
+		Found:  []engine.Finding{{Path: "sites/kahve.example/public/wp-content/uploads/2026/12/x.php", Name: "Php.Webshell.Generic-9"}},
+		Locked: []engine.Finding{{Path: "sites/kahve.example/public/wp-content/plugins/slider/cache.php", Name: "Php.Trojan.Agent-37", File: "SAMPLE", At: now - 9*86400}}})
+	e.Say("scan.news", []engine.Scan{})
 	e.Say("site.state", panel.State{State: "active", Memory: 48 << 20, Cert: &core.CertInfo{Issuer: "Let's Encrypt", Until: time.Now().AddDate(0, 0, 71), Names: []string{"kahve.example", "www.kahve.example"}}})
 	e.Say("tunnel.test", engine.Test{Address: "https://sample-words-stand-here.trycloudflare.com", Until: now + 3600})
 	e.Say("tunnel.state", engine.Tunnel{There: true, Up: true})
@@ -146,11 +157,24 @@ func (e *Engine) samples() {
 		traffic = append(traffic, engine.Traffic{Site: 1, Day: d.Date, Hits: int64(d.Hits), Bytes: d.Bytes}, engine.Traffic{Site: 2, Day: d.Date, Hits: int64(200 + i*7), Bytes: int64(9+i%5) << 20})
 	}
 	e.Say("site.traffic", traffic)
+	e.On("old.look", func(json.RawMessage) (any, error) { return before(), nil })
+	e.Say("old.copy", engine.Copied{Files: 1840, Bytes: 96 << 20, Links: 1})
 	e.Say("account.usage", []engine.Usage{{Name: "yonetici", Disk: 5 << 30, Memory: 310 << 20, CPU: 4, Procs: 14, IOPS: 60, IO: 3e6}, {Name: "defne", Disk: 2400 << 20, Memory: 420 << 20, CPU: 11, Procs: 21, IOPS: 240, IO: 9e6}})
 	e.Say("mail.queue", json.RawMessage(`{"all":2,"list":[{"id":"4cXyZ12abcz1Fq","queue":"deferred","at":`+strconv.FormatInt(time.Now().Unix()-5400, 10)+`,"size":41200,"from":"info@kahve.example","to":[{"address":"satis@tedarik.example","why":"connect to tedarik.example[192.0.2.14]:25: Connection timed out"}]},{"id":"4cXyZ22abcz1Fr","queue":"active","at":`+strconv.FormatInt(time.Now().Unix()-20, 10)+`,"size":2100,"from":"info@kahve.example","to":[{"address":"ayse@posta.example","why":""}]}]}`))
 	e.Say("mail.usage", map[string]int64{"info@kahve.example": 212 << 20})
 	e.Say("mail.dkim", map[string]string{"kahve.example": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsamplesamplesample"})
 	e.Say("dns.ds", []string{"kahve.example. 3600 IN DS 31337 13 2 A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"})
+	e.On("site.look", func(in json.RawMessage) (any, error) { // every site answers
+		var v []core.Look
+		_ = json.Unmarshal(in, &v)
+		out := []core.Seen{}
+		for _, l := range v {
+			out = append(out, core.Seen{ID: l.ID, Code: 200, MS: int(180 + l.ID%7*40), Word: true, Until: now + 71*86400, Trusted: true})
+		}
+		return out, nil
+	})
+	e.Say("sys.rescues", []engine.Rescue{{N: 1, At: now - 26*3600, Name: "mariadb", Title: "MariaDB", What: "ended"}, {N: 2, At: now - 5*3600, Name: "redis-server", Title: "Redis", What: "hung"}})
+	e.ailments()
 	e.On("land.of", func(in json.RawMessage) (any, error) {
 		var v struct{ Address string }
 		_ = json.Unmarshal(in, &v)
@@ -253,7 +277,107 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	if _, err = p.AddFTP(ctx, d, 0, "tasarimci", Password, "sites"); err != nil {
 		return err
 	}
+	// Nothing ever arrives there: these names do not exist. That is why no chat is among them.
+	if _, _, err := p.AddPlace(ctx, u, panel.NewPlace{Kind: "address", Name: "Nöbetçi", URL: "https://nobet.example/panel", Wants: []string{"site", "disk", "service"}, Others: true}); err != nil {
+		return err
+	}
+	if _, _, err := p.AddPlace(ctx, d, panel.NewPlace{Kind: "address", Name: "Kahve", URL: "https://kahve.example/haber", Wants: []string{"site", "certificate"}}); err != nil {
+		return err
+	}
 	p.Measure(ctx)
+	return history(ctx, p, first)
+}
+
+// ailments lets the doctor find a few things. What was repaired is gone the next time.
+func (e *Engine) ailments() {
+	fix := func(en, tr string) *core.Text { t := core.T(en, tr); return &t }
+	server := []core.Finding{
+		{ID: "service:nginx", State: core.Fine, Title: core.Tf("%s runs", "%s çalışıyor", "Nginx")},
+		{ID: "service:redis-server", State: core.Sick, Title: core.Tf("%s does not run", "%s çalışmıyor", "Redis"), Why: core.T("Sites that use it become slow or show errors.", "Onu kullanan siteler yavaşlar ya da hata verir."), Detail: "Bad file format reading the append only file: make a backup of your AOF file, then use ./redis-check-aof --fix", Fix: fix("Starts Redis.", "Redis servisini başlatır.")},
+		{ID: "web", State: core.Fine, Title: core.T("The settings of the web server are in order", "Web sunucusunun ayarları düzgün")},
+		{ID: "disk:/", State: core.Warn, Title: core.Tf("The disk is %d %% full: %s", "Disk %%%d dolu: %s", 92, "/"), Why: core.T("A full disk stops databases, mail and backups.", "Dolu disk veritabanlarını, e-postayı ve yedekleri durdurur."), Fix: fix("Deletes downloaded packages and old logs of the system, about 812 MB. Files, mail and backups of customers stay.", "İndirilmiş paketleri ve sistemin eski günlüklerini siler, yaklaşık 812 MB. Müşterilerin dosyaları, e-postaları ve yedekleri kalır.")},
+		{ID: "updates", State: core.Warn, Alone: true, Title: core.Tf("%d security updates are waiting", "%d güvenlik güncellemesi bekliyor", 2), Why: core.T("They close holes that others know already.", "Başkalarının zaten bildiği açıkları kapatırlar."), Fix: fix("Installs only the security updates. Services restart for a moment.", "Yalnızca güvenlik güncellemelerini kurar. Servisler kısa süre yeniden başlar.")},
+		{ID: "firewall", State: core.Fine, Title: core.T("The firewall is loaded", "Güvenlik duvarı yüklü")},
+	}
+	var mu sync.Mutex
+	cured := map[string]bool{}
+	left := func(all []core.Finding, fine core.Finding) []core.Finding {
+		mu.Lock()
+		defer mu.Unlock()
+		out := []core.Finding{}
+		for _, f := range all {
+			if !cured[f.ID] {
+				out = append(out, f)
+			}
+		}
+		if len(out) == 0 {
+			out = append(out, fine)
+		}
+		return out
+	}
+	heal := func(all []core.Finding, ids []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, f := range all {
+			if f.Fix != nil && (len(ids) == 0 && !f.Alone || slices.Contains(ids, f.ID)) {
+				cured[f.ID] = true
+			}
+		}
+	}
+	of := func(in json.RawMessage) (id int64, ids []string, all []core.Finding, fine core.Finding) {
+		var v struct {
+			ID  int64
+			IDs []string
+		}
+		_ = json.Unmarshal(in, &v)
+		n := "site:" + strconv.FormatInt(v.ID, 10)
+		return v.ID, v.IDs, []core.Finding{{ID: n + ":owner", State: core.Sick, Site: v.ID, Title: core.T("Files belong to somebody else", "Dosyalar başkasına ait"), Why: core.T("The site cannot read or change them. This happens when somebody copies files as root.", "Site bunları okuyamaz ya da değiştiremez. Dosyalar root olarak kopyalanınca olur."), Detail: `14 · "wp-content/uploads/2026"`, Fix: fix("Gives these files back to the customer of the site and lets the site read them. The content stays the same.", "Bu dosyaları sitenin müşterisine geri verir ve sitenin onları okumasını sağlar. İçerikleri değişmez.")}},
+			core.Finding{ID: n + ":page", State: core.Fine, Site: v.ID, Title: core.T("The site answers, and its files and rights are in order", "Site yanıt veriyor; dosyaları ve izinleri düzgün")}
+	}
+	none := core.Finding{ID: "ok", State: core.Fine, Title: core.T("Everything is in order.", "Her şey yolunda.")}
+	e.On("doctor.look", func(json.RawMessage) (any, error) { return left(server, none), nil })
+	e.On("doctor.fix", func(in json.RawMessage) (any, error) {
+		_, ids, _, _ := of(in)
+		heal(server, ids)
+		return left(server, none), nil
+	})
+	e.On("site.doctor", func(in json.RawMessage) (any, error) {
+		_, _, all, fine := of(in)
+		return left(all, fine), nil
+	})
+	e.On("site.heal", func(in json.RawMessage) (any, error) {
+		_, ids, all, fine := of(in)
+		heal(all, ids)
+		return left(all, fine), nil
+	})
+}
+
+// history makes up what watching the sites for a month would have found.
+func history(ctx context.Context, p *panel.Panel, first int64) error {
+	now := time.Now().Unix()
+	if _, err := p.DB.ExecContext(ctx, `INSERT INTO watches (site) SELECT id FROM sites WHERE id NOT IN (SELECT site FROM watches)`); err != nil {
+		return err
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE watches SET state = 'up', code = 200, ms = 240, outside = 'up', until = ?, trusted = 1, since = ?, seen = ?, due = ?`, now+71*86400, now-9*86400, now-140, now+760); err != nil {
+		return err
+	}
+	if _, err := p.DB.ExecContext(ctx, `UPDATE watches SET state = 'down', why = 'code', code = 502, outside = 'down', misses = 3, since = ? WHERE site IN (SELECT id FROM sites WHERE domain = 'rapor.example')`, now-2400); err != nil {
+		return err
+	}
+	for i := range int64(24 * 30) {
+		good, ms := int64(3600), int64(210+90*math.Sin(float64(i)/3)+40*math.Sin(float64(i)*1.7))
+		if i == 7 || i == 200 {
+			good, ms = 1900, 2100
+		}
+		if _, err := p.DB.ExecContext(ctx, `INSERT INTO looks (site, hour, secs, good, ms, n) VALUES (?, ?, 3600, ?, ?, 4)`, first, now/3600-i, good, ms*4); err != nil {
+			return err
+		}
+	}
+	for _, o := range [][2]int64{{now - 7*3600, 1700}, {now - 200*3600, 1700}} {
+		if _, err := p.DB.ExecContext(ctx, `INSERT INTO outages (site, began, ended, state, why, code) VALUES (?, ?, ?, 'down', 'code', 502)`, first, o[0], o[0]+o[1]); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -283,4 +407,41 @@ func Link(ctx context.Context, p *panel.Panel, a *cftest.API) error {
 		}
 	}
 	return core.ErrNotFound
+}
+
+// before is an nginx that ran on the server before the panel came.
+func before() *core.Old {
+	texts := map[string]string{"/etc/nginx/nginx.conf": "http { include /etc/nginx/sites-enabled/*; }", "/etc/nginx/sites-enabled/cicek.conf": `server {
+	listen 80;
+	server_name cicek.example www.cicek.example;
+	return 301 https://cicek.example$request_uri;
+}
+server {
+	listen 443 ssl http2;
+	server_name cicek.example www.cicek.example;
+	root /var/www/cicek;
+	index index.php index.html;
+	ssl_certificate /etc/letsencrypt/live/cicek.example/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/cicek.example/privkey.pem;
+	client_max_body_size 64m;
+	add_header X-Frame-Options SAMEORIGIN;
+	rewrite ^/urun/([0-9]+)$ /urun.php?id=$1 last;
+	location = /eski-sayfa { return 301 /yeni-sayfa; }
+	location / { try_files $uri $uri/ /index.php?$args; }
+	location ~ \.php$ { include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php8.2-fpm.sock; }
+	location ^~ /yonetim { allow 203.0.113.7; deny all; }
+	sub_filter Çiçekci Çiçek;
+}`, "/etc/nginx/sites-enabled/api.conf": `upstream api { server 127.0.0.1:3000 weight=3; server 10.0.0.4:3000; }
+server {
+	listen 80;
+	server_name api.cicek.example;
+	location / { proxy_pass http://api; proxy_set_header Host $host; }
+}`}
+	src := &core.Source{Read: func(n string) (string, bool) { t, ok := texts[n]; return t, ok }, List: func(n string) []string {
+		if !strings.HasPrefix(n, "/etc/nginx/sites-enabled/") {
+			return nil
+		}
+		return []string{"/etc/nginx/sites-enabled/api.conf", "/etc/nginx/sites-enabled/cicek.conf"}
+	}, Has: func(n string) bool { return n == "/var/www/cicek" }, Port: func(int) string { return "node" }}
+	return src.ReadOld("/etc/nginx/nginx.conf", "", "")
 }

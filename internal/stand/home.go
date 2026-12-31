@@ -73,6 +73,14 @@ func (h *homes) serve(w http.ResponseWriter, r *http.Request, in json.RawMessage
 	c.ServeHTTP(w, r)
 }
 
+// add makes the folder of a new website.
+func (h *homes) add(in json.RawMessage) {
+	var s core.Site
+	if json.Unmarshal(in, &s) == nil && reAccount.MatchString(s.Account) && filepath.IsLocal(s.Dir) && s.Dir != "." {
+		_ = os.MkdirAll(filepath.Join(h.dir, s.Account, "sites", s.Dir, s.Public), 0o755)
+	}
+}
+
 const htaccess = `RewriteEngine On
 RewriteRule ^menu/(.*)$ /urunler/$1 [R=301,L]
 RewriteCond %{HTTP_USER_AGENT} semrush [NC]
@@ -112,6 +120,7 @@ func furnish(dir, account string) error {
 	put(web+"wp-content/themes/kahve/functions.php", "<?php\nadd_action('wp_enqueue_scripts', function () {\n\twp_enqueue_style('kahve', get_stylesheet_uri(), [], '1.4');\n});\n", 0o644, 5)
 	put(web+"wp-content/themes/kahve/app.js", "const menu = document.querySelector('#menu')\nmenu?.addEventListener('click', () => menu.classList.toggle('open'))\n", 0o644, 5)
 	put(web+"wp-content/plugins/index.php", "<?php\n// Silence is golden.\n", 0o644, 40)
+	put(web+"wp-content/uploads/2026/12/x.php", "<?php\n// a sample of what a virus scan finds, without the virus\n", 0o644, 0)
 	put(web+"a\nb.txt", "a name with a line break\n", 0o644, 1)
 	for i, n := range []string{"espresso", "latte", "bahçe", "tezgâh", "kruvasan", "vitrin"} {
 		put(fmt.Sprintf("%swp-content/uploads/2026/%s.png", web, n), picture(i), 0o644, i)
