@@ -19,4 +19,4 @@ password() {
 }
 version() { cd "$S" && python -c "from importlib.metadata import version; print(version('changedetection.io'))"; }
 update() { add; }
-moved() { sed -i "s|^BASE_URL=.*|BASE_URL=$URL|" "$S/app.env"; }
+moved() { venv; sed -i "s|^BASE_URL=.*|BASE_URL=$URL|" "$S/app.env"; }

@@ -342,6 +342,13 @@ envs() {
 		file_put_contents(getenv("F"), $t);'
 }
 
+# venv repairs what pip put into a Python environment that came from another site: every command there names its place.
+venv() {
+	was=$(sed -n 's|^command = .* \(/.*/\.venv\)$|\1|p' "$S/.venv/pyvenv.cfg")
+	if [ -z "$was" ] || [ "$was" = "$S/.venv" ]; then return 0; fi
+	grep -rIlF -e "$was" "$S/.venv/bin" "$S/.venv/pyvenv.cfg" | while IFS= read -r f; do sed -i "s|$was|$S/.venv|g" "$f"; done
+}
+
 moved() { echo "this program cannot be copied" >&2; exit 1; }
 password() { echo "this program sets passwords itself" >&2; exit 1; }
 login() { echo "no" >&2; exit 1; }

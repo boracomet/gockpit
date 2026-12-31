@@ -876,21 +876,25 @@ func (p *Panel) lookApp(ctx context.Context, x *place, version string) {
 
 // Updates
 
-// answers tells how the page of a program looks from the server itself.
-func (p *Panel) answers(ctx context.Context, x *place) core.Seen {
+// moment is how long a program gets between two looks.
+var moment = 3 * time.Second
+
+// answers tells how the page of a program looks from the server itself. When before is given, it waits until the page is as good as it was then: some
+// programs say "not found" while they start.
+func (p *Panel) answers(ctx context.Context, x *place, before ...core.Seen) core.Seen {
 	var out []core.Seen
 	for try := 0; ; try++ {
 		err := x.c.Call(ctx, "site.look", []core.Look{{ID: x.Site, Path: x.Path + "/"}}, &out, nil)
 		if err != nil || len(out) == 0 {
 			return core.Seen{Why: "gone"}
 		}
-		if fine(out[0]) || try == 10 || !x.Kind.App() && try == 2 {
+		if fine(out[0]) && (len(before) == 0 || !worse(before[0], out[0])) || try == 30 || !x.Kind.App() && try == 2 {
 			return out[0]
 		}
 		select { // a program of its own may need a moment
 		case <-ctx.Done():
 			return out[0]
-		case <-time.After(3 * time.Second):
+		case <-time.After(moment):
 		}
 	}
 }
@@ -968,7 +972,7 @@ func (p *Panel) careful(ctx context.Context, x *place, work func() error, versio
 	if err == nil {
 		err = p.appRules(ctx, x, log)
 	}
-	if after := p.answers(ctx, x); err == nil && worse(before, after) {
+	if after := p.answers(ctx, x, before); err == nil && worse(before, after) {
 		err = core.Conflict(core.Tf("The site does not answer any more (%s).", "Site artık yanıt vermiyor (%s).", cmp.Or(after.Why, strconv.Itoa(after.Code))))
 	}
 	if err == nil {

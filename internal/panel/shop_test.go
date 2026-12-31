@@ -61,7 +61,7 @@ func calls(op, part string) (n int) {
 func TestAppUpdateGoesBack(t *testing.T) {
 	ctx, p := t.Context(), here.Panel
 	me, a := shop(t, "geri.example")
-	old, looks := here.Engine.Answer("site.look"), 0
+	old, looks, codes := here.Engine.Answer("site.look"), 0, []int{200, 404, 200}
 	defer here.Engine.On("site.look", old)
 	here.Engine.On("site.look", func(in json.RawMessage) (any, error) {
 		var v []core.Look
@@ -69,12 +69,17 @@ func TestAppUpdateGoesBack(t *testing.T) {
 		if len(v) != 1 || v[0].ID != a.Site {
 			return old(in)
 		}
-		if looks++; looks == 1 {
-			return []core.Seen{{ID: a.Site, Code: 200}}, nil
-		}
-		return []core.Seen{{ID: a.Site, Code: 404}}, nil // it was there before, so this is not fine
+		looks++
+		return []core.Seen{{ID: a.Site, Code: codes[min(looks, len(codes))-1]}}, nil
 	})
+	// Some say "not found" while they start.
 	before := calls("app.back", `"app":`+id(a.ID)+`,`)
+	slow, err := p.UpdateApp(ctx, me, a.ID, "")
+	do(t, err)
+	if log, err := wait(t, me, slow); err != nil || calls("app.back", `"app":`+id(a.ID)+`,`) != before {
+		t.Fatalf("it came back for nothing: %v\n%s", err, log)
+	}
+	looks, codes = 0, []int{200, 404} // it was there before, so this is not fine
 	task, err := p.UpdateApp(ctx, me, a.ID, "")
 	do(t, err)
 	if log, err := wait(t, me, task); err == nil || !strings.Contains(log, "▲") || calls("app.back", `"app":`+id(a.ID)+`,`) != before+1 {

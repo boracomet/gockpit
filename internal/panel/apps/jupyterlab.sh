@@ -23,4 +23,4 @@ password() {
 }
 version() { cd "$S" && python -c "from importlib.metadata import version; print(version('jupyterlab'))"; }
 update() { add; }
-moved() { sed -i "s|^c.ServerApp.root_dir = .*|c.ServerApp.root_dir = \"$S/work\"|" "$S/jupyter.py"; }
+moved() { venv; sed -i "s|^c.ServerApp.root_dir = .*|c.ServerApp.root_dir = \"$S/work\"|" "$S/jupyter.py"; }

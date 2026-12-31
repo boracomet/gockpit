@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/boracomet/gockpit/internal/wire"
 )
@@ -25,6 +26,8 @@ func (p *Panel) Pretend(t *testing.T, here func(name string) bool, order func(na
 		return order(names)
 	}
 }
+
+func init() { moment = 5 * time.Millisecond }
 
 func (p *Panel) Mend(ctx context.Context) { p.mend(ctx) }
 
