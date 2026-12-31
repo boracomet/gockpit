@@ -39,6 +39,9 @@ func Run(args []string) error {
 	}
 	x := exec.Command("/proc/self/exe", "crate", inner)
 	x.Stdin, x.Stdout, x.Stderr = in, os.Stdout, os.Stderr
+	if c.Runs != "" {
+		x.Stdout = nil // podman writes the number of the container there, and the log is for what the program says
+	}
 	x.ExtraFiles = []*os.File{r}
 	x.Env = c.Env
 	x.SysProcAttr = &syscall.SysProcAttr{

@@ -217,6 +217,8 @@ func openSandbox(s *core.Site) []string {
 	)
 }
 
+var resolvers = []string{"/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"}
+
 // askNames makes the list of DNS servers for containers. One on this machine itself is left out, see openSandbox.
 func askNames(files ...string) string {
 	out := []string{}
@@ -368,7 +370,7 @@ func containerFiles(st *steps, s *core.Site) error {
 			signal = now.Stop
 		}
 	}
-	if err := st.put(etc+"/resolv.conf", askNames("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"), 0o644); err != nil {
+	if err := st.put(etc+"/resolv.conf", askNames(resolvers...), 0o644); err != nil {
 		return err
 	}
 	text, err := render(containerUnit, map[string]any{"S": s, "Name": brand.Name, "Sandbox": openSandbox(s), "Log": siteLog(s.ID), "Start": start, "Signal": signal})
@@ -383,6 +385,9 @@ func containerFiles(st *steps, s *core.Site) error {
 func inCrate(ctx context.Context, s *core.Site, c crate.Crate, in io.Reader, out io.Writer, log func(string)) error {
 	b, err := json.Marshal(c)
 	if err != nil {
+		return err
+	}
+	if _, err := write(siteEtc(s.ID)+"/resolv.conf", askNames(resolvers...), 0o644); err != nil { // not there when the site was of another kind until now
 		return err
 	}
 	args := []string{"--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--slice=" + slice(s.Account), "-p", "RuntimeMaxSec=3600"}
@@ -625,6 +630,7 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 	}
 	full := s
 	s.Container.Password = "" // is not written down here
+	empty := !exists(siteDir(&s))
 	if fresh {
 		// Its folder has to be there before the image can come, and its page tells visitors to wait.
 		first := s
@@ -637,7 +643,7 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 		if fresh {
 			e.mu.Lock()
 			defer e.mu.Unlock()
-			return errors.Join(err, dropCrate(&s), e.removeSite(context.WithoutCancel(ctx), s.ID, false))
+			return errors.Join(err, dropCrate(&s), e.removeSite(context.WithoutCancel(ctx), s.ID, empty))
 		}
 		return err
 	}
