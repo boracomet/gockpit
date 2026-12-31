@@ -116,7 +116,7 @@ func mend(ctx context.Context, all []ail, ids []string, locale string, log func(
 func (e *Engine) examine(ctx context.Context, sites []int64) []ail {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	parts := []func(context.Context) []ail{e.serviceAils, tunnelAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils,
+	parts := []func(context.Context) []ail{e.serviceAils, tunnelAils, e.webAils, portAils, diskAils, e.wallAils, clockAils, e.updateAils, swapAils, e.siteAils, e.adviceAils,
 		func(ctx context.Context) []ail { return e.leftovers(ctx, sites) }, func(context.Context) []ail { return lost(sites) }}
 	out := make([][]ail, len(parts))
 	var all sync.WaitGroup

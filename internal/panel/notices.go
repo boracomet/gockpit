@@ -290,12 +290,7 @@ func (p *Panel) watchServer(ctx context.Context, s Server) {
 	if c.Call(ctx, "sys.metrics", struct{}{}, &m, nil) != nil || len(m.Minute) == 0 {
 		return
 	}
-	now := m.Minute[len(m.Minute)-1]
-	if now.DiskAll > 0 && now.Disk*100/now.DiskAll >= 90 {
-		p.warnAdmins(ctx, "disk", s.Name, Letter{Must: true, Mark: "full:" + key + ":" + p.week(), Subject: core.Tf("The disk of %s is nearly full", "%s sunucusunun diski dolmak üzere", s.Name), Path: "/servers/" + key, Button: core.T("Open the server", "Sunucuyu aç"), Lines: []core.Text{
-			core.Tf("%d %% are in use. A full disk stops databases and mail.", "%%%d kullanılıyor. Dolu disk veritabanlarını ve e-postayı durdurur.", now.Disk*100/now.DiskAll),
-		}})
-	}
+	p.watchLoad(ctx, &s, m.Minute)
 }
 
 // warnAdmins writes a letter to the administrators and tells their other places.

@@ -22,8 +22,10 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - The panel behind a VPN, for those who want it: WireGuard on this server with one click, a key for each device as a QR code or a file with steps for iPhone, Android, Mac, Windows and Linux, or a VPN that is there already (Tailscale, a company, a fixed address). Only administrators need it, or everybody. It closes only for somebody who came through, for a minute at first, and `gockpit vpn off` opens it again
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
-- Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
+- Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, load of a server, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
 - A doctor that finds what is wrong and repairs it after saying how: services, settings of the web server, ports, disk, firewall, clock, security updates, spare memory, files and rights of sites, certificates, its own database, leftovers; a small one for customers and their sites
+- Advice of the doctor about safety, each piece with a reason and, where it is safe, a button: root by password, firewall off, databases open to everybody, updates by hand, a restart that waits, a system or a PHP whose end has come, administrators without a second step, no name, no backup elsewhere. What somebody wants to keep goes aside
+- History of a server for a day, a week, a month, three months or a year: processor, memory, disk and traffic, the busiest moment, and in how many days the disk is full. Own levels for warnings about disk, memory and processor
 - A watchdog: services that crash come back, those that hang are restarted at most three times an hour, what you stop stays stopped
 - Updates of the system by hand or, for security, every night
 - New versions of the panel itself: signed, fetched from the page, the command line or at night, or from a file you bring; the old one comes back with its data when the new one does not answer. There is no published version yet
@@ -48,7 +50,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | WordPress care: updates, copies, test copy, sign-in with one click | C P Y | next |
 | Team users with roles | C P Y L | next |
 | Terminal in the browser | C P | next |
-| History of a server over weeks, own levels for warnings, security advice | C P Y L | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | DNS: template, more kinds, import, second server | C P Y | next |
 | Own name and logo for resellers, feature lists, own limits per customer | C P | next |

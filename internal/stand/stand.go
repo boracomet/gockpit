@@ -119,6 +119,27 @@ func (e *Engine) samples() {
 		}
 		return out
 	}
+	e.On("sys.history", func(in json.RawMessage) (any, error) {
+		var v struct{ Days int }
+		_ = json.Unmarshal(in, &v)
+		list := wave(360, int64(v.Days)*240)
+		h := engine.History{Most: list[0], Tight: list[0]}
+		for i := range list {
+			x := &list[i]
+			x.Peak, x.Disk = x.CPU+6, 61<<30+int64(i)*int64(v.Days)<<21
+			if x.Peak > h.Most.Peak {
+				h.Most = *x
+			}
+			if x.Memory > h.Tight.Memory {
+				h.Tight = *x
+			}
+		}
+		h = engine.History{List: list, CPU: 18, Memory: 3 << 30, Most: h.Most, Tight: h.Tight, In: int64(v.Days) * 7e9, Out: int64(v.Days) * 60e9}
+		if v.Days >= 7 {
+			h.Full = 140
+		}
+		return h, nil
+	})
 	e.Say("sys.metrics", map[string]any{"hour": wave(180, 20), "day": wave(144, 600)})
 	e.Say("sys.hash", "$6$sample$sample")
 	e.Say("scan.get", engine.Scan{At: now - 5*3600, Files: 18342, Seconds: 214, Ready: true, Nights: true,
@@ -291,6 +312,8 @@ func (e *Engine) ailments() {
 		{ID: "web", State: core.Fine, Title: core.T("The settings of the web server are in order", "Web sunucusunun ayarları düzgün")},
 		{ID: "disk:/", State: core.Warn, Title: core.Tf("The disk is %d %% full: %s", "Disk %%%d dolu: %s", 92, "/"), Why: core.T("A full disk stops databases, mail and backups.", "Dolu disk veritabanlarını, e-postayı ve yedekleri durdurur."), Fix: fix("Deletes downloaded packages and old logs of the system, about 812 MB. Files, mail and backups of customers stay.", "İndirilmiş paketleri ve sistemin eski günlüklerini siler, yaklaşık 812 MB. Müşterilerin dosyaları, e-postaları ve yedekleri kalır.")},
 		{ID: "updates", State: core.Warn, Alone: true, Title: core.Tf("%d security updates are waiting", "%d güvenlik güncellemesi bekliyor", 2), Why: core.T("They close holes that others know already.", "Başkalarının zaten bildiği açıkları kapatırlar."), Fix: fix("Installs only the security updates. Services restart for a moment.", "Yalnızca güvenlik güncellemelerini kurar. Servisler kısa süre yeniden başlar.")},
+		{ID: core.Advice + "root", State: core.Warn, Alone: true, Title: core.T("root can sign in over SSH with a password", "root, SSH'ye parolayla girebiliyor"), Why: core.T("Programs all over the world try passwords for root all day. A key cannot be guessed.", "Dünyanın her yerindeki programlar gün boyu root için parola dener. Anahtar tahmin edilemez."), Fix: fix("Lets root in with a key only. root has one already; make sure that you hold it. Signed-in people stay.", "root yalnızca anahtarla girebilir. root'un anahtarı var; sizde olduğundan emin olun. Açık oturumlar sürer.")},
+		{ID: core.Advice + "restart", State: core.Warn, Alone: true, Link: "/servers", Title: core.T("The server waits for a restart", "Sunucu yeniden başlatılmayı bekliyor"), Why: core.T("An update is installed, but the old version still runs until then. It takes a minute or two.", "Bir güncelleme kuruldu ama o zamana kadar eski sürüm çalışıyor. Bir iki dakika sürer."), Detail: "linux-image-arm64"},
 		{ID: "firewall", State: core.Fine, Title: core.T("The firewall is loaded", "Güvenlik duvarı yüklü")},
 	}
 	var mu sync.Mutex
