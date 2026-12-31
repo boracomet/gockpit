@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,26 +18,75 @@ import (
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/release"
 	"github.com/boracomet/gockpit/internal/wire"
 )
 
-// update puts a newer program in the place of the running one. The sites do not notice. When the new one does not
-// answer, the old program and its database come back.
+// update puts a newer program in the place of the running one: the published one, or a file somebody brings along.
 func update(ctx context.Context, f flags) error {
-	if len(f.args) != 1 {
-		return fmt.Errorf("%s update %s [--sha256 …]", brand.Bin, tr("FILE", "DOSYA"))
+	if len(f.args) > 1 {
+		return fmt.Errorf("%s update [%s [--sha256 …]] [--look]", brand.Bin, tr("FILE", "DOSYA"))
 	}
-	if os.Geteuid() != 0 {
+	if !f.on("look") && os.Geteuid() != 0 {
 		return say("Run this as root on a Linux server.", "Bunu bir Linux sunucuda root olarak çalıştırın.")
 	}
-	raw, err := os.ReadFile(f.args[0])
+	if len(f.args) == 1 {
+		raw, err := os.ReadFile(f.args[0])
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(raw)
+		if want := f.get("sha256"); want != "" && !strings.EqualFold(want, hex.EncodeToString(sum[:])) {
+			return core.Bad("sha256", core.T("The file is not the one this sum belongs to. Nothing was changed.", "Dosya bu özetin ait olduğu dosya değil. Hiçbir şey değiştirilmedi."))
+		}
+		return replace(ctx, raw, "")
+	}
+	src, err := release.From()
 	if err != nil {
 		return err
 	}
-	sum := sha256.Sum256(raw)
-	if want := f.get("sha256"); want != "" && !strings.EqualFold(want, hex.EncodeToString(sum[:])) {
-		return core.Bad("sha256", core.T("The file is not the one this sum belongs to. Nothing was changed.", "Dosya bu özetin ait olduğu dosya değil. Hiçbir şey değiştirilmedi."))
+	r, err := src.Look(ctx)
+	if err != nil {
+		return err
 	}
+	if !release.Newer(r.Version, brand.Version) {
+		fmt.Printf(tr("%s %s is the newest version.\n", "%s %s en yeni sürüm.\n"), brand.Name, brand.Version)
+		return nil
+	}
+	fmt.Printf("%s %s → %s, %s\n%s\n", brand.Name, brand.Version, r.Version, r.Date, r.Notes.In(locale))
+	if f.on("look") {
+		return nil
+	}
+	raw, err := src.Program(ctx, r)
+	if err == nil {
+		err = replace(ctx, raw, r.Version)
+	}
+	note(r.Version, err)
+	return err
+}
+
+// note writes down how it went, for the pages of the program that runs next.
+func note(to string, err error) {
+	d := engine.SelfDone{At: time.Now().Unix(), From: brand.Version, To: to, OK: err == nil}
+	if err != nil {
+		d.Text = core.T(err.Error(), err.Error())
+		var e *core.Error
+		if errors.As(err, &e) {
+			d.Text = e.Msg
+		}
+	}
+	raw, err := json.Marshal(d)
+	if err == nil {
+		err = os.WriteFile(engine.SelfLast, raw, 0o644)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "▲", err)
+	}
+}
+
+// replace changes the program. The sites do not notice. When the new one does not answer, the old program and its
+// database come back.
+func replace(ctx context.Context, raw []byte, want string) error {
 	fresh, old := program+".new", program+".old"
 	defer os.Remove(fresh)
 	if err := os.WriteFile(fresh, raw, 0o755); err != nil {
@@ -45,7 +95,7 @@ func update(ctx context.Context, f flags) error {
 	// It has to run here and has to be this product, before anything stops.
 	out, err := exec.CommandContext(ctx, fresh, "version").Output()
 	version, ok := strings.CutPrefix(strings.TrimSpace(string(out)), brand.Name+" ")
-	if err != nil || !ok {
+	if err != nil || !ok || want != "" && version != want {
 		return say("This file is not "+brand.Name+" for this server. Nothing was changed.", "Bu dosya bu sunucuya uygun "+brand.Name+" değil. Hiçbir şey değiştirilmedi.")
 	}
 	fmt.Println(brand.Name, brand.Version, "→", version)

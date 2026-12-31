@@ -114,6 +114,8 @@ func init() {
 		{"updates [look] [--server NAME]", core.T("programs with a newer version", "yeni sürümü olan programlar"), updates},
 		{"updates install [--safety] [--server NAME]", core.T("install them; --safety only takes the ones that close holes", "güncellemeleri kur; --safety yalnızca açık kapatanları alır"), updatesInstall},
 		{"updates auto [on|off] [--server NAME]", core.T("security updates every night by themselves", "güvenlik güncellemeleri her gece kendiliğinden"), updatesAuto},
+		{"updates panel [--server NAME]", core.T("put the newest version of the panel on a server; the websites keep running", "panelin en yeni sürümünü sunucuya kur; web siteleri çalışmaya devam eder"), updatesPanel},
+		{"updates nights [on|off] [--server NAME]", core.T("new versions of the panel install themselves at night", "panelin yeni sürümleri gece kendiliğinden kurulur"), updatesNights},
 		{"firewall [on|off|confirm]", core.T("show or switch the firewall", "güvenlik duvarını göster ya da değiştir"), firewall},
 		{"firewall ban IP", core.T("lock an address out", "bir adresi engelle"), firewallIP("ban")},
 		{"firewall unban IP", core.T("let it in again", "yeniden izin ver"), firewallIP("unban")},
@@ -142,7 +144,7 @@ func help() {
 		head, _, _ = strings.Cut(head, " --yes")
 		fmt.Fprintf(w, "  %s %s\t%s\n", brand.Bin, head, c.help.In(locale))
 	}
-	fmt.Fprintf(w, "  %s update\t%s\n", brand.Bin, tr("put a newer program file in place of this one", "bu programın yerine yeni bir dosya koy"))
+	fmt.Fprintf(w, "  %s update\t%s\n", brand.Bin, tr("fetch the newest version and use it, or the file you name", "en yeni sürümü ya da verdiğiniz dosyayı kur"))
 	fmt.Fprintf(w, "  %s uninstall\t%s\n", brand.Bin, tr("take the panel off, the sites stay", "paneli kaldır, siteler kalır"))
 	_ = w.Flush()
 	fmt.Println("\n  " + tr("COMMAND --help shows its options. --json prints JSON. --as EMAIL acts as that person.", "KOMUT --help seçenekleri gösterir. --json JSON yazar. --as EPOSTA o kişi olarak çalışır."))
@@ -443,9 +445,6 @@ func siteAdd(c *cmd) error {
 	}
 	if a, ok := panel.AppByName(in.App); ok && !c.on("php") && !c.on("node") && !c.on("python") {
 		in.Kind = a.Kind
-	}
-	if in.Kind == core.KindPHP && in.Version == "" {
-		in.Version = "8.4"
 	}
 	if who := c.get("user"); who != "" {
 		p, err := c.person(who)
@@ -1409,6 +1408,16 @@ func updates(c *cmd) error {
 	if err := c.Get(c, at, &in); err != nil {
 		return err
 	}
+	if v := in.Updates.Self; !c.on("json") {
+		fmt.Printf("%s %s", brand.Name, v.Now)
+		if v.New != "" {
+			fmt.Printf(tr(", %s is ready: %s updates panel", ", %s hazır: %s updates panel"), v.New, brand.Bin)
+		}
+		fmt.Println()
+		if v.Last != nil && !v.Last.OK {
+			fmt.Printf(tr("▲ %s could not be installed: %s\n", "▲ %s kurulamadı: %s\n"), v.Last.To, v.Last.Text.In(locale))
+		}
+	}
 	rows := [][]string{}
 	for _, u := range in.Updates.List {
 		why := ""
@@ -1438,6 +1447,22 @@ func updatesAuto(c *cmd) error {
 		return err
 	}
 	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/auto", map[string]bool{"on": len(c.args) == 0 || c.args[0] != "off"}))
+}
+
+func updatesPanel(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/self", nil))
+}
+
+func updatesNights(c *cmd) error {
+	s, err := c.server()
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/servers/"+id(s)+"/updates/selfauto", map[string]bool{"on": len(c.args) == 0 || c.args[0] != "off"}))
 }
 
 func accountInvite(c *cmd) error {

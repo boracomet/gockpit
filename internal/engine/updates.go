@@ -2,14 +2,19 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"log/slog"
+	"math/rand/v2"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/release"
 )
 
 // Updates of the system: what waits, installing it, and security updates that install themselves.
@@ -27,7 +32,36 @@ type Updates struct {
 	Looked  int64    `json:"looked"`  // when the package lists were fetched last
 	Restart bool     `json:"restart"` // a new kernel waits for a restart
 	Auto    bool     `json:"auto"`    // security updates install themselves at night
+	Self    Self     `json:"self"`
 }
+
+// Self is what there is to know about the version of the panel itself.
+type Self struct {
+	Now    string     `json:"now"`
+	New    string     `json:"new,omitempty"`
+	Date   string     `json:"date,omitempty"`
+	Safety bool       `json:"safety,omitempty"`
+	Notes  core.Text  `json:"notes"`
+	Error  *core.Text `json:"error,omitempty"` // why nobody knows whether there is a newer one
+	Auto   bool       `json:"auto"`            // installs itself at night
+	Busy   bool       `json:"busy,omitempty"`  // is being installed right now
+	Last   *SelfDone  `json:"last,omitempty"`
+}
+
+// SelfDone is how the last change of the program went. The program that did it writes this down for the next one.
+type SelfDone struct {
+	At   int64     `json:"at"`
+	From string    `json:"from"`
+	To   string    `json:"to"`
+	OK   bool      `json:"ok"`
+	Text core.Text `json:"text"`
+}
+
+const (
+	SelfLast = brand.Etc + "/update-last.json"
+	selfAuto = brand.Etc + "/update-self"
+	selfUnit = brand.Bin + "-update.service"
+)
 
 const autoFile = "/etc/apt/apt.conf.d/52" + brand.Bin
 
@@ -39,7 +73,19 @@ func (e *Engine) updates() {
 			}
 			e.lookForNews(ctx)
 		}
-		return waiting(ctx)
+		u, err := waiting(ctx)
+		u.Self = e.self(ctx, in.Fresh)
+		return u, err
+	})
+	add(e, "updates.self", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
+		return nil, e.updateSelf(ctx)
+	})
+	add(e, "updates.selfauto", func(_ context.Context, in struct{ On bool }, _ func(string)) (any, error) {
+		if !in.On {
+			return nil, drop(selfAuto)
+		}
+		_, err := write(selfAuto, "", 0o644)
+		return nil, err
 	})
 	add(e, "updates.install", func(ctx context.Context, in struct{ Safety bool }, log func(string)) (any, error) {
 		if err := e.installOwnUpdates(ctx, log); err != nil {
@@ -138,12 +184,91 @@ func (e *Engine) autoUpdates(ctx context.Context, on bool, log func(string)) err
 // freshLists fetches the package lists when nobody did for a day, so that the page and the letters tell the truth.
 func (e *Engine) freshLists(ctx context.Context) {
 	for ctx.Err() == nil {
+		e.self(ctx, true)
 		if u, err := waiting(ctx); err == nil && time.Since(time.Unix(u.Looked, 0)) > 24*time.Hour {
 			_ = e.aptGet(ctx, nil, "update")
 		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(6 * time.Hour):
+		}
+	}
+}
+
+type knownSelf struct {
+	sync.Mutex
+	at   time.Time
+	self Self
+}
+
+// self tells whether there is a newer version of the panel. It asks its makers four times a day, or when somebody wants to know.
+func (e *Engine) self(ctx context.Context, fresh bool) Self {
+	e.known.Lock()
+	defer e.known.Unlock()
+	if fresh || e.known.at.IsZero() {
+		s := Self{Now: brand.Version}
+		src, err := release.From()
+		var r release.Release
+		if err == nil {
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			r, err = src.Look(ctx)
+		}
+		if err != nil {
+			s.Error = &core.AsError(err).Msg
+		} else if release.Newer(r.Version, brand.Version) {
+			s.New, s.Date, s.Safety, s.Notes = r.Version, r.Date, r.Safety, r.Notes
+		}
+		e.known.at, e.known.self = time.Now(), s
+	}
+	s := e.known.self
+	s.Auto = exists(selfAuto)
+	state, _ := output(ctx, "systemctl", "is-active", selfUnit)
+	s.Busy = strings.HasPrefix(state, "activ")
+	if raw, err := os.ReadFile(SelfLast); err == nil {
+		s.Last = new(SelfDone)
+		if json.Unmarshal(raw, s.Last) != nil {
+			s.Last = nil
+		}
+	}
+	return s
+}
+
+// updateSelf starts the change in a unit of its own, because the engine ends while it runs.
+func (e *Engine) updateSelf(ctx context.Context) error {
+	s := e.self(ctx, true)
+	if s.Error != nil {
+		return core.Conflict(*s.Error)
+	}
+	if s.New == "" {
+		return core.Conflict(core.Tf("%s %s is the newest version.", "%s %s en yeni sürüm.", brand.Name, s.Now))
+	}
+	if s.Busy {
+		return core.Conflict(core.T("The new version is being installed already.", "Yeni sürüm zaten kuruluyor."))
+	}
+	return run(ctx, "systemd-run", "--quiet", "--collect", "--no-block", "--unit="+selfUnit, "--property=Type=oneshot", itself, "update")
+}
+
+// ownNights installs new versions at night, a little later on each server, when somebody wants that.
+func (e *Engine) ownNights(ctx context.Context) {
+	for {
+		now := time.Now()
+		at := time.Date(now.Year(), now.Month(), now.Day(), 4, rand.IntN(60), rand.IntN(60), 0, now.Location())
+		if !at.After(now) {
+			at = at.AddDate(0, 0, 1)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Until(at)):
+		}
+		// One that did not work here is not tried again every night.
+		s := e.self(ctx, true)
+		if !s.Auto || s.New == "" || s.Last != nil && !s.Last.OK && s.Last.To == s.New {
+			continue
+		}
+		if err := e.updateSelf(ctx); err != nil {
+			slog.Error("new version not installed", "err", err)
 		}
 	}
 }

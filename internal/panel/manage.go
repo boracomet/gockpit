@@ -78,6 +78,26 @@ func (p *Panel) AutoUpdates(ctx context.Context, u *User, server int64, on bool)
 	return c.Call(ctx, "updates.auto", map[string]bool{"on": on}, nil, nil)
 }
 
+// UpdateSelf puts the newest published version of the panel on a server.
+func (p *Panel) UpdateSelf(ctx context.Context, u *User, server int64) error {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	p.Audit(ctx, u, "updates.self", "")
+	return c.Call(ctx, "updates.self", struct{}{}, nil, nil)
+}
+
+// AutoSelf lets new versions of the panel install themselves at night.
+func (p *Panel) AutoSelf(ctx context.Context, u *User, server int64, on bool) error {
+	c, err := p.Engine(ctx, server)
+	if err != nil {
+		return err
+	}
+	p.Audit(ctx, u, "updates.selfauto", map[bool]string{true: "on", false: "off"}[on])
+	return c.Call(ctx, "updates.selfauto", map[string]bool{"on": on}, nil, nil)
+}
+
 // SetWeb changes the web server that stands in front of all sites of a server.
 func (p *Panel) SetWeb(ctx context.Context, u *User, server int64, front, key string) (int64, error) {
 	if u.Role != Admin {
