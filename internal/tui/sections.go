@@ -28,6 +28,7 @@ func sections() []section {
 		{title: core.T("Servers", "Sunucular"), load: servers},
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
 		{title: core.T("Programs", "Programlar"), load: programs},
+		{title: core.T("Virus scan", "Virüs taraması"), empty: core.T("Nothing found. Press n to scan.", "Bir şey bulunmadı. Taramak için n'ye basın."), load: scans},
 		{title: core.T("AI assistant", "Yapay zekâ"), empty: core.T("No AI program is connected. Press n to connect one.", "Bağlı yapay zekâ programı yok. Bağlamak için n'ye basın."), load: helpers},
 		{title: core.T("Work", "İşler"), empty: core.T("Nothing yet.", "Henüz bir şey yok."), load: work, every: 3 * time.Second},
 	}

@@ -135,7 +135,7 @@ func init() {
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
 	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
-	commands = slices.Insert(commands, at, cloudCommands()...)
+	commands = slices.Insert(commands, at, append(scanCommands(), cloudCommands()...)...)
 }
 
 func help() {

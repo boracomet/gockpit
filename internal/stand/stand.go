@@ -118,6 +118,10 @@ func (e *Engine) samples() {
 	}
 	e.Say("sys.metrics", map[string]any{"hour": wave(180, 20), "day": wave(144, 600)})
 	e.Say("sys.hash", "$6$sample$sample")
+	e.Say("scan.get", engine.Scan{At: now - 5*3600, Files: 18342, Seconds: 214, Ready: true, Nights: true,
+		Found:  []engine.Finding{{Path: "sites/kahve.example/public/wp-content/uploads/2026/12/x.php", Name: "Php.Webshell.Generic-9"}},
+		Locked: []engine.Finding{{Path: "sites/kahve.example/public/wp-content/plugins/slider/cache.php", Name: "Php.Trojan.Agent-37", File: "SAMPLE", At: now - 9*86400}}})
+	e.Say("scan.news", []engine.Scan{})
 	e.Say("site.state", panel.State{State: "active", Memory: 48 << 20, Cert: &core.CertInfo{Issuer: "Let's Encrypt", Until: time.Now().AddDate(0, 0, 71), Names: []string{"kahve.example", "www.kahve.example"}}})
 	e.Say("tunnel.test", engine.Test{Address: "https://sample-words-stand-here.trycloudflare.com", Until: now + 3600})
 	e.Say("tunnel.state", engine.Tunnel{There: true, Up: true})
