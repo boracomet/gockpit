@@ -39,7 +39,7 @@
     <h1><span lang="en">Run your own server without being an expert.</span><span lang="tr">Uzman olmadan kendi sunucunuzu yönetin.</span></h1>
     <p class="lead"><span lang="en">Gockpit is a web hosting panel. You look after websites, databases, mail and backups from pages in your browser.</span><span lang="tr">Gockpit bir web barındırma panelidir. Web siteleri, veritabanları, e‑posta ve yedeklerle tarayıcınızdaki sayfalardan ilgilenirsiniz.</span></p>
     <p class="soon"><span lang="en">Coming soon. It is not released yet.</span><span lang="tr">Yakında. Henüz yayımlanmadı.</span></p>
-    <p class="go"><a class="btn" href="#jobs"><span lang="en">See what it does</span><span lang="tr">Ne yaptığını görün</span></a></p>
+    <p class="go"><a class="btn" href="#jobs"><span lang="en">See what it does</span><span lang="tr">Ne yaptığını görün</span></a><a class="btn quiet" href="#film"><span lang="en">Watch the film</span><span lang="tr">Filmi izleyin</span></a></p>
   </div>
   <div class="scene flight" data-scene="flight" role="img" aria-label="A squirrel with goggles flies a small blue plane over hills. Servers stand there between trees like houses." data-on="aria-label" data-en="A squirrel with goggles flies a small blue plane over hills. Servers stand there between trees like houses." data-tr="Gözlüklü bir sincap, küçük mavi uçağıyla tepelerin üzerinden uçuyor. Ağaçların arasında evler gibi sunucular duruyor."><canvas aria-hidden="true"></canvas></div>
   <button type="button" class="still" id="motion" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-play" d="M9 6.500v11l8.500-5.500Z"/></svg><span class="sr on"><span lang="en">Stop the motion</span><span lang="tr">Hareketi durdur</span></span><span class="sr off"><span lang="en">Start the motion</span><span lang="tr">Hareketi başlat</span></span></button>
@@ -50,6 +50,12 @@
     <p><span lang="en">A server is a computer that stays on and answers when somebody opens your website.</span><span lang="tr">Sunucu, hep açık duran ve biri web sitenizi açtığında yanıt veren bir bilgisayardır.</span></p>
     <p><span lang="en">A hosting panel lets you run it by clicking instead of typing commands.</span><span lang="tr">Barındırma paneli, onu komut yazarak değil tıklayarak yönetmenizi sağlar.</span></p>
   </div>
+</section>
+
+<section class="film wrap" id="film" aria-labelledby="film-h">
+  <h2 id="film-h"><span lang="en">The film</span><span lang="tr">Film</span></h2>
+  <a class="play" href="film.mp4"><img src="img/film.webp" width="1600" height="900" loading="lazy" alt=""><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z"/></svg><span lang="en">Play the film</span><span lang="tr">Filmi oynat</span> <small>(5 MB)</small></span></a>
+  <p class="note"><span lang="en">The file is loaded only when you press play. The film is in English.</span><span lang="tr">Dosya yalnızca oynat düğmesine basınca yüklenir. Film İngilizcedir.</span></p>
 </section>
 
 <section class="jobs wrap" id="jobs" aria-labelledby="jobs-h">
@@ -130,7 +136,9 @@
         <li><span lang="en">nginx, Apache or OpenLiteSpeed, a different one for each site if you like</span><span lang="tr">nginx, Apache ya da OpenLiteSpeed, isterseniz her sitede farklısı</span></li>
         <li><span lang="en">Git, file manager, FTP, SFTP and scheduled tasks</span><span lang="tr">Git, dosya yöneticisi, FTP, SFTP ve zamanlanmış görevler</span></li>
         <li><span lang="en">DKIM, SPF and DMARC for mail, DNSSEC for names</span><span lang="tr">E-posta için DKIM, SPF ve DMARC, alan adları için DNSSEC</span></li>
-        <li><span lang="en">ModSecurity with the OWASP rules, site password, blocked addresses</span><span lang="tr">OWASP kurallarıyla ModSecurity, site parolası, engellenen adresler</span></li>
+        <li><span lang="en">ModSecurity with the OWASP rules, passwords for sites and folders, blocked addresses</span><span lang="tr">OWASP kurallarıyla ModSecurity, siteye ve klasöre parola, engellenen adresler</span></li>
+        <li><span lang="en">Limits per customer for processor, memory, disk space, IOPS and disk speed</span><span lang="tr">Müşteri başına işlemci, bellek, disk alanı, IOPS ve disk hızı sınırı</span></li>
+        <li><span lang="en">Updates of the system and the panel, a forgotten password by mail</span><span lang="tr">Sistem ve panel güncellemeleri, unutulan parolayı e‑postayla yenileme</span></li>
         <li><span lang="en">Two-step sign-in, activity log and a firewall that gives you a minute to change your mind</span><span lang="tr">İki adımlı giriş, işlem günlüğü ve vazgeçmeniz için bir dakika bekleyen güvenlik duvarı</span></li>
       </ul>
     </div>
@@ -141,8 +149,8 @@
         <li><span lang="en">Mail, DNS and settings inside the backup</span><span lang="tr">Yedeğin içinde e‑posta, DNS ve ayarlar</span></li>
         <li><span lang="en">Webmail and mailing lists</span><span lang="tr">Tarayıcıdan e‑posta ve posta listeleri</span></li>
         <li><span lang="en">MySQL, MongoDB and phpMyAdmin</span><span lang="tr">MySQL, MongoDB ve phpMyAdmin</span></li>
-        <li><span lang="en">Updating the system and the panel from the panel</span><span lang="tr">Sistemi ve paneli panelden güncelleme</span></li>
-        <li><span lang="en">A new password by mail, team members with roles</span><span lang="tr">E-postayla yeni parola, rolleri olan ekip üyeleri</span></li>
+        <li><span lang="en">Cloudflare, locked countries and own protection rules</span><span lang="tr">Cloudflare, ülke engeli ve kendi koruma kurallarınız</span></li>
+        <li><span lang="en">Team members with roles, traffic limits</span><span lang="tr">Rolleri olan ekip üyeleri, trafik sınırı</span></li>
       </ul>
     </div>
   </div>
