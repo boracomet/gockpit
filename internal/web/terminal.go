@@ -43,6 +43,7 @@ const (
 	termAhead = 256 << 10
 	termHello = 15 * time.Second
 	termPulse = 25 * time.Second
+	termDoor  = 2 * time.Second
 )
 
 // sameSite tells whether a WebSocket was opened by a page of this panel. Browsers do not ask before they open one for a
@@ -190,6 +191,21 @@ func (s *Server) talk(r *req, w *websocket.Conn, at panel.ShellPlace) {
 			if err != nil {
 				finish(nil)
 				return
+			}
+		}
+	}()
+	go func() { // the panel moves behind a VPN: who is in from outside goes out
+		tick := time.NewTicker(termDoor)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if s.left(r.Context, r.U) {
+					finish(panel.ErrOutside)
+					return
+				}
 			}
 		}
 	}()

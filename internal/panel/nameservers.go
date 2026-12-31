@@ -239,7 +239,7 @@ func (p *Panel) ResetTemplate(ctx context.Context, u *User) error {
 
 // fresh are the records a new domain of somebody begins with.
 func (p *Panel) fresh(ctx context.Context, t *User, name string) ([]core.Record, error) {
-	addrs, err := p.addresses(ctx, t.Server)
+	addrs, err := p.reachable(ctx, t.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +439,7 @@ func (p *Panel) AddSecond(ctx context.Context, u *User, in NewSecond) (*Second, 
 		if s.Name, s.Addrs = x.Name, nil; s.Name == "" {
 			s.Name = "Server " + itoa(x.ID)
 		}
-		if s.Addrs, err = p.addresses(ctx, x.ID); err != nil {
+		if s.Addrs, err = p.reachable(ctx, x.ID); err != nil {
 			return nil, err
 		}
 		c, err := p.Engine(ctx, x.ID)
@@ -561,7 +561,7 @@ func (p *Panel) pushSecond(ctx context.Context, s Second) error {
 	}
 	for i, z := range all {
 		if i == 0 || all[i-1].Server != z.Server {
-			at, err := p.addresses(ctx, z.Server)
+			at, err := p.reachable(ctx, z.Server)
 			if err != nil {
 				return err
 			}
@@ -629,7 +629,9 @@ func (p *Panel) tendDNS(ctx context.Context) {
 	if err != nil || len(p.seconds(ctx)) == 0 {
 		return
 	}
-	for _, s := range must(p.CheckSeconds(ctx, root)) {
+	all := must(p.CheckSeconds(ctx, root))
+	p.remind(ctx, all)
+	for _, s := range all {
 		if s.Good || s.Zones == 0 {
 			p.missed(-s.ID, 0)
 			continue
@@ -638,6 +640,28 @@ func (p *Panel) tendDNS(ctx context.Context) {
 			p.tellAdmins(ctx, Letter{Must: true, Mark: "second:" + itoa(s.ID) + ":" + p.day(), Subject: core.Tf("The second name server %s is not up to date", "İkinci ad sunucusu %s güncel değil", s.Name), Path: "/dns/second", Button: core.T("See what is wrong", "Sorunu gör"), Lines: []core.Text{
 				core.T("The panel asked it three times in fifteen minutes. Your domains go on working, but nobody steps in when the first server is away.", "Panel on beş dakika içinde üç kez sordu. Alan adlarınız çalışmaya devam ediyor, ama ilk sunucu kapanırsa yerine geçen olmaz."),
 			}})
+		}
+	}
+}
+
+// remind tells second servers again about domains that changed while they were away.
+func (p *Panel) remind(ctx context.Context, all []SecondState) {
+	old := map[int64][]string{}
+	for _, s := range all {
+		for _, a := range s.Behind {
+			var on int64
+			if a.Why == whyOld && p.DB.QueryRowContext(ctx, `SELECT server FROM zones WHERE name = ?`, a.Name).Scan(&on) == nil && !slices.Contains(old[on], a.Name) {
+				old[on] = append(old[on], a.Name)
+			}
+		}
+	}
+	for on, names := range old {
+		c, err := p.Engine(ctx, on)
+		if err == nil {
+			err = c.Call(ctx, "dns.notify", engine.Names{Names: names}, nil, nil)
+		}
+		if err != nil {
+			slog.Warn("a second name server was not told again", "server", on, "err", err)
 		}
 	}
 }
@@ -665,7 +689,7 @@ func (p *Panel) firstAddr(ctx context.Context, server int64) string {
 	if server == 1 && p.Names == nil {
 		return "127.0.0.1" // the panel lives there
 	}
-	all, _ := p.addresses(ctx, server)
+	all, _ := p.reachable(ctx, server)
 	if len(all) == 0 {
 		return ""
 	}
@@ -759,7 +783,7 @@ func (p *Panel) CheckSeconds(ctx context.Context, u *User) ([]SecondState, error
 	for _, z := range zones {
 		if _, ok := first[z.Server]; !ok {
 			first[z.Server] = p.firstAddr(ctx, z.Server)
-			from[z.Server], _ = p.addresses(ctx, z.Server)
+			from[z.Server], _ = p.reachable(ctx, z.Server)
 		}
 	}
 	short, cancel := context.WithTimeout(ctx, 8*time.Second)

@@ -52,7 +52,7 @@ func New(p *panel.Panel, program string, port int) (*Server, error) {
 	}
 	s.router.HandleMethodNotAllowed = true
 	_ = s.router.SetTrustedProxies(nil)
-	s.router.Use(s.recover, s.headers)
+	s.router.Use(s.recover, s.headers, s.door)
 	static, err := fs.Sub(files, "static")
 	if err != nil {
 		return nil, err
@@ -152,7 +152,19 @@ func (s *Server) address(c *gin.Context) string {
 	return net.JoinHostPort(host, strconv.Itoa(s.Port))
 }
 
+// who finds out who asks, and whether they may ask from where they are.
 func (s *Server) who(c *gin.Context) (*panel.User, error) {
+	u, err := s.known(c)
+	if err == nil {
+		err = s.pass(c, "", u)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+func (s *Server) known(c *gin.Context) (*panel.User, error) {
 	ctx := c.Request.Context()
 	if ctx.Value(rootKey{}) != nil {
 		root, err := s.P.Root(ctx)
@@ -190,6 +202,10 @@ func (s *Server) who(c *gin.Context) (*panel.User, error) {
 // in runs f for somebody who is signed in and may be there.
 func (s *Server) in(role string, f func(r *req) error) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if err := s.pass(c, role, nil); err != nil {
+			s.fail(c, err)
+			return
+		}
 		u, err := s.who(c)
 		if err == nil && (role == panel.Admin && u.Role != panel.Admin || role == panel.Reseller && !u.Staff()) {
 			err = core.ErrDenied
@@ -241,6 +257,9 @@ type Done struct {
 type Secret struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+	Image string `json:"image,omitempty"` // a picture of it, as a data address
+	File  string `json:"file,omitempty"`  // the name it is saved under
+	Link  string `json:"link,omitempty"`  // or a page to go to
 }
 
 func said(en, tr string) *Done { return &Done{msg: core.T(en, tr)} }
@@ -250,7 +269,7 @@ func (d *Done) task(id int64) *Done  { d.Task = id; return d }
 func (d *Done) with(v any) *Done     { d.Data = v; return d }
 func (d *Done) secret(kv ...string) *Done {
 	for i := 0; i+1 < len(kv); i += 2 {
-		d.Show = append(d.Show, Secret{kv[i], kv[i+1]})
+		d.Show = append(d.Show, Secret{Name: kv[i], Value: kv[i+1]})
 	}
 	return d
 }
@@ -324,7 +343,11 @@ func (s *Server) fail(c *gin.Context, err error) {
 		c.Redirect(http.StatusSeeOther, to)
 		return
 	}
-	if err := s.show(c, e.Status, "error", u, e); err != nil {
+	page, d := "error", any(e)
+	if e.Code == panel.ErrOutside.Code {
+		page, d = "outside", any(s.P.Door())
+	}
+	if err := s.show(c, e.Status, page, u, d); err != nil {
 		slog.Error("error page", "err", err)
 	}
 }

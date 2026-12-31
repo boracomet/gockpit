@@ -400,6 +400,31 @@ func TestTerminalEnds(t *testing.T) {
 	shells(t, 0)
 }
 
+// When the panel moves behind a VPN, nobody stays in a terminal from outside.
+func TestTerminalDoor(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root on this computer always comes in")
+	}
+	mert(t)
+	const email = "mert@yazilim.example"
+	defer allow(t, email, false)
+	allow(t, email, true)
+	p, boss := enter(t, email), enter(t, "bora@panel.example")
+	own, root := p.sit("/terminal/open", ""), boss.sit("/terminal/open", "")
+	if !own.until("$ ") || !root.until("$ ") {
+		t.Fatalf("no prompt: %q %q", own.end, root.end)
+	}
+	shut(t, core.DoorAdmins)
+	root.over("VPN")
+	own.keys("size\r")
+	if !own.until("30 100") {
+		t.Errorf("a customer is sent away too: %q", own.end)
+	}
+	shut(t, core.DoorAll)
+	own.over("VPN")
+	shells(t, 0)
+}
+
 // The switch for one person stands above the package, survives a change of the account, and a reseller can only give
 // what the own package has.
 func TestTerminalSwitch(t *testing.T) {

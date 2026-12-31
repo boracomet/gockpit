@@ -71,11 +71,12 @@ type ServiceState struct {
 	Title  string `json:"title"`
 	Active bool   `json:"active"`
 	State  string `json:"state"`
+	Off    bool   `json:"off,omitempty"` // somebody stopped it on purpose
 }
 
 var serviceNames = [][2]string{
 	{"nginx", "Nginx"}, {brand.Bin + "-apache", "Apache"}, {"lsws", "LiteSpeed"}, {"mariadb", "MariaDB"}, {"postgresql", "PostgreSQL"}, {"redis-server", "Redis"}, {"memcached", "Memcached"},
-	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"},
+	{"postfix", "Postfix"}, {"dovecot", "Dovecot"}, {"rspamd", "Rspamd"}, {"named", "BIND DNS"}, {"pure-ftpd", "Pure-FTPd"}, {"ssh", "SSH"}, {VPNName, "VPN"},
 }
 
 type meters struct {
@@ -107,7 +108,7 @@ func (e *Engine) system() {
 			state, _ := output(ctx, "systemctl", "show", s[0]+".service", "-p", "LoadState,ActiveState", "--value")
 			f := strings.Fields(state)
 			if len(f) == 2 && f[0] == "loaded" && (f[1] != "inactive" || i > 2 || s[0]+".service" == webUnit(front())) {
-				out = append(out, ServiceState{Name: s[0], Title: s[1], Active: f[1] == "active", State: f[1]})
+				out = append(out, ServiceState{Name: s[0], Title: s[1], Active: f[1] == "active", State: f[1], Off: f[1] != "active" && isStopped(s[0])})
 			}
 		}
 		return out, nil
@@ -119,7 +120,29 @@ func (e *Engine) system() {
 		if in.Name == "ssh" && in.Do == "stop" {
 			return nil, core.Conflict(core.T("SSH stays on, or nobody could repair this server any more.", "SSH açık kalır, yoksa bu sunucuyu onarmanın yolu kalmaz."))
 		}
-		return nil, systemctl(ctx, in.Do, in.Name+".service")
+		if in.Name == VPNName && in.Do == "stop" {
+			if v, err := savedVPN(); err != nil || v.At(time.Now().Unix()) != core.DoorOpen && len(v.Nets) == 0 {
+				return nil, errShut
+			}
+		}
+		unit := in.Name + ".service"
+		if err := setStopped(in.Name, in.Do == "stop"); err != nil {
+			return nil, err
+		}
+		if in.Name == "ssh" { // some systems start it by a socket, and that has to stay so
+			return nil, systemctl(ctx, in.Do, unit)
+		}
+		if in.Do == "stop" { // it also stays off when the server starts anew
+			_ = systemctl(ctx, "disable", unit)
+		} else {
+			_ = systemctl(ctx, "enable", unit)
+			_ = systemctl(ctx, "reset-failed", unit)
+		}
+		err := systemctl(ctx, in.Do, unit)
+		if in.Do == "stop" {
+			_ = systemctl(ctx, "reset-failed", unit) // some end with an error even when they were asked to
+		}
+		return nil, err
 	})
 	add(e, "sys.reboot", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) {
 		return nil, run(ctx, "shutdown", "-r", "+1", brand.Name)
@@ -163,8 +186,9 @@ func info(ctx context.Context) Info {
 		i.Uptime, _ = strconv.ParseInt(f, 10, 64)
 	}
 	if s, err := output(ctx, "hostname", "-I"); err == nil {
+		v, _ := savedVPN()
 		for _, ip := range strings.Fields(s) {
-			if !strings.HasPrefix(ip, "fe80") {
+			if !strings.HasPrefix(ip, "fe80") && ip != v.Here {
 				i.IPs = append(i.IPs, ip)
 			}
 		}
@@ -220,7 +244,7 @@ func readCounters() (c counters) {
 	for l := range strings.Lines(string(b)) {
 		name, rest, ok := strings.Cut(strings.TrimSpace(l), ":")
 		f := strings.Fields(rest)
-		if !ok || name == "lo" || len(f) < 9 || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") {
+		if !ok || name == "lo" || len(f) < 9 || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") || name == VPNName {
 			continue
 		}
 		in, _ := strconv.ParseInt(f[0], 10, 64)
@@ -263,12 +287,21 @@ func (m *meters) sample(before counters) counters {
 	return now
 }
 
-// Watch measures the machine until ctx ends.
+// Watch measures the machine and looks after its services until ctx ends.
 func (e *Engine) Watch(ctx context.Context) {
 	before := readCounters()
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
-	for {
+	d := e.newDog()
+	busy := make(chan struct{}, 1)
+	for n := 0; ; n++ {
+		if n%int(dogEvery/(10*time.Second)) == 0 {
+			select {
+			case busy <- struct{}{}:
+				go func() { e.guard(ctx, d, n == 0); <-busy }()
+			default: // a service that hangs takes its time
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -540,7 +573,7 @@ func (e *Engine) removeAccount(ctx context.Context, name string) error {
 	if err := os.RemoveAll(fmt.Sprintf("/etc/systemd/system/user-%d.slice.d", uid)); err != nil {
 		return err
 	}
-	if err := drop("/etc/systemd/system/"+slice(name), filepath.Join(brand.Etc, "keys", name), statePath("accounts", name)); err != nil {
+	if err := drop("/etc/systemd/system/"+slice(name), filepath.Join(brand.Etc, "keys", name), statePath("accounts", name), statePath("scans", name)); err != nil {
 		return err
 	}
 	return systemctl(ctx, "daemon-reload")

@@ -28,7 +28,7 @@ const (
 
 var (
 	errNoShell = &core.Error{Status: 403, Code: "no_terminal", Msg: core.T("The terminal is not switched on for this account. Your provider can switch it on.", "Bu hesapta terminal açık değil. Hizmet sağlayıcınız açabilir.")}
-	errProgram = &core.Error{Status: 403, Code: "denied", Msg: core.T("Only a person who is signed in can open a terminal. An app password cannot.", "Terminali yalnızca giriş yapmış bir kişi açabilir. Uygulama parolası açamaz.")}
+	errPerson  = &core.Error{Status: 403, Code: "denied", Msg: core.T("Only a person who is signed in can open a terminal. An app password cannot.", "Terminali yalnızca giriş yapmış bir kişi açabilir. Uygulama parolası açamaz.")}
 	errAgain   = &core.Error{Status: 403, Code: "password_needed", Msg: core.T("Enter your password again to open a terminal as root.", "Root terminali açmak için parolanızı yeniden girin.")}
 	errMany    = core.Conflict(core.Tf("You already have %d open terminals. Close one first.", "Zaten %d açık terminaliniz var. Önce birini kapatın.", termsEach))
 	errFullUp  = core.Conflict(core.T("Too many terminals are open right now. Please try again later.", "Şu anda çok fazla terminal açık. Lütfen daha sonra deneyin."))
@@ -219,7 +219,7 @@ type spot struct {
 func (p *Panel) spot(ctx context.Context, u *User, at ShellPlace) (s spot, err error) {
 	// Either somebody is signed in, or it is the command line on the server itself.
 	if u.Via != "" || u.ReadOnly || u.Session == "" && u.IP != "terminal" {
-		return s, errProgram
+		return s, errPerson
 	}
 	if at.Server != 0 {
 		if u.Role != Admin || u.By != nil {

@@ -84,9 +84,9 @@ func (p *Panel) NameServers(ctx context.Context) []string {
 	return nil
 }
 
-// addresses are where a server can be reached from the internet. A server in a network of its own only knows addresses
+// reachable says where a server answers the internet. A server in a network of its own only knows addresses
 // from there; then its name may know better.
-func (p *Panel) addresses(ctx context.Context, server int64) ([]string, error) {
+func (p *Panel) reachable(ctx context.Context, server int64) ([]string, error) {
 	c, err := p.Engine(ctx, server)
 	if err != nil {
 		return nil, err
@@ -473,7 +473,7 @@ func (p *Panel) AskOthers(ctx context.Context, u *User, id int64, server string)
 		return "", false, err
 	}
 	if server == "" { // our own answer would only be what is here
-		if own, _ := p.addresses(ctx, z.Server); len(where) > 0 && !slices.ContainsFunc(where, func(x netip.Addr) bool { return !slices.Contains(own, x.String()) }) {
+		if own, _ := p.reachable(ctx, z.Server); len(where) > 0 && !slices.ContainsFunc(where, func(x netip.Addr) bool { return !slices.Contains(own, x.String()) }) {
 			return "", false, core.Conflict(core.T("This server answers for the domain already, so there is nothing to take over. To ask another one, enter its address.", "Bu alan adı için zaten bu sunucu yanıt veriyor, yani alınacak bir şey yok. Başkasına sormak için adresini yazın."))
 		}
 	}

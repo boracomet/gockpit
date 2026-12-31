@@ -21,6 +21,10 @@ import (
 	"github.com/boracomet/gockpit/internal/dns"
 )
 
+type Names struct {
+	Names []string `json:"names"`
+}
+
 // A Peer is another name server: one that gets copies of the zones here, or the one copies come from.
 type Peer struct {
 	Name   string   `json:"name"`   // of the key both know
@@ -56,6 +60,19 @@ func (e *Engine) dns() {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		return nil, applySecond(ctx, in)
+	})
+	// A second server that was away has missed the word about a change and would only ask again in hours.
+	add(e, "dns.notify", func(ctx context.Context, in Names, _ func(string)) (any, error) {
+		for _, n := range in.Names[:min(len(in.Names), 200)] {
+			d, err := core.Domain("name", n)
+			if err != nil {
+				return nil, err
+			}
+			if err := run(ctx, "rndc", "notify", d); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
 	})
 	add(e, "dns.ds", func(ctx context.Context, in Named, _ func(string)) (any, error) {
 		d, err := core.Domain("name", in.Name)

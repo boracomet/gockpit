@@ -47,12 +47,17 @@ func (p *Panel) SignIn(ctx context.Context, email, password, code, ip, agent str
 		}
 	}
 	u, err := scanUser(p.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ?`, email).Scan)
+	if err == nil && u.Role == Admin && Outside(ctx) { // nobody learns here whether the password was right
+		u.IP = ip
+		p.Audit(ctx, &u, "login.wrong", "vpn")
+		err = core.ErrNotFound
+	}
 	if errors.Is(err, core.ErrNotFound) {
 		if err := p.hasher.Waste(ctx, password); err != nil {
 			return "", err
 		}
 		p.wrong(ctx, ip)
-		return "", errWrong
+		return "", wrongLogin(ctx)
 	}
 	if err != nil {
 		return "", err
@@ -65,7 +70,7 @@ func (p *Panel) SignIn(ctx context.Context, email, password, code, ip, agent str
 	if !ok {
 		p.wrong(ctx, ip)
 		p.Audit(ctx, &u, "login.wrong", "")
-		return "", errWrong
+		return "", wrongLogin(ctx)
 	}
 	if u.Suspended {
 		return "", errPaused

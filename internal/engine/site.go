@@ -147,6 +147,7 @@ func (e *Engine) sites() {
 		}
 		return out, nil
 	})
+	add(e, "site.look", func(ctx context.Context, in []core.Look, _ func(string)) (any, error) { return lookAt(ctx, in) })
 	add(e, "site.do", func(ctx context.Context, in struct {
 		ID int64
 		Do string
@@ -840,6 +841,7 @@ func (e *Engine) removeSite(ctx context.Context, id int64, files bool) error {
 	endTest(ctx, id)
 	if exists(unitPath(&s)) {
 		_ = systemctl(ctx, "disable", "--now", s.Unit())
+		_ = systemctl(ctx, "reset-failed", s.Unit()) // a program that never ran would stay in the list of broken services
 	}
 	if err := drop(append(webFiles(id), unitPath(&s), "/etc/tmpfiles.d/"+brand.Bin+"-"+siteName(id)+".conf", statePath("sites", siteName(id)))...); err != nil {
 		return err
