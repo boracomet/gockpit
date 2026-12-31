@@ -19,7 +19,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - MariaDB and PostgreSQL with a table view, SQL, import and export
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups at night and by hand, restore, copy to S3
-- Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
+- Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox: it sees neither the files, settings, logs and programs of other customers nor those of the other sites of the same customer. A customer with a command line reads all their own sites, and sees the names of programs of others in the list of processes
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
 - Resellers have addresses of their own for the panel, with own certificate, name and logo; only they and their customers sign in there; the administrator adds them or lets the reseller do it
 - Sign-in with passkeys and with Google (each reseller with an own Google client; not tried with the real Google yet), two-step sign-in with an app or a passkey, recovery codes; passkeys and Google need the name of the panel, so not at its address in the VPN; the second step can be a duty for staff, for everybody or for the customers of a reseller
@@ -39,7 +39,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A proxy site with several targets: weights, a silent one is left out, visitors that stay at theirs (LiteSpeed goes by the room each target has left, so weights hold only roughly there, and visitors cannot stay)
 - AI programs (Claude Code, Codex, Cursor and others that speak MCP) for administrators, resellers and customers: an app password each, only looking or changing too, taken back with one click
 - A virus scan with ClamAV: by hand or every night, runs as the customer and leaves nothing in memory, locks files up and brings them back
-- An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS (tried with a stand-in for WHMCS)
+- An API for other programs with the same app passwords, described as OpenAPI for each account, and a module for WHMCS with one-click sign-in for its clients (tried with a stand-in for WHMCS)
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
 
 ## Not there yet
@@ -59,5 +59,5 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Feature lists, own limits per customer | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Containers | P Y | later |
-| Billing with other programs (Blesta, HostBill), one-click sign-in from WHMCS | C P Y | later |
+| Billing with other programs (Blesta, HostBill) | C P Y | later |
 | Site builder, extensions, more languages | C P | later |

@@ -553,7 +553,7 @@ func apacheBase(st *steps) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(brand.Etc+"/apache/sites", 0o755); err != nil {
+	if err := errors.Join(os.MkdirAll(brand.Etc+"/apache/sites", 0o700), shutBase()); err != nil {
 		return err
 	}
 	if err := st.put(brand.Etc+"/apache/apache.conf", text, 0o644); err != nil {
