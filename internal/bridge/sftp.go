@@ -20,13 +20,16 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 )
 
-// Run is the program. What it needs to know comes from its environment, which nobody else can read.
-func Run(kind string) error {
-	switch kind {
+// Run is the program. What it needs to know comes from its environment, which nobody else can read. Behind the first word
+// restic adds the name of the collection; only a room looks at what follows.
+func Run(args []string) error {
+	switch strings.Join(args[:min(1, len(args))], "") {
 	case "sftp":
 		return sftp(os.Stdin, os.Stdout)
 	case "webdav":
 		return runDAV(os.Stdin, os.Stdout)
+	case "room":
+		return room(args[1:])
 	}
 	return errors.New("unknown bridge")
 }
@@ -52,10 +55,9 @@ func Address(s string) (string, error) {
 
 var errHostKey = errors.New("the host key is not the one we know")
 
-// HostKey asks an SSH server for its key, the way the first visit with ssh does.
-func HostKey(ctx context.Context, address string) (key, print string, err error) {
-	d := net.Dialer{Timeout: 15 * time.Second}
-	c, err := d.DialContext(ctx, "tcp", address)
+// HostKey asks an SSH server for its key, the way the first visit with ssh does. guard: the address comes from a customer.
+func HostKey(ctx context.Context, address string, guard bool) (key, print string, err error) {
+	c, err := Dialer(guard).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return "", "", err
 	}
@@ -103,7 +105,19 @@ func dial(address, user, password, key, hostKey string) (*ssh.Client, error) {
 			return answers, nil
 		}))
 	}
-	return ssh.Dial("tcp", address, c)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	line, err := connect(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	_ = line.SetDeadline(time.Now().Add(30 * time.Second)) // a server that says nothing
+	conn, chans, reqs, err := ssh.NewClientConn(line, address, c)
+	if err != nil {
+		_ = line.Close()
+		return nil, err
+	}
+	return ssh.NewClient(conn, chans, reqs), line.SetDeadline(time.Time{})
 }
 
 // algorithms asks for the kind of key we know, because a server usually has several.

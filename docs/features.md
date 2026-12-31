@@ -17,6 +17,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC, spam filter. DNS: zones, DNSSEC, own name servers
 - Backups of whole accounts: sites and settings, databases, mail, DNS with its keys, scheduled tasks, FTP, certificates, limits; back as a whole or as one site, database, mailbox, zone, folder or file, also after the account was deleted
 - Backups on this server, S3, SFTP and WebDAV, encrypted before they leave; own times and numbers per customer; only what changed travels; a failed copy is shown and tried again
+- Own backup places for resellers and customers, as many as their package allows: S3 and what speaks S3 (Backblaze B2 too), SFTP, WebDAV, Google Cloud, Azure, with own times and numbers. A place can be shared with those below; they see its name, never its address or keys. Nobody but the administrator can name an address inside the server or its network. Google Cloud and Azure were not tried against the real services yet
 - A backup of the panel itself, locked with a password, and `gockpit restore` on a new server
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back

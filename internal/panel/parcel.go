@@ -137,7 +137,7 @@ func (k Pick) empty() bool {
 
 // Restore brings back what was picked. An account that is gone is made again, which only people who look after it may.
 func (p *Panel) Restore(ctx context.Context, u *User, vault, place int64, id string, k Pick) (int64, error) {
-	v, s, src, err := p.source(ctx, u, vault, place, id)
+	v, s, src, _, err := p.source(ctx, u, vault, place, id)
 	if err != nil {
 		return 0, err
 	}
@@ -820,22 +820,22 @@ func (p *Panel) RestoreAll(ctx context.Context, u *User, server int64) (int64, e
 		if err != nil {
 			return err
 		}
-		places, err := p.places(ctx)
-		if err != nil {
-			return err
-		}
 		bad := 0
 		for _, v := range all {
 			log("• " + v.Account)
+			places, err := p.reach(ctx, u, &v)
+			if err != nil {
+				return err
+			}
 			for _, pl := range places {
-				if err := p.lookAgain(ctx, &v, &pl); err != nil {
-					log("! " + pl.Title(u.Locale) + ": " + core.AsError(err).Msg.In(u.Locale))
+				if err := p.lookAgain(ctx, u, &v, &pl); err != nil {
+					log("! " + pl.titleFor(u) + ": " + core.AsError(err).Msg.In(u.Locale))
 				}
 			}
 			s, err := scanSnap(p.DB.QueryRowContext(ctx, snapCols+`vault = ? AND tag NOT LIKE '%-%' ORDER BY at DESC, place LIMIT 1`, v.ID).Scan)
 			if err == nil {
 				var src engine.Source
-				if _, _, src, err = p.source(ctx, u, v.ID, s.Place, s.ID); err == nil {
+				if _, _, src, _, err = p.source(ctx, u, v.ID, s.Place, s.ID); err == nil {
 					err = p.restore(ctx, u, &v, src, Pick{All: true}, log)
 				}
 			} else if errors.Is(err, core.ErrNotFound) {

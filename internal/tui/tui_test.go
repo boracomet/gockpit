@@ -109,8 +109,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "Yapay zekâ", "oluşturuluyor"},
-		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "reseller", "50 MB/s", "Servers", "Services", "installed", "AI assistant", "Work"},
+		"tr": {"kahve.example", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "açık", "defne@kahve.example", "IOPS", "panel.lab", "●", "PHP 8.4", "Yapay zekâ", "oluşturuluyor"},
+		"en": {"PHP 8.3", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "This server", "reseller", "50 MB/s", "Servers", "Services", "installed", "AI assistant", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {
@@ -209,4 +209,29 @@ func TestCloudflare(t *testing.T) {
 	s.until(func() bool {
 		return strings.Contains(s.text(), "strict") && !strings.Contains(s.text(), "not encrypted")
 	})
+}
+
+func TestMakePlace(t *testing.T) {
+	s := open(t, "tr")
+	write := func(words string) {
+		for _, r := range words {
+			s.press(string(r))
+		}
+		s.press("enter")
+	}
+	s.press("8", "n", "enter")
+	for _, w := range []string{"Uzak depo", "https://s3.example.com", "kova", "", "", "anahtar", "gizli-parola", "", "yedek", "", "0 4 * * *", "5"} {
+		write(w)
+	}
+	s.wants("Uzak depo", "0 4 * * * ×5", "açık")
+	s.press("down", "enter")
+	s.wants("Dene", "Zamanları değiştir", "Kapat", "Çıkar…")
+	s.press("down", "down", "enter")
+	s.wants("kapalı")
+	s.press("enter", "down", "down", "down", "enter")
+	s.wants("Oradaki yedekler kalır")
+	s.press("e")
+	if strings.Contains(s.text(), "Uzak depo") {
+		t.Errorf("the place is still there:\n%s", s.text())
+	}
 }

@@ -41,7 +41,9 @@ type Panel struct {
 	away    map[int64]int // answers a server did not give
 	clouds  sync.Map      // the domains somebody has at Cloudflare, for a few minutes
 	waits   sync.Map      // sites whose copies at Cloudflare are cleared in a moment
-	saving  sync.Mutex    // a round of backups runs
+	saving  [2]sync.Mutex // a round of backups runs: to the administrators' places, and to those of others
+	gates   sync.Map      // one for every account
+	byHand  sync.Map      // accounts somebody backs up right now
 	Port    int           // where the panel answers
 	API     string        // where the API of Cloudflare answers
 	Now     func() time.Time

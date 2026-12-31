@@ -11,6 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -79,16 +82,18 @@ func needRestic(ctx context.Context) error {
 
 // Place is somewhere backups lie.
 type Place struct {
-	Kind     string `json:"kind"`               // local, s3, sftp or webdav
+	Kind     string `json:"kind"`               // local, s3, sftp, webdav, azure or google
 	Path     string `json:"path,omitempty"`     // a folder there
 	Endpoint string `json:"endpoint,omitempty"` // the address of S3 and WebDAV
 	Region   string `json:"region,omitempty"`
-	Bucket   string `json:"bucket,omitempty"`
-	Host     string `json:"host,omitempty"` // of SFTP, with the port
-	User     string `json:"user,omitempty"` // for S3 the access key
+	Bucket   string `json:"bucket,omitempty"` // for Azure the container
+	Host     string `json:"host,omitempty"`   // of SFTP, with the port
+	User     string `json:"user,omitempty"`   // for S3 the access key, for Azure the storage account
 	Password string `json:"password,omitempty"`
-	Key      string `json:"key,omitempty"`      // a private SSH key instead of a password
+	Key      string `json:"key,omitempty"`      // a private SSH key instead of a password, for Google the key file
 	HostKey  string `json:"host_key,omitempty"` // the SFTP server has to show this one
+	Guard    bool   `json:"guard,omitempty"`    // a customer typed the address: nothing inside may be reached
+	Quiet    bool   `json:"quiet,omitempty"`    // who reads the errors must not learn where this is
 }
 
 // Repo is the collection of one account at a place. Its password never leaves the panel and the engine.
@@ -103,6 +108,7 @@ var (
 	reBucket = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{1,62}$`)
 	reSnap   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	reRegion = regexp.MustCompile(`^[A-Za-z0-9-]{0,40}$`)
+	reAzure  = regexp.MustCompile(`^[a-z0-9]{3,24}$`)
 )
 
 const placeMark = "." + brand.Bin + "-place"
@@ -125,8 +131,18 @@ func (p *Place) Check() (err error) {
 			p.Path = ""
 		}
 	}
+	if p.Guard {
+		defer func() {
+			if err == nil {
+				err = p.outside()
+			}
+		}()
+	}
 	switch p.Kind {
 	case "local":
+		if p.Guard {
+			return core.ErrDenied
+		}
 		if p.Path == "" {
 			return nil
 		}
@@ -167,8 +183,86 @@ func (p *Place) Check() (err error) {
 	case "webdav":
 		p.Endpoint, err = core.Target("endpoint", p.Endpoint)
 		return err
+	case "azure":
+		if !reAzure.MatchString(p.User) || p.Password == "" {
+			return core.Bad("user", core.T("Azure needs the name of the storage account and one of its keys.", "Azure için depolama hesabının adı ve anahtarlarından biri gerekir."))
+		}
+		if !reBucket.MatchString(p.Bucket) {
+			return core.Bad("bucket", core.T("Write the name of the container.", "Konteynerin adını yazın."))
+		}
+		return nil
+	case "google":
+		if !reBucket.MatchString(p.Bucket) {
+			return core.Bad("bucket", core.T("Write the name of the bucket.", "Kovanın adını yazın."))
+		}
+		_, err := googleKey(p.Key)
+		return err
 	}
 	return core.Bad("kind", core.T("Choose a kind of place.", "Bir yer türü seçin."))
+}
+
+var errInside = core.Bad("endpoint", core.T("This address lies inside the server or its network. Only places on the open internet can be used.", "Bu adres sunucunun ya da ağının içinde. Yalnızca internetteki yerler kullanılabilir."))
+
+var errSilent = &core.Error{Status: 502, Code: "place", Msg: core.T("This place did not answer in time. Check the address.", "Bu yer zamanında yanıt vermedi. Adresi kontrol edin.")}
+
+// outside refuses at once what can be seen without asking anybody. bridge.Door does the real check.
+func (p *Place) outside() error {
+	if (p.Kind == "s3" || p.Kind == "webdav") && !strings.HasPrefix(p.Endpoint, "https://") {
+		return core.Bad("endpoint", core.T("The address has to begin with https://, so that nobody can read along.", "Adres https:// ile başlamalı; böylece kimse araya giremez."))
+	}
+	host := p.host()
+	if a, err := netip.ParseAddr(host); err == nil && !bridge.Outside(a) || strings.EqualFold(strings.TrimSuffix(host, "."), "localhost") {
+		return errInside
+	}
+	return nil
+}
+
+// host is the server somebody typed; Azure and Google have only their own.
+func (p *Place) host() (host string) {
+	switch p.Kind {
+	case "s3", "webdav":
+		if u, err := url.Parse(p.Endpoint); err == nil {
+			host = u.Hostname()
+		}
+	case "sftp":
+		host, _, _ = net.SplitHostPort(p.Host)
+	}
+	return host
+}
+
+// look asks for the address of a name before anything starts.
+func (p *Place) look(ctx context.Context) error {
+	host := p.host()
+	if host == "" {
+		return nil
+	}
+	err := bridge.Reachable(ctx, host)
+	if errors.Is(err, bridge.ErrInside) {
+		return errInside
+	}
+	if err != nil {
+		return (&core.Error{Status: 502, Code: "place", Msg: core.T("There is no server with this name.", "Bu adda bir sunucu yok.")}).With(err)
+	}
+	return nil
+}
+
+// googleKey takes only what a service account needs out of a key file. The other kinds of such files can name programs
+// to run and addresses to ask.
+func googleKey(raw string) (string, error) {
+	var k struct {
+		Type    string `json:"type"`
+		Project string `json:"project_id"`
+		ID      string `json:"private_key_id"`
+		Key     string `json:"private_key"`
+		Email   string `json:"client_email"`
+		Token   string `json:"token_uri"`
+	}
+	if len(raw) > 20_000 || json.Unmarshal([]byte(raw), &k) != nil || k.Type != "service_account" || k.Key == "" || k.Email == "" {
+		return "", core.Bad("key", core.T("Paste the whole key file of a service account. It is a text that begins with {.", "Bir hizmet hesabının anahtar dosyasını bütünüyle yapıştırın. { ile başlayan bir metindir."))
+	}
+	k.Token = "https://oauth2.googleapis.com/token"
+	b, err := json.Marshal(k)
+	return string(b), err
 }
 
 func (r *Repo) check() error {
@@ -198,6 +292,9 @@ func (r Repo) mounted() error {
 	}
 	// Somebody may have put a link there since the place was made.
 	if real, err := filepath.EvalSymlinks(r.Place.Path); err != nil || real != r.Place.Path || !exists(r.Place.Path+"/"+placeMark) {
+		if r.Place.Quiet {
+			return core.Conflict(core.T("This place is not ready at the moment.", "Bu yer şu anda hazır değil."))
+		}
 		return core.Conflict(core.Tf("The disk at %s is not there. Mount it and try again.", "%s konumundaki disk yerinde değil. Bağlayıp yeniden deneyin.", r.Place.Path))
 	}
 	return os.MkdirAll(r.folder(), 0o700)
@@ -218,6 +315,11 @@ type job struct {
 const cacheDir = "/var/cache/" + brand.Bin + "/restic"
 
 func (r Repo) once(ctx context.Context, j job, args ...string) error {
+	word := core.Secret(8)
+	file := brand.Run + "/vault/" + word
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
 	env := map[string]string{"RESTIC_PASSWORD": r.Secret, "RESTIC_CACHE_DIR": "/cache", "RESTIC_PROGRESS_FPS": "0.5", "TMPDIR": "/tmp", "HOME": "/tmp", "GOMAXPROCS": "2"}
 	see := append([]string{resticBin(), "-/etc/resolv.conf", "-/etc/hosts", "-/etc/nsswitch.conf", "/etc/ssl/certs"}, j.see...)
 	change := slices.Clone(j.change)
@@ -246,6 +348,21 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 		env["RESTIC_REPOSITORY"] = "rclone:x"
 		args = append([]string{"-o", "rclone.program=/bridge", "-o", "rclone.args=bridge webdav"}, args...)
 		env["BRIDGE_HOST"], env["BRIDGE_USER"], env["BRIDGE_PASSWORD"] = strings.TrimSuffix(p.Endpoint, "/")+"/"+path.Join(p.Path, r.Name), p.User, p.Password
+	case "azure":
+		env["RESTIC_REPOSITORY"] = "azure:" + p.Bucket + ":/" + path.Join(p.Path, r.Name)
+		env["AZURE_ACCOUNT_NAME"], env["AZURE_ACCOUNT_KEY"] = p.User, p.Password
+	case "google":
+		key, err := googleKey(p.Key)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(file+".key", []byte(key), 0o600); err != nil {
+			return err
+		}
+		defer os.Remove(file + ".key")
+		see = append(see, file+".key:/key")
+		env["RESTIC_REPOSITORY"] = "gs:" + p.Bucket + ":/" + path.Join(p.Path, r.Name)
+		env["GOOGLE_APPLICATION_CREDENTIALS"] = "/key"
 	}
 	if p.Kind != "local" {
 		if err := os.MkdirAll(cacheDir, 0o700); err != nil {
@@ -258,15 +375,33 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 		}
 		see = append(see, self+":/bridge")
 	}
+	program, extra := []string{resticBin()}, []string(nil)
+	var door *bridge.Door
+	if p.Guard {
+		var closed context.CancelFunc
+		ctx, closed = context.WithCancel(ctx)
+		defer closed()
+		var err error
+		if door, err = bridge.OpenDoor(ctx, file+".door", closed); err != nil {
+			return err
+		}
+		defer door.Close()
+		change = append(change, file+".door:/door")
+		env["BRIDGE_DOOR"] = "/door"
+		// systemd-run looks for the program outside before it starts it inside, so this one needs its real name.
+		self, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		see = append(see, self)
+		program = append([]string{self, "bridge", "room"}, program...)
+		// Whoever owns the place can also make it answer with nonsense, for ever or without an end.
+		extra = []string{"PrivateNetwork=yes", "RestrictAddressFamilies=AF_NETLINK", "MemoryMax=1536M", "MemorySwapMax=0"}
+	}
 	// Everybody can ask systemd for the variables of a unit, but not read this file.
 	var lines strings.Builder
 	for _, k := range sortedKeys(env) {
 		lines.WriteString(k + "=" + quote(env[k]) + "\n")
-	}
-	word := core.Secret(8)
-	file := brand.Run + "/vault/" + word
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
 	}
 	if err := os.WriteFile(file, []byte(lines.String()), 0o600); err != nil {
 		return err
@@ -276,24 +411,47 @@ func (r Repo) once(ctx context.Context, j job, args ...string) error {
 	run := []string{"--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--unit=" + unit}
 	if j.most == 0 {
 		j.most = 24 * time.Hour
+		if p.Guard {
+			j.most = 6 * time.Hour
+		}
 	}
 	who := "CapabilityBoundingSet=CAP_DAC_READ_SEARCH"
 	if j.uid != "" {
 		run = append(run, "--uid="+j.uid, "--gid="+j.uid, "-p", "AmbientCapabilities=CAP_DAC_READ_SEARCH")
 	}
 	for _, x := range append([]string{who, "EnvironmentFile=" + file, "TemporaryFileSystem=/", "BindReadOnlyPaths=" + strings.Join(see, " "), "BindPaths=" + strings.Join(change, " "),
-		fmt.Sprintf("RuntimeMaxSec=%d", int(j.most.Seconds())), "Nice=10", "CPUWeight=30", "IOWeight=30", "IOSchedulingClass=idle"}, lockedDown...) {
+		fmt.Sprintf("RuntimeMaxSec=%d", int(j.most.Seconds())), "Nice=10", "CPUWeight=30", "IOWeight=30", "IOSchedulingClass=idle"}, append(slices.Clone(lockedDown), extra...)...) {
 		if x != "BindPaths=" {
 			run = append(run, "-p", x)
 		}
 	}
-	err := cmd{name: "systemd-run", args: append(append(run, resticBin(), "--json"), args...), in: j.in, out: j.out, log: j.log}.run(ctx)
+	begin := time.Now()
+	err := cmd{name: "systemd-run", args: append(append(append(run, program...), "--json"), args...), in: j.in, out: j.out, log: j.log}.run(ctx)
+	defer func() { r.clean(err) }()
 	if ctx.Err() != nil { // the unit does not belong to systemd-run and would go on
 		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		_ = systemctl(stop, "stop", unit)
 	}
+	switch {
+	case door != nil && door.Refused():
+		return errInside
+	case err != nil && ctx.Err() == nil && p.Kind != "local" && time.Since(begin) >= j.most:
+		return errSilent
+	}
 	return err
+}
+
+// clean takes the keys out of what a program said, before anybody reads it or writes it down.
+func (r Repo) clean(err error) {
+	var te *toolError
+	if errors.As(err, &te) {
+		for _, w := range []string{r.Secret, r.Place.Password, r.Place.Key, r.Place.User} {
+			if len(w) > 3 {
+				te.said = strings.ReplaceAll(te.said, w, "…")
+			}
+		}
+	}
 }
 
 // What restic says with the number it ends with.
@@ -321,9 +479,14 @@ func (r Repo) do(ctx context.Context, first bool, j job, args ...string) error {
 	if err := errors.Join(needRestic(ctx), r.mounted()); err != nil {
 		return err
 	}
+	if r.Place.Guard {
+		if err := r.Place.look(ctx); err != nil {
+			return err
+		}
+	}
 	if first && j.in != nil {
 		// What comes from a stream can only be read once, so the collection has to be there before.
-		if err := r.do(ctx, true, job{out: io.Discard, most: 10 * time.Minute}, "cat", "config"); err != nil {
+		if err := r.knock(ctx); err != nil {
 			return err
 		}
 	}
@@ -341,11 +504,18 @@ func (r Repo) do(ctx context.Context, first bool, j job, args ...string) error {
 			err = r.once(ctx, j, args...)
 		}
 	}
-	return placeError(err)
+	return r.Place.explain(err)
 }
 
-// placeError says in plain words why a place did not do what it should.
-func placeError(err error) error {
+// knock makes sure that a place answers and has a collection. With a backup itself restic would go on trying for a
+// quarter of an hour before it says so.
+func (r Repo) knock(ctx context.Context) error {
+	return r.do(ctx, true, job{out: io.Discard, most: 3 * time.Minute}, "cat", "config")
+}
+
+// explain says in plain words why a place did not do what it should. What the place itself answered is shown only to the
+// administrators: a customer could learn something about the inside of a server or about somebody else's place from it.
+func (p *Place) explain(err error) error {
 	var te *toolError
 	if !errors.As(err, &te) {
 		return err
@@ -355,10 +525,13 @@ func placeError(err error) error {
 		words string
 		msg   core.Text
 	}{
+		{bridge.ErrInside.Error(), errInside.Msg},
+		{bridge.ErrNoRoom.Error(), core.T("This server cannot keep such a place apart from its own network. Ask whoever looks after it.", "Bu sunucu böyle bir yeri kendi ağından ayıramıyor. Sunucuya bakan kişiye sorun.")},
 		{"wrong password or no key found", core.T("There are backups at this place that this panel cannot open. Choose another folder.", "Bu yerde bu panelin açamadığı yedekler var. Başka bir klasör seçin.")},
-		{"SignatureDoesNotMatch|InvalidAccessKeyId|InvalidAccessKey|The Access Key Id|The request signature", core.T("The access key or the secret key is wrong.", "Erişim anahtarı ya da gizli anahtar yanlış.")},
-		{"NoSuchBucket|bucket does not exist|specified bucket", core.T("There is no such bucket.", "Böyle bir kova yok.")},
+		{"SignatureDoesNotMatch|InvalidAccessKeyId|InvalidAccessKey|The Access Key Id|The request signature|AuthenticationFailed|invalid_grant|invalid_client", core.T("The access key or the secret key is wrong.", "Erişim anahtarı ya da gizli anahtar yanlış.")},
+		{"NoSuchBucket|bucket does not exist|specified bucket|ContainerNotFound", core.T("There is no such bucket.", "Böyle bir kova yok.")},
 		{"unable to authenticate|401 Unauthorized", core.T("The user name or the password is wrong.", "Kullanıcı adı ya da parola yanlış.")},
+		{"failed to verify certificate", core.T("The certificate of this place is not a valid one for this address.", "Bu yerin sertifikası bu adres için geçerli değil.")},
 		{"host key is not the one", core.T("The server at this address is not the one it was before. If you changed it, take the place out and add it again.", "Bu adresteki sunucu önceki sunucu değil. Değiştirdiyseniz yeri çıkarıp yeniden ekleyin.")},
 		{"Access Denied|AccessDenied|403 Forbidden|permission denied|Permission denied", core.T("The place does not allow writing there.", "Bu yer oraya yazmaya izin vermiyor.")},
 		{"no space left|507 Insufficient|quota", core.T("There is no room left at this place.", "Bu yerde boş alan kalmadı.")},
@@ -369,6 +542,9 @@ func placeError(err error) error {
 				return (&core.Error{Status: 502, Code: "place", Msg: w.msg}).With(err)
 			}
 		}
+	}
+	if p.Guard || p.Quiet {
+		return (&core.Error{Status: 502, Code: "place", Msg: core.T("This place does not do what it should. Check its address, name and keys.", "Bu yer beklendiği gibi çalışmıyor. Adresini, adını ve anahtarlarını kontrol edin.")}).With(err)
 	}
 	return &core.Error{Status: 502, Code: "place", Msg: core.Tf("The backup program stopped: %s", "Yedekleme programı durdu: %s", lastWords(said))}
 }

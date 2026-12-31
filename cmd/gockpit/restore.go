@@ -146,7 +146,7 @@ func fetchPanel(ctx context.Context, f flags, word string) (io.ReadCloser, error
 		if err != nil {
 			return nil, err
 		}
-		key, print, err := bridge.HostKey(ctx, host)
+		key, print, err := bridge.HostKey(ctx, host, false)
 		if err != nil {
 			return nil, err
 		}

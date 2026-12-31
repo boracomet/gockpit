@@ -118,7 +118,7 @@ type NewPerson struct {
 	Invite   bool   `json:"invite" form:"invite"` // they choose the password themselves, with a link from a letter
 }
 
-var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true}
+var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Targets: -1, Customers: -1, Apps: true, Shell: true}
 
 func (p *Panel) checkPassword(password, email, name string) error {
 	if v := auth.Judge(password, email, name); !v.OK {
@@ -515,7 +515,7 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 			var snaps int
 			_ = p.DB.QueryRowContext(ctx, `SELECT count(*) FROM snaps WHERE vault = ?`, v.ID).Scan(&snaps)
 			if backups || snaps == 0 {
-				err = errors.Join(err, p.eraseVault(ctx, &v, log))
+				err = errors.Join(err, p.eraseVault(ctx, u, &v, log))
 			}
 		}
 		return err

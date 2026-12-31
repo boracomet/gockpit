@@ -3,11 +3,14 @@ package engine
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/boracomet/gockpit/internal/core"
 )
 
 func names(t *testing.T, r io.Reader) map[string]string {
@@ -115,5 +118,57 @@ func TestPlaces(t *testing.T) {
 		if r.Place.Kind = "local"; r.check() == nil {
 			t.Errorf("%+v is taken", r)
 		}
+	}
+}
+
+// What customers type must stay on the open internet, and what comes back must not hold a key.
+func TestGuardedPlaces(t *testing.T) {
+	key := `{"type":"service_account","client_email":"a@b.iam.gserviceaccount.com","private_key":"x","token_uri":"http://169.254.169.254/"}`
+	for _, p := range []Place{
+		{Kind: "s3", Endpoint: "https://s3.example.com", Bucket: "kova", User: "a", Password: "b"}, {Kind: "sftp", Host: "backup.example.com:2222", User: "a", Password: "b"}, {Kind: "webdav", Endpoint: "https://cloud.example.com/dav"},
+		{Kind: "azure", User: "hesap", Password: "b", Bucket: "kova"}, {Kind: "google", Key: key, Bucket: "kova"}, {Kind: "s3", Endpoint: "https://1.1.1.1", Bucket: "kova", User: "a", Password: "b"},
+	} {
+		p.Guard = true
+		if err := p.Check(); err != nil {
+			t.Errorf("%+v: %v", p, err)
+		}
+	}
+	for _, p := range []Place{
+		{Kind: "local"}, {Kind: "local", Path: "/mnt/disk"}, {Kind: "s3", Endpoint: "http://s3.example.com", Bucket: "kova", User: "a", Password: "b"}, {Kind: "s3", Endpoint: "https://127.0.0.1:9000", Bucket: "kova", User: "a", Password: "b"},
+		{Kind: "s3", Endpoint: "https://LOCALHOST.", Bucket: "kova", User: "a", Password: "b"}, {Kind: "webdav", Endpoint: "https://[fd00::1]/"}, {Kind: "webdav", Endpoint: "https://169.254.169.254/latest"}, {Kind: "sftp", Host: "10.1.2.3", User: "a", Password: "b"},
+		{Kind: "azure", User: "x.evil.example/", Password: "b", Bucket: "kova"}, {Kind: "google", Key: `{"type":"external_account","credential_source":{"executable":{"command":"id"}}}`, Bucket: "kova"},
+	} {
+		p.Guard = true
+		if err := p.Check(); err == nil {
+			t.Errorf("%+v is taken", p)
+		}
+	}
+	if s, err := googleKey(key); err != nil || strings.Contains(s, "169.254") || !strings.Contains(s, "oauth2.googleapis.com") {
+		t.Errorf("the key file becomes %s %v", s, err)
+	}
+
+	r := Repo{Place: Place{Kind: "s3", Endpoint: "https://s3.example.com", User: "ANAHTAR", Password: "gizli-parola"}, Secret: strings.Repeat("g", 30)}
+	said := func() error {
+		return &toolError{name: "restic", err: errors.New("exit 1"), said: "Fatal: https://s3.example.com says ANAHTAR and gizli-parola and " + r.Secret + " and <h1>nginx in 10.0.0.7</h1>"}
+	}
+	err := said()
+	r.clean(err)
+	if x := err.Error(); strings.Contains(x, "ANAHTAR") || strings.Contains(x, "gizli-parola") || strings.Contains(x, r.Secret) {
+		t.Errorf("a key is left: %s", x)
+	}
+	if x := core.AsError(r.Place.explain(err)).Msg.EN; !strings.Contains(x, "10.0.0.7") {
+		t.Errorf("the administrator reads only %q", x)
+	}
+	wrong := &toolError{name: "restic", err: errors.New("exit 1"), said: `Stat: Get "https://127.0.0.1:9443/kova/": tls: failed to verify certificate: x509: certificate is valid for 198.51.100.7, not 127.0.0.1`}
+	if x := core.AsError(r.Place.explain(wrong)).Msg.EN; !strings.HasPrefix(x, "The certificate") {
+		t.Errorf("a wrong certificate: %q", x)
+	}
+	r.Place.Guard = true
+	if x := core.AsError(r.Place.explain(err)).Msg.EN; strings.Contains(x, "10.0.0.7") || strings.Contains(x, "example.com") {
+		t.Errorf("a customer reads %q", x)
+	}
+	r.Place.Guard, r.Place.Quiet = false, true
+	if x := core.AsError(r.Place.explain(err)).Msg.EN; strings.Contains(x, "10.0.0.7") || strings.Contains(x, "example.com") {
+		t.Errorf("a customer reads %q about a shared place", x)
 	}
 }

@@ -557,9 +557,11 @@ func measure(ctx context.Context) {
 	work, now := map[string]effort{}, time.Now()
 	for _, a := range accounts {
 		u := Usage{Name: a.Name}
-		if s, _ := output(ctx, "nice", "-n", "15", "du", "-sk", "--one-file-system", home(a.Name)); s != "" {
-			n, _ := strconv.ParseInt(strings.Fields(s)[0], 10, 64)
-			u.Disk = n << 10
+		for _, dir := range []string{home(a.Name), filepath.Join(vaultDir, a.Name)} { // the backups on this server count too
+			if s, _ := output(ctx, "nice", "-n", "15", "du", "-sk", "--one-file-system", dir); s != "" {
+				n, _ := strconv.ParseInt(strings.Fields(s)[0], 10, 64)
+				u.Disk += n << 10
+			}
 		}
 		for db, size := range sizes {
 			if strings.HasPrefix(db, a.Name+"_") {

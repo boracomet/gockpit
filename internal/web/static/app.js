@@ -56,7 +56,7 @@ document.addEventListener("click", e => {
 function fillForm(f, values) {
 	f.reset()
 	for (const [k, v] of Object.entries(values)) for (const i of f.querySelectorAll(`[name="${CSS.escape(k)}"]`)) {
-		if (i.type === "checkbox") i.checked = !!v
+		if (i.type === "checkbox") i.checked = Array.isArray(v) ? v.map(String).includes(i.value) : !!v
 		else if (i.type === "radio") i.checked = i.value === String(v)
 		else i.value = v ?? ""
 	}

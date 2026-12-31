@@ -150,6 +150,11 @@ func saveAccount(ctx context.Context, in saveArgs, log func(string)) (any, error
 		}
 	}
 	defer in.alone()()
+	if in.Place.Kind != "local" {
+		if err := in.knock(ctx); err != nil {
+			return nil, err
+		}
+	}
 	work, done, err := workplace()
 	if err != nil {
 		return nil, err
@@ -836,7 +841,10 @@ func testPlace(ctx context.Context, r Repo) (any, error) {
 		}
 	}
 	if r.Place.Kind == "sftp" {
-		key, print, err := bridge.HostKey(ctx, r.Place.Host)
+		key, print, err := bridge.HostKey(ctx, r.Place.Host, r.Place.Guard)
+		if errors.Is(err, bridge.ErrInside) {
+			return nil, errInside
+		}
 		if err != nil {
 			return nil, core.Bad("host", core.T("This server does not answer to SSH.", "Bu sunucu SSH'a yanıt vermiyor.")).With(err)
 		}
