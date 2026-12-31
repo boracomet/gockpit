@@ -39,7 +39,7 @@ var (
 	errPasskey = &core.Error{Status: 401, Code: "wrong_passkey", Msg: core.T("This passkey does not open an account here. Sign in with your password.", "Bu geçiş anahtarı burada bir hesap açmıyor. Parolanızla giriş yapın.")}
 	errMade    = &core.Error{Status: 422, Code: "wrong_passkey", Msg: core.T("The passkey could not be saved. Please start again.", "Geçiş anahtarı kaydedilemedi. Lütfen yeniden başlayın.")}
 	// errNoName says why there are no passkeys at an address of numbers.
-	errNoName = core.Conflict(core.T("Browsers keep passkeys only for a name, and this page is open at a number. The administrator gives the server a name under Servers.", "Tarayıcılar geçiş anahtarını yalnızca bir ad için saklar; bu sayfa ise bir sayı adresinde açık. Yönetici, Sunucular bölümünden sunucuya bir ad verir."))
+	errNoName = core.Conflict(core.T("Browsers keep passkeys only for a name, and this page is open at a number. The administrator gives the server a name under Settings.", "Tarayıcılar geçiş anahtarını yalnızca bir ad için saklar; bu sayfa ise bir sayı adresinde açık. Yönetici, Ayarlar bölümünden sunucuya bir ad verir."))
 )
 
 // question is one the panel asked and waits for an answer to. It is good for one answer.

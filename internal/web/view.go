@@ -66,7 +66,7 @@ func menu(u *panel.User, at string) []group {
 		out = append(out, group{core.T("Customers", "Müşteriler"), []item{
 			{core.T("Accounts", "Hesaplar"), core.Text{}, "people", "/customers", false},
 			{core.T("Packages", "Paketler"), core.Text{}, "box", "/plans", false},
-			{core.T("Sign-in", "Giriş"), core.Text{}, "lock", "/signin", false},
+			{core.T("Sign-in", "Giriş ayarları"), core.Text{}, "lock", "/signin", false},
 		}})
 	}
 	if u.Role == panel.Admin {

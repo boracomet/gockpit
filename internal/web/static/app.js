@@ -326,8 +326,7 @@ const keyError = err => err instanceof DOMException ? { text: err.name === "Inva
 
 // Signing in with one, or using it as the second step
 async function showKey(b) {
-	const form = $("form")
-	wrong(form)
+	$$(".gate .err").forEach(x => x.remove())
 	b.disabled = true
 	try {
 		const q = (await send("/login/passkey/start", { second: "second" in b.dataset })).data
@@ -337,7 +336,9 @@ async function showKey(b) {
 		location.href = d.go
 	} catch (err) {
 		b.disabled = false
-		wrong(form, keyError(err))
+		const p = el("p", keyError(err).text, "err")
+		p.role = "alert"
+		b.after(p)
 	}
 }
 
