@@ -14,7 +14,6 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -24,20 +23,7 @@ import (
 	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
-	"github.com/boracomet/gockpit/internal/stand/live"
 )
-
-var here *live.Live
-
-func TestMain(m *testing.M) {
-	var err error
-	if here, err = live.Start(context.Background(), 8443); err != nil {
-		panic(err)
-	}
-	code := m.Run()
-	here.Stop()
-	os.Exit(code)
-}
 
 const server = "203.0.113.80" // the address of the stand-in
 

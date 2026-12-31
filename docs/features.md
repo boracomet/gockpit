@@ -18,7 +18,9 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Backups at night and by hand, restore, copy to S3
 - Administrator, reseller, customer; packages; limits for processor, memory, processes, disk space, disk operations (IOPS) and disk speed; every site in its own sandbox
 - Traffic a month as a limit: counted from the logs of the web server, letters at 80 and 100 %, the websites pause or stay open as the package says, twelve months to look back
-- Two-step sign-in, sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
+- Resellers have addresses of their own for the panel, with own certificate, name and logo; only they and their customers sign in there; the administrator adds them or lets the reseller do it
+- Sign-in with passkeys and with Google (each reseller with an own Google client; not tried with the real Google yet), two-step sign-in with an app or a passkey, recovery codes; the second step can be a duty for staff, for everybody or for the customers of a reseller
+- Sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - Messages by e-mail (full disk, certificates, a server or service that is away, sign-in from a new place), forgotten password, invitations
 - Updates of the system by hand or, for security, every night; the panel is updated from a file and goes back by itself when the new one does not start
 - Test address for a site from Cloudflare, without an account and behind a home router; it ends by itself
@@ -42,9 +44,8 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Terminal in the browser | C P | next |
 | Monitoring with history and warnings, repair tools, security advice | C P Y L | next |
 | DNS: template, more kinds, import, second server | C P Y | next |
-| Own name and logo for resellers, feature lists, own limits per customer | C P | next |
+| Feature lists, own limits per customer | C P | next |
 | Signed releases that the panel fetches itself | C P Y L | next |
-| Resellers sign in at their own address; passkeys, sign-in with Google | C P | next |
 | Own backup places (S3 and others) for resellers and customers | C P Y | backup branch |
 | Watching every site, messages to Telegram, Slack or an address of your own | P L | next |
 | A tool that finds and repairs what is wrong with the server | C P | next |

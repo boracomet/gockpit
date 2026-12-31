@@ -145,7 +145,7 @@ func (p *Panel) SavePlan(ctx context.Context, u *User, pl Plan) (int64, error) {
 		pl.Role = Customer
 	}
 	if pl.Role == Customer {
-		pl.Limits.Customers, pl.Limits.Oversell = 0, false
+		pl.Limits.Customers, pl.Limits.Oversell, pl.Limits.Addresses = 0, false, false
 	}
 	for _, f := range Fields {
 		if n := f.at(&pl.Limits); *n < -1 || *n > 100_000_000 {

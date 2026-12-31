@@ -119,10 +119,10 @@ var password = regexp.MustCompile(`gp_[A-Za-z0-9]+`)
 func hire(t *testing.T, email, may string) helper {
 	t.Helper()
 	p := enter(t, email)
-	if code, _ := p.post("/account/look", url.Values{"name": {"Deneme"}, "locale": {"en"}, "skin": {""}}); code != 200 {
+	if code, _ := p.post("/account/look", url.Values{"locale": {"en"}, "skin": {""}}); code != 200 {
 		t.Fatal("no English")
 	}
-	t.Cleanup(func() { p.post("/account/look", url.Values{"name": {"Deneme"}, "locale": {"tr"}, "skin": {""}}) })
+	t.Cleanup(func() { p.post("/account/look", url.Values{"locale": {"tr"}, "skin": {""}}) })
 	var d web.Done
 	if code := p.json("POST", "/ai", `{"program":"other","name":"Helper","may":"`+may+`"}`, &d); code != 200 || len(d.Show) != 3 {
 		t.Fatalf("%s gets no app password: %d %+v", email, code, d)

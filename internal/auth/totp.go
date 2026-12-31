@@ -19,7 +19,6 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 )
 
@@ -64,8 +63,9 @@ func MatchTOTP(secret, code string, now time.Time) (step int64, ok bool) {
 }
 
 // TOTPURI is what authenticator apps read from the QR code.
-func TOTPURI(email, secret string) string {
-	return "otpauth://totp/" + brand.Name + ":" + url.PathEscape(email) + "?secret=" + secret + "&issuer=" + brand.Name + "&algorithm=SHA1&digits=6&period=30"
+func TOTPURI(name, email, secret string) string {
+	name = strings.ReplaceAll(name, ":", " ")
+	return "otpauth://totp/" + url.PathEscape(name) + ":" + url.PathEscape(email) + "?secret=" + secret + "&issuer=" + url.PathEscape(name) + "&algorithm=SHA1&digits=6&period=30"
 }
 
 func QRDataURI(text string) (string, error) {

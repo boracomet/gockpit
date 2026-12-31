@@ -1,0 +1,403 @@
+package panel_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/panel"
+	"github.com/boracomet/gockpit/internal/stand"
+	"github.com/boracomet/gockpit/internal/stand/live"
+	"github.com/boracomet/gockpit/internal/wire"
+)
+
+var here *live.Live
+
+func TestMain(m *testing.M) {
+	var err error
+	if here, err = live.Start(context.Background(), 8443); err != nil {
+		panic(err)
+	}
+	code := m.Run()
+	here.Stop()
+	os.Exit(code)
+}
+
+func who(t *testing.T, email string) *panel.User {
+	t.Helper()
+	root, err := here.Panel.Root(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if email == root.Email {
+		return root
+	}
+	all, err := here.Panel.People(context.Background(), root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range all {
+		if x.Email == email {
+			u, err := here.Panel.Person(context.Background(), root, x.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return &u
+		}
+	}
+	t.Fatalf("nobody is called %s", email)
+	return nil
+}
+
+func pair(t *testing.T, names []string) (cert, key string) {
+	t.Helper()
+	c, k, err := wire.SelfSigned(names, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(c), string(k)
+}
+
+func TestAddressNames(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	p.Pretend(func(string) bool { return false }, func([]string) (string, string, error) { return "", "", errors.New("no") })
+	boss, ege, defne := who(t, "bora@panel.example"), who(t, "ege@ajans.example"), who(t, "defne@kahve.example")
+	add := func(u *panel.User, for_ int64, name string) error {
+		_, _, err := p.AddAddress(ctx, u, for_, name)
+		return err
+	}
+
+	if err := add(defne, defne.ID, "panel.defne.example"); err == nil {
+		t.Error("a customer adds an address")
+	}
+	if err := add(ege, ege.ID, "a.ajans.example"); err == nil {
+		t.Error("a reseller without the right adds an address")
+	}
+	if err := p.LetAdd(ctx, ege, ege.ID, true); err == nil {
+		t.Error("a reseller gives themselves the right")
+	}
+	if err := p.LetAdd(ctx, boss, ege.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(ege, ege.ID, "a.ajans.example"); err != nil {
+		t.Errorf("a reseller with the right cannot add an address: %v", err)
+	}
+	if err := add(boss, defne.ID, "panel.defne.example"); err == nil {
+		t.Error("a customer gets an address")
+	}
+	if err := p.SetSetting(ctx, "hostname:1", "main.example"); err != nil {
+		t.Fatal(err)
+	}
+	for name, why := range map[string]string{
+		"kahve.example":            "a website of somebody else",
+		"www.kahve.example":        "another name of that website",
+		"panel.kahve.example":      "below the domain of somebody else",
+		"a.b.kahve.example":        "far below it",
+		"api.kahve.example":        "a website of somebody else",
+		"main.example":             "the panel itself",
+		"panel.ajans.example":      "an address there is already",
+		"PANEL.ajans.example.":     "the same in capitals",
+		"*.ajans.example":          "many names at once",
+		"localhost":                "no name of the internet",
+		"192.0.2.5":                "a number",
+		"a b.example":              "nonsense",
+		"panel-blog.example":       "a website of the administrator",
+		"admin.panel-blog.example": "below the domain of the administrator",
+		"mail.kahve.example":       "the mail server of somebody else",
+	} {
+		if err := add(ege, ege.ID, name); err == nil {
+			t.Errorf("a reseller gets %s: %s", name, why)
+		}
+	}
+	// An administrator may hand out a name below the domain of the company, but not one of a customer
+	if err := add(boss, ege.ID, "ege.panel-blog.example"); err != nil {
+		t.Errorf("the administrator cannot give a name of the company away: %v", err)
+	}
+	if err := add(boss, ege.ID, "panel.kahve.example"); err == nil {
+		t.Error("the administrator takes a name away from a customer")
+	}
+
+	// The other direction
+	site := func(u *panel.User, name string) error {
+		_, err := p.AddSite(ctx, u, panel.NewSite{User: u.ID, Domain: name, Kind: core.KindStatic})
+		return err
+	}
+	selin, kaan := who(t, "selin@butik.example"), who(t, "kaan@yazilim.example")
+	for name, u := range map[string]*panel.User{"a.ajans.example": kaan, "x.a.ajans.example": kaan, "panel.ajans.example": selin} {
+		if err := site(u, name); err == nil {
+			t.Errorf("a website takes the address %s", name)
+		}
+	}
+	if err := site(kaan, "*.ajans.example"); err == nil {
+		t.Error("a website takes all names around an address")
+	}
+	if err := site(kaan, "frei.example"); err != nil {
+		t.Errorf("an ordinary name is refused: %v", err)
+	}
+	if _, err := p.SetHostname(ctx, boss, 1, "panel.ajans.example"); err == nil {
+		t.Error("a server takes the address of a reseller")
+	}
+	for i := range 20 {
+		if err := add(ege, ege.ID, "n"+string(rune('a'+i))+".ajans.example"); err != nil {
+			if all, _ := p.Addresses(ctx, ege); len(all) != 10 {
+				t.Errorf("it ends at %d addresses: %v", len(all), err)
+			}
+			break
+		}
+	}
+	p.Wait(10 * time.Second)
+	all, _ := p.Addresses(ctx, ege)
+	for _, a := range all {
+		if a.Name != "panel.ajans.example" {
+			if err := p.RemoveAddress(ctx, ege, a.ID); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+}
+
+func TestAddressLife(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	boss, ege := who(t, "bora@panel.example"), who(t, "ege@ajans.example")
+	leads, orders, refuse := false, 0, false
+	const name = "giris.ege.com.tr"
+	p.Pretend(func(string) bool { return leads }, func(names []string) (string, string, error) {
+		if names[0] == name { // others of the sample are due at some time too
+			orders++
+		}
+		if refuse {
+			return "", "", errors.New("refused")
+		}
+		c, k := pair(t, names)
+		return c, k, nil
+	})
+	var info engine.Info
+	info.IPs = []string{"10.0.0.4", "203.0.113.9"}
+	here.Engine.Say("sys.info", info)
+	a, _, err := p.AddAddress(ctx, boss, ege.ID, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func() panel.Address {
+		t.Helper()
+		p.Wait(10 * time.Second)
+		x, err := p.Address(ctx, ege, a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	says := func(why string, parts ...string) {
+		t.Helper()
+		x := state()
+		if x.CertError == nil {
+			t.Fatalf("%s: nothing is said", why)
+		}
+		for _, s := range parts {
+			if !strings.Contains(x.CertError.EN, s) {
+				t.Errorf("%s: %q does not say %q", why, x.CertError.EN, s)
+			}
+		}
+	}
+	says("no record", "no DNS record yet", "type A, name giris, value 203.0.113.9")
+	if r := p.Record(ctx, name); r.Name != "giris" || r.Type != "A" || r.Value != "203.0.113.9" {
+		t.Errorf("the record: %+v", r)
+	}
+	if r := p.Record(ctx, "ege.com.tr"); r.Name != "@" {
+		t.Errorf("the record of a whole domain: %+v", r)
+	}
+	look := func(ips ...string) {
+		p.Lookup = func(context.Context, string) (out []netip.Addr, err error) {
+			for _, s := range ips {
+				out = append(out, netip.MustParseAddr(s))
+			}
+			return out, nil
+		}
+		if _, err := p.CheckAddress(ctx, ege, a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() { p.Lookup = func(context.Context, string) ([]netip.Addr, error) { return nil, nil } }()
+	look("198.51.100.7")
+	says("elsewhere", "leads to 198.51.100.7", "203.0.113.9")
+	look("203.0.113.9", "2001:db8::1")
+	says("one too many", "also leads to 2001:db8::1", "Remove")
+	look("203.0.113.9")
+	says("a closed port", "port 80")
+	if orders != 0 {
+		t.Errorf("a certificate was asked for %d times although the name does not lead here", orders)
+	}
+	if x := state(); x.CertUntil != 0 {
+		t.Error("there is a certificate already")
+	}
+
+	// It leads here now
+	leads = true
+	before := len(here.Engine.Calls(""))
+	p.RenewAddresses(ctx) // the clock is not up yet
+	if orders != 0 {
+		t.Error("it is tried again at once")
+	}
+	p.Now = func() time.Time { return time.Now().Add(11 * time.Minute) }
+	defer func() { p.Now = time.Now }()
+	p.RenewAddresses(ctx)
+	x := state()
+	if orders != 1 || x.CertError != nil || x.CertUntil < time.Now().Unix() {
+		t.Fatalf("no certificate: %d %+v", orders, x)
+	}
+	for _, f := range []string{".crt", ".key"} {
+		if st, err := os.Stat(filepath.Join(p.Dir, "addresses", name+f)); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v", f, st, err)
+		}
+	}
+	var door core.Site
+	put := false
+	for _, c := range here.Engine.Calls("")[before:] {
+		if c.Op == "site.apply" {
+			_ = json.Unmarshal(c.In, &door)
+		}
+		put = put || c.Op == "cert.put"
+	}
+	if door.ID != core.Doors+a.ID || door.Domain != name || len(door.Redirects) != 1 || door.Redirects[0].To != "https://"+name+":8443/*" || !put {
+		t.Errorf("the door: %+v, certificate %v", door, put)
+	}
+	p.RenewAddresses(ctx)
+	if orders != 1 {
+		t.Error("a fresh certificate is renewed")
+	}
+	if _, err := p.CheckAddress(ctx, ege, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if y := state(); orders != 1 || y.CertUntil != x.CertUntil || y.CertError != nil {
+		t.Errorf("the button orders another certificate: %d %+v", orders, y)
+	}
+
+	// Near the end it is renewed, and when that fails the old one stays
+	refuse = true
+	p.Now = func() time.Time { return time.Unix(x.CertUntil, 0).AddDate(0, 0, -20) }
+	p.RenewAddresses(ctx)
+	if y := state(); orders != 2 || y.CertUntil != x.CertUntil || y.CertError == nil {
+		t.Errorf("after a failure: %d %+v", orders, y)
+	}
+	p.RenewAddresses(ctx)
+	if orders != 2 {
+		t.Error("a failure is repeated at once")
+	}
+	refuse = false
+	p.Now = func() time.Time { return time.Unix(x.CertUntil, 0).AddDate(0, 0, -19) }
+	p.RenewAddresses(ctx)
+	if y := state(); orders != 3 || y.CertError != nil {
+		t.Errorf("the next day: %d %+v", orders, y)
+	}
+	p.Now = time.Now
+
+	// Going away takes everything along
+	if err := p.SetGoogle(ctx, ege, a.ID, "1-x.apps.googleusercontent.com", "sample-secret", false); err != nil {
+		t.Fatal(err)
+	}
+	before = len(here.Engine.Calls("site.remove"))
+	if err := p.RemoveAddress(ctx, who(t, "defne@kahve.example"), a.ID); err == nil {
+		t.Error("a customer removes the address")
+	}
+	if err := p.RemoveAddress(ctx, ege, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(here.Engine.Calls("site.remove")) - before; n != 1 {
+		t.Errorf("the door stays: %d", n)
+	}
+	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", name+".key")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the key stays")
+	}
+	if p.GoogleOn(ctx, a.ID) {
+		t.Error("the settings for Google stay")
+	}
+}
+
+// An address that goes away while its certificate is on the way leaves nothing behind.
+func TestAddressGoneMeanwhile(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	boss, ege := who(t, "bora@panel.example"), who(t, "ege@ajans.example")
+	id := make(chan int64, 1)
+	p.Pretend(func(string) bool { return true }, func(names []string) (string, string, error) {
+		if names[0] == "kurz.ege.com.tr" {
+			if err := p.RemoveAddress(ctx, boss, <-id); err != nil {
+				t.Error(err)
+			}
+		}
+		c, k := pair(t, names)
+		return c, k, nil
+	})
+	a, _, err := p.AddAddress(ctx, boss, ege.ID, "kurz.ege.com.tr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(here.Engine.Calls("site.apply"))
+	id <- a.ID
+	p.Wait(10 * time.Second)
+	if n := len(here.Engine.Calls("site.apply")) - before; n != 0 {
+		t.Error("the door of an address that is gone was opened")
+	}
+	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", a.Name+".key")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("its key stays")
+	}
+}
+
+// The right to add addresses can also come with a package. When the reseller goes, the addresses go too.
+func TestAddressPackage(t *testing.T) {
+	p, ctx := here.Panel, context.Background()
+	p.Pretend(func(string) bool { return true }, func(names []string) (string, string, error) {
+		c, k := pair(t, names)
+		return c, k, nil
+	})
+	boss := who(t, "bora@panel.example")
+	l := stand.Small
+	l.Customers, l.Addresses = 5, true
+	plan, err := p.SavePlan(ctx, boss, panel.Plan{Name: "With an address", Role: panel.Reseller, Limits: l})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.AddPerson(ctx, boss, panel.NewPerson{Role: panel.Reseller, Email: "ada@web.example", Name: "Ada", Account: "ada", Password: stand.Password, Plan: plan}); err != nil {
+		t.Fatal(err)
+	}
+	ada := who(t, "ada@web.example")
+	a, _, err := p.AddAddress(ctx, ada, ada.ID, "panel.ada.example")
+	if err != nil {
+		t.Fatalf("the package does not give the right: %v", err)
+	}
+	p.Wait(10 * time.Second)
+	ege := who(t, "ege@ajans.example")
+	for what, err := range map[string]error{
+		"add for them": func() error { _, _, err := p.AddAddress(ctx, ege, ada.ID, "x.ada.example"); return err }(),
+		"see it":       func() error { _, err := p.Address(ctx, ege, a.ID); return err }(),
+		"check it":     func() error { _, err := p.CheckAddress(ctx, ege, a.ID); return err }(),
+		"remove it":    p.RemoveAddress(ctx, ege, a.ID),
+		"set Google":   p.SetGoogle(ctx, ege, a.ID, "1-x.apps.googleusercontent.com", "sample-secret", true),
+		"see Google":   func() error { _, err := p.GoogleOf(ctx, ege, a.ID); return err }(),
+		"the panel":    p.SetGoogle(ctx, ege, 0, "1-x.apps.googleusercontent.com", "sample-secret", true),
+		"their name":   p.SetBrand(ctx, ege, ada.ID, "x"),
+		"their logo":   p.DropLogo(ctx, ege, ada.ID),
+		"their duty":   p.SetCustomerDuty(ctx, ege, ada.ID, true),
+	} {
+		if err == nil {
+			t.Errorf("another reseller may: %s", what)
+		}
+	}
+	if _, err := p.RemovePerson(ctx, boss, ada.ID, ada.Account); err != nil {
+		t.Fatal(err)
+	}
+	p.Wait(10 * time.Second)
+	if _, err := p.Address(ctx, boss, a.ID); err == nil {
+		t.Error("the address outlives the reseller")
+	}
+	if _, err := os.Stat(filepath.Join(p.Dir, "addresses", "panel.ada.example.crt")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the certificate outlives the reseller")
+	}
+}

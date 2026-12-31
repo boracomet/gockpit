@@ -116,7 +116,9 @@ func (e *Engine) sites() {
 		all, err := loadAll[core.Site]("sites")
 		last := int64(0)
 		for _, s := range all {
-			last = max(last, s.ID)
+			if s.ID < core.Doors {
+				last = max(last, s.ID)
+			}
 		}
 		return last, err
 	})
@@ -278,7 +280,7 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 	if _, err := owned(s.Account); err != nil {
 		return err
 	}
-	if s.App.Port == 0 {
+	if s.App.Port == 0 && s.ID < core.Doors { // nothing ever listens behind a door
 		s.App.Port = int(20000 + s.ID%40000)
 	}
 	old, oldErr := siteByID(s.ID)
@@ -301,7 +303,7 @@ func (e *Engine) applySite(ctx context.Context, s core.Site, log func(string)) (
 		if o.Account == s.Account && o.Dir == s.Dir {
 			return core.Conflict(core.T("Another site uses this folder.", "Bu klasörü başka bir site kullanıyor."))
 		}
-		if o.App.Port == s.App.Port {
+		if o.App.Port == s.App.Port && s.ID < core.Doors {
 			return core.Conflict(core.Tf("Port %d is taken by another site.", "%d portunu başka bir site kullanıyor.", s.App.Port))
 		}
 	}

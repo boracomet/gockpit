@@ -35,7 +35,9 @@ type User struct {
 	Suspended bool        `json:"suspended"`
 	Over      bool        `json:"over,omitempty"` // the traffic of the month is used up, so the websites are paused
 	Quiet     bool        `json:"quiet"`          // wants no letters about ordinary things
-	TwoFactor bool        `json:"two_factor"`
+	TwoFactor bool        `json:"two_factor"`     // a password alone is not enough: one of the next two is there
+	Phone     bool        `json:"authenticator"`  // codes of an authenticator app
+	Passkeys  int         `json:"passkeys"`
 	Note      string      `json:"note,omitempty"`
 	Created   int64       `json:"created"`
 
@@ -45,6 +47,7 @@ type User struct {
 	ReadOnly bool   `json:"-"`
 	Via      string `json:"-"` // the app password a program came with, empty for the person themself
 	Open     string `json:"-"` // a month in which the traffic does not count
+	Root     bool   `json:"-"` // came over the socket that only root of the server can open
 	password string
 	totp     string
 	ready    bool
@@ -52,16 +55,17 @@ type User struct {
 
 func (u *User) Staff() bool { return u.Role != Customer }
 
-const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open`
+const userCols = `id, role, COALESCE(parent,0), email, name, locale, skin, COALESCE(plan,0), limits, server, account, suspended, totp_on, note, created, password, totp, ready, quiet, over, open, (SELECT count(*) FROM passkeys k WHERE k.user = users.id)`
 
 func scanUser(scan func(...any) error) (u User, err error) {
 	var limits string
-	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.TwoFactor, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open); err != nil {
+	if err = scan(&u.ID, &u.Role, &u.Parent, &u.Email, &u.Name, &u.Locale, &u.Skin, &u.Plan, &limits, &u.Server, &u.Account, &u.Suspended, &u.Phone, &u.Note, &u.Created, &u.password, &u.totp, &u.ready, &u.Quiet, &u.Over, &u.Open, &u.Passkeys); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = core.ErrNotFound
 		}
 		return u, err
 	}
+	u.TwoFactor = u.Phone || u.Passkeys > 0
 	return u, readLimits(limits, &u.Limits)
 }
 
@@ -118,7 +122,7 @@ type NewPerson struct {
 	Invite   bool   `json:"invite" form:"invite"` // they choose the password themselves, with a link from a letter
 }
 
-var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true}
+var unlimited = core.Limits{Domains: -1, Disk: -1, RAM: -1, CPU: -1, Procs: -1, IOPS: -1, IO: -1, Traffic: -1, Databases: -1, Mailboxes: -1, FTP: -1, Cron: -1, Backups: -1, Customers: -1, Apps: true, Shell: true, Addresses: true}
 
 func (p *Panel) checkPassword(password, email, name string) error {
 	if v := auth.Judge(password, email, name); !v.OK {
@@ -466,6 +470,18 @@ func (p *Panel) RemovePerson(ctx context.Context, u *User, id int64, name string
 		c, err := p.Engine(ctx, t.Server)
 		if err != nil {
 			return err
+		}
+		if t.Role == Reseller {
+			all, err := p.Addresses(ctx, &t)
+			if err != nil {
+				return err
+			}
+			for _, a := range all {
+				log(a.Title())
+				if err := p.dropAddress(ctx, a); err != nil {
+					return err
+				}
+			}
 		}
 		defer p.lock(t.Server)()
 		dbs, err := p.databases(ctx, "user = ?", t.ID)

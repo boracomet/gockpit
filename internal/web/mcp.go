@@ -315,7 +315,7 @@ func (r *req) inside(method, path string, q url.Values, in any) (int, []byte, er
 			x.Header.Set(h, v)
 		}
 	}
-	w := &kept{head: http.Header{}, code: http.StatusOK}
+	w := &heldBack{head: http.Header{}, code: http.StatusOK}
 	func() {
 		defer func() {
 			if v := recover(); v != nil && v != http.ErrAbortHandler {
@@ -330,21 +330,21 @@ func (r *req) inside(method, path string, q url.Values, in any) (int, []byte, er
 	return w.code, w.body.Bytes(), nil
 }
 
-// kept holds an answer of the panel back for a tool. Files are not for reading here, so they stop at once.
-type kept struct {
+// heldBack holds an answer of the panel back for a tool. Files are not for reading here, so they stop at once.
+type heldBack struct {
 	head  http.Header
 	code  int
 	body  bytes.Buffer
 	other bool
 }
 
-func (k *kept) Header() http.Header { return k.head }
-func (k *kept) WriteHeader(code int) {
+func (k *heldBack) Header() http.Header { return k.head }
+func (k *heldBack) WriteHeader(code int) {
 	k.code = code
 	k.other = code < 300 && !strings.HasPrefix(k.head.Get("Content-Type"), "application/json")
 }
 
-func (k *kept) Write(b []byte) (int, error) {
+func (k *heldBack) Write(b []byte) (int, error) {
 	if k.other || k.body.Len()+len(b) > 32<<20 {
 		k.other = true
 		return 0, http.ErrHandlerTimeout

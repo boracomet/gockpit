@@ -185,6 +185,7 @@ func (p *Panel) Tend(ctx context.Context) {
 			}
 		}
 		p.limit.Sweep()
+		p.forgetQuestions()
 		select {
 		case <-ctx.Done():
 			return

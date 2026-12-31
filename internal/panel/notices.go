@@ -34,8 +34,9 @@ func (p *Panel) resetLink(ctx context.Context, user int64, life time.Duration) (
 	return "/reset/" + t, err
 }
 
-// Forgot sends a link for a new password. The answer is the same whether somebody has this address or not.
-func (p *Panel) Forgot(ctx context.Context, email, ip string) error {
+// Forgot sends a link for a new password. The answer is the same whether somebody has this address or not, and whether
+// they belong to the address of the panel they ask at.
+func (p *Panel) Forgot(ctx context.Context, at Place, email, ip string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	for _, who := range []string{"net:" + auth.Network(ip), email} {
 		if wait := p.limit.Take(ruleForgot, who); wait > 0 {
@@ -46,7 +47,7 @@ func (p *Panel) Forgot(ctx context.Context, email, ip string) error {
 		return core.Conflict(core.Tf("This panel cannot send e-mail. Ask the person who runs it; on the server %s password sets a new one.", "Bu panel e-posta gönderemiyor. Paneli yöneten kişiye sorun; sunucuda %s password yeni parola belirler.", brand.Bin))
 	}
 	u, err := scanUser(p.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ?`, email).Scan)
-	if errors.Is(err, core.ErrNotFound) || err == nil && u.Suspended {
+	if errors.Is(err, core.ErrNotFound) || err == nil && (u.Suspended || !at.Welcomes(&u)) {
 		return nil
 	}
 	if err != nil {
@@ -153,7 +154,7 @@ func (p *Panel) Invite(ctx context.Context, u *User, id int64) error {
 // newPlace writes to somebody who signs in from a network they were not seen in for 90 days.
 func (p *Panel) newPlace(ctx context.Context, u *User, agent string) {
 	ips, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) },
-		`SELECT DISTINCT ip FROM audit WHERE user = ? AND action = 'login' AND at > ?`, u.ID, p.now()-90*86400)
+		`SELECT DISTINCT ip FROM audit WHERE user = ? AND action IN ('login', 'login.google', 'login.passkey') AND at > ?`, u.ID, p.now()-90*86400)
 	if err != nil || len(ips) == 0 { // nobody is surprised by the very first time
 		return
 	}
@@ -173,6 +174,7 @@ func (p *Panel) newPlace(ctx context.Context, u *User, agent string) {
 func (p *Panel) watch(ctx context.Context) {
 	p.watchDisk(ctx)
 	p.watchCerts(ctx)
+	p.watchAddresses(ctx)
 	for _, s := range must(p.Servers(ctx)) {
 		if s.Joined && ctx.Err() == nil {
 			p.watchServer(ctx, s)
@@ -218,6 +220,24 @@ func (p *Panel) watchCerts(ctx context.Context) {
 		}}
 		if s.CertError != nil {
 			l.Lines = append(l.Lines, core.T("Renewing did not work: "+s.CertError.EN, "Yenilenemedi: "+s.CertError.TR))
+		}
+		p.tell(ctx, &u, l)
+	}
+}
+
+// watchAddresses does the same for the addresses of resellers.
+func (p *Panel) watchAddresses(ctx context.Context) {
+	now := p.now()
+	for _, a := range must(store.Query(ctx, p.DB, scanAddress, `SELECT `+addressCols+` WHERE u.suspended = 0 AND a.cert_until > 0 AND a.cert_until < ?`, now+14*86400)) {
+		u, err := p.user(ctx, p.DB, a.User)
+		if err != nil {
+			continue
+		}
+		l := Letter{Must: true, Mark: "address:" + itoa(a.ID) + ":" + p.week(), Subject: core.Tf("The certificate of %s ends soon", "%s sertifikasının süresi doluyor", a.Title()), Path: addressLink(a.ID), Button: core.T("Open the address", "Adresi aç"), Lines: []core.Text{
+			core.Tf("%d days are left. After that browsers warn everybody who signs in there.", "%d gün kaldı. Sonrasında tarayıcılar oradan giriş yapan herkesi uyarır.", max(a.CertUntil-now, 0)/86400),
+		}}
+		if a.CertError != nil {
+			l.Lines = append(l.Lines, core.T("Renewing did not work: "+a.CertError.EN, "Yenilenemedi: "+a.CertError.TR))
 		}
 		p.tell(ctx, &u, l)
 	}

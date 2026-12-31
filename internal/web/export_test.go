@@ -1,6 +1,7 @@
 package web
 
 import (
+	"crypto/tls"
 	"fmt"
 	"regexp"
 	"strings"
@@ -38,4 +39,8 @@ func (s *Server) CheckTools() error {
 		}
 	}
 	return nil
+}
+
+func (s *Server) CertificateFor(name string) (*tls.Certificate, error) {
+	return s.certificate(&tls.ClientHelloInfo{ServerName: name})
 }
