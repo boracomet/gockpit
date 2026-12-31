@@ -1,0 +1,3 @@
+Parts of Gockpit come from Gocker, Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
+
+- internal/web/vpn.go: the way the guides for WireGuard and Tailscale are built from steps, and some of their sentences

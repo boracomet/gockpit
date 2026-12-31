@@ -76,6 +76,9 @@ func menu(u *panel.User, at string) []group {
 			{core.T("Settings", "Ayarlar"), core.Text{}, "sliders", "/settings", false},
 		}})
 	}
+	if at == "/vpn" {
+		at = "/security" // it lies behind that page
+	}
 	for g := range out {
 		for i := range out[g].Items {
 			p := out[g].Items[i].Path

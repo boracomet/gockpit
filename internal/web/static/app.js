@@ -97,7 +97,7 @@ function secrets(answer) {
 			f.append(c)
 		}
 		if (s.file) {
-			const a = el("a", s.file, "btn")
+			const a = el("a", words.save + " " + s.file, "btn")
 			a.href = "data:application/octet-stream;base64," + btoa(s.value)
 			a.download = s.file
 			f.append(a)
