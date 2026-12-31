@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,10 +72,13 @@ func TestNextSerial(t *testing.T) {
 }
 
 func TestBehind(t *testing.T) {
+	var mu sync.Mutex // several names are asked at a time
 	asked := map[string]int{}
 	fail := false
 	f := &finder{ask: func(_ context.Context, _, host string) ([]netip.Addr, error) {
+		mu.Lock()
 		asked[host]++
+		mu.Unlock()
 		switch {
 		case fail:
 			return nil, &net.DNSError{IsTemporary: true}

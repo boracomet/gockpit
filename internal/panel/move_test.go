@@ -192,7 +192,7 @@ func TestMoveFails(t *testing.T) {
 // A panel that stopped in the middle of a move puts things right when it runs again.
 func TestMoveBreaksOff(t *testing.T) {
 	x := startTwo(t)
-	if _, err := x.Panel.DB.Exec(`INSERT INTO watches (site, every) SELECT id, 5 FROM sites WHERE user = ?1 ON CONFLICT DO UPDATE SET every = 5, due = 0`, x.defne); err != nil {
+	if _, err := x.Panel.DB.Exec(`INSERT INTO watches (site, every) SELECT id, 5 FROM sites WHERE user = ?1 ON CONFLICT (site) DO UPDATE SET every = 5, due = 0`, x.defne); err != nil {
 		t.Fatal(err)
 	}
 	due := x.Panel.Due(t.Context())
@@ -249,7 +249,7 @@ func TestMoveTakesCloudflare(t *testing.T) {
 			}
 		}
 	}
-	if _, err := p.DB.Exec(`UPDATE users SET limits = json_set(limits, '$.domains', 20) WHERE id = ?`, x.defne); err != nil {
+	if err := stand.Limit(t.Context(), p.DB, x.defne, "domains", 20); err != nil {
 		t.Fatal(err)
 	}
 	add("acik.kahve.example", true, false)

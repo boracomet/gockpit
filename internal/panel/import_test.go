@@ -8,6 +8,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
+	"github.com/boracomet/gockpit/internal/stand"
 )
 
 func (x *two) defneSelf() *panel.User {
@@ -93,7 +94,7 @@ func TestImport(t *testing.T) {
 func TestImportNeedsRoom(t *testing.T) {
 	x := startTwo(t)
 	defne := x.defneSelf()
-	if _, err := x.Panel.DB.Exec(`UPDATE users SET limits = json_set(limits, '$.mailboxes', 1) WHERE id = ?`, x.defne); err != nil {
+	if err := stand.Limit(t.Context(), x.Panel.DB, x.defne, "mailboxes", 1); err != nil {
 		t.Fatal(err)
 	}
 	x.end(x.Panel.ImportUpload(t.Context(), defne, 0, 0, "a.tar.gz", "", strings.NewReader("x")))

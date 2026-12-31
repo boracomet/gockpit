@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -77,17 +78,37 @@ func TestImportForNewCustomer(t *testing.T) {
 		t.Fatalf("%+v", i)
 	}
 	for q, want := range map[string]int{
-		`SELECT count(*) FROM sites WHERE user = ? AND domain = 'eski.example'`:                                        1,
-		`SELECT count(*) FROM databases WHERE user = ? AND name = 'eski_wp'`:                                           1,
-		`SELECT count(*) FROM mailboxes m JOIN mail_domains d ON d.id = m.domain WHERE d.user = ?`:                     2,
-		`SELECT count(*) FROM zones z, json_each(z.records) r WHERE z.user = ? AND r.value ->> 'name' = 'uzak'`:        1,
-		`SELECT count(*) FROM zones z, json_each(z.records) r WHERE z.user = ? AND r.value ->> 'value' = '192.0.2.77'`: 0,
-		`SELECT count(*) > 1 FROM zones z, json_each(z.records) r WHERE z.user = ? AND r.value ->> 'type' = 'NS'`:      1,
+		`SELECT count(*) FROM sites WHERE user = ? AND domain = 'eski.example'`:                    1,
+		`SELECT count(*) FROM databases WHERE user = ? AND name = 'eski_wp'`:                       1,
+		`SELECT count(*) FROM mailboxes m JOIN mail_domains d ON d.id = m.domain WHERE d.user = ?`: 2,
 	} {
 		var n int
 		if err := here.Panel.DB.QueryRow(q, id).Scan(&n); err != nil || n != want {
 			t.Errorf("%s: %d, not %d (%v)", q, n, want, err)
 		}
+	}
+	var raw string
+	if err := here.Panel.DB.QueryRow(`SELECT records FROM zones WHERE user = ?`, id).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var records []struct{ Name, Value, Type string }
+	if err := json.Unmarshal([]byte(raw), &records); err != nil {
+		t.Fatal(err)
+	}
+	far, old, servers := 0, 0, 0
+	for _, r := range records {
+		if r.Name == "uzak" {
+			far++
+		}
+		if r.Value == "192.0.2.77" {
+			old++
+		}
+		if r.Type == "NS" {
+			servers++
+		}
+	}
+	if far != 1 || old != 0 || servers < 2 {
+		t.Errorf("the domain settings: %s", raw)
 	}
 	if len(here.Engine.Calls("import.drop")) == 0 {
 		t.Error("what was unpacked lies there still")

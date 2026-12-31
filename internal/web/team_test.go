@@ -287,10 +287,7 @@ func TestOneWebsiteOnly(t *testing.T) {
 		}
 	}
 	// When the website goes, nothing is left, instead of everything.
-	if err := func() error {
-		_, err := here.Panel.DB.Exec(`UPDATE users SET rights = json_set(rights, '$.sites', json('[]')) WHERE id = ?`, m.ID)
-		return err
-	}(); err != nil {
+	if _, err := here.Panel.DB.Exec(`UPDATE users SET rights = replace(rights, ?, '"sites":[]') WHERE id = ?`, fmt.Sprintf(`"sites":[%d]`, x.site), m.ID); err != nil {
 		t.Fatal(err)
 	}
 	var sites []panel.Site

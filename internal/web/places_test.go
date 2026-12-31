@@ -211,7 +211,7 @@ func TestOwnPlaces(t *testing.T) {
 	}
 
 	// A smaller package: what is too much gets nothing new, but stays readable.
-	if _, err := here.Panel.DB.Exec(`UPDATE users SET limits = json_set(limits, '$.targets', 0) WHERE id = ?`, ids["deniz"]); err != nil {
+	if err := stand.Limit(t.Context(), here.Panel.DB, ids["deniz"], "targets", 0); err != nil {
 		t.Fatal(err)
 	}
 	before := len(here.Engine.Calls("vault.save"))
