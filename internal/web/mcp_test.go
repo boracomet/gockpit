@@ -248,6 +248,8 @@ func TestMCPLooking(t *testing.T) {
 					args[n] = first("list_databases", "", "name")
 				case n == "domain" && (x.Name == "show_mail" || x.Name == "find_letters"):
 					args[n] = first("list_mail", "", "name")
+				case n == "domain" && x.Name == "show_cloudflare_domain":
+					args[n] = nil // nobody has linked an account
 				case n == "domain":
 					args[n] = first("list_domains", "zones", "name")
 				case n == "account":
@@ -380,6 +382,10 @@ func TestMCPWork(t *testing.T) {
 	if text := h.must("show_address_rules", map[string]any{"site": "yapay.example", "as": "nginx"}); !strings.Contains(text, "/yeni") {
 		t.Errorf("the rule is not there: %.300s", text)
 	}
+	if text := h.must("test_address", map[string]any{"site": "yapay.example", "minutes": 5}); !strings.Contains(text, "trycloudflare.com") {
+		t.Errorf("no test address: %s", text)
+	}
+	h.must("end_test_address", map[string]any{"site": "yapay.example"})
 	h.must("lock_countries", map[string]any{"site": "yapay.example", "mode": "only", "countries": []string{"TR"}})
 	if text := h.must("show_gate", map[string]any{"site": "yapay.example"}); !strings.Contains(text, `"lands":["TR"]`) {
 		t.Errorf("the lock is not there: %.300s", text)

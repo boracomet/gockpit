@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/cloudflare/cftest"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
 	"github.com/boracomet/gockpit/internal/panel"
@@ -117,6 +118,8 @@ func (e *Engine) samples() {
 	e.Say("sys.metrics", map[string]any{"hour": wave(180, 20), "day": wave(144, 600)})
 	e.Say("sys.hash", "$6$sample$sample")
 	e.Say("site.state", panel.State{State: "active", Memory: 48 << 20, Cert: &core.CertInfo{Issuer: "Let's Encrypt", Until: time.Now().AddDate(0, 0, 71), Names: []string{"kahve.example", "www.kahve.example"}}})
+	e.Say("tunnel.test", engine.Test{Address: "https://sample-words-stand-here.trycloudflare.com", Until: now + 3600})
+	e.Say("tunnel.state", engine.Tunnel{There: true, Up: true})
 	e.Say("site.key", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEsampleSampleSampleSampleSampleSampleSample kahve")
 	e.Say("site.logs", []string{`203.0.113.7 - - [31/Dec/2026:14:02:11 +0300] "GET / HTTP/2.0" 200 18342 "-" "Mozilla/5.0"`, `203.0.113.7 - - [31/Dec/2026:14:02:11 +0300] "GET /wp-content/themes/kahve/style.css HTTP/2.0" 200 6120 "https://kahve.example/" "Mozilla/5.0"`, `198.51.100.23 - - [31/Dec/2026:14:02:40 +0300] "GET /menu HTTP/2.0" 200 9120 "-" "Mozilla/5.0"`})
 	days := []engine.Day{}
@@ -254,4 +257,32 @@ func Fill(ctx context.Context, p *panel.Panel) error {
 	}
 	_, err = p.AddFTP(ctx, d, 0, "tasarimci", Password, "sites")
 	return err
+}
+
+// Link gives the customer of the sample an account at the stand-in for Cloudflare.
+func Link(ctx context.Context, p *panel.Panel, a *cftest.API) error {
+	a.Record("kahve.example", "A", "kahve.example", "203.0.113.80", true)
+	a.Record("kahve.example", "CNAME", "www.kahve.example", "kahve.example", true)
+	a.Record("kahve.example", "A", "api.kahve.example", "203.0.113.80", false)
+	a.Record("kahve.example", "TXT", "kahve.example", `"v=spf1 mx ~all"`, false)
+	a.Look(func() {
+		a.Zones[0].Settings["ssl"] = "flexible"
+		a.Zones[1].Status = "pending"
+		a.Pools = []map[string]any{{"id": "pool1", "name": "istanbul", "enabled": true, "healthy": true, "origins": []any{map[string]any{"name": "web-1", "address": "192.0.2.10", "enabled": true, "weight": 1.0}, map[string]any{"name": "web-2", "address": "192.0.2.11", "enabled": false, "weight": 0.5}}}}
+		a.Zones[0].Balancers = []map[string]any{{"id": "bal1", "name": "shop.kahve.example", "enabled": true, "proxied": true, "default_pools": []any{"pool1"}, "fallback_pool": "pool1"}}
+	})
+	root, err := p.Root(ctx)
+	if err != nil {
+		return err
+	}
+	people, err := p.People(ctx, root, panel.Customer)
+	if err != nil {
+		return err
+	}
+	for _, u := range people {
+		if u.Account == "defne" {
+			return p.LinkCloud(ctx, &u, cftest.Token)
+		}
+	}
+	return core.ErrNotFound
 }

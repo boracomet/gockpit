@@ -45,7 +45,7 @@ func init() {
 		{"sites", core.T("all websites", "bütün web siteleri"), sites},
 		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL]", core.T("make a website", "web sitesi oluştur"), siteAdd},
 		{"sites show DOMAIN", core.T("everything about one site", "bir sitenin bütün bilgileri"), siteShow},
-		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…] [--targets \"http://10.0.0.2:3000 3,http://10.0.0.3:3000\"] [--stick on]", core.T("change a site", "siteyi değiştir"), siteSet},
 		{"sites redirect DOMAIN [FROM TO] [--temporary] [--name NAME] [--remove]", core.T("send visitors on; /old/* to /new/* takes everything below along", "ziyaretçileri yönlendir; /eski/* → /yeni/* altındaki her şeyi taşır"), siteRedirect},
 		{"sites folder DOMAIN [FOLDER USER] [--password P] [--remove]", core.T("a password in front of one folder", "tek bir klasörün önüne parola"), siteFolder},
 		{"sites gate DOMAIN [--only TR,DE | --except CN,RU | --open]", core.T("who gets in: countries and rules", "kimler girebilir: ülkeler ve kurallar"), siteGate},
@@ -127,6 +127,8 @@ func init() {
 		{"api METHOD PATH [JSON]", core.T("any address of the panel, answered in JSON", "panelin her adresi, JSON yanıtla"), raw},
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
+	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
+	commands = slices.Insert(commands, at, cloudCommands()...)
 }
 
 func help() {
@@ -515,6 +517,10 @@ func siteSet(c *cmd) error {
 	}
 	if c.on("main") {
 		in["main"] = strings.TrimPrefix(c.get("main"), "off")
+	}
+	yes(in, "stick", "stick")
+	if c.on("targets") {
+		in["targets"] = strings.Split(c.get("targets"), ",")
 	}
 	if c.on("friends") {
 		in["friends"] = names(c.get("friends"))

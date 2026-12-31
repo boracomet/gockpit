@@ -82,3 +82,34 @@ func TestExtras(t *testing.T) {
 		}
 	}
 }
+
+func TestTargets(t *testing.T) {
+	site := func(first string, more ...string) Site {
+		return Site{ID: 1, Account: "ali", Domain: "a.example", Kind: KindProxy, Proxy: first, Targets: more, Stick: true}
+	}
+	s := site("http://203.0.113.1:3000/", " http://203.0.113.2:3000  3 ", "", "http://203.0.113.3:3000 0")
+	if err := s.Clean(); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.Backs(); len(b) != 3 || b[0] != (Back{"http://203.0.113.1:3000", 1}) || b[1] != (Back{"http://203.0.113.2:3000", 3}) || b[2].Weight != 0 {
+		t.Errorf("%+v", b)
+	}
+	s = site("http://203.0.113.1:3000", "http://203.0.113.1:3000 5", "http://203.0.113.2:3000")
+	if err := s.Clean(); err != nil || len(s.Backs()) != 2 || s.Backs()[0].Weight != 5 {
+		t.Errorf("the first address has no weight of its own: %+v, %v", s.Backs(), err)
+	}
+	s = site("http://203.0.113.1:3000", "", " ")
+	if err := s.Clean(); err != nil || s.Backs() == nil || len(s.Backs()) != 0 || s.Stick {
+		t.Errorf("one address is no list: %+v, %v", s, err)
+	}
+	for name, s := range map[string]Site{
+		"twice": site("http://203.0.113.1:1", "http://203.0.113.2:1", "http://203.0.113.2:1 2"), "folder": site("http://203.0.113.1:1", "http://203.0.113.2:1/x"),
+		"mixed": site("http://203.0.113.1:1", "https://203.0.113.2:1"), "all asleep": site("http://203.0.113.1:1", "http://203.0.113.1:1 0", "http://203.0.113.2:1 0"),
+		"weight": site("http://203.0.113.1:1", "http://203.0.113.2:1 11"), "minus": site("http://203.0.113.1:1", "http://203.0.113.2:1 -1"), "words": site("http://203.0.113.1:1", "http://203.0.113.2:1 2 3"),
+		"no address": site("http://203.0.113.1:1", "x"), "line": site("http://203.0.113.1:1", "http://203.0.113.2:1;\nserver"),
+	} {
+		if err := s.Clean(); err == nil {
+			t.Errorf("%s: %+v is taken", name, s.Targets)
+		}
+	}
+}
