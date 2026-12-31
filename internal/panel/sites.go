@@ -31,6 +31,7 @@ type Site struct {
 	CertError *core.Text `json:"cert_error,omitempty"`
 	CertUntil int64      `json:"cert_until,omitempty"`
 	Created   int64      `json:"created"`
+	Watch     *Watch     `json:"watch,omitempty"` // only in lists
 	hook      string
 }
 

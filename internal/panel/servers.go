@@ -169,6 +169,7 @@ func (p *Panel) Tend(ctx context.Context) {
 	defer t.Stop()
 	for n := 0; ; n++ {
 		go p.lookAround(ctx)
+		go p.askWatchdogs(ctx)
 		if n%5 == 0 {
 			go p.tend(ctx)
 		}

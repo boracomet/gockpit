@@ -54,10 +54,10 @@ type Watch struct {
 }
 
 // Failing tells whether visitors do not get what they came for.
-func (w *Watch) Failing() bool { return w.State == Down || w.State == Wrong }
+func (w Watch) Failing() bool { return w.State == Down || w.State == Wrong }
 
 // CertSoon tells whether the certificate ends within two weeks.
-func (w *Watch) CertSoon() bool { return w.Until > 0 && w.Until < w.Seen+14*86400 }
+func (w Watch) CertSoon() bool { return w.Until > 0 && w.Until < w.Seen+14*86400 }
 
 // WatchEvery are the choices in minutes.
 var WatchEvery = []int{1, 5, 15}

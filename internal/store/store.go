@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -135,4 +136,28 @@ func Query[T any](ctx context.Context, db interface {
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// Check looks whether the file is whole. It returns what is wrong, at most a few lines.
+func Check(ctx context.Context, db *sql.DB) ([]string, error) {
+	lines, err := Query(ctx, db, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `PRAGMA integrity_check(8)`)
+	if len(lines) == 1 && lines[0] == "ok" {
+		lines = nil
+	}
+	return lines, err
+}
+
+// OnlyIndexes tells whether all the damage is in indexes, which can be built anew from the entries.
+func OnlyIndexes(lines []string) bool {
+	for _, l := range lines {
+		if !strings.Contains(l, "missing from index") && !strings.Contains(l, "wrong # of entries in index") && !strings.Contains(l, "non-unique entry in index") {
+			return false
+		}
+	}
+	return len(lines) > 0
+}
+
+func Reindex(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `REINDEX`)
+	return err
 }
