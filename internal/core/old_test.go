@@ -493,6 +493,7 @@ func FuzzOldApache(f *testing.F) {
 	f.Add("Define A b\n<VirtualHost *:80>\nServerName ${A}.example\nDocumentRoot /srv/a\nInclude a\n<Directory /srv/a/x>\nRequire ip 10.0.0.1\nRequire valid-user\n</Directory>\nRewriteEngine on\nRewriteCond %{HTTPS} off\nRewriteRule ^/(.*) http://10.0.0.1/$1 [P]\n</VirtualHost>")
 	f.Add("<Proxy balancer://a>\nBalancerMember http://10.0.0.1:1 loadfactor=20\n</Proxy>\n<VirtualHost *:443>\nServerName a.example\nServerAlias *.a.example\nProxyPass /x http://10.0.0.2/y\nProxyPass / balancer://a/\n<IfVersion >= 2.4>\nRedirect 301 / https://b.example/\n</IfVersion>\n</VirtualHost>")
 	f.Add("<VirtualHost *:80>\nServerName a.example\nDocumentRoot /srv/a\n<LocationMatch ^/(a|b)>\nRequire user x\n</LocationMatch>\n<Files x>\nRequire ip 10.0.0.0/9\n</Files>\nAlias /q /srv/q\nFallbackResource /index.php\nErrorDocument 404 /n.html\nphp_value memory_limit 64M\n</VirtualHost>")
+	f.Add("<VirtualHost *:80>\nServerName a.example\nRewriteEngine On\nRewriteCond %{HTTP_HOST} ^www\\.a\\.example$ [OR]\nRewriteCond\nRewriteRule\nRewriteRule ^(.*)$\nRewriteRule ^(.*)$ http://a.example$1 [R=301]\n</VirtualHost>")
 	fuzzOld(f, "apache")
 }
 

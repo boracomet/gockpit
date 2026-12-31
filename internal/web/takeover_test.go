@@ -132,7 +132,7 @@ func TestTakeover(t *testing.T) {
 		switch s.Domain {
 		case "eskidukkan.example":
 			found = true
-			if s.PHP.Version != "8.3" || s.Public != "public" || len(s.Aliases) != 1 || len(s.Rules.Moves) != 1 || s.ForceHTTPS || s.Account != "defne" {
+			if s.PHP.Version != "8.3" || s.Public != "public" || len(s.Aliases) != 1 || len(s.Rules.Moves) != 2 || s.ForceHTTPS || s.Account != "defne" {
 				t.Errorf("made %+v", s)
 			}
 		case "ic.eskidukkan.example", "kotu.example":

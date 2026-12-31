@@ -742,10 +742,12 @@ func (h *oldHost) rule(k stanza, a []string, at string) {
 	if !proxied || at != "" {
 		h.flush()
 		// Here the path begins with /, in a .htaccess file it does not. So http://example.com$1 is a whole address.
-		if host, ok := strings.CutSuffix(a[1], "$1"); ok && at == "" && slices.Contains([]string{"^(.*)$", "^(.*)", "(.*)", "^(/.*)$", "^(/.*)"}, a[0]) && urlStart.MatchString(host) && strings.Count(host, "/") == 2 {
-			h.say(k, taken, Text{})
-			h.n.line(k.at, strings.Replace(k.text, a[1], host+"%{REQUEST_URI}", 1))
-			return
+		if len(a) > 1 && at == "" && slices.Contains([]string{"^(.*)$", "^(.*)", "(.*)", "^(/.*)$", "^(/.*)"}, a[0]) {
+			if host, ok := strings.CutSuffix(a[1], "$1"); ok && urlStart.MatchString(host) && strings.Count(host, "/") == 2 {
+				h.say(k, taken, Text{})
+				h.n.line(k.at, strings.Replace(k.text, a[1], host+"%{REQUEST_URI}", 1))
+				return
+			}
 		}
 		h.pour(k)
 		return
