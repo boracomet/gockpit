@@ -26,13 +26,14 @@ import (
 )
 
 type Engine struct {
-	mu     sync.Mutex // one change to the machine at a time
-	apt    sync.Mutex
-	ops    map[string]op
-	jobs   scheduler
-	wall   wall
-	kennel kennel
-	since  time.Time
+	mu      sync.Mutex // one change to the machine at a time
+	apt     sync.Mutex
+	ops     map[string]op
+	jobs    scheduler
+	wall    wall
+	follows follows
+	kennel  kennel
+	since   time.Time
 }
 
 type op func(ctx context.Context, raw json.RawMessage, log func(string)) (any, error)
@@ -48,6 +49,8 @@ func New() *Engine {
 	e.databases()
 	e.files()
 	e.services()
+	e.visitors()
+	e.tunnels()
 	return e
 }
 

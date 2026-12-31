@@ -4,7 +4,7 @@
 <form method="post" action="/sites" class="fields wide">
 	<div class="fields">
 	{{if .D.people}}<div class="field"><label for="f-user">{{t "For whom" "Kimin için"}}</label><select id="f-user" name="user"><option value="0">{{t "Myself" "Kendim"}}</option>{{range .D.people}}<option value="{{.ID}}"{{if eq (print .ID) ($.Query.Get "user")}} selected{{end}}>{{.Name}} ({{.Email}})</option>{{end}}</select></div>{{end}}
-	{{template "field" (dict "name" "domain" "label" (t "Domain" "Alan adı") "place" (t "example.com" "ornek.com") "need" true "focus" true "hint" (t "Point it at this server at your registrar, now or later." "Alan adını aldığınız yerde bu sunucuya yönlendirin; şimdi ya da sonra."))}}
+	{{template "field" (dict "name" "domain" "label" (t "Domain" "Alan adı") "place" (t "example.com" "ornek.com") "focus" true "hint" (t "Point it at this server at your registrar, now or later. No domain yet? Leave this empty; a test address shows the site to others." "Alan adını aldığınız yerde bu sunucuya yönlendirin; şimdi ya da sonra. Henüz alan adınız yok mu? Boş bırakın; siteyi başkalarına bir test adresi gösterir."))}}
 	{{template "check" (dict "name" "www" "on" true "label" (t "Also with www in front" "Başında www ile de açılsın"))}}
 	</div>
 	<fieldset class="field"><legend class="label"><b>{{t "What does it run on?" "Ne üzerinde çalışacak?"}}</b></legend>

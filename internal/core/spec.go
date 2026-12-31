@@ -25,6 +25,12 @@ var Kinds = []Kind{KindPHP, KindNode, KindPython, KindStatic, KindOther, KindPro
 var WebServers = []string{"nginx", "apache", "openlitespeed", "litespeed"}
 
 // App tells whether the kind is a program of the customer that keeps running.
+// NoName is the ending of names the panel makes up for sites without a domain. No such name ever exists in the DNS.
+const NoName = ".test"
+
+// Nameless tells whether the site still waits for a real domain.
+func (s Site) Nameless() bool { return strings.HasSuffix(s.Domain, NoName) }
+
 func (k Kind) App() bool { return k == KindNode || k == KindPython || k == KindOther }
 
 // Site is everything the engine needs to know about one site. The panel owns it, the engine makes it true.
@@ -38,10 +44,14 @@ type Site struct {
 	Public    string   `json:"public"`        // what visitors see, below Dir
 	Web       string   `json:"web,omitempty"` // nginx, apache, openlitespeed or litespeed: who runs the PHP of the site
 	Suspended bool     `json:"suspended,omitempty"`
+	Over      bool     `json:"over,omitempty"` // suspended because the traffic of the month is used up
 
 	PHP   PHP    `json:"php"`
 	App   App    `json:"app"`
 	Proxy string `json:"proxy,omitempty"`
+
+	Targets []string `json:"targets,omitempty"` // a proxy with more than one target, see Weighted
+	Stick   bool     `json:"stick,omitempty"`   // a visitor stays with the target of the first visit
 
 	Cert       string            `json:"cert"` // self, acme or own
 	ForceHTTPS bool              `json:"force_https"`
@@ -51,6 +61,7 @@ type Site struct {
 	Folders    []Folder          `json:"folders,omitempty"` // a password in front of single folders
 	Block      []string          `json:"block,omitempty"`
 	Gate       Gate              `json:"gate,omitzero"`     // who may come in
+	Rules      Rules             `json:"rules,omitzero"`    // what happens to addresses and files
 	Main       string            `json:"main,omitempty"`    // www or bare: everybody is sent to this form of the domain
 	Hotlink    bool              `json:"hotlink,omitempty"` // other websites may not show the pictures and files of this one
 	Friends    []string          `json:"friends,omitempty"` // …apart from these
@@ -58,8 +69,9 @@ type Site struct {
 	Pages      map[string]string `json:"pages,omitempty"` // 404 → /404.html
 	WAF        bool              `json:"waf,omitempty"`
 	Cache      bool              `json:"cache,omitempty"`
-	Rate       int               `json:"rate,omitempty"`  // requests a second and visitor, 0 = no limit
-	Nginx      string            `json:"nginx,omitempty"` // extra lines, written by administrators only
+	OnlyCloud  bool              `json:"only_cloud,omitempty"` // whoever does not come through Cloudflare stays outside
+	Rate       int               `json:"rate,omitempty"`       // requests a second and visitor, 0 = no limit
+	Nginx      string            `json:"nginx,omitempty"`      // extra lines, written by administrators only
 	Git        Git               `json:"git"`
 }
 
@@ -118,8 +130,9 @@ type Limits struct {
 	RAM       int  `json:"ram" form:"ram"`   // MB
 	CPU       int  `json:"cpu" form:"cpu"`   // percent of one core
 	Procs     int  `json:"procs" form:"procs"`
-	IOPS      int  `json:"iops" form:"iops"` // reads a second, and as many writes
-	IO        int  `json:"io" form:"io"`     // MB a second read, and as many written
+	IOPS      int  `json:"iops" form:"iops"`       // reads a second, and as many writes
+	IO        int  `json:"io" form:"io"`           // MB a second read, and as many written
+	Traffic   int  `json:"traffic" form:"traffic"` // MB a month that visitors get
 	Databases int  `json:"databases" form:"databases"`
 	Mailboxes int  `json:"mailboxes" form:"mailboxes"`
 	FTP       int  `json:"ftp" form:"ftp"`
@@ -128,6 +141,7 @@ type Limits struct {
 	Customers int  `json:"customers" form:"customers"` // resellers only
 	Apps      bool `json:"apps" form:"apps"`           // Node.js, Python and other programs
 	Shell     bool `json:"shell" form:"shell"`         // a command line over SSH
+	Soft      bool `json:"soft" form:"soft"`           // sites stay open when the traffic is used up, only letters go out
 	Oversell  bool `json:"oversell" form:"oversell"`   // resellers only: may promise more than they have
 }
 
@@ -297,8 +311,11 @@ func (s *Site) Clean() (err error) {
 		if s.Proxy, err = Target("proxy", s.Proxy); err != nil {
 			return err
 		}
+		if err := s.targets(); err != nil {
+			return err
+		}
 	} else {
-		s.Proxy = ""
+		s.Proxy, s.Targets, s.Stick = "", nil, false
 	}
 	if !slices.Contains([]string{"self", "acme", "own"}, s.Cert) {
 		s.Cert = "self"
@@ -350,6 +367,9 @@ func (s *Site) Clean() (err error) {
 		}
 	}
 	if err := s.Gate.clean(); err != nil {
+		return err
+	}
+	if err := s.Rules.Clean(); err != nil {
 		return err
 	}
 	s.Rate = min(max(s.Rate, 0), 10_000)

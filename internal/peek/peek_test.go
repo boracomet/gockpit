@@ -1,4 +1,4 @@
-package visit
+package peek
 
 import (
 	"context"

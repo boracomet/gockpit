@@ -5,6 +5,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -146,4 +147,83 @@ func IniLine(k, v string) string {
 		return k + " = " + v + "\n"
 	}
 	return k + ` = "` + v + `"` + "\n"
+}
+
+// Back is one of the targets of a proxy.
+type Back struct {
+	URL    string `json:"url"`
+	Weight int    `json:"weight"` // 0: it rests
+}
+
+// Weighted reads a target such as "http://10.0.0.2:3000 3". Without a number the weight is 1.
+func Weighted(s string) (b Back, err error) {
+	f := strings.Fields(s)
+	b.Weight = 1
+	if len(f) == 2 {
+		n, err := strconv.Atoi(f[1])
+		if err != nil || n < 0 || n > 10 {
+			return b, Bad("targets", T("The weight behind an address is a number from 0 to 10.", "Adresin arkasındaki ağırlık 0 ile 10 arasında bir sayıdır."))
+		}
+		b.Weight = n
+	} else if len(f) != 1 {
+		return b, Bad("targets", T("Write one address on each line, and a weight behind it if you like: http://10.0.0.2:3000 3", "Her satıra bir adres yazın, isterseniz arkasına ağırlığını: http://10.0.0.2:3000 3"))
+	}
+	if b.URL, err = Target("targets", f[0]); err != nil {
+		return b, err
+	}
+	b.URL = strings.TrimSuffix(b.URL, "/")
+	return b, nil
+}
+
+// Backs are all targets of a proxy: the first address, and the others beside it.
+func (s Site) Backs() []Back {
+	out := []Back{}
+	for _, t := range s.Targets {
+		if b, err := Weighted(t); err == nil {
+			out = append(out, b)
+		}
+	}
+	first := strings.TrimSuffix(s.Proxy, "/")
+	if len(out) > 0 && !slices.ContainsFunc(out, func(b Back) bool { return b.URL == first }) {
+		out = append([]Back{{first, 1}}, out...)
+	}
+	return out
+}
+
+func (s *Site) targets() error {
+	if len(s.Targets) > 20 {
+		return Bad("targets", T("A site can have at most 20 targets.", "Bir sitenin en fazla 20 hedefi olabilir."))
+	}
+	keep := []string{}
+	for _, t := range s.Targets {
+		if strings.TrimSpace(t) == "" {
+			continue
+		}
+		b, err := Weighted(t)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(keep, func(o string) bool { return strings.HasPrefix(o, b.URL+" ") }) {
+			return Bad("targets", Tf("%s stands here twice.", "%s iki kez yazılmış.", b.URL))
+		}
+		keep = append(keep, b.URL+" "+strconv.Itoa(b.Weight))
+	}
+	s.Targets = keep
+	if len(keep) == 0 {
+		s.Targets, s.Stick = nil, false
+		return nil
+	}
+	awake := false
+	kind, _, _ := strings.Cut(s.Proxy, "://")
+	for _, b := range s.Backs() {
+		scheme, rest, _ := strings.Cut(b.URL, "://")
+		if scheme != kind || strings.Contains(rest, "/") {
+			return Bad("targets", T("With more than one target, all start with the same http:// or https:// and have nothing behind the port.", "Birden çok hedef varsa hepsi aynı http:// ya da https:// ile başlar ve porttan sonra bir şey gelmez."))
+		}
+		awake = awake || b.Weight > 0
+	}
+	if !awake {
+		return Bad("targets", T("At least one target has to work.", "En az bir hedef çalışmalı."))
+	}
+	return nil
 }

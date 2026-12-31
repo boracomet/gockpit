@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
-	"github.com/boracomet/gockpit/internal/visit"
+	"github.com/boracomet/gockpit/internal/peek"
 )
 
 const (
@@ -37,7 +37,7 @@ func lookAt(ctx context.Context, in []core.Look) ([]core.Seen, error) {
 		room <- struct{}{}
 		all.Go(func() {
 			defer func() { <-room }()
-			out[i] = visit.Page(ctx, here, visit.Question{Names: s.Names(), Path: path, Word: q.Word})
+			out[i] = peek.Page(ctx, here, peek.Question{Names: s.Names(), Path: path, Word: q.Word})
 			out[i].ID = q.ID
 		})
 	}

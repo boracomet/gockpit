@@ -56,7 +56,7 @@ for w in "$@"; do
 	one "$w tidy" g sites folder $h /gizli nil --remove; for i in 1 2 3; do one "$w tidy" g sites rule $h remove 1; done; one "$w tidy" g sites gate $h --open; one "$w tidy" g sites set $h --page 403=
 done
 g web nginx >$L 2>&1 || no "back: $(tail -c 300 $L)"
-g sites rule php.lab.test ready xmlrpc >$L 2>&1; late "ready rule" 403 from $TR php.lab.test /xmlrpc.php; one tidy g sites rule php.lab.test remove 1
+one "ready rule added" g sites rule php.lab.test ready xmlrpc; late "ready rule" 403 from $TR php.lab.test /xmlrpc.php; one tidy g sites rule php.lab.test remove 1
 bad "a country that does not exist" g sites gate st.lab.test --only QQ
 bad "a line in a path" g sites rule st.lab.test block --path $'/a"; return 200; #'
 [ -s $fails ] && { echo "$(wc -l < $fails) not as it should be"; exit 1; }; echo "all good"

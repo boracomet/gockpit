@@ -19,7 +19,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
-	"github.com/boracomet/gockpit/internal/visit"
+	"github.com/boracomet/gockpit/internal/peek"
 )
 
 // The doctor looks for what is wrong with this machine. A repair says beforehand what it does, and none of them ever
@@ -651,7 +651,7 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 		put(a)
 	}
 	if most > 5000 && len(out) == 0 { // somebody asks about this one site
-		if r := visit.Page(ctx, here, visit.Question{Names: s.Names(), Path: "/"}); r.Why != "" || r.Code >= 500 {
+		if r := peek.Page(ctx, here, peek.Question{Names: s.Names(), Path: "/"}); r.Why != "" || r.Code >= 500 {
 			a := ill(siteID(s.ID, "page"), core.Sick, core.Tf("%s does not answer", "%s yanıt vermiyor", name), core.T("Visitors see an error page.", "Ziyaretçiler hata sayfası görür."))
 			a.Detail, a.Link = short(strings.Join(lastLines(siteLog(s.ID)+"/error.log", 3), "\n")), "/sites/"+siteName(s.ID)+"/logs"
 			if s.Kind == core.KindPHP || s.Kind.App() {

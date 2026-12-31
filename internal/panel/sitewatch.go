@@ -16,8 +16,8 @@ import (
 	"github.com/boracomet/gockpit/internal/auth"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/peek"
 	"github.com/boracomet/gockpit/internal/store"
-	"github.com/boracomet/gockpit/internal/visit"
 )
 
 // Every site is asked for one page now and then: on its own server, and by its name when that leads there.
@@ -197,7 +197,7 @@ func (p *Panel) lookAround(ctx context.Context) {
 	due, err := store.Query(ctx, p.DB, func(scan func(...any) error) (x watched, err error) {
 		x.Site, err = scanSite(func(f ...any) error { return scan(append(f, x.W.fields()...)...) })
 		return x, err
-	}, `SELECT `+strings.Replace(siteCols, " FROM ", ", "+watchCols+" FROM ", 1)+` JOIN watches w ON w.site = s.id WHERE w.every > 0 AND w.due <= ? AND u.suspended = 0 ORDER BY w.due LIMIT ?`, p.now()+20, perRound)
+	}, `SELECT `+strings.Replace(siteCols, " FROM ", ", "+watchCols+" FROM ", 1)+` JOIN watches w ON w.site = s.id WHERE w.every > 0 AND w.due <= ? AND u.suspended = 0 AND u.over = 0 ORDER BY w.due LIMIT ?`, p.now()+20, perRound)
 	if err != nil {
 		slog.Error("sites not looked at", "err", err)
 		return
@@ -338,7 +338,7 @@ func (p *Panel) ask(ctx context.Context, server int64, sites []watched) (inside,
 // byName asks for a page the way visitors do. The connection only ever goes to an address of the site's own server, so
 // the name of a customer cannot lead it anywhere else. nil means the name leads to another machine.
 func byName(ctx context.Context, own []netip.Addr, x *watched) *core.Seen {
-	host := visit.Host(x.Names())
+	host := peek.Host(x.Names())
 	short, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	all, err := net.DefaultResolver.LookupNetIP(short, "ip", host)
@@ -350,9 +350,9 @@ func byName(ctx context.Context, own []netip.Addr, x *watched) *core.Seen {
 		return nil
 	}
 	to := all[i].Unmap().String()
-	s := visit.Page(ctx, func(ctx context.Context, port string) (net.Conn, error) {
+	s := peek.Page(ctx, func(ctx context.Context, port string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(to, port))
-	}, visit.Question{Names: x.Names(), Path: x.W.Path, Word: x.W.Word})
+	}, peek.Question{Names: x.Names(), Path: x.W.Path, Word: x.W.Word})
 	return &s
 }
 

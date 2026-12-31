@@ -45,12 +45,18 @@ func init() {
 		{"sites", core.T("all websites", "bütün web siteleri"), sites},
 		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL]", core.T("make a website", "web sitesi oluştur"), siteAdd},
 		{"sites show DOMAIN", core.T("everything about one site", "bir sitenin bütün bilgileri"), siteShow},
-		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…] [--targets \"http://10.0.0.2:3000 3,http://10.0.0.3:3000\"] [--stick on]", core.T("change a site", "siteyi değiştir"), siteSet},
 		{"sites redirect DOMAIN [FROM TO] [--temporary] [--name NAME] [--remove]", core.T("send visitors on; /old/* to /new/* takes everything below along", "ziyaretçileri yönlendir; /eski/* → /yeni/* altındaki her şeyi taşır"), siteRedirect},
 		{"sites folder DOMAIN [FOLDER USER] [--password P] [--remove]", core.T("a password in front of one folder", "tek bir klasörün önüne parola"), siteFolder},
 		{"sites gate DOMAIN [--only TR,DE | --except CN,RU | --open]", core.T("who gets in: countries and rules", "kimler girebilir: ülkeler ve kurallar"), siteGate},
 		{"sites rule DOMAIN allow|block|ready|up|down|on|off|remove [NUMBER|NAME] [--path /admin] [--from ADDRESS,TR] [--method POST] [--agent NAME,…] [--note TEXT]", core.T("who may open what, read from the top: add a rule, take a ready one (ready lists them), or move, switch and delete one by its number", "kim neyi açabilir, yukarıdan aşağı okunur: kural ekle, hazır birini al (ready onları listeler) ya da numarasıyla taşı, aç, kapat, sil"), siteRule},
 		{"sites try DOMAIN ADDRESS [PAGE] [--method POST] [--agent NAME]", core.T("would this visitor get in?", "bu ziyaretçi girebilir mi?"), siteTry},
+		{"sites address DOMAIN [PATH TO | ready NAME | up|down|on|off|remove NUMBER | clear] [--match begins|ends|like] [--code 301|302|0|403|404|410|503] [--note TEXT] [--as htaccess|nginx|litespeed]", core.T("where addresses lead: list the rules, add one, take a ready one, or write them for another web server", "adresler nereye gider: kuralları listele, ekle, hazır birini al ya da başka web sunucusu için yaz"), siteAddress},
+		{"sites header DOMAIN NAME [VALUE] [--files pictures|code|fonts|media|documents] [--remove]", core.T("a line browsers get along, such as Content-Security-Policy", "tarayıcıya gönderilen satır, örneğin Content-Security-Policy"), siteHeader},
+		{"sites keep DOMAIN FILES TIME", core.T("how long browsers keep files: pictures 30d, text/html 0", "tarayıcılar dosyaları ne kadar saklasın: pictures 30d, text/html 0"), siteKeep},
+		{"sites take DOMAIN [FILE] [--folder /blog] [--yes]", core.T("bring the rules of a .htaccess file or an nginx configuration; without --yes it only shows them", ".htaccess dosyasının ya da nginx ayarının kurallarını getir; --yes olmadan yalnızca gösterir"), siteTake},
+		{"sites follow DOMAIN on|off", core.T("let the rules in the .htaccess file of a site work with nginx, too", "sitenin .htaccess dosyasındaki kurallar nginx ile de çalışsın"), siteFollow},
+		{"convert FILE [--to nginx|htaccess|litespeed] [--folder /blog]", core.T("translate a .htaccess file for nginx, or the other way round", ".htaccess dosyasını nginx için çevir ya da tersi"), convert},
 		{"sites restart DOMAIN", core.T("start its program again", "programını yeniden başlat"), siteDo("restart")},
 		{"sites purge DOMAIN", core.T("empty its page store", "sayfa önbelleğini boşalt"), siteDo("purge")},
 		{"sites remove DOMAIN --yes [--files] [--databases]", core.T("delete a site", "siteyi sil"), siteRemove},
@@ -84,10 +90,12 @@ func init() {
 		{"accounts invite EMAIL", core.T("send a link to choose the password", "parola belirleme bağlantısı gönder"), accountInvite},
 		{"accounts pause EMAIL", core.T("switch an account and its sites off", "hesabı ve sitelerini duraklat"), accountPause(true)},
 		{"accounts resume EMAIL", core.T("switch it on again", "yeniden aç"), accountPause(false)},
+		{"traffic [EMAIL]", core.T("what visitors downloaded, by month and website", "ziyaretçilerin aya ve siteye göre indirdiği"), traffic},
+		{"traffic open EMAIL", core.T("open sites that wait for the next month", "gelecek ayı bekleyen siteleri aç"), trafficOpen},
 		{"accounts remove EMAIL --yes", core.T("delete an account with all it has", "hesabı her şeyiyle sil"), accountRemove},
 		{"password EMAIL [--password P] [--drop-code]", core.T("new password for the panel; --drop-code turns two-step sign-in off", "panel için yeni parola; --drop-code iki adımlı girişi kapatır"), password},
 		{"plans", core.T("packages and their limits", "paketler ve sınırları"), plans},
-		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--apps on] [--shell on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
+		{"plans add NAME [--role customer|reseller] [--domains 5] [--disk 10G] [--ram 1G] [--cpu 100] [--iops 1000] [--io 50] [--traffic 100G] [--soft on] [--apps on] [--shell on] …", core.T("make a package; every column of the list is a setting, off means no limit", "paket oluştur; listedeki her sütun bir ayardır, off sınırsız demektir"), planSave(true)},
 		{"plans set NAME [--iops 500] …", core.T("change a package for everybody who has it", "paketi, onu kullanan herkes için değiştir"), planSave(false)},
 		{"plans remove NAME --yes", core.T("delete a package nobody has", "kimsenin kullanmadığı paketi sil"), planRemove},
 		{"servers", core.T("all servers", "bütün sunucular"), servers},
@@ -102,11 +110,17 @@ func init() {
 		{"firewall ban IP", core.T("lock an address out", "bir adresi engelle"), firewallIP("ban")},
 		{"firewall unban IP", core.T("let it in again", "yeniden izin ver"), firewallIP("unban")},
 		{"post [--host NAME] [--port 587] [--user U] [--password P] [--from ADDRESS]", core.T("how the panel itself sends e-mail; saves and sends a test", "panelin kendisi nasıl e-posta gönderir; kaydeder ve dener"), post},
+		{"ai", core.T("AI programs that may use the panel", "paneli kullanabilen yapay zekâ programları"), aiList},
+		{"ai add [NAME] [--for claude|codex|gemini|cursor|vscode] [--change]", core.T("connect an AI program with an app password of its own; without --change it may only look", "bir yapay zekâ programını kendine ait uygulama parolasıyla bağla; --change olmadan yalnızca bakar"), aiAdd},
+		{"ai remove NUMBER", core.T("take its app password away", "uygulama parolasını geri al"), aiRemove},
+		{"mcp [--look]", core.T("speak MCP over this terminal, for AI programs that come by SSH", "SSH ile gelen yapay zekâ programları için bu terminal üzerinden MCP konuş"), mcpLines},
 		{"tasks", core.T("what runs or ran in the background", "arka plandaki işler"), tasks},
 		{"api METHOD PATH [JSON]", core.T("any address of the panel, answered in JSON", "panelin her adresi, JSON yanıtla"), raw},
 		{"version", core.T("the version of this program", "bu programın sürümü"), func(*cmd) error { fmt.Println(brand.Name, brand.Version); return nil }},
 	}
-	at := slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })
+	at := slices.IndexFunc(commands, func(c command) bool { return c.use == "cron" })
+	commands = slices.Insert(commands, at, cloudCommands()...)
+	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })
 	commands = slices.Insert(commands, at, watchCommands...)
 }
 
@@ -496,6 +510,10 @@ func siteSet(c *cmd) error {
 	}
 	if c.on("main") {
 		in["main"] = strings.TrimPrefix(c.get("main"), "off")
+	}
+	yes(in, "stick", "stick")
+	if c.on("targets") {
+		in["targets"] = strings.Split(c.get("targets"), ",")
 	}
 	if c.on("friends") {
 		in["friends"] = names(c.get("friends"))
@@ -1194,6 +1212,8 @@ func accounts(c *cmd) error {
 		state := "●"
 		if p.Suspended {
 			state = tr("paused", "duraklatıldı")
+		} else if p.Over {
+			state = tr("traffic used up", "trafik bitti")
 		}
 		rows = append(rows, []string{p.Email, p.Name, p.Account, p.Role, name[p.Plan], state})
 	}
@@ -1346,6 +1366,43 @@ func accountPause(on bool) func(*cmd) error {
 	}
 }
 
+func traffic(c *cmd) error {
+	at := "/account/usage"
+	if len(c.args) > 0 {
+		p, err := c.person(c.args[0])
+		if err != nil {
+			return err
+		}
+		at = "/customers/" + id(p.ID)
+	}
+	var in struct {
+		Traffic panel.TrafficUse `json:"traffic"`
+	}
+	if err := c.Get(c, at, &in); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, m := range in.Traffic.Months {
+		rows = append(rows, []string{m.Month, size(m.Bytes), strconv.FormatInt(m.Hits, 10)})
+	}
+	for _, s := range in.Traffic.Sites {
+		name := core.ShowDomain(s.Domain)
+		if s.Site == 0 {
+			name = tr("deleted websites", "silinmiş siteler")
+		}
+		rows = append(rows, []string{"  " + name, size(s.Bytes), strconv.FormatInt(s.Hits, 10)})
+	}
+	return c.show(in.Traffic, []string{tr("month", "ay"), tr("traffic", "trafik"), tr("requests", "istek")}, rows)
+}
+
+func trafficOpen(c *cmd) error {
+	p, err := c.person(c.args[0])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/customers/"+id(p.ID)+"/traffic", nil))
+}
+
 func accountRemove(c *cmd) error {
 	p, err := c.person(c.args[0])
 	if err != nil {
@@ -1428,7 +1485,7 @@ func planSave(fresh bool) func(*cmd) error {
 			}
 			f.Set(&p.Limits, n)
 		}
-		for flag, to := range map[string]*bool{"apps": &p.Limits.Apps, "shell": &p.Limits.Shell, "oversell": &p.Limits.Oversell} {
+		for flag, to := range map[string]*bool{"apps": &p.Limits.Apps, "shell": &p.Limits.Shell, "soft": &p.Limits.Soft, "oversell": &p.Limits.Oversell} {
 			if c.on(flag) {
 				*to = c.get(flag) != "off"
 			}

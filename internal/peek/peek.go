@@ -1,6 +1,6 @@
-// Package visit asks for one page of a site. Where the connection goes is decided by whoever asks, never by a name, a
+// Package peek asks for one page of a site. Where the connection goes is decided by whoever asks, never by a name, a
 // setting of a customer or a redirect: nobody can use a check to reach into a network.
-package visit
+package peek
 
 import (
 	"bytes"

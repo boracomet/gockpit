@@ -20,6 +20,7 @@ func sections() []section {
 		{title: core.T("Databases", "Veritabanları"), empty: core.T("No database yet. Press n to make one.", "Henüz veritabanı yok. Oluşturmak için n'ye basın."), load: databases},
 		{title: core.T("E-mail", "E-posta"), empty: core.T("No domain with mail yet. Press n to add one.", "Henüz e-postalı alan adı yok. Eklemek için n'ye basın."), load: mail},
 		{title: core.T("Domains", "Alan adları"), empty: core.T("No DNS is kept here. Press n to add a domain.", "Burada tutulan DNS yok. Alan adı eklemek için n'ye basın."), load: domains},
+		{title: core.Text{EN: "Cloudflare", TR: "Cloudflare"}, empty: core.T("No account is linked. Press n to enter a token.", "Bağlı hesap yok. Anahtar girmek için n'ye basın."), load: cloudDomains},
 		{title: core.T("Schedule", "Zamanlama"), empty: core.T("No job yet.", "Henüz iş yok."), load: schedule},
 		{title: core.T("Notifications", "Bildirimler"), load: notices},
 		{title: core.T("Accounts", "Hesaplar"), empty: core.T("No accounts yet. Press n to make one.", "Henüz hesap yok. Oluşturmak için n'ye basın."), load: accounts},
@@ -28,6 +29,7 @@ func sections() []section {
 		{title: core.T("Services", "Servisler"), load: services, every: 5 * time.Second},
 		{title: core.T("Doctor", "Doktor"), load: doctor},
 		{title: core.T("Programs", "Programlar"), load: programs},
+		{title: core.T("AI assistant", "Yapay zekâ"), empty: core.T("No AI program is connected. Press n to connect one.", "Bağlı yapay zekâ programı yok. Bağlamak için n'ye basın."), load: helpers},
 		{title: core.T("Work", "İşler"), empty: core.T("Nothing yet.", "Henüz bir şey yok."), load: work, every: 3 * time.Second},
 	}
 }
@@ -150,6 +152,11 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				return c.Post(ctx, b, map[string]any{"app": map[string]string{"start": v["start"]}})
 			}})
 		}
+		if s.Kind == core.KindProxy {
+			r.acts = append(r.acts, action{title: core.T("Share between several addresses", "Birkaç adrese dağıt"), fields: []field{{key: "targets", label: core.T("Addresses, with a comma between them", "Adresler, aralarında virgülle"), value: strings.Join(s.Targets, ", "), hint: core.T("http://10.0.0.2:3000 3, http://10.0.0.3:3000 1", "http://10.0.0.2:3000 3, http://10.0.0.3:3000 1")}, {key: "stick", label: core.T("A visitor stays at the same address", "Ziyaretçi hep aynı adreste kalsın"), value: map[bool]string{true: "on"}[s.Stick], options: yesNo(l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b, map[string]any{"targets": strings.Split(v["targets"], ","), "stick": v["stick"] == "on"})
+			}})
+		}
 		r.acts = append(r.acts,
 			action{title: core.T("Restart", "Yeniden başlat"), do: post(c, b+"/do/restart", nil)},
 			action{title: core.T("Get a certificate", "Sertifika al"), do: post(c, b+"/certificate", nil)},
@@ -172,6 +179,17 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			action{title: core.T("Rule for visitors", "Ziyaretçi kuralı"), fields: []field{{key: "do", label: core.T("What happens", "Ne olsun"), options: []option{{"block", core.T("stop them", "durdur").In(l)}, {"allow", core.T("let them in", "içeri al").In(l)}}}, {key: "path", label: core.T("Page or folder", "Sayfa ya da klasör"), hint: core.T("for instance /wp-login.php; empty means all", "örneğin /wp-login.php; boş, hepsi demektir")}, {key: "from", label: core.T("From where", "Nereden"), hint: core.T("addresses, networks or countries; empty means everybody", "adresler, ağlar ya da ülkeler; boş, herkes demektir")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/gate/rules", map[string]any{"do": v["do"], "path": v["path"], "from": words(v["from"])})
 			}},
+			action{title: core.T("Rule for an address", "Adres kuralı"), fields: []field{{key: "how", label: core.T("For which address", "Hangi adres için"), options: []option{{"same", core.T("exactly this one", "tam olarak bu").In(l)}, {"begins", core.T("all that begin with", "şöyle başlayanlar").In(l)}, {"ends", core.T("all that end with", "şöyle bitenler").In(l)}, {"like", core.T("all that fit a pattern", "şu kalıba uyanlar").In(l)}}}, {key: "path", label: core.T("Address", "Adres"), hint: core.T("/old-page, without the domain", "/eski-sayfa, alan adı olmadan")}, {key: "code", label: core.T("What happens", "Ne olsun"), options: []option{{"301", core.T("send on, for good", "kalıcı olarak yönlendir").In(l)}, {"302", core.T("send on, for now", "şimdilik yönlendir").In(l)}, {"0", core.T("open another page", "başka sayfa aç").In(l)}, {"403", core.T("refuse", "reddet").In(l)}, {"410", core.T("say that it is gone", "kaldırıldı de").In(l)}}}, {key: "to", label: core.T("Where to", "Nereye"), hint: core.T("empty when it is refused", "reddediliyorsa boş")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				n, _ := strconv.Atoi(v["code"])
+				return c.Post(ctx, b+"/rules/move", map[string]any{"how": v["how"], "path": v["path"], "code": n, "to": v["to"]})
+			}},
+			action{title: core.T("Ready rule for addresses", "Hazır adres kuralı"), fields: []field{{key: "name", label: core.T("Rule", "Kural"), options: readyRules(s.Kind, l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/rules/ready", map[string]any{"name": v["name"]})
+			}},
+			action{title: core.T("Follow the .htaccess file", ".htaccess dosyasını takip et"), fields: []field{{key: "do", label: core.T("Rules in the file work here, too", "Dosyadaki kurallar burada da çalışsın"), options: []option{{"follow", core.T("yes", "evet").In(l)}, {"unfollow", core.T("no", "hayır").In(l)}}}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/rules/do/"+v["do"], nil)
+			}},
+			action{title: core.T("Take over the .htaccess file", ".htaccess dosyasını aktar"), ask: core.T("The rules of the .htaccess file in this site become rules of the panel. What cannot be translated stays away.", "Bu sitedeki .htaccess dosyasının kuralları panelin kuralları olur. Çevrilemeyen satırlar aktarılmaz."), do: post(c, b+"/rules/read", map[string]any{"found": true, "take": true})},
 			action{title: core.T("Make a backup", "Yedek al"), do: post(c, b+"/backups", nil)},
 			action{title: core.T("Look whether it is up", "Açık mı diye bak"), do: post(c, b+"/watch/now", nil)},
 			action{title: core.T("How it is watched", "Nasıl izleniyor"), fields: watchForm(s, l), do: func(ctx context.Context, v map[string]string) (api.Done, error) {
@@ -188,6 +206,7 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			action{title: core.T("Run a command", "Komut çalıştır"), fields: []field{{key: "command", label: core.T("Command", "Komut")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/run", map[string]string{"command": v["command"]})
 			}})
+		r.acts = append(r.acts, cloudOf(c, s)...)
 		if s.Git.URL != "" {
 			r.acts = append(r.acts, action{title: core.T("Update from git", "Git'ten güncelle"), do: post(c, b+"/deploy", nil)})
 		}
@@ -211,6 +230,16 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			return c.Post(ctx, "/sites", in)
 		}}}
 	return []string{core.T("site", "site").In(l), core.T("runs on", "tür").In(l), "web", core.T("owner", "sahip").In(l)}, rows, news, nil
+}
+
+// readyRules are the rules somebody can add with one choice.
+func readyRules(k core.Kind, l string) (out []option) {
+	for _, r := range core.RulesReady {
+		if len(r.Kinds) == 0 || slices.Contains(r.Kinds, k) {
+			out = append(out, option{r.Name, r.Title.In(l)})
+		}
+	}
+	return out
 }
 
 // guests are the settings of a site that say who comes in and by which address.
@@ -378,6 +407,10 @@ func accounts(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 	for _, p := range v.People {
 		b := "/customers/" + itoa(p.ID)
 		r := row{cells: []string{p.Email, p.Name, roles[p.Role], names[p.Plan], map[bool]string{true: core.T("paused", "duraklatıldı").In(l), false: "●"}[p.Suspended]}}
+		if p.Over && !p.Suspended {
+			r.cells[4] = core.T("traffic used up", "trafik bitti").In(l)
+			r.acts = append(r.acts, action{title: core.T("Open the sites until the end of the month", "Siteleri ay sonuna kadar aç"), do: post(c, b+"/traffic", nil)})
+		}
 		if p.Suspended {
 			r.acts = append(r.acts, action{title: core.T("Switch on again", "Yeniden aç"), do: post(c, b+"/pause", map[string]bool{"on": false})})
 		} else {
@@ -424,11 +457,11 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 			}
 			out = append(out, x)
 		}
-		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)})
+		return append(out, field{key: "apps", label: core.T("Node.js, Python and other programs", "Node.js, Python ve diğer programlar"), value: on[p.Limits.Apps], options: yesNo(l)}, field{key: "shell", label: core.T("Command line over SSH", "SSH ile komut satırı"), value: on[p.Limits.Shell], options: yesNo(l)}, field{key: "soft", label: core.T("Sites stay open when the traffic is used up", "Trafik bitince siteler açık kalsın"), value: on[p.Limits.Soft], options: yesNo(l)})
 	}
 	save := func(p panel.Plan, at string) func(context.Context, map[string]string) (api.Done, error) {
 		return func(ctx context.Context, v map[string]string) (api.Done, error) {
-			p.Name, p.Limits.Apps, p.Limits.Shell = v["name"], v["apps"] == "on", v["shell"] == "on"
+			p.Name, p.Limits.Apps, p.Limits.Shell, p.Limits.Soft = v["name"], v["apps"] == "on", v["shell"] == "on", v["soft"] == "on"
 			if r, ok := v["role"]; ok {
 				p.Role = r
 			}
@@ -443,7 +476,7 @@ func packages(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		}
 	}
 	head := []string{core.T("package", "paket").In(l), core.T("accounts", "hesap").In(l)}
-	shown := []string{"disk", "ram", "cpu", "iops", "io"} // the others are in the form
+	shown := []string{"disk", "ram", "cpu", "traffic", "iops", "io"} // the others are in the form
 	for _, f := range panel.Fields {
 		if f.Key == "iops" {
 			head = append(head, f.Unit)
@@ -563,6 +596,42 @@ func programs(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 		}
 	}
 	return nil, rows, nil, nil
+}
+
+// helpers are the AI programs that may use the panel.
+func helpers(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
+	l := c.Locale
+	var v struct {
+		Programs []panel.Token `json:"programs"`
+		Kinds    []struct {
+			Name  string `json:"name"`
+			Title string `json:"title"`
+		} `json:"kinds"`
+	}
+	if err := c.Get(ctx, "/ai", &v); err != nil {
+		return nil, nil, nil, err
+	}
+	var kinds []option
+	for _, k := range v.Kinds {
+		if k.Title == "" {
+			k.Title = core.T("another one", "başka biri").In(l)
+		}
+		kinds = append(kinds, option{k.Name, k.Title})
+	}
+	news := []action{{title: core.T("Connect an AI program", "Yapay zekâ programı bağla"), fields: []field{
+		{key: "program", label: core.T("Program", "Program"), options: kinds},
+		{key: "may", label: core.T("What may it do?", "Ne yapabilsin?"), options: []option{{"look", core.T("only look", "yalnızca baksın").In(l)}, {"change", core.T("look and change", "baksın ve değiştirsin").In(l)}}},
+		{key: "name", label: core.T("Name, if you like", "Ad, isterseniz")},
+	}, do: func(ctx context.Context, v map[string]string) (api.Done, error) { return c.Post(ctx, "/ai", v) }}}
+	var rows []row
+	for _, t := range v.Programs {
+		may := core.T("looks and changes", "bakar ve değiştirir")
+		if t.ReadOnly {
+			may = core.T("only looks", "yalnızca bakar")
+		}
+		rows = append(rows, row{cells: []string{t.Name, may.In(l), when(t.Used)}, acts: []action{{title: core.T("Remove", "Kaldır"), ask: core.T("It can no longer use the panel.", "Artık paneli kullanamaz."), do: post(c, "/account/tokens/"+itoa(t.ID)+"/remove", nil)}}})
+	}
+	return []string{core.T("Name", "Ad").In(l), core.T("May", "Yetki").In(l), core.T("Last used", "Son kullanım").In(l)}, rows, news, nil
 }
 
 func work(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
