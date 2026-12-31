@@ -6,7 +6,7 @@ one() { local n=$1; shift; "$@" >$L 2>&1 && echo "ok   $n" || no "$n: $(tail -c 
 ready
 if ! ip link add gkprobe type wireguard 2>/dev/null; then echo "this kernel has no WireGuard, nothing was tried"; g vpn make 2>&1 | tail -1; exit 1; fi; ip link del gkprobe
 g accounts | grep -q ali@lab.test || g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
-g sites | grep -q ali.lab.test || g sites add ali.lab.test --static --user ali@lab.test >$L 2>&1 || no "a site: $(tail -c 300 $L)" # with it comes the Linux user
+g sites | grep -q acik.vpn.test || g sites add acik.vpn.test --static --user ali@lab.test >$L 2>&1 || no "a site: $(tail -c 300 $L)" # with it comes the Linux user
 g vpn off >/dev/null 2>&1; g vpn own --forget >/dev/null 2>&1; g vpn drop --yes >/dev/null 2>&1
 ip netns del world 2>/dev/null; ip link del w0 2>/dev/null # gate.sh uses the same addresses
 # Three machines: a stranger, and two devices. Each has a cable of its own to this server.
@@ -61,7 +61,7 @@ ok "keeping it from outside is refused" '"vpn"' order out $me /vpn/keep
 sleep 62; is "after a minute it is open again" 200 "$(st out -H "$A" https://$me:$port/servers)"; ok "and says so" "open from everywhere" g vpn
 echo "- tools for databases"
 for p in mariadb adminer; do g software | grep -w "$p" | grep -q "●" || one "$p" g software install $p; done; one "Adminer opens" g databases tool mariadb adminer
-g databases | grep -q ali_kapi || one "a database" g databases add kapi --site ali.lab.test
+g databases | grep -q ali_kapi || one "a database" g databases add kapi --site acik.vpn.test
 D=$(g databases --json | tr -d ' \n' | grep -o '"id":[0-9]*,[^{}]*"name":"ali_kapi"' | tail -1 | grep -o '[0-9]*' | head -1); [ -n "$D" ] || no "the number of the database is not found"
 ticket() { order "$1" "$2" "/databases/$D/open" | grep -o '"url":"https://[^"]*' | head -1 | cut -d'"' -f4; }
 walk() { ip netns exec "$1" curl -skL -m 30 -b /tmp/jar.$1 -c /tmp/jar.$1.tool -o /tmp/tool.$1 -w '%{http_code}' "$2"; } # goes in with the session of that machine
@@ -90,7 +90,7 @@ ok "everybody needs it" '"ok":true' order dev $IN /vpn/close '{"door":"all"}'; o
 is "the port is silent outside" 000 "$(st out https://$me:$port/login)"; is "over the VPN it answers" 200 "$(st dev https://$IN:$port/login)"; is "the customer needs it, too" 200 "$(st dev -H "$C" https://$IN:$port/sites)"
 is "a customer's program on this server" 403 "$(runuser -u ali -- curl -sk -m 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:$port/login)"; ok "the command line" panel.lab g servers
 is "the port of the tools is silent outside" 000 "$(st out https://$me:$T/)"; is "over the VPN they open" 200 "$(walk dev "$(ticket dev $IN)")"; is "a customer's program does not get to them" 403 "$(runuser -u ali -- curl -sk -m 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:$T/)"
-is "the rules name the two ports of the panel and no other" "dport $port dport $T" "$(nft list table inet panel_vpn | grep -o 'dport [0-9]*' | sort -u | xargs)"; is "websites stay open" 200 "$(on out -o /dev/null -w '%{http_code}' --resolve ali.lab.test:443:$me https://ali.lab.test/)"
+is "the rules name the two ports of the panel and no other" "dport $port dport $T" "$(nft list table inet panel_vpn | grep -o 'dport [0-9]*' | sort -u | xargs)"; is "websites stay open" 200 "$(on out -o /dev/null -w '%{http_code}' --resolve acik.vpn.test:443:$me https://acik.vpn.test/)"
 g sites | grep -q git.lab.test || g sites add git.lab.test --static >/dev/null 2>&1; g sites set git.lab.test --git https://git.example/a/b.git >$L 2>&1; systemctl restart gockpit; sleep 3
 late "a site with Git opens a slit" 403 st out https://$me:$port/login; is "its service gets an answer" 404 "$(st out -X POST -d '{}' https://$me:$port/hook/wrong-secret)"; is "nothing else does" 403 "$(st out -H "$A" https://$me:$port/servers)"
 is "the slit does not open the tools" 000 "$(st out https://$me:$T/)"

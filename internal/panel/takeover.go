@@ -86,7 +86,11 @@ func (p *Panel) oldRead(raw []byte) (*core.Old, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.ReadOld(), nil
+	o := b.ReadOld()
+	if len(o.Sites) == 0 && b.Big {
+		return nil, core.ErrTooMuch
+	}
+	return o, nil
 }
 
 // OldLook says what is in the settings and what would become of it. It returns nil when there is nothing to look at.

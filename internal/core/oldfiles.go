@@ -33,6 +33,7 @@ type Bundle struct {
 	Files map[string]string
 	Links map[string]string
 	Has   func(name string) bool // the disk these files were on, when it is there too
+	Big   bool                   // a file was left out because of its size
 	kept  int
 }
 
@@ -52,11 +53,15 @@ func (b *Bundle) put(name string, r io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if len(text) > maxOldFile || !utf8.Valid(text) || bytes.IndexByte(text, 0) >= 0 || len(b.Files) >= maxOldFiles {
+	if len(text) > maxOldFile {
+		b.Big = true
+		return nil
+	}
+	if !utf8.Valid(text) || bytes.IndexByte(text, 0) >= 0 || len(b.Files) >= maxOldFiles {
 		return nil // certificates in other forms, modules, pictures: nothing to read
 	}
 	if b.kept += len(text); b.kept > maxKept {
-		return errTooMuch
+		return ErrTooMuch
 	}
 	b.Files[inBundle(name)] = string(text)
 	return nil
@@ -77,7 +82,7 @@ func FolderBundle(root *os.Root) (*Bundle, error) {
 			return err
 		}
 		if seen++; seen > 20_000 || strings.Count(name, "/") > 20 {
-			return errTooMuch
+			return ErrTooMuch
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
 			to, err := root.Readlink(name)
@@ -129,7 +134,7 @@ func OpenBundle(raw []byte) (*Bundle, error) {
 				err = b.put(x.Name, r)
 			}
 			_ = r.Close()
-			if err == errTooMuch {
+			if err == ErrTooMuch {
 				return nil, err
 			}
 			if err != nil {
@@ -152,7 +157,7 @@ func OpenBundle(raw []byte) (*Bundle, error) {
 				break
 			}
 			if l.N <= 0 {
-				return nil, errTooMuch
+				return nil, ErrTooMuch
 			}
 			if err != nil {
 				return nil, broken.With(err)
@@ -162,7 +167,7 @@ func OpenBundle(raw []byte) (*Bundle, error) {
 			}
 			switch h.Typeflag {
 			case tar.TypeReg:
-				if err := b.put(h.Name, t); err == errTooMuch {
+				if err := b.put(h.Name, t); err == ErrTooMuch {
 					return nil, err
 				} else if err != nil {
 					return nil, broken.With(err)
@@ -179,14 +184,15 @@ func OpenBundle(raw []byte) (*Bundle, error) {
 			return nil, Bad("file", T("This is neither a text nor a .zip or .tar.gz.", "Bu ne bir metin ne de .zip ya da .tar.gz dosyası."))
 		}
 		if len(text) > maxOldFile {
-			return nil, errTooMuch
+			return nil, ErrTooMuch
 		}
 		b.Files[""] = text
 	}
 	return b, nil
 }
 
-var errTooMuch = Bad("file", T("There is too much in it. Pack only the folder with the settings of the web server, such as /etc/nginx.", "İçinde çok fazla şey var. Yalnızca web sunucusunun ayar klasörünü paketleyin, örneğin /etc/nginx."))
+// ErrTooMuch is also the answer when nothing is found and large files were left out.
+var ErrTooMuch = Bad("file", T("There is too much in it. Pack only the folder with the settings of the web server, such as /etc/nginx.", "İçinde çok fazla şey var. Yalnızca web sunucusunun ayar klasörünü paketleyin, örneğin /etc/nginx."))
 
 // inBundle cleans the name of a file in an archive. It cannot lead out of it.
 func inBundle(name string) string {
