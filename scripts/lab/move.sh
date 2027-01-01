@@ -27,6 +27,9 @@ ok site Done. a sites add evim.test --php 8.3; ok node Done. a sites add node.ev
 ok ftp "" a api POST /access/ftp '{"name":"dosya","password":"Dosya-Parola-2026x","path":"sites"}'
 ok db "" a databases add eski --site evim.test --password Veri-Parola-2026x; ok table "" a databases query ali_eski "create table t(n int auto_increment primary key, who varchar(60))"
 ok pg "" a databases add peski --engine postgresql; ok pg-row "" a databases query ali_peski "create table t(b text); insert into t values ('armut')"
+# A second user that only reads
+pgread() { "$1" env PGPASSWORD="$RO" psql -h 127.0.0.1 -U "${3:-ali_rapor}" ali_peski -Atc "$2"; }
+RO=$(a databases users add ali_peski rapor --read | sed -n 's/^ *Password:* *//p' | tr -d ' '); ok reader armut pgread A "select b from t"; bad reader-writes pgread A "insert into t values ('x')"
 A sh -c 'cat > /home/ali/sites/evim.test/public/tick.php; chown ali: /home/ali/sites/evim.test/public/tick.php' <<'PHP'
 <?php $d = new mysqli("localhost", "ali_eski", "Veri-Parola-2026x", "ali_eski");
 if (isset($_GET["add"])) { $s = $d->prepare("insert into t(who) values (?)"); $s->execute([$_SERVER["REMOTE_ADDR"]]); file_put_contents("ticks.txt", "x", FILE_APPEND); }
@@ -56,6 +59,7 @@ rm -r "$W"
 
 part "on the new server"
 ok direct on=iki at $IP2 evim.test /tick.php; ok through on=iki at $IP1 evim.test /tick.php; ok visitor "me=$IP1" at $IP1 evim.test /tick.php; late node node at $IP2 node.evim.test /
+ok reader-there armut pgread B "select b from t"; bad reader-there-writes pgread B "insert into t values ('x')"; ok reader-listed "only read" g databases users ali_peski
 ok pg-there armut g databases query ali_peski "select * from t"; [ "$(cert $IP2)" = "$C" ] && echo "ok   same-certificate" || no "another certificate"
 ok login "auth succeeded" B doveadm auth test info@evim.test Kutu-Parola-2026x; [ "$(mails "$two" once)" = 1 ] && echo "ok   mail-there" || no "$(mails "$two" once) mails instead of 1"
 B bash /root/lab/notes.sh look there; [ -z "$V" ] || { ok old-door 20 A bash /root/lab/notes.sh event gec; ok old-door-leads SUMMARY:gec B bash /root/lab/notes.sh has gec; }
