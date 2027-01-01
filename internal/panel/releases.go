@@ -48,6 +48,14 @@ var (
 	errRelease = &core.Error{Status: 502, Code: "maker", Msg: core.T("The maker of this program does not answer, or shows no version that can be checked. Try again later.", "Bu programın yapımcısı yanıt vermiyor ya da doğrulanabilir bir sürüm göstermiyor. Daha sonra yeniden deneyin.")}
 )
 
+// noRelease is what people read when err kept a release from being found.
+func noRelease(err error) error {
+	if e := (*core.Error)(nil); errors.As(err, &e) && e.Code == "busy" {
+		return e
+	}
+	return errRelease.With(err)
+}
+
 func askMaker(ctx context.Context, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -59,6 +67,9 @@ func askMaker(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
+	if err := core.TooOften(res, time.Now()); err != nil {
+		return nil, err
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: status %d", url, res.StatusCode)
 	}
@@ -531,7 +542,7 @@ func (p *Panel) release(ctx context.Context, a *App, want string, on machine) (r
 			return r, core.Bad("release", core.T("Write a version such as 6.4.2.", "6.4.2 gibi bir sürüm yazın."))
 		}
 		if r, err = a.from(ctx, p.Makers, want, on); err != nil {
-			return r, errRelease.With(err)
+			return r, noRelease(err)
 		}
 		return r, r.check()
 	}
@@ -554,7 +565,7 @@ func (p *Panel) release(ctx context.Context, a *App, want string, on machine) (r
 		if errors.As(err, &own) {
 			return r, err
 		}
-		return r, errRelease.With(err)
+		return r, noRelease(err)
 	}
 	b, err := json.Marshal(now)
 	if err != nil {

@@ -185,7 +185,7 @@ func (p *Panel) Search(ctx context.Context, kind, words string) ([]Addon, error)
 	}
 	q := url.Values{"action": {"query_" + kind + "s"}, "request[search]": {words}, "request[per_page]": {"12"}}
 	if err := askJSON(ctx, p.Makers, "https://api.wordpress.org/"+kind+"s/info/1.2/?"+q.Encode(), &a); err != nil {
-		return nil, errRelease.With(err)
+		return nil, noRelease(err)
 	}
 	out := []Addon{}
 	for _, f := range append(a.Plugins, a.Themes...) {

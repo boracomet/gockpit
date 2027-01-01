@@ -157,6 +157,9 @@ func software(ctx context.Context) []Software {
 	}
 	for _, p := range packets {
 		one := Software{Name: p.name, Group: p.group, Title: p.title, Note: p.note, Installed: exists(p.program)}
+		if p.name == "webmail" && cubeVersion() == "" {
+			one.Installed = false // its door is there, but the program itself did not come; installing again brings it
+		}
 		if m, ok := makers[p.name]; ok {
 			if one.Version, one.Removable = ownVersion(p.name), one.Installed; !one.Installed {
 				one.Why = m.why()
@@ -490,6 +493,9 @@ func fetch(ctx context.Context, url string, most int64) ([]byte, error) {
 		return nil, away(url, err)
 	}
 	defer res.Body.Close()
+	if err := core.TooOften(res, time.Now()); err != nil {
+		return nil, err
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, away(url, fmt.Errorf("status %d", res.StatusCode))
 	}

@@ -455,7 +455,7 @@ func (e *Engine) webmailOps() {
 // keepCube looks once a day for a new version, at a time of its own, so that not all servers of the world ask at once.
 func (e *Engine) keepCube(ctx context.Context) {
 	wait := time.Duration(cmp.Or(time.Now().UnixNano()%int64(3*time.Hour), 1)) + 10*time.Minute
-	if cubeVersion() != "" && davVersion() == "" { // this program is newer than what lies here
+	if hasDoor() && (cubeVersion() == "" || davVersion() == "") { // it did not come, or this program is newer than what lies here
 		wait = wait/20 + time.Minute
 	}
 	for {
@@ -465,7 +465,7 @@ func (e *Engine) keepCube(ctx context.Context) {
 		case <-time.After(wait):
 		}
 		wait = 24 * time.Hour
-		if hasDoor() && cubeVersion() != "" {
+		if hasDoor() {
 			if err := e.freshCube(ctx, func(string) {}); err != nil {
 				slog.Warn("webmail not updated", "err", err)
 			}

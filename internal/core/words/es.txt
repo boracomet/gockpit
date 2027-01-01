@@ -135,6 +135,7 @@ $1 stands for the first part in brackets of a pattern.	$1 es lo que está en el 
 %s already belongs to somebody on this panel.	%s ya pertenece a alguien de este panel.
 %s already has a user called %s.	%s ya tiene un usuario llamado %s.
 %s also leads to %s, which is not this server. Remove that DNS record.	%s también lleva a %s, que no es este servidor. Quite ese registro DNS.
+%s answers this address only a few times an hour, and that is used up. It works again in %d minutes at the latest.	%s solo responde a esta dirección unas pocas veces por hora, y ya se han agotado. Volverá a funcionar en %d minutos como máximo.
 %s answers, and its files and rights are in order	%s responde, y sus archivos y permisos están en orden
 %s asks for more rights than a site can get. It goes without them, and may not work.	%s pide más permisos de los que un sitio puede tener. Funcionará sin ellos, y quizá no funcione.
 %s becomes one more name of the site and leads to %s.	%s pasa a ser un nombre más del sitio y lleva a %s.

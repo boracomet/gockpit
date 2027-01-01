@@ -2,7 +2,9 @@
 # apps-login.sh NAME…: really uses the programs. Each one is installed, lets its owner in with the password of the installation and nobody
 # with a wrong one, and then does a piece of its work: a cell of JupyterLab, a workflow of n8n, the files of a phone in Nextcloud.
 # WEB=openlitespeed makes the site first and lets that web server run it, as somebody does who chose it.
-. "$(dirname "$0")/lib.sh"; DB=/var/lib/gockpit/panel.db; P=Kurulum-parola-9z; T=$(mktemp -d); chmod 711 "$T"
+. "$(dirname "$0")/lib.sh"; command -v sqlite3 >/dev/null || { apt-get update -qq; apt-get install -y -qq sqlite3; } >/dev/null 2>&1
+g plans set Starter --domains 60 --ram 3G --databases 60 >/dev/null # room for all of them
+DB=/var/lib/gockpit/panel.db; P=Kurulum-parola-9z; T=$(mktemp -d); chmod 711 "$T"
 of() { sqlite3 -cmd '.timeout 20000' $DB "select $1 from apps a join sites s on s.id=a.site where s.domain='$d'"; }
 c() { curl -sk -m 60 -b $T/jar -c $T/jar --resolve $d:443:127.0.0.1 "$@"; }
 js() { c -H 'Content-Type: application/json' -H "Origin: https://$d" -H 'browser-id: lab' "$@"; }
@@ -78,3 +80,4 @@ for n; do
 	g sites remove $d --yes --files --databases >/dev/null 2>&1
 done
 rm -rf "$T"
+[ -s $fails ] && { echo "$(wc -l < $fails) not as it should be"; exit 1; }; echo "all good"

@@ -4,7 +4,9 @@
 # The rows of the releases come from  go run ./scripts/lab/releases -old arm64  and  -sql arm64  as /root/old.sql and /root/new.sql.
 # OLD_name=1.2.3 names the older release of a program whose maker keeps no list.
 # BASE=postgresql uses that database for the programs that leave the choice.
-. "$(dirname "$0")/lib.sh"; DB=/var/lib/gockpit/panel.db; H=/home/ali/sites; SHOP=$(g apps shop --json)
+. "$(dirname "$0")/lib.sh"; command -v sqlite3 >/dev/null || { apt-get update -qq; apt-get install -y -qq sqlite3; } >/dev/null 2>&1
+g plans set Starter --domains 60 --ram 3G --databases 60 >/dev/null # room for all of them
+DB=/var/lib/gockpit/panel.db; H=/home/ali/sites; SHOP=$(g apps shop --json)
 can() { python3 -c 'import json,sys; a=[a for a in json.load(sys.stdin) if a["name"]==sys.argv[1]][0]; sys.exit(not a.get(sys.argv[2]))' "$1" "$2" <<<"$SHOP"; }
 known() { grep "'$1[/']" /root/$2.sql | sqlite3 -cmd '.timeout 20000' $DB; }
 opens() { for i in $(seq 40); do c=$(curl -sk -m 25 -o /tmp/care-$1 -w '%{http_code}' -L --resolve $1:443:127.0.0.1 https://$1/); [ "$c" = 200 ] && return; sleep 1; done; false; }
@@ -65,3 +67,4 @@ for n; do
 	grep -F -f "$SPY.words" "$SPY" | cut -c1-200 | while read -r l; do no "$n: everybody can read the password: $l"; done; : > "$SPY"
 	echo "     $n: $(( $(date +%s) - t )) s"
 done
+[ -s $fails ] && { echo "$(wc -l < $fails) not as it should be"; exit 1; }; echo "all good"
