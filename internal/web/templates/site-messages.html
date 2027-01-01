@@ -1,8 +1,8 @@
 {{define "title"}}{{t "Messages" "Mesajlar"}} · {{domain .D.S.Domain}}{{end}}
 {{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$x := .D.Extra}}
 <section class="card"><header><div><h2>{{t "Messages" "Mesajlar"}}</h2><p>{{t "What visitors wrote into the forms of this website." "Ziyaretçilerin bu sitedeki formlara yazdıkları."}}</p></div><a class="btn" href="/sites/{{$s.ID}}/build">{{t "Site builder" "Site oluşturucu"}}</a></header>
-{{if $x.messages}}<ul class="rows letters">{{range $m := $x.messages}}<li><div class="what"><b>{{$m.Name}}</b><small><a href="mailto:{{$m.Email}}">{{$m.Email}}</a> · {{$m.Page}} · {{when $m.At}}{{if $m.Mailed}} · {{t "Sent by e-mail too" "E-postayla da gitti"}}{{end}}</small>
-{{range $m.More}}<p><span class="dim">{{.Title}}</span> {{.Text}}</p>{{end}}<p class="said">{{$m.Text}}</p></div>
+{{if $x.messages}}<ul class="rows letters">{{range $m := $x.messages}}<li><div class="what"><b>{{$m.Name}}{{with $m.Total}} · {{t "Order" "Sipariş"}}, {{.}}{{end}}</b><small><a href="mailto:{{$m.Email}}">{{$m.Email}}</a> · {{$m.Page}} · {{when $m.At}}{{if $m.Mailed}} · {{t "Sent by e-mail too" "E-postayla da gitti"}}{{end}}</small>
+{{range $m.More}}<p><span class="dim">{{.Title}}</span> {{.Text}}</p>{{end}}{{with $m.Text}}<p class="said">{{.}}</p>{{end}}</div>
 <span class="acts">{{template "remove" (dict "action" (printf "/sites/%d/messages/%s/remove" $s.ID $m.ID) "label" (t "Delete" "Sil") "ask" (printf (t "Delete the message from %s?" "%s kişisinin mesajı silinsin mi?") $m.Name))}}</span></li>{{end}}</ul>
 {{if gt $x.count (len $x.messages)}}<div class="body dim">{{printf (t "The newest %d of %d. Delete some to see the older ones." "%d / %d mesaj, en yenileri. Eskileri görmek için birkaçını silin.") (len $x.messages) $x.count}}</div>{{end}}
 {{else}}{{template "none" (dict "icon" "mail" "title" (t "No message yet" "Henüz mesaj yok") "text" (t "As soon as somebody fills in a form, it stands here." "Biri formu doldurduğunda burada görünür."))}}{{end}}</section>{{end}}

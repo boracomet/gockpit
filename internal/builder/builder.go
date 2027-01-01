@@ -98,6 +98,7 @@ var Kinds = []Kind{
 	{"words", core.T("What others say", "Başkaları ne diyor"), core.T("Words of your customers, with their names.", "Müşterilerinizin sözleri, adlarıyla."), nil, []string{"title", "text"}},
 	{"contact", core.T("Contact", "İletişim"), core.T("Phone, e-mail, address and hours.", "Telefon, e-posta, adres ve saatler."), []string{"text"}, []string{"title", "text"}},
 	{"form", core.T("Form", "Form"), core.T("Visitors write to you. You read it here, and by e-mail if you like.", "Ziyaretçiler size yazar. Burada, isterseniz e-postayla da okursunuz."), []string{"text", "send"}, []string{"title"}},
+	{"shop", core.T("Small shop", "Küçük mağaza"), core.T("Visitors say how many they want and send an order. You read it here, and by e-mail if you like. They pay you as you agree.", "Ziyaretçiler kaç tane istediğini yazar ve sipariş verir. Burada, isterseniz e-postayla da okursunuz. Ödemeyi aranızda kararlaştırırsınız."), []string{"text", "send"}, []string{"title", "text", "price", "picture"}},
 }
 
 func KindOf(name string) (Kind, bool) {
@@ -382,6 +383,9 @@ func (t *Part) fix(pages []Page) (err error) {
 	if k.Items == nil {
 		t.Items = nil
 	}
+	if k.Name == "shop" {
+		return t.fixShop()
+	}
 	return nil
 }
 
@@ -404,6 +408,7 @@ var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 	"lines":      func(s string) []string { return strings.Split(s, "\n") },
 	"reach":      reach,
 	"formid":     formID,
+	"goods":      goods,
 	"add":        func(a, b int) int { return a + b },
 }).ParseFS(assets, "page.html"))
 

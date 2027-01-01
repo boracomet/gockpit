@@ -7,6 +7,12 @@ function field($name, $most) {
 	}
 	return preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/', '', $v);
 }
+// What a sum looks like: as the prices on the page do.
+function money($shop, $cents) {
+	$point = $shop['point'] === '' ? ($cents % 100 ? '.' : '') : $shop['point'];
+	$whole = number_format((int) ($cents / 100), 0, '', $point === '.' ? ',' : '.');
+	return $shop['before'] . $whole . ($point === '' ? '' : $point . sprintf('%02d', $cents % 100)) . $shop['after'];
+}
 function leave($form, $mark) {
 	header('Cache-Control: no-store');
 	header('Location: ' . $form['back'] . '#' . $mark . '-' . $form['n'], true, 303);
@@ -34,7 +40,8 @@ if (!empty($_POST['website'])) {
 $name = field('name', 200);
 $email = field('email', 200);
 $text = field('message', 10000);
-if (!$name || strpos($name, "\n") !== false || !$text || !$email || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+$shop = $form['shop'];
+if (!$name || strpos($name, "\n") !== false || (!$text && !$shop) || $text === null || !$email || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
 	leave($form, 'wrong');
 }
 $more = array();
@@ -45,6 +52,32 @@ foreach ($form['asks'] as $i => $ask) {
 	}
 	if ($v !== '') {
 		$more[] = array('title' => $ask, 'text' => $v);
+	}
+}
+$total = '';
+if ($shop) {
+	$sum = 0;
+	foreach ($shop['goods'] as $i => $x) {
+		$n = field('count' . ($i + 1), 10);
+		if ($n === '' || $n === '0') {
+			continue;
+		}
+		if ($n === null || !ctype_digit($n) || (int) $n > $shop['most']) {
+			leave($form, 'wrong');
+		}
+		$sum += (int) $n * $x[1];
+		$more[] = array('title' => (int) $n . ' × ' . $x[0], 'text' => money($shop, (int) $n * $x[1]));
+	}
+	$phone = field('phone', 60);
+	$address = field('address', 1000);
+	if (!$more || !$phone || strpos($phone, "\n") !== false || $address === null) {
+		leave($form, 'wrong');
+	}
+	$total = money($shop, $sum);
+	$more[] = array('title' => $shop['total'], 'text' => $total);
+	$more[] = array('title' => $shop['phone'], 'text' => $phone);
+	if ($address !== '') {
+		$more[] = array('title' => $shop['address'], 'text' => $address);
 	}
 }
 
@@ -64,7 +97,7 @@ foreach ($there as $f) {
 if ($mine >= 5 || $all >= 60 || count($there) >= 1000) {
 	leave($form, 'later');
 }
-$m = array('at' => $now, 'page' => $form['page'], 'name' => $name, 'email' => $email, 'text' => $text, 'more' => $more, 'mailed' => false);
+$m = array('at' => $now, 'page' => $form['page'], 'name' => $name, 'email' => $email, 'text' => $text, 'more' => $more, 'total' => $total, 'mailed' => false);
 $file = $box . '/' . $now . '-' . $who . substr(md5(uniqid(mt_rand(), true)), 0, 8) . '.json';
 if (@file_put_contents($file, json_encode($m), LOCK_EX) === false) {
 	leave($form, 'wrong');

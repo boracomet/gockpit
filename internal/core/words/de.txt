@@ -684,6 +684,7 @@ All of it, or a folder such as /blog	Alles oder ein Ordner wie /blog
 All of them	Alle
 All pages go to %s, and visitors see them at once.	Alle Seiten kommen auf %s, und Besucher sehen sie sofort.
 All pages of the site builder go online, and visitors see them at once.	Alle Seiten aus dem Website-Baukasten gehen online, und Besucher sehen sie sofort.
+All prices of a shop need the same currency. Look at number %d.	Alle Preise eines Shops brauchen dieselbe Währung. Sehen Sie sich Nummer %d an.
 All programs of the customer together	Alle Programme des Kunden zusammen
 All records and settings of	Alle Einträge und Einstellungen von
 All sites are away for a few seconds.	Alle Websites sind ein paar Sekunden lang nicht erreichbar.
@@ -757,6 +758,7 @@ Any of %s	Eines von %s
 Any program that speaks MCP	Jedes Programm, das MCP spricht
 Anybody can download them. Move or delete them in the file manager.	Jeder kann sie herunterladen. Verschieben oder löschen Sie sie im Dateimanager.
 Anybody can sign up and becomes “%s”	Jeder kann sich registrieren und wird „%s“
+Anything else?	Noch etwas?
 Apache has no HTTP/3. With Nginx or LiteSpeed in front it works.	Apache hat kein HTTP/3. Mit Nginx oder LiteSpeed davor funktioniert es.
 Apache runs this site from now on, %s needs it.	Ab jetzt betreibt Apache diese Website, %s braucht das.
 App password	App-Passwort
@@ -1896,6 +1898,7 @@ How long browsers keep files	Wie lange Browser Dateien aufbewahren
 How long browsers keep them	Wie lange Browser sie aufbewahren
 How long the answers took in the last 24 hours. Red means it was away.	Wie lange die Antworten in den letzten 24 Stunden gedauert haben. Rot bedeutet, dass sie nicht erreichbar war.
 How long you wrote programs, and in which language.	Wie lange Sie programmiert haben und in welcher Sprache.
+How many	Wie viele
 How many sites	Wie viele Websites
 How many stay	Wie viele bleiben
 How much may go out within an hour	Wie viel innerhalb einer Stunde hinausgehen darf
@@ -1945,6 +1948,7 @@ In	Eingehend
 In Discord: settings of the channel, Integrations, Webhooks, New, then copy the address.	In Discord: Einstellungen des Kanals, Integrationen, Webhooks, Neu, dann die Adresse kopieren.
 In Slack: Apps, Incoming Webhooks, Add, then choose a channel and copy the address.	In Slack: Apps, Incoming Webhooks, Hinzufügen, dann einen Kanal wählen und die Adresse kopieren.
 In a new tab	In einem neuen Tab
+In a shop everything has a name and a price such as 3.50 €. Look at number %d.	In einem Shop hat alles einen Namen und einen Preis wie 3,50 €. Sehen Sie sich Nummer %d an.
 In an emergency, as root: %s vpn off	Im Notfall als root: %s vpn off
 In an emergency, root opens the panel to everyone again on the server: %s vpn off	Im Notfall öffnet root auf dem Server das Panel wieder für alle: %s vpn off
 In an emergency: 	Im Notfall: 
@@ -2577,6 +2581,7 @@ Name the server %s	Server %s nennen
 Name, after %s-	Name, nach %s-
 Name, colour and logo	Name, Farbe und Logo
 Name, e-mail address and message are always asked. Each entry below is one more line to fill in, such as a phone number.	Name, E-Mail-Adresse und Nachricht werden immer gefragt. Jeder Eintrag unten ist eine weitere Zeile zum Ausfüllen, zum Beispiel die Telefonnummer.
+Name, e-mail address, phone number and address are asked too. The prices of all entries need the same currency.	Name, E-Mail-Adresse, Telefonnummer und Anschrift werden auch gefragt. Die Preise aller Einträge brauchen dieselbe Währung.
 Name, e-mail and password	Name, E-Mail und Passwort
 Name, if it should be another one	Name, falls es ein anderer sein soll
 Name, if you like	Name, wenn Sie möchten
@@ -3024,6 +3029,7 @@ Order	Bestellung
 Order %s could not be set up	Bestellung %s konnte nicht eingerichtet werden
 Order %s is ready	Bestellung %s ist fertig
 Order %s: %s	Bestellung %s: %s
+Order from %s	Bestellung von %s
 Orders	Bestellungen
 Other mail servers can check with it that they talk to the right one (DANE). It only counts with DNSSEC, and has to change with the key. The name begins with the port, for instance _25._tcp.mail.	Andere Mailserver können damit prüfen, ob sie mit dem richtigen sprechen (DANE). Es zählt nur mit DNSSEC und muss sich mit dem Schlüssel ändern. Der Name beginnt mit dem Port, zum Beispiel _25._tcp.mail.
 Other names	Andere Namen
@@ -3595,6 +3601,7 @@ Send on, for now	Vorübergehend weiterleiten
 Send smaller copies of JPEG and PNG pictures	Kleinere Kopien von JPEG- und PNG-Bildern ausliefern
 Send smaller copies of the pictures (WebP, AVIF)	Kleinere Kopien der Bilder ausliefern (WebP, AVIF)
 Send the link	Link senden
+Send the order	Bestellung senden
 Send their visitors through Cloudflare (orange cloud)	Besucher über Cloudflare leiten (orange Wolke)
 Send them a letter	Eine E-Mail an diese Person senden
 Send this page to everybody with a mailbox	Diese Seite an alle mit einem Postfach senden
@@ -3729,6 +3736,7 @@ Small and quick. Opens every kind of database; for MongoDB its maker still calls
 Small ones by themselves: repairs only	Kleine von selbst: nur Fehlerbehebungen
 Small ones: repairs only	Kleine: nur Fehlerbehebungen
 Small or large	Klein oder groß
+Small shop	Kleiner Shop
 Small, light sites in the manner of Drupal 7.	Kleine, leichte Websites in der Art von Drupal 7.
 Smaller letters	Kleinere Schrift
 Smaller pictures	Kleinere Bilder
@@ -3961,6 +3969,7 @@ Text in the file	Text in der Datei
 Text inside the file	Text innerhalb der Datei
 Thailand	Thailand
 Thank you. Your message has arrived.	Vielen Dank. Ihre Nachricht ist angekommen.
+Thank you. Your order has arrived. We will write to you.	Vielen Dank. Ihre Bestellung ist angekommen. Wir schreiben Ihnen.
 The * stands at the end after a /, as in /old/* to /new/*.	Das * steht am Ende nach einem /, wie bei /old/* nach /new/*.
 The .htaccess file	Die .htaccess-Datei
 The DNS of this domain is not here:	Das DNS dieser Domain liegt nicht hier:
@@ -4736,6 +4745,7 @@ This database belongs to another secret.key than the one in %s. Put the right on
 This database is empty.	Diese Datenbank ist leer.
 This device already has a passkey for your account.	Dieses Gerät hat schon einen Passkey für Ihr Konto.
 This did not work. Please fill in your name, e-mail address and message.	Das hat nicht geklappt. Bitte geben Sie Name, E-Mail-Adresse und Nachricht an.
+This did not work. Please say how many you want, and fill in your name, e-mail address and phone number.	Das hat nicht geklappt. Bitte geben Sie an, wie viele Sie möchten, und dazu Name, E-Mail-Adresse und Telefonnummer.
 This did not work:	Das hat nicht geklappt:
 This does not come back.	Das kann nicht zurückgeholt werden.
 This does not look like a token of Cloudflare.	Das sieht nicht wie ein Token von Cloudflare aus.
@@ -4975,6 +4985,7 @@ Took somebody off the team	Jemanden aus dem Team entfernt
 Tools	Werkzeuge
 Tools & Settings	Werkzeuge und Einstellungen
 Tools for databases	Werkzeuge für Datenbanken
+Total	Summe
 Track Delivery	Zustellung verfolgen
 Traffic	Datenverkehr
 Traffic a month	Datenverkehr pro Monat
@@ -5152,6 +5163,7 @@ Visitors do not see errors	Besucher sehen keine Fehler
 Visitors go straight to the server now.	Die Besucher gehen jetzt direkt zum Server.
 Visitors go through Cloudflare (orange cloud)	Besucher laufen über Cloudflare (orange Wolke)
 Visitors go through Cloudflare now.	Die Besucher laufen jetzt über Cloudflare.
+Visitors say how many they want and send an order. You read it here, and by e-mail if you like. They pay you as you agree.	Besucher geben an, wie viel sie möchten, und senden eine Bestellung. Sie lesen sie hier und auf Wunsch auch per E-Mail. Bezahlt wird, wie Sie es vereinbaren.
 Visitors see a short note instead of the site while you change files.	Während Sie Dateien ändern, sehen Besucher statt der Website einen kurzen Hinweis.
 Visitors see a short note now. You too: open the site again to work in it.	Besucher sehen jetzt einen kurzen Hinweis. Sie auch: Öffnen Sie die Website neu, um darin zu arbeiten.
 Visitors see an error page.	Besucher sehen eine Fehlerseite.
@@ -5550,6 +5562,7 @@ Your account is moving to another server right now. Try again in a few minutes.	
 Your account lives on another server now	Ihr Konto liegt jetzt auf einem anderen Server
 Your account may not change this. If it belongs to somebody else, repair the owner.	Ihr Konto darf das nicht ändern. Wenn es jemand anderem gehört, reparieren Sie den Besitzer.
 Your account may not do this.	Ihr Konto darf das nicht.
+Your address	Ihre Anschrift
 Your address now: %s	Ihre Adresse jetzt: %s
 Your administrator adds addresses. Tell them the name you would like.	Adressen fügt Ihr Administrator hinzu. Nennen Sie ihm den gewünschten Namen.
 Your administrator adds it. Tell them the name you would like, such as panel.example.com.	Ihr Administrator fügt ihn hinzu. Nennen Sie ihm den gewünschten Namen, zum Beispiel panel.example.com.
@@ -5585,6 +5598,7 @@ Your password	Ihr Passwort
 Your password for this panel	Ihr Passwort für dieses Panel
 Your password is not right.	Ihr Passwort ist nicht richtig.
 Your password was changed	Ihr Passwort wurde geändert
+Your phone number	Ihre Telefonnummer
 Your phone or computer then asks for your finger, face or PIN. The passkey works at %s.	Ihr Telefon oder Computer fragt dann nach Fingerabdruck, Gesicht oder PIN. Der Passkey funktioniert unter %s.
 Your program has to listen on port %d. It also finds it in $PORT.	Ihr Programm muss auf Port %d lauschen. Es findet ihn auch in $PORT.
 Your program listens on the port in $PORT. You can fill this in later.	Ihr Programm lauscht auf dem Port in $PORT. Sie können das später ausfüllen.

@@ -66,6 +66,12 @@ func example(k builder.Kind, locale string) builder.Part {
 	if k.Each("text") {
 		p.Items = []builder.Item{{Title: say(core.T("First entry", "Birinci öğe")), Text: say(core.T("Write your text here.", "Metninizi buraya yazın."))}}
 	}
+	if k.Name == "shop" {
+		p.Items[0].Price = "10.00 €"
+		if locale == "tr" {
+			p.Items[0].Price = "100 ₺"
+		}
+	}
 	return p
 }
 
