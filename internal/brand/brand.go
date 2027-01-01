@@ -8,7 +8,7 @@ const (
 )
 
 // Version is set by the build.
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // Folders of the program on a server.
 const (
