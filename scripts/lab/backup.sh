@@ -23,6 +23,7 @@ bash /root/lab/notes.sh fill
 # The databases of the others, and the passwords as a program knows them. secret NAME [OPTION...] prints only the password.
 ok own-mysql Done. g software install mysql; ok own-mongo Done. g software install mongodb
 secret() { a databases add "$@" | sed -n 's/^ *Password:* *//p' | tr -d ' '; }
+a databases remove ali_sepet --yes >/dev/null 2>&1 # of databases.sh
 MY=$(secret kiraz --engine mysql --site evim.test); MO=$(secret sepet --engine mongodb --site evim.test); PG=$(secret stok --engine postgresql --site evim.test); MA=$(secret depo --engine mariadb --site evim.test)
 cat > $H/evim.test/ask.php <<'P'
 <?php [, $kind, $user, $pass] = $argv;
@@ -89,7 +90,7 @@ g accounts add sonra@lab.test --role customer --name Sonra --account sonra > /de
 ok panel-file-back "with its old passwords" env PANEL_PASSWORD="$W" gockpit restore /root/panel.backup --yes --en; ok panel-knows ali@lab.test g accounts; g accounts | grep -q sonra@lab.test && no "the panel is not the one of the backup"
 ok program-out 401 as https://127.0.0.1:8443/customers
 # A panel whose data is in PostgreSQL is a panel too.
-ok panel-moved PostgreSQL g database move postgres; ok panel-moved-file ● g backup panel --file /root/panel2.backup; ok panel-asks "a panel on this server already" sh -c "PANEL_PASSWORD='$W' gockpit restore /root/panel2.backup --en 2>&1 || true"
+ok panel-moved PostgreSQL g database move postgres --replace; ok panel-moved-file ● g backup panel --file /root/panel2.backup; ok panel-asks "a panel on this server already" sh -c "PANEL_PASSWORD='$W' gockpit restore /root/panel2.backup --en 2>&1 || true"
 ok panel-from-postgres "database move postgres --replace" env PANEL_PASSWORD="$W" gockpit restore /root/panel2.backup --yes --en; ok panel-in-file SQLite g database; ok panel-knows-them ali@lab.test g accounts
 ok panel-postgres-again PostgreSQL g database move postgres --replace; ok panel-knows-still ali@lab.test g accounts; ok panel-file-again SQLite g database move sqlite --replace
 PORT=$(ss -ltnH 'sport = :8443' | wc -l); [ "$PORT" -ge 1 ] || no "the panel does not listen"
