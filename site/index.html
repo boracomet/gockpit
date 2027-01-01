@@ -107,7 +107,7 @@
       <div><h3>Plesk Obsidian</h3><p class="big">500–700 MB</p><p class="kind"><span lang="en">At rest, published figure</span><span lang="tr">Boşta, yayımlanan değer</span></p><p><a href="https://adminbolt.com/blog/hosting-panel-resource-usage-compared/">adminbolt.com</a></p></div>
       <div class="us"><h3>Gockpit</h3><p class="big">256 MB</p><p class="kind"><span lang="en">At rest, our own measurement</span><span lang="tr">Boşta, kendi ölçümümüz</span></p><p><span lang="en">45 MB of it is Gockpit itself, the blue piece. The rest is Linux and nginx.</span><span lang="tr">Bunun 45 MB'ı Gockpit'in kendisi, yani mavi parça. Kalanı Linux ve nginx.</span></p></div>
     </div>
-    <p class="note"><span lang="en">Where the numbers come from: Gockpit was measured on 31 December 2026 in a virtual machine with Debian 13 and 4 GB, ten minutes after the installation, as total minus available memory. The empty system alone took 205 MB. The figures for cPanel and Plesk come from AdminBolt, the maker of another panel (February 2026), who does not say how they were measured. A fresh cPanel or Plesk already runs a database and mail; Gockpit adds these when you need them, and then takes more.</span><span lang="tr">Sayılar nereden geliyor: Gockpit 31 Aralık 2026'da, Debian 13 kurulu 4 GB'lık bir sanal makinede, kurulumdan on dakika sonra ölçüldü (toplam bellek eksi kullanılabilir bellek). Boş sistem tek başına 205 MB kullanıyordu. cPanel ve Plesk değerleri, başka bir panelin üreticisi olan AdminBolt'un Şubat 2026 tarihli yazısından. Nasıl ölçtüklerini yazmıyorlar. Yeni kurulan cPanel ve Plesk'te veritabanı ve e‑posta baştan çalışır. Gockpit bunları ihtiyacınız olunca ekler, o zaman bellek kullanımı da artar.</span></p>
+    <p class="note"><span lang="en">Where the numbers come from: Gockpit was measured on 1 January 2027 in a virtual machine with Debian 13 and 4 GB, ten minutes after the installation, as total minus available memory. The empty system alone took 205 MB. The figures for cPanel and Plesk come from AdminBolt, the maker of another panel (February 2026), who does not say how they were measured. A fresh cPanel or Plesk already runs a database and mail; Gockpit adds these when you need them, and then takes more.</span><span lang="tr">Sayılar nereden geliyor: Gockpit 31 Aralık 2026'da, Debian 13 kurulu 4 GB'lık bir sanal makinede, kurulumdan on dakika sonra ölçüldü (toplam bellek eksi kullanılabilir bellek). Boş sistem tek başına 205 MB kullanıyordu. cPanel ve Plesk değerleri, başka bir panelin üreticisi olan AdminBolt'un Şubat 2026 tarihli yazısından. Nasıl ölçtüklerini yazmıyorlar. Yeni kurulan cPanel ve Plesk'te veritabanı ve e‑posta baştan çalışır. Gockpit bunları ihtiyacınız olunca ekler, o zaman bellek kullanımı da artar.</span></p>
   </div>
 </section>
 
@@ -127,7 +127,7 @@
 
 <section class="ready wrap" id="ready" aria-labelledby="ready-h">
   <h2 id="ready-h"><span lang="en">What is ready, and what is not</span><span lang="tr">Neler hazır, neler değil</span></h2>
-  <p class="lead"><span lang="en">Gockpit is still being built. This is the state on 31 December 2026.</span><span lang="tr">Gockpit hâlâ yapım aşamasında. 31 Aralık 2026'daki durum bu.</span></p>
+  <p class="lead"><span lang="en">Gockpit is still being built. This is the state on 1 January 2027.</span><span lang="tr">Gockpit hâlâ yapım aşamasında. 1 Ocak 2027'deki durum bu.</span></p>
   <div class="two">
     <div>
       <h3><span lang="en">Ready</span><span lang="tr">Hazır</span></h3>
@@ -141,17 +141,23 @@
         <li><span lang="en">Limits per customer for processor, memory, disk space, IOPS and disk speed</span><span lang="tr">Müşteri başına işlemci, bellek, disk alanı, IOPS ve disk hızı sınırı</span></li>
         <li><span lang="en">Updates of the system and the panel, a forgotten password by mail</span><span lang="tr">Sistem ve panel güncellemeleri, unutulan parolayı e‑postayla yenileme</span></li>
         <li><span lang="en">Two-step sign-in, activity log and a firewall that gives you a minute to change your mind</span><span lang="tr">İki adımlı giriş, işlem günlüğü ve vazgeçmeniz için bir dakika bekleyen güvenlik duvarı</span></li>
+        <li><span lang="en">Backups with sites, databases, mail, DNS and settings, here, on S3 and elsewhere</span><span lang="tr">Siteler, veritabanları, e‑posta, DNS ve ayarlarla birlikte yedek; burada, S3'te ve başka yerlerde</span></li>
+        <li><span lang="en">Accounts from cPanel, Plesk and CyberPanel archives</span><span lang="tr">cPanel, Plesk ve CyberPanel arşivlerinden hesap taşıma</span></li>
+        <li><span lang="en">Mail in the browser, mailing lists, calendars and contacts</span><span lang="tr">Tarayıcıdan e‑posta, posta listeleri, takvim ve kişiler</span></li>
+        <li><span lang="en">MariaDB, MySQL, PostgreSQL and MongoDB, with phpMyAdmin or Adminer</span><span lang="tr">MariaDB, MySQL, PostgreSQL ve MongoDB; phpMyAdmin ya da Adminer ile</span></li>
+        <li><span lang="en">Cloudflare: test addresses, DNS and static files</span><span lang="tr">Cloudflare: test adresleri, DNS ve statik dosyalar</span></li>
+        <li><span lang="en">Team members with roles, traffic limits</span><span lang="tr">Rolleri olan ekip üyeleri, trafik sınırı</span></li>
+        <li><span lang="en">Containers from ready images, several for one site too</span><span lang="tr">Hazır imajlardan kapsayıcılar, bir sitede birden çok da olur</span></li>
       </ul>
     </div>
     <div>
       <h3><span lang="en">Not there yet</span><span lang="tr">Henüz yok</span></h3>
       <ul class="no">
-        <li><span lang="en">Moving accounts over from cPanel or Plesk</span><span lang="tr">cPanel ya da Plesk'ten hesap taşıma</span></li>
-        <li><span lang="en">Mail, DNS and settings inside the backup</span><span lang="tr">Yedeğin içinde e‑posta, DNS ve ayarlar</span></li>
-        <li><span lang="en">Webmail and mailing lists</span><span lang="tr">Tarayıcıdan e‑posta ve posta listeleri</span></li>
-        <li><span lang="en">MySQL, MongoDB and phpMyAdmin</span><span lang="tr">MySQL, MongoDB ve phpMyAdmin</span></li>
-        <li><span lang="en">Cloudflare: test addresses, DNS and static files</span><span lang="tr">Cloudflare: test adresleri, DNS ve statik dosyalar</span></li>
-        <li><span lang="en">Team members with roles, traffic limits</span><span lang="tr">Rolleri olan ekip üyeleri, trafik sınırı</span></li>
+        <li><span lang="en">A first version to download</span><span lang="tr">İndirilebilen ilk sürüm</span></li>
+        <li><span lang="en">A site builder</span><span lang="tr">Site oluşturucu</span></li>
+        <li><span lang="en">Extensions from others</span><span lang="tr">Başkalarının yazdığı eklentiler</span></li>
+        <li><span lang="en">Languages other than English and Turkish</span><span lang="tr">İngilizce ve Türkçe dışında diller</span></li>
+        <li><span lang="en">Watching sites from other places of the world, SMS and phone calls</span><span lang="tr">Siteleri dünyanın başka yerlerinden izleme, SMS ve telefon</span></li>
       </ul>
     </div>
   </div>
