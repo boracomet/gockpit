@@ -187,10 +187,6 @@ func TestAppNeighbours(t *testing.T) {
 	if log, err := wait(t, me, m.Task); err != nil {
 		t.Fatal(log, err)
 	}
-	// phpBB has addresses like /app.php/help, which nginx does not know.
-	if s, err := p.Site(ctx, me, a.Site); err != nil || s.Web != "apache" {
-		t.Fatalf("it runs on %q: %v", s.Web, err)
-	}
 	task, err := p.RemoveApp(ctx, me, a.ID, "komsu.example")
 	do(t, err)
 	if log, err := wait(t, me, task); err != nil {
@@ -256,5 +252,35 @@ func TestAppUpdateSaysWhy(t *testing.T) {
 	do(t, err)
 	if log, err := wait(t, me, task); err == nil || !strings.Contains(err.Error()+log, "7.4+") {
 		t.Fatalf("it does not say why: %v\n%s", err, log)
+	}
+}
+
+// nginx does not know addresses like /ajax.php/config, so some programs bring Apache along. What keeps a site fast stays.
+func TestAppApache(t *testing.T) {
+	ctx, p := t.Context(), here.Panel
+	me, a := shop(t, "destek.example")
+	add := func() error {
+		m, err := p.AddApp(ctx, me, panel.NewApp{App: "osticket", Site: a.Site, Path: "/destek", Title: "Destek", Admin: "defne", Email: "defne@kahve.example"})
+		if err == nil {
+			_, err = wait(t, me, m.Task)
+		}
+		return err
+	}
+	set := func(what string) {
+		_, err := p.DB.ExecContext(ctx, `UPDATE sites SET spec = json_set(spec, '$.php.version', '8.4', '$.cache', json(?)) WHERE id = ?`, what, a.Site)
+		do(t, err)
+	}
+	web := func() string {
+		s, err := p.Site(ctx, me, a.Site)
+		do(t, err)
+		return s.Web
+	}
+	set("true")
+	if err := add(); err == nil || !strings.Contains(err.Error(), "Apache") || web() != "nginx" {
+		t.Fatalf("it went on: %v, %s", err, web())
+	}
+	set("false")
+	if err := add(); err != nil || web() != "apache" {
+		t.Fatalf("%v, it runs on %s", err, web())
 	}
 }

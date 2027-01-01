@@ -524,6 +524,9 @@ func (p *Panel) vacant(ctx context.Context, s *Site, a *App, folder string, log 
 	}
 	at, others := ".", ""
 	if folder != "" {
+		if a.web != "" && s.Web == "nginx" && s.Cache {
+			return core.Conflict(core.Tf("%s needs Apache, and this site keeps finished pages with nginx (Speed). Choose another site, or turn that off first.", "%s için Apache gerekir, bu site ise hazır sayfaları nginx ile saklıyor (Hız). Başka bir site seçin ya da önce bunu kapatın.", a.Title))
+		}
 		at = path.Join(s.Public, folder)
 	} else {
 		all, err := p.installed(ctx, "a.site = ? AND a.path <> ''", s.ID)
@@ -578,6 +581,9 @@ func (p *Panel) putApp(ctx context.Context, t *User, s *Site, a *App, in *NewApp
 	}
 	if err := p.vacant(ctx, s, a, in.Path, log); err != nil {
 		return 0, err
+	}
+	if a.web != "" && s.Web == "nginx" {
+		log("› " + core.Tf("Apache runs this site from now on, %s needs it.", "Bu siteyi artık Apache çalıştırıyor, %s bunu istiyor.", a.Title).In(t.Locale))
 	}
 	if err := p.reshape(ctx, s, func(c *core.Site) {
 		if in.Path == "" && a.Public != "" {

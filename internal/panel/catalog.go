@@ -135,7 +135,7 @@ var Catalog = []App{
 	{Name: "opencart", Title: "OpenCart", Group: "shop", Kind: core.KindPHP, Home: "https://www.opencart.com", DB: "mariadb", From: "8.1", Login: true, from: github("opencart/opencart", `opencart-{v}\.zip`),
 		Note: core.T("A light shop that is quick to learn.", "Öğrenmesi kolay, hafif bir mağaza.")},
 
-	{Name: "phpbb", Title: "phpBB", Group: "talk", Kind: core.KindPHP, Home: "https://www.phpbb.com", DB: "mariadb postgresql", From: "8.1", Login: true, Folder: true, Door: "/ucp.php?mode=login", from: phpbbRelease, web: "apache",
+	{Name: "phpbb", Title: "phpBB", Group: "talk", Kind: core.KindPHP, Home: "https://www.phpbb.com", DB: "mariadb postgresql", From: "8.1", Login: true, Folder: true, Door: "/ucp.php?mode=login", from: phpbbRelease,
 		Note: core.T("The classic forum.", "Klasik forum.")},
 	{Name: "mybb", Title: "MyBB", Group: "talk", Kind: core.KindPHP, Home: "https://mybb.com", DB: "mariadb", From: "8.0", Login: true, Folder: true, Door: "/admin/", from: github("mybb/mybb", `mybb_{v}\.zip`),
 		Note: core.T("A forum with many themes and plugins.", "Çok sayıda teması ve eklentisi olan forum.")},
