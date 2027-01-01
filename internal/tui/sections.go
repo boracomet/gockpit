@@ -1077,6 +1077,7 @@ func extensions(ctx context.Context, c *api.Client) ([]string, []row, []action, 
 		return nil, nil, nil, err
 	}
 	who := []option{{"customer", core.T("Everybody", "Herkes").In(l)}, {"reseller", core.T("Resellers and administrators", "Bayiler ve yöneticiler").In(l)}, {"admin", core.T("Only administrators", "Yalnızca yöneticiler").In(l)}}
+	places := []option{{"tab", core.T("In a new tab", "Yeni sekmede").In(l)}, {"page", core.T("Inside the panel", "Panelin içinde").In(l)}, {"site", core.T("Inside the panel, at every website", "Panelin içinde, her web sitesinde").In(l)}}
 	var rows []row
 	for _, x := range v.Extensions {
 		at := "/extensions/" + itoa(x.ID)
@@ -1086,13 +1087,16 @@ func extensions(ctx context.Context, c *api.Client) ([]string, []row, []action, 
 		}
 		rows = append(rows, row{cells: []string{x.Name, x.Who, x.URL}, bad: x.Off, note: x.About, acts: []action{
 			{title: turn, do: post(c, at, map[string]any{"off": !x.Off})},
+			{title: core.T("Where it opens", "Nerede açılsın"), fields: []field{{key: "place", label: core.T("Where it opens", "Nerede açılsın"), options: places}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, at, map[string]any{"place": v["place"]})
+			}},
 			{title: core.T("New secret", "Yeni anahtar"), ask: core.T("The old secret stops working at once.", "Eski gizli anahtar hemen geçersiz olur."), do: post(c, at+"/secret", nil)},
 			{title: core.T("Remove…", "Kaldır…"), ask: core.Tf("Take %s out of the menu?", "%s menüden kaldırılsın mı?", x.Name), do: post(c, at+"/remove", nil)},
 		}})
 	}
 	return []string{core.T("name", "ad").In(l), core.T("for", "kimin için").In(l), core.T("address", "adres").In(l)}, rows, []action{
-		{title: core.T("Add an extension", "Eklenti ekle"), fields: []field{{key: "name", label: core.T("Name", "Ad")}, {key: "url", label: core.T("Address", "Adres"), hint: core.T("starts with https://", "https:// ile başlar")}, {key: "who", label: core.T("Who sees it", "Kim görsün"), options: who}},
+		{title: core.T("Add an extension", "Eklenti ekle"), fields: []field{{key: "name", label: core.T("Name", "Ad")}, {key: "url", label: core.T("Address", "Adres"), hint: core.T("starts with https://", "https:// ile başlar")}, {key: "who", label: core.T("Who sees it", "Kim görsün"), options: who}, {key: "place", label: core.T("Where it opens", "Nerede açılsın"), options: places}},
 			do: func(ctx context.Context, v map[string]string) (api.Done, error) {
-				return c.Post(ctx, "/extensions", map[string]any{"name": v["name"], "url": v["url"], "who": v["who"]})
+				return c.Post(ctx, "/extensions", map[string]any{"name": v["name"], "url": v["url"], "who": v["who"], "place": v["place"]})
 			}}}, nil
 }

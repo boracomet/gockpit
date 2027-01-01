@@ -718,6 +718,7 @@ An e-mail address of yours. Empty means you read the messages only here.	Una dir
 An empty line begins a new paragraph. Lines that begin with a hyphen become a list.	Una línea vacía empieza un párrafo nuevo. Las líneas que empiezan con un guion forman una lista.
 An empty page	Una página vacía
 An event	Un evento
+An extension at the address of the panel itself cannot open inside it.	Una extensión en la dirección del propio panel no puede abrirse dentro de él.
 An import is running for this account. Wait until it is done.	Hay una importación en marcha para esta cuenta. Espere a que termine.
 An order number has letters, numbers and . _ : - and at least one number, 64 signs at most.	Un número de pedido tiene letras, cifras y . _ : - y al menos una cifra, 64 caracteres como máximo.
 An order of my shop is ready, or could not be set up	Un pedido de mi tienda está listo o no se pudo preparar
@@ -792,6 +793,8 @@ Asked for a new password	Contraseña nueva solicitada
 Asks Google and others not to list this site. Good for a test site.	Pide a Google y a otros que no incluyan este sitio. Útil para un sitio de prueba.
 Asks for PHP %s. The version is chosen in the settings of the site.	Pide PHP %s. La versión se elige en los ajustes del sitio.
 Asks for a new certificate.	Pide un certificado nuevo.
+At a website the ticket also says “site” and “domain”. To open inside the panel, answer with the header Content-Security-Policy: frame-ancestors and the address of the panel.	En un sitio web, el ticket también indica “site” y “domain”. Para abrirse dentro del panel, responda con la cabecera Content-Security-Policy: frame-ancestors y la dirección del panel.
+At every website	En cada sitio web
 At least one place has to be on.	Al menos un destino tiene que estar activado.
 At least one target has to work.	Al menos un destino tiene que funcionar.
 At least ten characters. A few words are easy to keep in mind.	Al menos diez caracteres. Unas pocas palabras se recuerdan fácilmente.
@@ -1940,6 +1943,7 @@ Imports of all accounts	Importaciones de todas las cuentas
 In	Entrante
 In Discord: settings of the channel, Integrations, Webhooks, New, then copy the address.	En Discord: ajustes del canal, Integraciones, Webhooks, Nuevo, y copie la dirección.
 In Slack: Apps, Incoming Webhooks, Add, then choose a channel and copy the address.	En Slack: Aplicaciones, Incoming Webhooks, Añadir; elija un canal y copie la dirección.
+In a new tab	En una pestaña nueva
 In an emergency, as root: %s vpn off	En caso de emergencia, como root: %s vpn off
 In an emergency, root opens the panel to everyone again on the server: %s vpn off	En caso de emergencia, root vuelve a abrir el panel a todos en el servidor: %s vpn off
 In an emergency: 	En caso de emergencia: 
@@ -1956,6 +1960,9 @@ In this folder and everything below it.	En esta carpeta y en todo lo que contien
 In use	En uso
 India	India
 Indonesia	Indonesia
+Inside the panel	Dentro del panel
+Inside the panel, at every website	Dentro del panel, en cada sitio web
+Inside the panel, the program itself has to allow it. If the page stays empty, ask whoever made it.	Dentro del panel, el propio programa debe permitirlo. Si la página queda vacía, pregunte a quien lo hizo.
 Inside the server block	Dentro del bloque server
 Install	Instalar
 Install %s	Instalar %s
@@ -2003,6 +2010,7 @@ Is this file really harmless? The scan will not mention it again.	¿Este archivo
 Isle of Man	Isla de Man
 Israel	Israel
 Istanbul 2	Estambul 2
+It always runs at its own address, also when it opens inside the panel. It learns who clicked: number, role, short name and language. It gets no password and no e-mail address.	Siempre funciona en su propia dirección, también cuando se abre dentro del panel. Sabe quién hizo clic: número, rol, nombre corto e idioma. No recibe ninguna contraseña ni dirección de correo.
 It answered with error %d.	Respondió con el error %d.
 It answers as it should again.	Vuelve a responder como debe.
 It answers with error %d.	Responde con el error %d.
@@ -2064,7 +2072,6 @@ It no longer opens your account. Delete it on your device too.	Ya no abre su cue
 It opens	Se abre
 It opens one page of the site. When that fails twice in a row, it writes to you, and once more when the site is back.	Abre una página del sitio. Cuando falla dos veces seguidas le escribe, y otra vez cuando el sitio vuelve.
 It ran, but answered nobody for some minutes.	Funcionaba, pero no respondió a nadie durante unos minutos.
-It runs at its own address, not inside the panel. It learns who clicked: number, role, short name and language. It gets no password and no e-mail address.	Funciona en su propia dirección, no dentro del panel. Sabe quién hizo clic: número, rol, nombre corto e idioma. No recibe contraseña ni dirección de correo.
 It says	Dice
 It sees what you see, and no more	Ve lo que usted ve, y nada más
 It sets up iPhone, iPad and Mac with one tap and shows the values for everything else.	Configura iPhone, iPad y Mac con un toque y muestra los valores para todo lo demás.
@@ -3520,6 +3527,7 @@ Say what to change, for instance --orange off	Indique qué cambiar, por ejemplo 
 Say what to change, for instance --php 8.3	Indique qué cambiar, por ejemplo --php 8.3
 Say what to change, for instance --ssl strict	Indique qué cambiar, por ejemplo --ssl strict
 Say what to do with it: --folder, --forward or --trash.	Indique qué hacer con ello: --folder, --forward o --trash.
+Say where it opens: tab, page or site.	Indique dónde se abre: tab, page o site.
 Say where the address leads.	Indique adónde lleva la dirección.
 Say where the button leads.	Indique adónde lleva el botón.
 Say where the old settings are: “takeover here” for this server, or a folder or archive, such as /root/old/nginx.	Indique dónde están los ajustes antiguos: “takeover here” para este servidor, o una carpeta o un archivo comprimido, como /root/old/nginx.
@@ -4736,6 +4744,7 @@ This domain is already here.	Este dominio ya está aquí.
 This domain is in another account at Cloudflare than the tunnel of this server.	Este dominio está en una cuenta de Cloudflare distinta de la del túnel de este servidor.
 This domain is not in the linked account:	Este dominio no está en la cuenta vinculada:
 This entry is too long.	Esta entrada es demasiado larga.
+This extension belongs to a website. Say which one.	Esta extensión pertenece a un sitio web. Indique a cuál.
 This extension is switched off.	Esta extensión está desactivada.
 This file cannot be read.	Este archivo no se puede leer.
 This file is no website of the builder: %s	Este archivo no es un sitio web del creador: %s
@@ -5273,6 +5282,7 @@ Where are the mailboxes?	¿Dónde están los buzones?
 Where devices look for this server	Dónde buscan los dispositivos este servidor
 Where it keeps its data	Dónde guarda sus datos
 Where it lies. For Google, and for SFTP without a password	Dónde está. Para Google y para SFTP sin contraseña
+Where it opens	Dónde se abre
 Where people sign in, and what they need for it.	Dónde inicia sesión la gente y qué necesita para ello.
 Where the DNS of a domain is not on this panel, point it to	Si el DNS de un dominio no está en este panel, apúntelo a
 Where the messages go	Adónde van los mensajes
@@ -6174,7 +6184,7 @@ programs with a newer version	programas con una versión más nueva
 put a test copy in the place of the live one	poner una copia de prueba en el lugar del sitio en vivo
 put advice away that you do not want to follow; --back lists it again	apartar un consejo que no quiere seguir; --back lo vuelve a mostrar
 put into the bin; --forever deletes at once	enviar a la papelera; --forever elimina al momento
-put one into the menu; --for says who sees it	poner una aplicación en el menú; --for indica quién la ve
+put one into the menu; --for says who sees it, --in whether it opens in a tab, inside the panel or at every website	poner una en el menú; --for indica quién la ve, --in si se abre en una pestaña, dentro del panel o en cada sitio web
 put the newest version of the panel on a server; the websites keep running	instalar la versión más nueva del panel en un servidor; los sitios web siguen funcionando
 put the panel on this server	instalar el panel en este servidor
 put things back where they were	devolver las cosas a donde estaban

@@ -718,6 +718,7 @@ An e-mail address of yours. Empty means you read the messages only here.	Eine E-
 An empty line begins a new paragraph. Lines that begin with a hyphen become a list.	Eine leere Zeile beginnt einen neuen Absatz. Zeilen mit einem Bindestrich am Anfang werden eine Liste.
 An empty page	Eine leere Seite
 An event	Eine Veranstaltung
+An extension at the address of the panel itself cannot open inside it.	Eine Erweiterung an der Adresse des Panels selbst kann nicht darin geöffnet werden.
 An import is running for this account. Wait until it is done.	Für dieses Konto läuft ein Import. Warten Sie, bis er fertig ist.
 An order number has letters, numbers and . _ : - and at least one number, 64 signs at most.	Eine Bestellnummer besteht aus Buchstaben, Ziffern und . _ : - und mindestens einer Ziffer, höchstens 64 Zeichen.
 An order of my shop is ready, or could not be set up	Eine Bestellung meines Shops ist fertig oder konnte nicht eingerichtet werden
@@ -792,6 +793,8 @@ Asked for a new password	Neues Passwort angefordert
 Asks Google and others not to list this site. Good for a test site.	Bittet Google und andere, diese Website nicht aufzulisten. Gut für eine Testwebsite.
 Asks for PHP %s. The version is chosen in the settings of the site.	Verlangt PHP %s. Die Version wird in den Einstellungen der Website gewählt.
 Asks for a new certificate.	Fordert ein neues Zertifikat an.
+At a website the ticket also says “site” and “domain”. To open inside the panel, answer with the header Content-Security-Policy: frame-ancestors and the address of the panel.	Bei einer Website stehen im Ticket auch „site“ und „domain“. Damit sich das Programm im Panel öffnet, antworten Sie mit dem Header Content-Security-Policy: frame-ancestors und der Adresse des Panels.
+At every website	Bei jeder Website
 At least one place has to be on.	Mindestens ein Ort muss eingeschaltet sein.
 At least one target has to work.	Mindestens ein Ziel muss funktionieren.
 At least ten characters. A few words are easy to keep in mind.	Mindestens zehn Zeichen. Ein paar Wörter kann man sich leicht merken.
@@ -1940,6 +1943,7 @@ Imports of all accounts	Importe aller Konten
 In	Eingehend
 In Discord: settings of the channel, Integrations, Webhooks, New, then copy the address.	In Discord: Einstellungen des Kanals, Integrationen, Webhooks, Neu, dann die Adresse kopieren.
 In Slack: Apps, Incoming Webhooks, Add, then choose a channel and copy the address.	In Slack: Apps, Incoming Webhooks, Hinzufügen, dann einen Kanal wählen und die Adresse kopieren.
+In a new tab	In einem neuen Tab
 In an emergency, as root: %s vpn off	Im Notfall als root: %s vpn off
 In an emergency, root opens the panel to everyone again on the server: %s vpn off	Im Notfall öffnet root auf dem Server das Panel wieder für alle: %s vpn off
 In an emergency: 	Im Notfall: 
@@ -1956,6 +1960,9 @@ In this folder and everything below it.	In diesem Ordner und allem darunter.
 In use	In Benutzung
 India	Indien
 Indonesia	Indonesien
+Inside the panel	Im Panel
+Inside the panel, at every website	Im Panel, bei jeder Website
+Inside the panel, the program itself has to allow it. If the page stays empty, ask whoever made it.	Im Panel muss das Programm selbst es erlauben. Bleibt die Seite leer, fragen Sie den Hersteller.
 Inside the server block	Innerhalb des server-Blocks
 Install	Installieren
 Install %s	%s installieren
@@ -2003,6 +2010,7 @@ Is this file really harmless? The scan will not mention it again.	Ist diese Date
 Isle of Man	Isle of Man
 Israel	Israel
 Istanbul 2	Istanbul 2
+It always runs at its own address, also when it opens inside the panel. It learns who clicked: number, role, short name and language. It gets no password and no e-mail address.	Sie läuft immer an ihrer eigenen Adresse, auch wenn sie sich im Panel öffnet. Sie erfährt, wer geklickt hat: Nummer, Rolle, Kurzname und Sprache. Ein Passwort oder eine E-Mail-Adresse bekommt sie nicht.
 It answered with error %d.	Die Antwort war Fehler %d.
 It answers as it should again.	Die Antwort ist wieder, wie sie sein soll.
 It answers with error %d.	Die Antwort ist Fehler %d.
@@ -2064,7 +2072,6 @@ It no longer opens your account. Delete it on your device too.	Er öffnet Ihr Ko
 It opens	Es öffnet sich
 It opens one page of the site. When that fails twice in a row, it writes to you, and once more when the site is back.	Es öffnet eine Seite der Website. Wenn das zweimal hintereinander fehlschlägt, schreibt es Ihnen, und noch einmal, wenn die Website wieder da ist.
 It ran, but answered nobody for some minutes.	Es lief, hat aber einige Minuten lang niemandem geantwortet.
-It runs at its own address, not inside the panel. It learns who clicked: number, role, short name and language. It gets no password and no e-mail address.	Sie läuft unter ihrer eigenen Adresse, nicht im Panel. Sie erfährt, wer geklickt hat: Nummer, Rolle, Kurzname und Sprache. Ein Passwort oder eine E-Mail-Adresse bekommt sie nicht.
 It says	Darin steht
 It sees what you see, and no more	Es sieht, was Sie sehen, und nicht mehr
 It sets up iPhone, iPad and Mac with one tap and shows the values for everything else.	Es richtet iPhone, iPad und Mac mit einem Tippen ein und zeigt die Werte für alles andere.
@@ -3520,6 +3527,7 @@ Say what to change, for instance --orange off	Geben Sie an, was geändert werden
 Say what to change, for instance --php 8.3	Geben Sie an, was geändert werden soll, zum Beispiel --php 8.3
 Say what to change, for instance --ssl strict	Geben Sie an, was geändert werden soll, zum Beispiel --ssl strict
 Say what to do with it: --folder, --forward or --trash.	Geben Sie an, was damit geschehen soll: --folder, --forward oder --trash.
+Say where it opens: tab, page or site.	Geben Sie an, wo sie sich öffnet: tab, page oder site.
 Say where the address leads.	Geben Sie an, wohin die Adresse führt.
 Say where the button leads.	Geben Sie an, wohin der Button führt.
 Say where the old settings are: “takeover here” for this server, or a folder or archive, such as /root/old/nginx.	Geben Sie an, wo die alten Einstellungen liegen: „takeover here“ für diesen Server, oder einen Ordner oder ein Archiv wie /root/old/nginx.
@@ -4736,6 +4744,7 @@ This domain is already here.	Diese Domain ist schon hier.
 This domain is in another account at Cloudflare than the tunnel of this server.	Diese Domain liegt in einem anderen Cloudflare-Konto als der Tunnel dieses Servers.
 This domain is not in the linked account:	Diese Domain ist nicht im verbundenen Konto:
 This entry is too long.	Dieser Eintrag ist zu lang.
+This extension belongs to a website. Say which one.	Diese Erweiterung gehört zu einer Website. Geben Sie an, zu welcher.
 This extension is switched off.	Diese Erweiterung ist ausgeschaltet.
 This file cannot be read.	Diese Datei kann nicht gelesen werden.
 This file is no website of the builder: %s	Diese Datei ist keine Website aus dem Baukasten: %s
@@ -5273,6 +5282,7 @@ Where are the mailboxes?	Wo sind die Postfächer?
 Where devices look for this server	Wo Geräte nach diesem Server suchen
 Where it keeps its data	Wo es seine Daten speichert
 Where it lies. For Google, and for SFTP without a password	Wo sie liegt. Für Google und für SFTP ohne Passwort
+Where it opens	Wo sie sich öffnet
 Where people sign in, and what they need for it.	Wo man sich anmeldet und was man dafür braucht.
 Where the DNS of a domain is not on this panel, point it to	Wenn das DNS einer Domain nicht in diesem Panel liegt, richten Sie sie auf
 Where the messages go	Wohin die Nachrichten gehen
@@ -6174,7 +6184,7 @@ programs with a newer version	Programme mit neuerer Version
 put a test copy in the place of the live one	eine Testkopie an die Stelle der Live-Website setzen
 put advice away that you do not want to follow; --back lists it again	Ratschläge beiseitelegen, denen Sie nicht folgen möchten; --back listet sie wieder auf
 put into the bin; --forever deletes at once	in den Papierkorb legen; --forever löscht sofort
-put one into the menu; --for says who sees it	eine ins Menü aufnehmen; --for sagt, wer sie sieht
+put one into the menu; --for says who sees it, --in whether it opens in a tab, inside the panel or at every website	eine ins Menü aufnehmen; --for sagt, wer sie sieht, --in, ob sie sich in einem Tab, im Panel oder bei jeder Website öffnet
 put the newest version of the panel on a server; the websites keep running	die neueste Version des Panels auf einen Server bringen; die Websites laufen weiter
 put the panel on this server	das Panel auf diesem Server einrichten
 put things back where they were	Dinge wieder an ihren alten Platz legen

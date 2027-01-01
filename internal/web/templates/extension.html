@@ -1,0 +1,3 @@
+{{define "title"}}{{.D.Extension.Name}}{{end}}
+{{define "main"}}{{$x := .D}}<div class="head"><div><a class="up" href="/extensions">{{icon "right"}}{{t "Extensions" "Eklentiler"}}</a><h1>{{$x.Extension.Name}}</h1>{{with $x.Extension.About}}<p>{{.}}</p>{{end}}</div></div>
+<section class="card see whole"><iframe src="{{$x.URL}}" title="{{$x.Extension.Name}}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe></section>{{end}}

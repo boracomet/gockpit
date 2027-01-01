@@ -354,6 +354,7 @@ dialog > .body > .rows { margin: 0 -18px }
 .build { display: grid; gap: 18px; align-items: start }
 .build > * { min-width: 0 }
 .see iframe { display: block; width: 100%; height: min(78vh, 820px); border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); background: #fff }
+.see.whole iframe { border-top: 0; border-radius: var(--r) }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; max-height: 40vh; overflow-y: auto; margin: 12px 0 }
 .thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: var(--soft) }
 .thumbs small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

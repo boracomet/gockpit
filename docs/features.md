@@ -50,7 +50,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Sessions, tokens, activity log, firewall with a minute to change your mind, lock-out of password guessers
 - The panel behind a VPN, for those who want it: WireGuard on this server with one click, a key for each device as a QR code or a file with steps for iPhone, Android, Mac, Windows and Linux, or a VPN that is there already (Tailscale, a company, a fixed address). Only administrators need it, or everybody. It closes only for somebody who came through, for a minute at first, and `gockpit vpn off` opens it again
 - Every site is watched, every 1, 5 or 15 minutes: from the server itself and by its name from there, with a page and a word of your choice; share of the time it was up, last outages, a message after two bad looks and one when it is back
-- Extensions: a program of somebody else in the menu, for everybody, for resellers or for administrators. It runs at its own address and never inside the panel; whoever clicks arrives there with a signed ticket for one minute and need not sign in again
+- Extensions: a program of somebody else in the menu, for everybody, for resellers or for administrators. It opens in a tab, on a page of the panel or on a page of every website. It always runs at its own address: inside the panel it stands in a locked frame and cannot lead the panel elsewhere. Whoever opens it arrives with a signed ticket for one minute, at a website with its name too, and need not sign in again
 - Messages by e-mail, Telegram, Slack, Discord or to an address of your own (signed), each person and place with their own choice: site down, certificate, disk, load of a server, package, backup, virus scan, service, sign-in from a new place; forgotten password, invitations
 - A doctor that finds what is wrong and repairs it after saying how: services, settings of the web server, ports, disk, firewall, clock, security updates, spare memory, files and rights of sites, certificates, its own database, leftovers; a small one for customers and their sites
 - Advice of the doctor about safety, each piece with a reason and, where it is safe, a button: root by password, firewall off, databases open to everybody, updates by hand, a restart that waits, a system or a PHP whose end has come, administrators without a second step, no name, no backup elsewhere. What somebody wants to keep goes aside
@@ -76,6 +76,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | What | Who has it | Work |
 |---|---|---|
 | Watching sites from other places of the world, SMS and phone calls | - | later |
-| Extensions that add parts to pages of the panel or run inside it, and a catalogue of them | C P | later |
+| A catalogue of extensions to choose from | C P | later |
 | Languages other than English, Turkish, German and Spanish | C P | later |
 | In the site builder: a shop, and dragging parts with the mouse | P | later |

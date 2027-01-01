@@ -16,8 +16,8 @@ import (
 	"github.com/boracomet/gockpit/internal/store"
 )
 
-// An extension is a program of somebody else that stands in the panel's menu. It runs at an address of its own and never
-// inside the panel: what it gets is a person who clicked, with a ticket that says who they are. For anything more it
+// An extension is a program of somebody else that stands in the panel's menu. It runs at an address of its own, in
+// another tab or in a frame of the panel that it cannot get out of: what it gets is a person who clicked, with a ticket that says who they are. For anything more it
 // needs an app password or the signed messages, which people hand out themselves.
 
 // Extension is one of them.
@@ -27,6 +27,7 @@ type Extension struct {
 	About   string `json:"about,omitempty"`
 	URL     string `json:"url,omitempty"` // only administrators see it here
 	Who     string `json:"who"`           // customer: everybody, reseller: those who sell, admin: administrators
+	Place   string `json:"place"`         // tab: a tab of the browser, page: a page of the panel, site: a page of every website
 	Off     bool   `json:"off,omitempty"`
 	Created int64  `json:"created"`
 	secret  string
@@ -41,20 +42,29 @@ type Ticket struct {
 	Role      string `json:"role"`
 	Account   string `json:"account,omitempty"`
 	Locale    string `json:"locale"`
+	Site      int64  `json:"site,omitempty"` // the website it was opened at
+	Domain    string `json:"domain,omitempty"`
 	Until     int64  `json:"until"`
 	Once      string `json:"once"` // another one each time, so that an extension can refuse the same ticket twice
 }
 
+// Where an extension opens
+const (
+	ExtensionTab  = "tab"
+	ExtensionPage = "page"
+	ExtensionSite = "site"
+)
+
 const (
 	mostExtensions = 50
 	extensionLife  = 60
-	extensionCols  = `id, name, about, url, who, off, created, secret`
+	extensionCols  = `id, name, about, url, who, off, created, secret, place`
 )
 
 var errTicket = core.Conflict(core.T("Only the person themself can open an extension, signed in to the panel.", "Bir eklentiyi yalnızca kişinin kendisi, panele giriş yapmışken açabilir."))
 
 func scanExtension(scan func(...any) error) (e Extension, err error) {
-	return e, scan(&e.ID, &e.Name, &e.About, &e.URL, &e.Who, &e.Off, &e.Created, &e.secret)
+	return e, scan(&e.ID, &e.Name, &e.About, &e.URL, &e.Who, &e.Off, &e.Created, &e.secret, &e.Place)
 }
 
 // sees tells whether an extension is there for somebody.
@@ -115,6 +125,12 @@ func (e *Extension) fix() (err error) {
 	if e.Who != Customer && e.Who != Reseller && e.Who != Admin {
 		return core.Bad("who", core.T("Say who sees it: customer, reseller or admin.", "Kimin göreceğini yazın: customer, reseller ya da admin."))
 	}
+	if e.Place == "" {
+		e.Place = ExtensionTab
+	}
+	if e.Place != ExtensionTab && e.Place != ExtensionPage && e.Place != ExtensionSite {
+		return core.Bad("place", core.T("Say where it opens: tab, page or site.", "Nerede açılacağını yazın: tab, page ya da site."))
+	}
 	return nil
 }
 
@@ -135,7 +151,7 @@ func (p *Panel) AddExtension(ctx context.Context, u *User, e Extension) (id int6
 		if n >= mostExtensions {
 			return core.Conflict(core.Tf("There are %d extensions already. Remove one first.", "Zaten %d eklenti var. Önce birini kaldırın.", n))
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO extensions (name, about, url, who, off, secret, created) VALUES (?,?,?,?,?,?,?)`, e.Name, e.About, e.URL, e.Who, e.Off, p.Box.Seal("extension", secret), p.now())
+		res, err := tx.ExecContext(ctx, `INSERT INTO extensions (name, about, url, who, off, place, secret, created) VALUES (?,?,?,?,?,?,?,?)`, e.Name, e.About, e.URL, e.Who, e.Off, e.Place, p.Box.Seal("extension", secret), p.now())
 		if err != nil {
 			return err
 		}
@@ -160,7 +176,7 @@ func (p *Panel) SetExtension(ctx context.Context, u *User, e Extension) error {
 	if err := e.fix(); err != nil {
 		return err
 	}
-	_, err := p.DB.ExecContext(ctx, `UPDATE extensions SET name = ?, about = ?, url = ?, who = ?, off = ? WHERE id = ?`, e.Name, e.About, e.URL, e.Who, e.Off, e.ID)
+	_, err := p.DB.ExecContext(ctx, `UPDATE extensions SET name = ?, about = ?, url = ?, who = ?, off = ?, place = ? WHERE id = ?`, e.Name, e.About, e.URL, e.Who, e.Off, e.Place, e.ID)
 	p.Audit(ctx, u, "extension.set", e.Name)
 	return err
 }
@@ -194,11 +210,29 @@ func (p *Panel) RemoveExtension(ctx context.Context, u *User, id int64) error {
 }
 
 // OpenExtension is the address somebody goes to, with a ticket for one minute. A program with an app password gets none:
-// it could be somebody else at the extension.
-func (p *Panel) OpenExtension(ctx context.Context, u *User, id int64) (string, error) {
-	e, err := p.extension(ctx, u, id)
-	if err != nil {
-		return "", err
+// it could be somebody else at the extension. An extension that stands at websites is opened at one, and only at one this
+// person may see.
+func (p *Panel) OpenExtension(ctx context.Context, u *User, id, site int64) (e Extension, to string, err error) {
+	if e, err = p.extension(ctx, u, id); err != nil {
+		return e, "", err
+	}
+	to, err = p.ticketFor(ctx, u, &e, site)
+	return e, to, err
+}
+
+func (p *Panel) ticketFor(ctx context.Context, u *User, e *Extension, site int64) (string, error) {
+	var x Site
+	if (e.Place == ExtensionSite) != (site != 0) {
+		if site != 0 {
+			return "", core.ErrNotFound
+		}
+		return "", core.Bad("site", core.T("This extension belongs to a website. Say which one.", "Bu eklenti bir web sitesine ait. Hangisi olduğunu belirtin."))
+	}
+	if site != 0 {
+		var err error
+		if x, err = p.Site(ctx, u, site); err != nil {
+			return "", err
+		}
 	}
 	if u.Via != "" || u.ReadOnly || u.By != nil {
 		return "", errTicket
@@ -211,7 +245,7 @@ func (p *Panel) OpenExtension(ctx context.Context, u *User, id int64) (string, e
 		return "", err
 	}
 	host, _ := p.PanelOf(ctx, u.ID)
-	t := Ticket{Extension: e.ID, Panel: p.Scheme + "://" + host, User: u.ID, Parent: u.Parent, Role: u.Role, Account: u.Account, Locale: u.Locale, Until: p.now() + extensionLife, Once: core.Secret(16)}
+	t := Ticket{Extension: e.ID, Panel: p.Scheme + "://" + host, User: u.ID, Parent: u.Parent, Role: u.Role, Account: u.Account, Locale: u.Locale, Site: x.ID, Domain: x.Domain, Until: p.now() + extensionLife, Once: core.Secret(16)}
 	a, err := url.Parse(e.URL)
 	if err != nil {
 		return "", err

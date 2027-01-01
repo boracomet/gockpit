@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -116,11 +118,86 @@ func TestExtensions(t *testing.T) {
 	// Somebody who looks at the panel as another person, or a program, gets no ticket in their name.
 	u := somebody(t, "ege@ajans.example")
 	u.Via = "a program"
-	if _, err := here.Panel.OpenExtension(t.Context(), u, made.Data.ID); err == nil {
+	if _, _, err := here.Panel.OpenExtension(t.Context(), u, made.Data.ID, 0); err == nil {
 		t.Error("a ticket for a program")
 	}
 	u.Via, u.By = "", somebody(t, "bora@panel.example")
-	if _, err := here.Panel.OpenExtension(t.Context(), u, made.Data.ID); err == nil {
+	if _, _, err := here.Panel.OpenExtension(t.Context(), u, made.Data.ID, 0); err == nil {
 		t.Error("a ticket for somebody else")
+	}
+}
+
+// Inside the panel an extension is locked into a frame, and at a website its ticket says which.
+func TestExtensionInside(t *testing.T) {
+	bora, defne := enter(t, "bora@panel.example"), enter(t, "defne@kahve.example")
+	var made struct{ Data struct{ ID int64 } }
+	if code := bora.json("POST", "/extensions", `{"name":"x","url":"https://x.example","place":"everywhere"}`, nil); code != 422 {
+		t.Error(code)
+	}
+	if code := bora.json("POST", "/extensions", `{"name":"Sayaç","url":"https://sayac.example:8443/gir","place":"page"}`, &made); code != 200 {
+		t.Fatal(code)
+	}
+	at := "/extensions/" + jsonID(made.Data.ID)
+	defer bora.json("POST", at+"/remove", `{}`, nil)
+	look := func(path string) (string, string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", site.URL+path, nil)
+		req.Header.Set("Accept", "text/html")
+		res, err := defne.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		if res.StatusCode != 200 {
+			t.Fatal(path, res.StatusCode)
+		}
+		return res.Header.Get("Content-Security-Policy"), string(b)
+	}
+	csp, body := look(at)
+	if !strings.HasSuffix(csp, "; frame-src https://sayac.example:8443") || !strings.Contains(body, `<iframe src="https://sayac.example:8443/gir?ticket=`) || !strings.Contains(body, "sandbox=") || strings.Contains(body, "allow-top-navigation") {
+		t.Error(csp, body)
+	}
+	if csp, _ := look("/extensions"); strings.Contains(csp, "frame-src") {
+		t.Error("every page lets the frame in")
+	}
+	if code := defne.json("GET", "/sites/1"+at, "", nil); code != 404 {
+		t.Errorf("at a website although it is not for them: %d", code)
+	}
+
+	bora.json("POST", at, `{"place":"site"}`, nil)
+	if _, body := look("/sites/1/settings"); !strings.Contains(body, `href="/sites/1`+at+`"`) {
+		t.Error("no tab at the website")
+	}
+	if code := defne.json("GET", at, "", nil); code != 422 {
+		t.Errorf("without a website: %d", code)
+	}
+	if code := defne.json("GET", "/sites/3"+at, "", nil); code != 404 {
+		t.Errorf("at the website of somebody else: %d", code)
+	}
+	if code := defne.json("GET", at+"/open?site=3", "", nil); code != 404 {
+		t.Errorf("at the website of somebody else: %d", code)
+	}
+	var f struct{ Extra struct{ URL string } }
+	if code := defne.json("GET", "/sites/1"+at, "", &f); code != 200 {
+		t.Fatal(code)
+	}
+	_, ticket, _ := strings.Cut(f.Extra.URL, "ticket=")
+	raw, _, _ := strings.Cut(ticket, ".")
+	b, _ := base64.RawURLEncoding.DecodeString(raw)
+	var k panel.Ticket
+	if json.Unmarshal(b, &k) != nil || k.Site != 1 || k.Domain != "kahve.example" || k.Role != "customer" {
+		t.Errorf("%s", b)
+	}
+
+	// At the address of the panel it could reach into the page around it.
+	here, _ := url.Parse(site.URL)
+	bora.json("POST", at, `{"place":"page","url":"https://`+here.Hostname()+`:9999/"}`, nil)
+	if code := defne.json("GET", at, "", nil); code != 409 {
+		t.Errorf("the panel inside itself: %d", code)
+	}
+	bora.json("POST", at, `{"off":true,"place":"site"}`, nil)
+	if _, body := look("/sites/1/settings"); strings.Contains(body, at) {
+		t.Error("a tab although it is off")
 	}
 }

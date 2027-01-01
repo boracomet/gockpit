@@ -416,6 +416,7 @@ type sitePage struct {
 	Tab   string            `json:"-"`
 	Extra any               `json:"extra,omitempty"`
 	Apps  []panel.Installed `json:"apps,omitempty"`
+	More  []panel.Extension `json:"-"` // extensions that stand at every website
 }
 
 func (s *Server) sitePage(r *req, tab string, extra any) (any, error) {
@@ -424,6 +425,10 @@ func (s *Server) sitePage(r *req, tab string, extra any) (any, error) {
 		return nil, err
 	}
 	p := sitePage{S: r.U.Show(x), Tab: tab, Extra: extra}
+	if p.More, err = r.P.Extensions(r.Request.Context(), r.U); err != nil {
+		return nil, err
+	}
+	p.More = slices.DeleteFunc(p.More, func(e panel.Extension) bool { return e.Off || e.Place != panel.ExtensionSite })
 	if err := r.P.Ask(r.Request.Context(), r.U, x.ID, "site.state", nil, &p.State); err != nil {
 		p.State.State = "unknown"
 	}
