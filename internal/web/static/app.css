@@ -353,6 +353,10 @@ dialog > .body > .rows { margin: 0 -18px }
 .choice input { margin-top: 4px }
 .build { display: grid; gap: 18px; align-items: start }
 .build > * { min-width: 0 }
+.grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; display: grid; place-items: center; width: 28px; height: 40px; margin: 0 -6px 0 -10px; color: var(--dim) }
+.grip + .what { flex-basis: 150px }
+.moving { background: var(--soft); position: relative; z-index: 1 }
+.moving .grip { cursor: grabbing }
 .see iframe { display: block; width: 100%; height: min(78vh, 820px); border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); background: #fff }
 .see.whole iframe { border-top: 0; border-radius: var(--r) }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; max-height: 40vh; overflow-y: auto; margin: 12px 0 }

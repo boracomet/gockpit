@@ -275,6 +275,7 @@ func (s *Server) build() {
 		var in struct {
 			Page string `json:"page"`
 			At   int    `json:"at"`
+			To   int    `json:"to"` // for move: the place it gets
 		}
 		if err := r.read(&in); err != nil {
 			return nil, err
@@ -318,6 +319,12 @@ func (s *Server) build() {
 				l[i-1], l[i] = l[i], l[i-1]
 			case what == "down" && i < len(l)-1:
 				l[i+1], l[i] = l[i], l[i+1]
+			case what == "move":
+				if in.To < 1 || in.To > len(l) {
+					return core.ErrNotFound
+				}
+				x := l[i]
+				l = slices.Insert(slices.Delete(l, i, i+1), in.To-1, x)
 			case what == "copy":
 				c := l[i]
 				c.Items = slices.Clone(c.Items)

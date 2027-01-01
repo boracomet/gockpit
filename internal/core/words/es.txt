@@ -1435,6 +1435,7 @@ Download the Windows installer from the official page and open it.	Descargue el 
 Downloaded a backup	Copia de seguridad descargada
 Downloaded a database	Base de datos descargada
 Downloads it from its maker again.	Lo vuelve a descargar de su fabricante.
+Drag to another place	Arrastre a otro lugar
 Drop files here, or press Upload.	Suelte aquí los archivos o pulse Subir.
 Drop what is behind the ?	Quitar lo que va detrás de ?
 Duplicate	Duplicar

@@ -89,6 +89,17 @@ func TestBuilder(t *testing.T) {
 		t.Fatalf("%+v", x)
 	}
 
+	before := look().Pages[2].Parts
+	send("/do/move", url.Values{"page": {"contact"}, "at": {"1"}, "to": {"4"}}, 200)
+	if x := look().Pages[2].Parts; len(x) != len(before) || x[3].Kind != before[0].Kind || x[0].Kind != before[1].Kind || x[2].Kind != before[3].Kind {
+		t.Fatalf("%+v", x)
+	}
+	send("/do/move", url.Values{"page": {"contact"}, "at": {"4"}, "to": {"1"}}, 200)
+	if x := look().Pages[2].Parts; x[0].Kind != before[0].Kind || x[3].Kind != before[3].Kind {
+		t.Fatalf("%+v", x)
+	}
+	send("/do/move", url.Values{"page": {"contact"}, "at": {"1"}, "to": {"99"}}, 404)
+
 	// Pages: the button on the first page follows when its page gets another address.
 	if body := send("/page", url.Values{"new": {"on"}, "title": {"Çalışma Saatleri"}}, 200); !strings.Contains(body, "page=calisma-saatleri") {
 		t.Fatal(body)

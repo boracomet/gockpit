@@ -78,4 +78,4 @@ The letters say who has it; they rest on public documentation, not on a test of 
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | A catalogue of extensions to choose from | C P | later |
 | Languages other than English, Turkish, German and Spanish | C P | later |
-| In the site builder: a shop, and dragging parts with the mouse | P | later |
+| In the site builder: a shop | P | later |

@@ -1435,6 +1435,7 @@ Download the Windows installer from the official page and open it.	Laden Sie das
 Downloaded a backup	Sicherung heruntergeladen
 Downloaded a database	Datenbank heruntergeladen
 Downloads it from its maker again.	Lädt es neu beim Hersteller herunter.
+Drag to another place	An eine andere Stelle ziehen
 Drop files here, or press Upload.	Legen Sie Dateien hier ab oder drücken Sie auf Hochladen.
 Drop what is behind the ?	Alles nach dem ? weglassen
 Duplicate	Duplizieren

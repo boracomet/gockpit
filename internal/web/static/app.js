@@ -206,6 +206,44 @@ document.addEventListener("submit", async e => {
 	}
 })
 
+// A list whose entries can be dragged to another place, with the mouse or a finger: data-sort="where to tell it". For the
+// keyboard there are buttons beside it.
+document.addEventListener("pointerdown", e => {
+	const grip = e.target.closest?.("[data-grip]"), li = grip?.closest("li"), list = li?.parentElement
+	if (!list?.dataset.sort || e.button || list.dataset.busy) return
+	e.preventDefault()
+	const place = () => [...list.children].indexOf(li), from = place()
+	const move = e => {
+		// One that is taller than its neighbour must not jump back and forth, so it has to pass the middle of it.
+		for (let n; (n = li.previousElementSibling) && e.clientY < middle(n);) n.before(li)
+		for (let n; (n = li.nextElementSibling) && e.clientY > middle(n);) n.after(li)
+	}
+	const middle = n => { const r = n.getBoundingClientRect(); return r.top + r.height / 2 }
+	const key = e => { if (e.key === "Escape") end(e) }
+	const end = async e => {
+		removeEventListener("pointermove", move)
+		removeEventListener("pointerup", end)
+		removeEventListener("pointercancel", end)
+		removeEventListener("keydown", key)
+		li.classList.remove("moving")
+		const to = place()
+		if (to === from) return
+		if (e.type !== "pointerup") return list.insertBefore(li, list.children[from + (from > to ? 1 : 0)] ?? null)
+		list.dataset.busy = "true"
+		try {
+			toast((await call(list.dataset.sort, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: list.dataset.page, at: from + 1, to: to + 1 }) })).message)
+		} catch (err) {
+			toast(err.text)
+		}
+		await fresh()
+	}
+	li.classList.add("moving")
+	addEventListener("pointermove", move)
+	addEventListener("pointerup", end)
+	addEventListener("pointercancel", end)
+	addEventListener("keydown", key)
+})
+
 // fresh loads the page again without losing the place
 async function fresh() {
 	const r = await fetch(location.href, { headers: { Accept: "text/html" } }).catch(() => null)
