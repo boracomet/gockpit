@@ -124,8 +124,8 @@ func (s *screen) wants(all ...string) {
 
 func TestSections(t *testing.T) {
 	for locale, words := range map[string][]string{
-		"tr": {"kahve.example", "panel-blog.example/", "7.1.4 → 7.2.0", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "açık", "CyberPanel", "Nöbetçi", "defne@kahve.example", "IOPS", "whmcs-1042", "SFTP", "panel.ajans.example", "Burada yalnız", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
-		"en": {"PHP 8.3", "items", "kahve.example/forum", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "This server", "CyberPanel", "address", "reseller", "50 MB/s", "WHMCS", "File access", "not ready", "You work alone", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
+		"tr": {"kahve.example", "panel-blog.example/", "7.1.4 → 7.2.0", "defne_wp", "info@kahve.example", "kahve.example", "Bağlı hesap yok", "Zamanlama", "Bu sunucu", "açık", "CyberPanel", "Nöbetçi", "defne@kahve.example", "IOPS", "whmcs-1042", "SFTP", "panel.ajans.example", "Burada yalnız", "Henüz eklenti yok", "panel.lab", "●", "Redis çalışmıyor", "PHP 8.4", "Bora iPhone", "Php.Trojan", "Yapay zekâ", "n'ye basın", "oluşturuluyor"},
+		"en": {"PHP 8.3", "items", "kahve.example/forum", "MariaDB", "mailboxes", "Domains", "No account is linked", "Schedule", "everything", "This server", "CyberPanel", "address", "reseller", "50 MB/s", "WHMCS", "File access", "not ready", "You work alone", "No extension yet", "Servers", "Services", "Redis does not run", "installed", "open from everywhere", "Virus scan", "AI assistant", "Take over", "Work"},
 	} {
 		s := open(t, locale)
 		for i, w := range words {

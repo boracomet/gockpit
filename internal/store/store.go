@@ -111,7 +111,9 @@ ALTER TABLE mail_domains ADD COLUMN cert_names TEXT NOT NULL DEFAULT '';
 ALTER TABLE mail_domains ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE mailboxes ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
 CREATE TABLE mail_sessions (hash TEXT PRIMARY KEY, box INTEGER NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE, created INTEGER NOT NULL, seen INTEGER NOT NULL, ip TEXT NOT NULL);
-`, appTables, orderTables, dataUsers}
+`, appTables, orderTables, dataUsers, `
+CREATE TABLE extensions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, who TEXT NOT NULL, off INTEGER NOT NULL DEFAULT 0, secret TEXT NOT NULL, created INTEGER NOT NULL);
+`}
 
 // Open opens the file, or the PostgreSQL database behind an address, and brings its schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {

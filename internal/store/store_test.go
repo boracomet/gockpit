@@ -12,7 +12,7 @@ func TestSteps(t *testing.T) {
 	done := []string{
 		"494042f6", "9f9859bf", "49260dfa", "e7bd6cc8", "0b07e48d", "d5eac169", "40add488",
 		"e776612d", "c3be65e7", "95c06fa5", "d0d9f23e", "beafdb20", "48197c8f", "de188bcd", "76ec5acb", "c6532745", "a484a95e",
-		"8ad188ec", "77d6402d",
+		"8ad188ec", "77d6402d", "cd4497ad",
 	}
 	if len(steps) < len(done) {
 		t.Fatalf("%d steps, there were %d", len(steps), len(done))

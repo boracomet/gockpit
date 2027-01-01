@@ -192,7 +192,7 @@ func init() {
 	at = slices.IndexFunc(commands, func(c command) bool { return c.use == "team" })
 	commands = slices.Insert(commands, at, orderCommands()...)
 	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "tasks") })
-	commands = slices.Insert(commands, at, watchCommands...)
+	commands = slices.Insert(commands, at, append(slices.Clone(watchCommands), extensionCommands()...)...)
 	at = slices.IndexFunc(commands, func(c command) bool { return strings.HasPrefix(c.use, "web [") })
 	commands = slices.Insert(commands, at, loadCommands...)
 }

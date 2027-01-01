@@ -47,7 +47,8 @@ var classes = classify([]struct {
 		POST /account/google POST /account/google/remove POST /account/tokens POST /account/tokens/:id/remove`},
 	{class{self: true, parts: []string{panel.PartAI}}, `GET /ai POST /ai`},
 
-	{class{owner: true}, `GET /team POST /team GET /team/:id POST /team/:id POST /team/:id/pause POST /team/:id/invite POST /team/:id/remove
+	{class{owner: true}, `GET /extensions POST /extensions POST /extensions/:id POST /extensions/:id/secret POST /extensions/:id/remove GET /extensions/:id/open
+		GET /team POST /team GET /team/:id POST /team/:id POST /team/:id/pause POST /team/:id/invite POST /team/:id/remove
 		GET /notices POST /notices POST /notices/:id POST /notices/:id/remove POST /notices/:id/try POST /notices/:id/secret
 		GET /signin POST /signin/addresses GET /signin/:id POST /signin/:id/check POST /signin/:id/remove POST /signin/:id/google
 		POST /signin/:id/google/off POST /signin/duty POST /signin/customers POST /signin/brand GET /signin/logo PUT /signin/logo

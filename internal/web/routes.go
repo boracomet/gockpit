@@ -45,6 +45,7 @@ func (s *Server) routes() {
 	s.imports()
 	s.signin()
 	s.team()
+	s.extensions()
 	s.server()
 	s.backups()
 	s.ai()

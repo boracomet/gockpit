@@ -380,6 +380,10 @@ var tools = []tool{
 	{name: "check_site", about: "Finds out why a website does not work: program, files, owner, rights, PHP version, disk space, certificate. Each finding says what a repair would do.", method: look, path: "/sites/{site}/doctor", args: []arg{argSite}, shape: extra},
 	{name: "repair_site", about: "Repairs what check_site found, without deleting files. Findings marked \"alone\" are only repaired when you name them.", method: act, path: "/sites/{site}/doctor", args: []arg{argSite, list("ids", "The findings to repair, all safe ones when left out")}},
 
+	{name: "list_extensions", about: "Programs of others that stand in the menu of the panel and open with a ticket.", method: look, path: "/extensions"},
+	{name: "add_extension", about: "Puts a program into the menu of the panel. It runs at its own https address. The answer holds the secret it checks tickets with; it is shown once.", role: panel.Admin, method: act, path: "/extensions", args: []arg{{name: "name", kind: "text", about: "What the menu calls it", need: true}, {name: "url", kind: "text", about: "Address people are led to, starts with https://", need: true}, text("about", "What it is for, in a few words"), one("who", "Who sees it", "customer", "reseller", "admin")}},
+	{name: "change_extension", about: "Changes an extension or switches it off. Only the fields you send change.", role: panel.Admin, method: act, path: "/extensions/{id}", args: []arg{argExtension, text("name", "What the menu calls it"), text("url", "Address people are led to"), text("about", "What it is for"), one("who", "Who sees it", "customer", "reseller", "admin"), yes("off", "Nobody can open it")}},
+	{name: "remove_extension", about: "Takes an extension out of the menu and forgets its secret.", role: panel.Admin, method: act, path: "/extensions/{id}/remove", danger: true, args: []arg{argExtension}},
 	{name: "list_places", about: "Where messages about websites go besides e-mail (Telegram, Slack, Discord, an own address), what each place wants to hear, and which kinds there are.", method: look, path: "/notices"},
 	{name: "add_place", about: "Adds a place for messages. For an own address the answer holds the secret that signs them; it is shown once.", method: act, path: "/notices", args: []arg{one("kind", "address gets JSON by POST", "telegram", "slack", "discord", "address").must(), text("name", "What to call it"), text("token", "Of the Telegram bot, from @BotFather"), text("chat", "Number of the Telegram chat"), text("url", "The webhook of Slack or Discord, or the own address, with https"), list("wants", "Kinds of messages, see list_places"), argOthers}},
 	{name: "change_place", about: "Changes what a place hears. Only the fields you send change.", method: act, path: "/notices/{id}", args: []arg{argPlace, text("name", "What to call it"), list("wants", "Kinds of messages, all of them"), argOthers}},
@@ -535,16 +539,17 @@ var tools = []tool{
 }
 
 var (
-	argDatabase = arg{name: "database", kind: "database", about: "Its name", need: true}
-	argMail     = arg{name: "domain", kind: "mail", about: "The domain", need: true}
-	argList     = arg{name: "list", kind: "text", about: "Its name, the part before the @", need: true}
-	argZone     = arg{name: "domain", kind: "zone", about: "The domain", need: true}
-	argCloud    = arg{name: "domain", kind: "text", about: "The domain", need: true}
-	argPerson   = arg{name: "account", kind: "person", about: "E-mail address of the account", need: true}
-	argProgram  = arg{name: "id", kind: "number", about: "Its number from list_apps", need: true}
-	argPlace    = arg{name: "id", kind: "text", about: "Its number from list_places, or mail for the e-mail address", need: true}
-	argOthers   = arg{name: "others", kind: "yes", about: "Also about the websites of customers", staff: true}
-	argServer   = arg{name: "server", kind: "number", about: "Its number from list_servers", need: true}
+	argDatabase  = arg{name: "database", kind: "database", about: "Its name", need: true}
+	argMail      = arg{name: "domain", kind: "mail", about: "The domain", need: true}
+	argList      = arg{name: "list", kind: "text", about: "Its name, the part before the @", need: true}
+	argZone      = arg{name: "domain", kind: "zone", about: "The domain", need: true}
+	argCloud     = arg{name: "domain", kind: "text", about: "The domain", need: true}
+	argPerson    = arg{name: "account", kind: "person", about: "E-mail address of the account", need: true}
+	argProgram   = arg{name: "id", kind: "number", about: "Its number from list_apps", need: true}
+	argPlace     = arg{name: "id", kind: "text", about: "Its number from list_places, or mail for the e-mail address", need: true}
+	argExtension = arg{name: "id", kind: "number", about: "Number of the extension, from list_extensions", need: true}
+	argOthers    = arg{name: "others", kind: "yes", about: "Also about the websites of customers", staff: true}
+	argServer    = arg{name: "server", kind: "number", about: "Its number from list_servers", need: true}
 )
 
 // What some answers look like for an AI: shorter than the page, because it has to remember all of it.

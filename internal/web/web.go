@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -404,6 +405,13 @@ func (s *Server) show(c *gin.Context, status int, page string, u *panel.User, d 
 		v.Skin = u.Skin
 		v.Menu = menu(v.In, v.Path)
 		ctx := c.Request.Context()
+		if v.In.Role != panel.Admin { // a page with nothing on it, and nothing they could do about it
+			if all, err := s.P.Extensions(ctx, v.In); err == nil && len(all) == 0 {
+				for g := range v.Menu {
+					v.Menu[g].Items = slices.DeleteFunc(v.Menu[g].Items, func(i item) bool { return i.Path == "/extensions" })
+				}
+			}
+		}
 		if u.Skin != "" {
 			if v.May("whole") {
 				v.Used, _ = s.P.Used(ctx, v.In)
