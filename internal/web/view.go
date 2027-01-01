@@ -194,7 +194,7 @@ func (p *pages) get(locale, name string) (*template.Template, error) {
 
 func helpers(locale string) template.FuncMap {
 	return template.FuncMap{
-		"t":         func(en, tr string) string { return core.T(en, locale).In(locale) },
+		"t":         func(en, tr string) string { return core.T(en, tr).In(locale) },
 		"languages": func() []core.Language { return core.Languages },
 		"tx": func(v any) string {
 			switch t := v.(type) {
