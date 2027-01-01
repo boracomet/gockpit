@@ -229,3 +229,64 @@ func TestContainerComesBack(t *testing.T) {
 		t.Error("the site has to be off, and its files back")
 	}
 }
+
+func TestComposePages(t *testing.T) {
+	p := enter(t, "bora@panel.example")
+	last := func() (s core.Site) {
+		t.Helper()
+		all := here.Engine.Calls("site.apply")
+		if err := json.Unmarshal(all[len(all)-1].In, &s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	send := func(path string, v url.Values) (int, string) {
+		t.Helper()
+		code, body := p.form(path, v)
+		var done struct{ Task int64 }
+		if _ = json.Unmarshal([]byte(body), &done); done.Task != 0 {
+			p.finish(done.Task)
+		}
+		return code, body
+	}
+	file := "services:\n  web: {image: 'owner/app:1', ports: ['80:3000'], environment: {DB: '${SECRET}'}}\n  db: {image: 'mariadb:11', ports: [3306], volumes: ['db:/var/lib/mysql'], environment: {MARIADB_PASSWORD: '${SECRET}'}}\n"
+	form := url.Values{"domain": {"filo.example"}, "kind": {"container"}, "image": {""}, "mounts": {""}, "env": {""}, "inside": {""}, "compose": {file}}
+	if code, body := send("/sites", form); code != 422 || !strings.Contains(body, `"main"`) {
+		t.Fatalf("two open ports: %d %s", code, body)
+	}
+	form.Set("main", "web")
+	if code, body := send("/sites", form); code != 422 || !strings.Contains(body, `"vars"`) || !strings.Contains(body, "SECRET") {
+		t.Fatalf("a value is missing: %d %s", code, body)
+	}
+	form.Set("vars", "SECRET=a b=c")
+	if code, body := send("/sites", form); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	s := last()
+	if x := s.Container; s.Kind != core.KindContainer || x.Image != "docker.io/owner/app:1" || x.Inside != 3000 || s.App.Env["DB"] != "a b=c" || len(x.Beside) != 1 || x.Beside[0].Env["MARIADB_PASSWORD"] != "a b=c" || x.Beside[0].Mounts.String() != "data/db:/var/lib/mysql" {
+		t.Fatalf("%+v", s)
+	}
+	at := "/sites/" + jsonID(s.ID)
+	if _, body := p.get(at); !strings.Contains(body, "mariadb:11") || !strings.Contains(body, "data/db:/var/lib/mysql") {
+		t.Error("the page does not show what stands beside it")
+	}
+	// Other settings leave the containers alone, and a new list does not mix with the old one.
+	if code, body := send(at, url.Values{"container.image": {"owner/app:2"}}); code != 200 || len(last().Container.Beside) != 1 {
+		t.Errorf("%d %s %+v", code, body, last().Container)
+	}
+	var done struct{ Task int64 }
+	if code := p.json("POST", at, `{"container":{"beside":[{"name":"cache","image":"redis:7"}]}}`, &done); code != 200 {
+		t.Error(code)
+	}
+	p.finish(done.Task)
+	if x := last().Container.Beside; len(x) != 1 || x[0].Name != "cache" || len(x[0].Env) != 0 || len(x[0].Mounts) != 0 {
+		t.Errorf("the old one shines through: %+v", x)
+	}
+	code, body := send(at+"/compose", url.Values{"compose": {"services: {web: {image: 'owner/app:3', volumes: ['/etc:/x']}}"}})
+	if code != 200 || !strings.Contains(body, "/etc") || len(last().Container.Beside) != 0 || last().Container.Image != "docker.io/owner/app:3" || len(last().Container.Mounts) != 0 {
+		t.Errorf("%d %s %+v", code, body, last().Container)
+	}
+	if code, _ := send("/sites/1/compose", url.Values{"compose": {"services: {a: {image: x}}"}}); code != 409 {
+		t.Errorf("a site without a container: %d", code)
+	}
+}

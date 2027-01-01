@@ -105,6 +105,11 @@ type NewSite struct {
 	Login  string            `json:"registry_user" form:"registry_user"`
 	Secret string            `json:"registry_password" form:"registry_password"`
 
+	ComposeFile
+
+	beside []core.Side
+	called string
+
 	old  *core.OldSite // the site of another server it takes over
 	copy bool          // with its files, which lie on this server
 	more *NewApp       // everything about the program, when it was chosen in the shop
@@ -165,6 +170,12 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 	}
 	if err := p.room(ctx, &t, "domains"); err != nil {
 		return m, nil, err
+	}
+	var notes []core.Text
+	if strings.TrimSpace(in.Compose) != "" {
+		if notes, err = in.fromCompose(); err != nil {
+			return m, nil, err
+		}
 	}
 	s := core.Site{ID: 1, Account: t.Account, Domain: in.Domain, Kind: in.Kind, Web: in.Web, Cert: "acme", ForceHTTPS: true, Proxy: in.Proxy, Git: core.Git{URL: in.GitURL, Branch: in.Branch}}
 	var a App
@@ -272,6 +283,9 @@ func (p *Panel) newSite(ctx context.Context, u *User, in NewSite) (m Made, work 
 		done, err := p.writing(ctx, t.ID)
 		if err == nil {
 			defer done()
+			for _, n := range notes {
+				log("▲ " + n.In(u.Locale))
+			}
 			err = p.bringUp(ctx, &t, &s, log)
 		}
 		if err != nil {

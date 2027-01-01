@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"io"
 	"maps"
 	"os"
 	"strconv"
@@ -82,6 +83,12 @@ func containerRows(s panel.Site, r *core.Running) (rows [][]string) {
 		return append(rows, []string{"▲", tr("the image is not here yet", "imaj henüz burada değil")})
 	}
 	rows = append(rows, []string{tr("version", "sürüm"), core.Short(r.Digest) + ", " + when(r.At) + ", " + size(r.Size)}, []string{tr("port in the container", "kapsayıcıdaki port"), strconv.Itoa(r.Inside)})
+	for _, x := range r.Beside {
+		rows = append(rows, []string{x.Name, x.Image + ", " + core.Short(x.Digest) + ", " + size(x.Size)})
+		if len(x.Lost) > 0 {
+			rows = append(rows, []string{"▲", x.Name + ": " + tr("gone after every start: ", "her başlatmada silinir: ") + strings.Join(x.Lost, ", ")})
+		}
+	}
 	if r.Before != "" {
 		rows = append(rows, []string{tr("version before", "önceki sürüm"), core.Short(r.Before)})
 	}
@@ -89,6 +96,44 @@ func containerRows(s panel.Site, r *core.Running) (rows [][]string) {
 		rows = append(rows, []string{"▲", tr("gone after every start, because no folder of the site stands behind it: ", "arkasında sitenin bir klasörü olmadığı için her başlatmada silinir: ") + strings.Join(r.Lost, ", ")})
 	}
 	return rows
+}
+
+// composeFile reads a compose file from this computer and the values it asks for.
+func composeFile(c *cmd, name string) (in panel.ComposeFile, err error) {
+	var b []byte
+	if name == "-" {
+		b, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+	} else {
+		b, err = os.ReadFile(name)
+	}
+	if err != nil {
+		return in, err
+	}
+	in = panel.ComposeFile{Compose: string(b), Main: c.get("main"), Vars: map[string]string{}}
+	for _, l := range c.every["var"] {
+		k, v, ok := strings.Cut(l, "=")
+		if !ok {
+			return in, say("--var: write NAME=value", "--var: AD=değer yazın")
+		}
+		in.Vars[strings.TrimSpace(k)] = v
+	}
+	return in, nil
+}
+
+func siteCompose(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	if len(c.args) < 2 {
+		_, err := os.Stdout.WriteString(s.ComposeText())
+		return err
+	}
+	in, err := composeFile(c, c.args[1])
+	if err != nil {
+		return err
+	}
+	return c.done(c.Post(c, "/sites/"+id(s.ID)+"/compose", in))
 }
 
 func siteUpdate(c *cmd) error {

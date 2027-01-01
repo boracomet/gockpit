@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,10 +54,25 @@ func containerActs(c *api.Client, s panel.Site) []action {
 				return api.Done{Message: core.T("The image is not here yet.", "İmaj henüz burada değil.").In(l)}, nil
 			}
 			text := core.Tf("%s, version %s of %s, %s. Port in the container: %d.", "%s, sürüm %s (%s), %s. Kapsayıcıdaki port: %d.", r.Image, core.Short(r.Digest), when(r.At), size(r.Size), r.Inside).In(l)
+			for _, x := range r.Beside {
+				text += " " + x.Name + ": " + x.Image + "."
+			}
 			if len(r.Lost) > 0 {
 				text += " " + core.Tf("This is gone after every start: %s. Give the container a folder of the site for it.", "Şunlar her başlatmada silinir: %s. Bunun için kapsayıcıya sitenin bir klasörünü verin.", strings.Join(r.Lost, ", ")).In(l)
 			}
 			return api.Done{Message: text}, nil
+		}},
+		{title: core.T("Containers from a compose file", "Compose dosyasından kapsayıcılar"), fields: []field{{key: "file", label: core.T("The file on this server", "Bu sunucudaki dosya"), hint: core.T("/home/me/docker-compose.yml", "/home/ben/docker-compose.yml")}, {key: "main", label: core.T("Which one do visitors reach?", "Ziyaretçiler hangisine ulaşsın?"), value: s.Container.Name, hint: core.T("only when several open a port", "yalnızca birden fazlası port açıyorsa")}, {key: "vars", label: core.T("Values it asks for, with a space between them", "İstediği değerler, aralarında boşlukla"), secret: true, hint: core.T("DB_PASSWORD=…", "DB_PASSWORD=…")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+			raw, err := os.ReadFile(v["file"])
+			if err != nil {
+				return api.Done{}, err
+			}
+			vars := map[string]string{}
+			for _, w := range strings.Fields(v["vars"]) {
+				name, value, _ := strings.Cut(w, "=")
+				vars[name] = value
+			}
+			return c.Post(ctx, b+"/compose", panel.ComposeFile{Compose: string(raw), Main: v["main"], Vars: vars})
 		}},
 		{title: core.T("Look for a newer version", "Yeni sürüm ara"), do: post(c, b+"/image", nil)},
 		{title: core.T("Go back to the version before", "Önceki sürüme dön"), ask: core.T("The site goes back to the version it had before. Files in its folders stay as they are now.", "Site önceki sürümüne döner. Klasörlerindeki dosyalar şimdiki gibi kalır."), do: post(c, b+"/image", map[string]any{"back": true})},

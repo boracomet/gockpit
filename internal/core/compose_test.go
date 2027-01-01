@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -111,5 +112,24 @@ func TestComposeRefuses(t *testing.T) {
 		if err != nil || len(c.Container.Mounts) != 0 || len(c.Notes) != 1 {
 			t.Errorf("%s: %+v %v", v, c, err)
 		}
+	}
+}
+
+func TestComposeText(t *testing.T) {
+	c, err := Compose(shopFile, "app", map[string]string{"DB_PASSWORD": "a$b: \"c\" #d"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Site{Kind: KindContainer, Container: c.Container, App: App{Env: c.Env, Start: c.Start}}
+	text := s.ComposeText()
+	again, err := Compose(text, "app", nil)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	again.Notes, c.Notes = nil, nil
+	a, _ := json.Marshal(c)
+	b, _ := json.Marshal(again)
+	if string(a) != string(b) {
+		t.Errorf("it does not stay the same:\n%s\n%s\n%s", a, b, text)
 	}
 }

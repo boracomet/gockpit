@@ -57,6 +57,10 @@ func run(t *testing.T, args ...string) (string, error) {
 func TestCommands(t *testing.T) {
 	tmp := t.TempDir()
 	zone := filepath.Join(t.TempDir(), "zone")
+	file := filepath.Join(t.TempDir(), "compose.yml")
+	if err := os.WriteFile(file, []byte("services:\n  web: {image: nginx:1.29, ports: [80], environment: {PW: '${PW}'}}\n  cache: {image: redis:7, ports: [6379]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(zone, []byte("$TTL 1h\ndosya A 192.0.2.77\n$INCLUDE /etc/passwd\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -233,6 +237,10 @@ func TestCommands(t *testing.T) {
 		{"sites update kutu.example", "Done."},
 		{"sites update kutu.example --back", "Done."},
 		{"sites show kutu.example", "version before"},
+		{"sites compose kutu.example " + file + " --main web --var PW=gizli", "Done."},
+		{"sites compose kutu.example", "redis:7"},
+		{"sites show kutu.example", "docker.io/library/redis:7"},
+		{"sites add filo.example --compose " + file + " --main web --var PW=x", "Done."},
 		{"sites test kahve.example --for 30", "trycloudflare.com"},
 		{"sites test kahve.example --end", "●"},
 		{"cron add yeni.example @daily php artisan x", "●"},

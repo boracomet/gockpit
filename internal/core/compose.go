@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -134,7 +135,7 @@ func Compose(text, main string, vars map[string]string) (out Composed, err error
 		return out, Bad("main", Tf("There is no service %s in this file.", "Bu dosyada %s adında bir servis yok.", main))
 	}
 	out.Main = main
-	if len(names) > 1 {
+	if len(names) > 1 && main != "site" {
 		out.Container.Name = main
 	}
 
@@ -359,4 +360,53 @@ func insideOf(v any, fill func(string) string) int {
 	}
 	n, _ := strconv.Atoi(s[strings.LastIndexByte(s, ':')+1:])
 	return n
+}
+
+// ComposeText writes the containers of a site as a compose file, which Compose reads back.
+func (s Site) ComposeText() string {
+	if s.Kind != KindContainer {
+		return ""
+	}
+	one := func(image, start string, env map[string]string, mounts Mounts) yaml.MapSlice {
+		dollar := func(s string) string { return strings.ReplaceAll(s, "$", "$$") }
+		out := yaml.MapSlice{{Key: "image", Value: image}}
+		if words, err := Words("start", start); err == nil && len(words) > 0 {
+			for i := range words {
+				words[i] = dollar(words[i])
+			}
+			out = append(out, yaml.MapItem{Key: "command", Value: words})
+		}
+		if len(env) > 0 {
+			all := yaml.MapSlice{}
+			for _, k := range slices.Sorted(maps.Keys(env)) {
+				all = append(all, yaml.MapItem{Key: k, Value: dollar(env[k])})
+			}
+			out = append(out, yaml.MapItem{Key: "environment", Value: all})
+		}
+		if len(mounts) > 0 {
+			all := []string{}
+			for _, m := range mounts {
+				all = append(all, "./"+m.String())
+			}
+			out = append(out, yaml.MapItem{Key: "volumes", Value: all})
+		}
+		return out
+	}
+	main := "site"
+	if s.Container.Name != "" {
+		main = s.Container.Name
+	}
+	first := one(s.Container.Image, s.App.Start, s.App.Env, s.Container.Mounts)
+	if s.Container.Inside != 0 {
+		first = append(first, yaml.MapItem{Key: "ports", Value: []string{strconv.Itoa(s.Container.Inside)}})
+	}
+	services := yaml.MapSlice{{Key: main, Value: first}}
+	for _, x := range s.Container.Beside {
+		services = append(services, yaml.MapItem{Key: x.Name, Value: one(x.Image, x.Start, x.Env, x.Mounts)})
+	}
+	b, err := yaml.Marshal(yaml.MapSlice{{Key: "services", Value: services}})
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }

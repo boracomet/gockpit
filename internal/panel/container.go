@@ -12,7 +12,7 @@ import (
 
 // container is what the form for a new site says about its image.
 func (in NewSite) container() core.Container {
-	return core.Container{Image: in.Image, Inside: in.Inside, Mounts: in.Mounts, Data: in.Data, User: in.Login, Password: in.Secret}
+	return core.Container{Image: in.Image, Inside: in.Inside, Mounts: in.Mounts, Data: in.Data, User: in.Login, Password: in.Secret, Beside: in.beside, Name: in.called}
 }
 
 // The password for a registry lies locked beside the site and never in its settings, so no page and no answer shows it.

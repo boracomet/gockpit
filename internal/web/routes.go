@@ -532,6 +532,13 @@ func (s *Server) sites() {
 			gate, rules := x.Gate, x.Rules
 			defer func() { x.Gate, x.Rules = gate, rules }() // have pages of their own
 			lists := []*map[string]string{&x.App.Env, &x.PHP.Ini, &x.Pages}
+			beside := x.Container.Beside
+			x.Container.Beside = nil
+			defer func() {
+				if x.Container.Beside == nil {
+					x.Container.Beside = beside
+				}
+			}()
 			var old []map[string]string
 			for _, m := range lists {
 				old = append(old, *m)
@@ -621,6 +628,18 @@ func (s *Server) sites() {
 			return said("The version before comes back.", "Önceki sürüm geri geliyor.").task(id), err
 		}
 		return said("Looking for a newer version.", "Yeni sürüm aranıyor.").task(id), err
+	})
+	s.do(anyone, "/sites/:id/compose", func(r *req) (*Done, error) {
+		var in panel.ComposeFile
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		task, notes, err := r.P.SetCompose(r.Request.Context(), r.U, r.id(), in)
+		en, tr := "Saved.", "Kaydedildi."
+		for _, n := range notes {
+			en, tr = en+" "+n.EN, tr+" "+n.TR
+		}
+		return said(en, tr).task(task), err
 	})
 	s.do(anyone, "/sites/:id/remove", func(r *req) (*Done, error) {
 		var in struct {

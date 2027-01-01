@@ -44,9 +44,10 @@ func init() {
 	commands = []command{
 		{"status", core.T("the server and its services", "sunucu ve servisleri"), status},
 		{"sites", core.T("all websites", "bütün web siteleri"), sites},
-		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL] | --image nginx:1.29 [--inside PORT] [--mount data:/data[:ro]]… [--env NAME=VALUE]… [--data on] [--registry-user NAME --registry-password P|-]", core.T("make a website; --image makes a container", "web sitesi oluştur; --image bir kapsayıcı oluşturur"), siteAdd},
+		{"sites add DOMAIN [--php 8.4|--node 24|--python 3.13|--static|--proxy URL] [--web apache] [--app wordpress] [--start CMD] [--ioncube] [--user EMAIL] | --image nginx:1.29 [--inside PORT] [--mount data:/data[:ro]]… [--env NAME=VALUE]… [--data on] [--registry-user NAME --registry-password P|-] | --compose FILE|- [--main NAME] [--var NAME=VALUE]…", core.T("make a website; --image makes a container, --compose several", "web sitesi oluştur; --image bir kapsayıcı, --compose birden çoğunu oluşturur"), siteAdd},
 		{"sites show DOMAIN", core.T("everything about one site", "bir sitenin bütün bilgileri"), siteShow},
 		{"sites set DOMAIN [--php 8.3] [--node 24] [--python 3.13] [--web nginx|apache|openlitespeed] [--ioncube on] [--memory MB] [--upload MB] [--cache on] [--pictures on] [--http3 off] [--waf on] [--https on] [--alias a.com,b.com] [--start CMD] [--git URL] [--main www|bare|off] [--hotlink on] [--friends a.com,b.com] [--robots off] [--page 404=/404.html] [--ini NAME=VALUE] [--without EXTENSION,…] [--targets \"http://10.0.0.2:3000 3,http://10.0.0.3:3000\"] [--stick on] [--env NAME=VALUE]… [--stopped on] [--image IMAGE] [--inside PORT] [--mount data:/data… or off] [--data on] [--registry-user NAME --registry-password P|-]", core.T("change a site", "siteyi değiştir"), siteSet},
+		{"sites compose DOMAIN [FILE|-] [--main NAME] [--var NAME=VALUE]…", core.T("the containers of a site as a compose file, or set them from one", "sitenin kapsayıcılarını compose dosyası olarak göster ya da dosyadan ayarla"), siteCompose},
 		{"sites update DOMAIN [--back]", core.T("move a container to the newest version of its image, or back to the one before", "kapsayıcıyı imajının en yeni sürümüne geçir ya da öncekine dön"), siteUpdate},
 		{"sites redirect DOMAIN [FROM TO] [--temporary] [--name NAME] [--remove]", core.T("send visitors on; /old/* to /new/* takes everything below along", "ziyaretçileri yönlendir; /eski/* → /yeni/* altındaki her şeyi taşır"), siteRedirect},
 		{"sites folder DOMAIN [FOLDER USER] [--password P] [--remove]", core.T("a password in front of one folder", "tek bir klasörün önüne parola"), siteFolder},
@@ -542,6 +543,11 @@ func siteAdd(c *cmd) error {
 	in.Image, in.Inside, in.Mounts, in.Data, in.Login, in.Secret = x.Image, x.Inside, x.Mounts, x.Data, x.User, x.Password
 	if in.Env, err = variables(c, nil); err != nil {
 		return err
+	}
+	if c.on("compose") {
+		if in.ComposeFile, err = composeFile(c, c.get("compose")); err != nil {
+			return err
+		}
 	}
 	if a, ok := panel.AppByName(in.App); ok && !c.on("php") && !c.on("node") && !c.on("python") {
 		in.Kind = a.Kind

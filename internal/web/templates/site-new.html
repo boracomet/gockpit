@@ -28,7 +28,8 @@
 		<div class="field"><label for="f-py">{{t "Python version" "Python sürümü"}}</label><select id="f-py" name="version">{{range index .D.versions "python"}}<option value="{{cut .Name "python-"}}">{{.Title}}{{if not .Installed}} · {{t "is installed now" "şimdi kurulur"}}{{end}}</option>{{end}}</select></div>
 	</div>
 	<div data-show="kind=node,python,other;app=" class="field"><label for="f-start">{{t "Start command" "Başlatma komutu"}}</label><input id="f-start" name="start" class="code" placeholder="npm start" autocomplete="off"><small>{{t "Your program listens on the port in $PORT. You can fill this in later." "Programınız $PORT içindeki portu dinler. Bunu sonra da doldurabilirsiniz."}}</small></div>
-	<div data-show="kind=container" class="fields">{{template "containerfields" (dict "site" nosite "p" "" "q" "" "user" "registry_user" "pass" "registry_password")}}</div>
+	<div data-show="kind=container" class="fields">{{template "containerfields" (dict "site" nosite "p" "" "q" "" "user" "registry_user" "pass" "registry_password")}}
+		<details class="more"><summary>{{t "I have a compose file" "Compose dosyam var"}}</summary><div class="fields"><p class="dim">{{t "Then the image, the folders and the variables above come from the file." "O zaman yukarıdaki imaj, klasörler ve değişkenler dosyadan gelir."}}</p>{{template "composefields" (dict "text" "" "main" "")}}</div></details></div>
 	<div data-show="kind=proxy" class="field"><label for="f-proxy">{{t "Where to" "Nereye"}}</label><input id="f-proxy" name="proxy" class="code" placeholder="http://127.0.0.1:3000" autocomplete="off"><small>{{t "Visitors stay on your domain and see what this address shows." "Ziyaretçiler sizin alan adınızda kalır ve bu adresin gösterdiğini görür."}}</small></div>
 	<div data-show="kind=php,node,python;app=*" class="fields">
 		{{template "field" (dict "name" "title" "label" (t "Title" "Başlık") "hint" (t "You can change it later." "Sonra değiştirebilirsiniz."))}}

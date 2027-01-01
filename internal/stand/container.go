@@ -34,6 +34,9 @@ func (e *Engine) containers(state panel.State) {
 			if len(s.Container.Mounts) > 0 {
 				is.Lost = nil
 			}
+			for i, x := range s.Container.Beside {
+				is.Beside = append(is.Beside, core.Running{Name: x.Name, Image: x.Image, Digest: "sha256:" + strings.Repeat("c3d81e5b2"+string(rune('0'+i)), 6) + "20fe", At: now.At, Size: 117 << 20})
+			}
 			own.Image = &is
 			return own, nil
 		}
