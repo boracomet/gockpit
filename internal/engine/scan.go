@@ -36,6 +36,7 @@ type Finding struct {
 	Name string `json:"name"`           // of the virus
 	File string `json:"file,omitempty"` // where it is locked up
 	At   int64  `json:"at,omitempty"`   // since when
+	Mode uint32 `json:"mode,omitempty"` // who could read it before
 }
 
 // Scan is the last look at the files of an account.
@@ -291,7 +292,7 @@ func (b *box) lock(f *Finding) (gone bool, err error) {
 	if err := errors.Join(b.Lchown(locked, lockedBy, lockedBy), b.Chmod(locked, 0o700)); err != nil {
 		return false, err
 	}
-	f.File, f.At = rand.Text(), time.Now().Unix()
+	f.File, f.At, f.Mode = rand.Text(), time.Now().Unix(), uint32(st.Mode().Perm())
 	if err := b.Rename(f.Path, locked+"/"+f.File); err != nil {
 		return false, err
 	}
@@ -310,7 +311,11 @@ func (b *box) unlock(f Finding) error {
 	if err := b.mkdirs(filepath.Dir(f.Path)); err != nil {
 		return err
 	}
-	return errors.Join(b.Lchown(from, b.uid, b.gid), b.Chmod(from, 0o640), b.Rename(from, f.Path))
+	mode := os.FileMode(f.Mode).Perm()
+	if mode == 0 { // locked up before this was kept
+		mode = 0o644
+	}
+	return errors.Join(b.Lchown(from, b.uid, b.gid), b.Chmod(from, mode), b.Rename(from, f.Path))
 }
 
 // scanEvery looks at all accounts at night, one after the other.

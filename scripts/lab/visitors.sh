@@ -17,7 +17,10 @@ fi
 S=$H/st.lab.test/public; P=$H/php.lab.test/public
 mkdir -p $S/admin $S/administrator $P/admin; echo gizli > $S/admin/index.html; echo acik > $S/administrator/index.html; echo '<?php echo "gizli-php";' > $P/admin/x.php; echo '<h1>kayip sayfa</h1>' > $S/404.html
 printf 'GIF89a' > $S/a.gif; echo '<?php echo "life=", ini_get("session.gc_maxlifetime"), " gd=", extension_loaded("gd") ? "on" : "off", " curl=", extension_loaded("curl") ? "on" : "off";' > $P/ini.php
-chown -R ali: $S $P
+mkdir -p $P/zu/tief; for f in zu zu/tief; do echo '<?php echo "drinnen";' > $P/$f/index.php; done
+id -u fremd >/dev/null 2>&1 || useradd -r fremd; mkdir -p /srv/fremd; echo fremd > /srv/fremd/index.html; echo '<?php echo "fremd";' > /srv/fremd/index.php; chown -R fremd:www-data /srv/fremd; chmod 750 /srv/fremd; chmod 640 /srv/fremd/*
+ln -sfn /srv/fremd $P/weg; ln -sfn /srv/fremd/index.php $P/zu/fort.php
+chown -Rh ali: $S $P; chmod 600 $P/zu/index.php $P/zu/tief/index.php
 one() { local n=$1; shift; "$@" >$L 2>&1 || no "$n: $(tail -c 300 $L)"; }
 for s in st node; do
 	one "$s alias" g sites set $s.lab.test --alias www.$s.lab.test,old-$s.lab.test
@@ -47,6 +50,10 @@ for w in "$@"; do
 	ok "$w borrowed picture" 403 goes st.lab.test /a.gif -e https://kotu.example/; ok "$w own picture" 200 goes st.lab.test /a.gif -e https://st.lab.test/x; ok "$w friend" 200 goes st.lab.test /a.gif -e https://www.dost.example/; ok "$w direct" 200 goes st.lab.test /a.gif
 	ok "$w own 404" "kayip sayfa" see st.lab.test /yok-boyle-sayfa; ok "$w still 404" 404 code st.lab.test /yok-boyle-sayfa
 	ok "$w php folder" 401 code php.lab.test /admin/x.php; ok "$w php folder opens" 200 goes php.lab.test /admin/x.php -u nil:Klasor-Parola-2026
+	ok "$w php folder itself" 401 code php.lab.test /admin/
+	# Programs only their owner can read are run all the same, and a link leads nobody into the files of others.
+	ok "$w closed program" drinnen see php.lab.test /zu/index.php; ok "$w start page of a folder" drinnen see php.lab.test /zu/; ok "$w closed start page" drinnen see php.lab.test /zu/tief/?a=b
+	for p in /weg/ /weg/index.html /weg/index.php /zu/fort.php; do see php.lab.test $p | grep -q fremd && no "$w: $p leads to somebody else" || echo "ok   $w $p leads to nobody else"; done
 	late "$w php settings" "life=7200 gd=off curl=on" see php.lab.test /ini.php
 done
 one back g web nginx; one with-gd g sites set php.lab.test --without ""; late "gd is back" "gd=on" see php.lab.test /ini.php

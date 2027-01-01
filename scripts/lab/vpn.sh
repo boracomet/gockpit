@@ -55,7 +55,7 @@ is "nor at the tools" "000 000" "$(st out --interface ${IN%.*}.2 https://$me:$T/
 echo "- the trial"
 bad "an app password closing the door" bash -c "ip netns exec dev curl -sk -m 10 -H '$A' -H 'Content-Type: application/json' -d '{\"door\":\"admins\"}' -f https://$IN:$port/vpn/close"
 is "sign in over the VPN" 200 "$(enter dev $IN)"; is "sign in outside" 200 "$(enter out $me)"
-T=/root/lab/tty-browser; term() { local h=$1 to=$2; shift 2; COOKIE=$(awk 'NF == 7 { print $6 "=" $7 }' /tmp/jar.$h) PASSWORD=$word AT=$to:$port ip netns exec $h $T "$@"; } # a terminal in the browser of MACHINE at ADDRESS
+TTY=/root/lab/tty-browser; term() { local h=$1 to=$2; shift 2; COOKIE=$(awk 'NF == 7 { print $6 "=" $7 }' /tmp/jar.$h) PASSWORD=$word AT=$to:$port ip netns exec $h $TTY "$@"; } # a terminal in the browser of MACHINE at ADDRESS
 ok "a terminal as root over the VPN" "uid=0" term dev $IN root 1 'want:#' 'type:id\r' want:uid=0
 ORIGIN=https://$IN bad "from a page at another port" term dev $IN root 1 'want:#'
 term out $me root 1 'want:#' over:VPN sleep:0 >/tmp/term.out 2>&1 & far=$!

@@ -48,6 +48,9 @@ func TestLock(t *testing.T) {
 		}
 	}
 	put("sites/a/x.php", "bad")
+	if err := os.Chmod(filepath.Join(dir, "sites/a/x.php"), 0o604); err != nil {
+		t.Fatal(err)
+	}
 	f := Finding{Path: "sites/a/x.php", Name: "V"}
 	if gone, err := b.lock(&f); err != nil || gone || f.File == "" {
 		t.Fatalf("%v %v %+v", gone, err, f)
@@ -67,6 +70,9 @@ func TestLock(t *testing.T) {
 	}
 	if err := b.unlock(f); err != nil {
 		t.Errorf("it does not come back: %v", err)
+	}
+	if st, err := os.Stat(filepath.Join(dir, f.Path)); err != nil || st.Mode().Perm() != 0o604 {
+		t.Errorf("it came back with other rights: %v %v", st, err)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(dir, f.Path)); string(raw) != "bad" {
 		t.Errorf("came back as %q", raw)

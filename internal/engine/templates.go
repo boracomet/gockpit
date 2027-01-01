@@ -327,7 +327,15 @@ server {
 	index {{.W.Index}};
 
 	location / { try_files $uri $uri/ /index.php?$args; }
+	# With disable_symlinks Nginx has to open a file to see that it is there, and programs of careful people can only be
+	# read by themselves. Here nothing is sent by Nginx: PHP runs as the customer, and the start page of a folder is looked
+	# up once more at its own address.
+	location ~ /$ {
+		disable_symlinks off;
+		try_files $uri $uri/ /index.php?$args;
+	}
 	location ~ \.php$ {
+		disable_symlinks off;
 		try_files $uri =404;
 		include fastcgi_params;
 		fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
