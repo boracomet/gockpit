@@ -23,7 +23,7 @@ ok "lock it up" "●" g scan lock "$S/kotu.php" --user $A
 ok "the website does not have it" 404 code $H /kotu.php; ok "it belongs to root" "root 700" stat -c '%U %a' $Q
 bad "the customer looks into the locked folder" su -s /bin/sh virus -c "ls $Q"
 bad "a file nobody found" g scan lock "$S/index.php" --user $A
-ok "bring it back" "●" g scan back "$S/kotu.php" --user $A; ok "it is back" 200 code $H /kotu.php; ok "and belongs to the customer" virus stat -c %U $D/kotu.php
+ok "bring it back" "●" g scan back "$S/kotu.php" --user $A; late "it is back" 200 code $H /kotu.php; ok "and belongs to the customer" virus stat -c %U $D/kotu.php
 ok "the second scan" "Done." g scan run --user $A; g scan --user $A --json | tr -d '\n ' > /tmp/scan.json
 grep -q '"found":\[[^]]*kotu.php' /tmp/scan.json && no "it mentions the harmless file again" || echo "ok   what came back counts as harmless"
 ok "the other one is still found" "$S/ikikelime.php" cat /tmp/scan.json

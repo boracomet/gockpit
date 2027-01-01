@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"os"
@@ -19,6 +20,8 @@ import (
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/dns"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 type Names struct {
@@ -148,7 +151,12 @@ func applyDNS(ctx context.Context, in Zones, look func(name string) ([]netip.Add
 		if reSerial.ReplaceAllString(string(old), dns.Serial) == text && !bare {
 			continue
 		}
-		if err := st.put(path, strings.Replace(text, dns.Serial, strconv.FormatInt(nextSerial(string(old), time.Now()), 10)+" ; serial", 1), 0o644); err != nil {
+		next := nextSerial(string(old), time.Now())
+		if bare {
+			// BIND counts on its own while it signs, and a second server takes nothing with a lower number than it has.
+			next = max(next, servedSerial(ctx, "127.0.0.1:53", name)+1)
+		}
+		if err := st.put(path, strings.Replace(text, dns.Serial, strconv.FormatInt(next, 10)+" ; serial", 1), 0o644); err != nil {
 			st.back()
 			return err
 		}
@@ -227,6 +235,41 @@ var (
 func nextSerial(old string, now time.Time) int64 {
 	n, _ := strconv.ParseInt(strings.TrimSuffix(reSerial.FindString(old), " ; serial"), 10, 64)
 	return max(now.Unix(), n+1)
+}
+
+// servedSerial is the version of a zone the name server at addr gives out, 0 when it does not say.
+func servedSerial(ctx context.Context, addr, name string) int64 {
+	host, err := dnsmessage.NewName(name + ".")
+	if err != nil {
+		return 0
+	}
+	id := uint16(rand.Uint32())
+	ask := dnsmessage.Message{Header: dnsmessage.Header{ID: id}, Questions: []dnsmessage.Question{{Name: host, Type: dnsmessage.TypeSOA, Class: dnsmessage.ClassINET}}}
+	raw, err := ask.Pack()
+	if err != nil {
+		return 0
+	}
+	c, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "udp", addr)
+	if err != nil {
+		return 0
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := c.Write(raw); err != nil {
+		return 0
+	}
+	buf := make([]byte, 4096)
+	n, err := c.Read(buf)
+	var said dnsmessage.Message
+	if err != nil || said.Unpack(buf[:n]) != nil || said.ID != id {
+		return 0
+	}
+	for _, a := range said.Answers {
+		if soa, ok := a.Body.(*dnsmessage.SOAResource); ok && strings.EqualFold(a.Header.Name.String(), host.String()) {
+			return int64(soa.Serial)
+		}
+	}
+	return 0
 }
 
 // signed tells whether a zone had signatures so far.

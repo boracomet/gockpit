@@ -14,7 +14,7 @@ one() { local n=$1; shift; "$@" >$L 2>&1 || no "$n: $(tail -c 300 $L)"; }
 TR=78.160.0.1; CN=1.0.1.1; US=8.8.8.8; NO=203.0.113.7; TR6=2a00:1d34::7; CN6=2001:250::7
 if ! ip netns list 2>/dev/null | grep -q world; then
 	sysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0
-	ip netns add world; ip link add w0 type veth peer name w1 netns world; ip addr add 192.0.2.1/24 dev w0; ip -6 addr add 2001:db8:99::1/64 dev w0 nodad; ip link set w0 up
+	made=1; ip netns add world; ip link add w0 type veth peer name w1 netns world; ip addr add 192.0.2.1/24 dev w0; ip -6 addr add 2001:db8:99::1/64 dev w0 nodad; ip link set w0 up
 	ip -n world addr add 192.0.2.2/24 dev w1; ip -n world -6 addr add 2001:db8:99::2/64 dev w1 nodad; ip -n world link set w1 up; ip -n world link set lo up
 	for a in $TR $CN $US $NO; do ip -n world addr add $a/32 dev w1; ip route add $a via 192.0.2.2; done
 	for a in $TR6 $CN6; do ip -n world -6 addr add $a/128 dev w1 nodad; ip -6 route add $a via 2001:db8:99::2; done
@@ -59,4 +59,5 @@ g web nginx >$L 2>&1 || no "back: $(tail -c 300 $L)"
 one "ready rule added" g sites rule php.lab.test ready xmlrpc; late "ready rule" 403 from $TR php.lab.test /xmlrpc.php; one tidy g sites rule php.lab.test remove 1
 bad "a country that does not exist" g sites gate st.lab.test --only QQ
 bad "a line in a path" g sites rule st.lab.test block --path $'/a"; return 200; #'
+[ -n "$made" ] && ip netns del world # its addresses would be in the way of what comes next
 [ -s $fails ] && { echo "$(wc -l < $fails) not as it should be"; exit 1; }; echo "all good"

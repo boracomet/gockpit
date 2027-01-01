@@ -12,6 +12,8 @@ import (
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/dns"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // Without second servers the configuration stays as it always was.
@@ -67,6 +69,38 @@ func TestNextSerial(t *testing.T) {
 	for old, want := range map[string]int64{"": 1_800_000_000, "\t1700000000 ; serial": 1_800_000_000, "\t1800000000 ; serial": 1_800_000_001, "\t1900000000 ; serial": 1_900_000_001} {
 		if n := nextSerial(old, now); n != want {
 			t.Errorf("after %q comes %d", old, n)
+		}
+	}
+}
+
+func TestServedSerial(t *testing.T) {
+	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, from, err := c.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			var m dnsmessage.Message
+			if m.Unpack(buf[:n]) != nil {
+				continue
+			}
+			m.Response = true
+			if q := m.Questions[0]; q.Name.String() == "signed.test." {
+				m.Answers = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Name, Type: q.Type, Class: q.Class}, Body: &dnsmessage.SOAResource{NS: q.Name, MBox: q.Name, Serial: 1_800_000_007}}}
+			}
+			raw, _ := m.Pack()
+			c.WriteTo(raw, from)
+		}
+	}()
+	for name, want := range map[string]int64{"signed.test": 1_800_000_007, "other.test": 0} {
+		if n := servedSerial(t.Context(), c.LocalAddr().String(), name); n != want {
+			t.Errorf("%s: %d", name, n)
 		}
 	}
 }

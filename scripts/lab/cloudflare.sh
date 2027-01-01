@@ -15,7 +15,7 @@ has lb.lab.test || one lb g sites add lb.lab.test --proxy http://127.0.0.1:9101
 for w in "$@"; do [ $w = nginx ] || g software install $w >$L 2>&1 || no "$w: $(tail -c 300 $L)"; done
 me=198.18.0.1; ip netns del out 2>/dev/null; ip link del outside 2>/dev/null
 ip netns add out; ip link add outside type veth peer name eth0 netns out; ip addr add $me/24 dev outside; ip link set outside up; ip -n out addr add 198.18.0.2/24 dev eth0; ip -n out link set eth0 up; ip -n out route add default via $me
-for a in $CF $OTHER; do ip -n out addr add $a/32 dev eth0; ip route add $a/32 dev outside; done
+for a in $CF $OTHER; do ip -n out addr add $a/32 dev eth0; ip route replace $a/32 dev outside; done
 echo '<?php echo "visitor=", $_SERVER["REMOTE_ADDR"];' > /home/ali/sites/php.lab.test/public/who.php; echo merhaba > /home/ali/sites/st.lab.test/public/a.txt; chown ali: /home/ali/sites/php.lab.test/public/who.php /home/ali/sites/st.lab.test/public/a.txt
 
 # from ADDRESS HOST PATH [CURL OPTIONS]: a visitor from there; only_code gives the number
