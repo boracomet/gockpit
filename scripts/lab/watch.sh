@@ -5,7 +5,7 @@
 ready
 if ! g sites | grep -q node.lab.test; then
 	g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
-	for s in "php.lab.test --php 8.3" "st.lab.test --static" "node.lab.test --node 24"; do g sites add $s --user ali@lab.test >$L 2>&1 || no "$s: $(tail -c 300 $L)"; done
+	for s in "php.lab.test --php 8.3" "st.lab.test --static" "node.lab.test --node 24"; do g sites | grep -q "^${s%% *} " || g sites add $s --user ali@lab.test >$L 2>&1 || no "$s: $(tail -c 300 $L)"; done
 fi
 g accounts | grep -q veli@ || g accounts add veli@lab.test --role customer --name Veli --account veli >/dev/null
 one() { local n=$1; shift; "$@" >$L 2>&1 || no "$n: $(tail -c 300 $L)"; }
@@ -81,7 +81,8 @@ IP=$(hostname -I | cut -d' ' -f1); grep -q ' php.lab.test' /etc/hosts || echo "$
 sleep 6 # programs keep that file for a few seconds
 now php.lab.test >/dev/null; ok "from outside by name" '"outside": "up"' g watch php.lab.test --json
 now st.lab.test >/dev/null; ok "a name that leads elsewhere is not asked" '"outside": "elsewhere"' g watch st.lab.test --json
-hits() { curl -s --unix-socket /run/gockpit/engine.sock http://engine/v1/site.traffic -d '{}' | tr '{' '\n' | grep '"site":1,' | grep -o '"hits":[0-9]*' | tail -1; }
+ID=$(g sites show php.lab.test --json | sed -n 's/^  "id": \([0-9]*\).*/\1/p' | head -1)
+hits() { curl -s --unix-socket /run/gockpit/engine.sock http://engine/v1/site.traffic -d '{}' | tr '{' '\n' | grep "\"site\":$ID," | grep -o '"hits":[0-9]*' | tail -1; }
 A=$(hits); now php.lab.test >/dev/null; ok "the looks are no traffic" "$A" hits; page php.lab.test >/dev/null; [ "$(hits)" != "$A" ] || no "a visit is no traffic either: $A"
 bad "a page outside the site" g watch st.lab.test --path 'x@10.0.0.1/'
 bad "every second minute" g watch st.lab.test --every 2
@@ -89,11 +90,11 @@ one "every minute" g watch st.lab.test --every 1; B=$(g watch st.lab.test --json
 
 echo "== files"
 D=$H/php.lab.test/public; mkdir -p $D/bilder; echo x > $D/bilder/a.css; ln -sf /etc/shadow $D/link; echo secret > $D/zwei; ln -f $D/zwei /root/zwei; chown -Rh root:root $D; chmod 600 $D/index.php $D/bilder/a.css; chmod 700 $D/bilder; W=$(stat -c %U%a /etc/shadow)
-ok "the site is broken" "" test "$(code php.lab.test /)" != 200
+ok "a style is broken" "" test "$(page php.lab.test /bilder/a.css)" != x # the start page may go on for a while, PHP keeps programs in memory
 ok "the doctor sees the owner" "belong to somebody else" g doctor php.lab.test
 ok "also on the page for all" "belong to somebody else" g doctor
 one "repair" g doctor php.lab.test --repair
-late "the site is back" burada page php.lab.test; ok "a style can be read" 200 code php.lab.test /bilder/a.css
+late "the site is back" burada page php.lab.test; ok "a style can be read" "" test "$(page php.lab.test /bilder/a.css)" = x
 ok "they are the customer's again" "ali ali ali" echo $(stat -c %U $D $D/index.php $D/bilder/a.css)
 ok "a link was not followed" "$W" stat -c %U%a /etc/shadow
 ok "a file with two names was left alone" root stat -c %U /root/zwei; rm -f $D/link $D/zwei /root/zwei

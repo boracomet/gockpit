@@ -11,7 +11,7 @@ see() { curl -sk -m 25 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
 ready
 if ! g sites | grep -q node.lab.test; then
 	g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
-	for s in "php.lab.test --php 8.3" "st.lab.test --static" "node.lab.test --node 24"; do g sites add $s --user ali@lab.test >$L 2>&1 || no "$s: $(tail -c 300 $L)"; done
+	for s in "php.lab.test --php 8.3" "st.lab.test --static" "node.lab.test --node 24"; do g sites | grep -q "^${s%% *} " || g sites add $s --user ali@lab.test >$L 2>&1 || no "$s: $(tail -c 300 $L)"; done
 	for w in "$@"; do [ $w = nginx ] || g software install $w >$L 2>&1 || no "$w: $(tail -c 300 $L)"; done
 fi
 S=$H/st.lab.test/public; P=$H/php.lab.test/public
