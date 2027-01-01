@@ -1,6 +1,7 @@
 #!/bin/bash
 # apps-login.sh NAME…: really uses the programs. Each one is installed, lets its owner in with the password of the installation and nobody
 # with a wrong one, and then does a piece of its work: a cell of JupyterLab, a workflow of n8n, the files of a phone in Nextcloud.
+# WEB=openlitespeed makes the site first and lets that web server run it, as somebody does who chose it.
 . "$(dirname "$0")/lib.sh"; DB=/var/lib/gockpit/panel.db; P=Kurulum-parola-9z; T=$(mktemp -d); chmod 711 "$T"
 of() { sqlite3 -cmd '.timeout 20000' $DB "select $1 from apps a join sites s on s.id=a.site where s.domain='$d'"; }
 c() { curl -sk -m 60 -b $T/jar -c $T/jar --resolve $d:443:127.0.0.1 "$@"; }
@@ -55,7 +56,9 @@ try() { rm -f $T/jar; case $n in
 	esac; }
 # work does something with the program after its owner is in.
 work() { case $n in
-	nextcloud) [ "$(c -u "$A:$P" -X PROPFIND -H 'Depth: 0' -o /dev/null -w '%{http_code}' https://$d/remote.php/dav/files/$A/)" = 207 ] ;;
+	nextcloud) u=https://$d/remote.php/dav/files/$A; head -c 300000 /dev/urandom > $T/foto.jpg # a picture must not be taken for a file of the site
+		[ "$(c -u "$A:$P" -X PROPFIND -H 'Depth: 0' -o $T/page -w '%{http_code}' $u/)" = 207 ] && [ "$(c -u "$A:$P" -T $T/foto.jpg -o $T/page -w '%{http_code}' $u/foto.jpg)" = 201 ] &&
+			c -u "$A:$P" -o $T/back $u/foto.jpg && cmp $T/foto.jpg $T/back && { rm -f $T/jar; [ "$(c -o $T/page -w '%{http_code}' $u/foto.jpg)" = 401 ]; } ;; # and no stranger gets it
 	n8n) js https://$d/rest/workflows -d @$T/flow.json -o $T/w; read w v < <(python3 -I -c 'import json,sys; x=json.load(open(sys.argv[1]))["data"]; print(x["id"],x["versionId"])' $T/w)
 		js https://$d/rest/workflows/$w/activate -d "{\"versionId\":\"$v\"}" -o /dev/null; sleep 2; c https://$d/webhook/deneme-kod | tee $T/page | grep -q '"sonuc":42' ;;
 	osticket) c https://$d/ajax.php/config/client | tee $T/page | grep -q '"html_thread"' ;;
@@ -64,11 +67,13 @@ work() { case $n in
 	esac; }
 for n; do
 	d=giris-$n.lab.test; g sites remove $d --yes --files --databases >/dev/null 2>&1
+	[ -n "$WEB" ] && { g sites add $d --user ali@lab.test --web $WEB --php ${PHP:-8.4} >/dev/null 2>&1 || { no "$n: no site on $WEB"; continue; }; }
 	o=$(timeout 1200 gockpit apps add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com --password $P --en 2>&1) || { no "$n: not installed: $(tail -c 300 <<<"$o")"; continue; }
 	A=$(of admin); rm -f $T/jar
 	for i in $(seq 60); do [ "$(c -L -o /dev/null -w '%{http_code}' https://$d/)" = 200 ] && break; sleep 1; done
 	try $P; a=$?; try yanlis-Parola-1; b=$?
 	case $a$b in 01) echo "ok   $n: $A signs in, a wrong password is refused" ;; 22) echo "     $n: no sign-in is written here" ;; *) no "$n ($A): with the right password $a, with a wrong one $b; 0 is in" ;; esac
+	w=$(sqlite3 $DB "select json_extract(spec,'$.web') from sites where domain='$d'"); [ "$w" = "${WEB:-$w}" ] || no "$n: runs on $w"
 	[ $a = 0 ] && try $P; work; case $? in 0) echo "ok   $n: does its work" ;; 2) ;; *) no "$n: does not do its work: $(head -c 300 $T/page)" ;; esac
 	g sites remove $d --yes --files --databases >/dev/null 2>&1
 done
