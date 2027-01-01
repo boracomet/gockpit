@@ -68,7 +68,8 @@ g mail box admin@lab.test --password Kutu-Parola-2026x >/dev/null; ok post taken
 g accounts add info@lab.test --role customer --name Info --account info --invite > /tmp/inv 2>&1; late invited "/reset/" doveadm fetch -u info@lab.test text mailbox INBOX
 g mail box gone@lab.test --password Kutu-Parola-2026x >/dev/null; late gone-box selam sh -c "printf 'Subject: selam\n\neski\n' | gockpit sendmail -f info@lab.test gone@lab.test; sleep 2; doveadm fetch -u gone@lab.test hdr mailbox INBOX"
 ok gone-remove "" g mail remove gone@lab.test --yes; bad gone-files test -e /var/vmail/lab.test/gone; ok others-stay "" test -d /var/vmail/lab.test/info
-printf 'Subject: uzak\n\nx\n' | gockpit sendmail -f info@lab.test biri@uzak.invalid.lab; ok queue biri@uzak g mail queue; bad queue-of-others runuser -u veli -- /usr/sbin/postqueue -p; ok queue-empty Deleted g mail queue empty
+postconf -e defer_transports=smtp; postfix reload 2>/dev/null; sleep 1 # so that it waits, and does not come back at once
+printf 'Subject: uzak\n\nx\n' | gockpit sendmail -f info@lab.test biri@uzak.invalid.lab; late queue biri@uzak g mail queue; bad queue-of-others runuser -u veli -- /usr/sbin/postqueue -p; ok queue-empty Deleted g mail queue empty; postconf -X defer_transports; postfix reload 2>/dev/null
 # dav METHOD PATH [CURL...]: a calendar program of info@lab.test; the last line is the number of the answer
 dav() { local m=$1 p=$2; shift 2; curl -sk -m 25 -w '\n%{http_code}\n' --resolve webmail.lab.test:443:127.0.0.1 -X "$m" -u "${WHO:-info}@lab.test:Kutu-Parola-2026x" "$@" "https://webmail.lab.test/dav/$p"; }
 CAL=; [ -e /opt/gockpit/dav/now ] && CAL=calendars/info@lab.test/calendar || echo "     no calendars: they need PHP 8.2 or newer"
