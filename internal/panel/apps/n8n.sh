@@ -4,14 +4,16 @@ install() {
 	export N8N_USER_FOLDER=$S/data N8N_DIAGNOSTICS_ENABLED=false
 	up "env N8N_PORT=$SPORT N8N_LISTEN_ADDRESS=127.0.0.1 N8N_RUNNERS_BROKER_PORT=$SPORT N8N_RUNNERS_BROKER_LISTEN_ADDRESS=127.0.0.2 node -r ./runner.cjs node_modules/n8n/bin/n8n start"
 	n=0
-	until post /rest/owner/setup 2>"$T/why" <<-END
+	# While it starts it says "please wait" to everything, and calls that a success.
+	until post /rest/owner/setup 2>"$T/why" <<-END && grep -q '"data"' "$T/answer"
 		{"email": $(js "$EMAIL"), "firstName": $(js "$(nick)"), "lastName": "-", "password": $(js "$PASS")}
 	END
 	do
 		n=$((n + 1))
-		[ $n -lt 40 ] || { cat "$T/why" >&2; exit 1; }
+		[ $n -lt 40 ] || { cat "$T/why" "$T/answer" >&2; exit 1; }
 		sleep 3
 	done
+	curl -sS --max-time 60 "$HERE/rest/settings" | grep -q '"showSetupOnFirstLoad":false' || { echo "n8n did not take its owner" >&2; exit 1; }
 	down
 }
 npm_add() {
