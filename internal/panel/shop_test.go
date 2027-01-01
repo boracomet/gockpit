@@ -31,6 +31,9 @@ func shop(t *testing.T, domain string) (*panel.User, panel.Installed) {
 	if log, err := wait(t, me, m.Task); err != nil {
 		t.Fatal(log, err)
 	}
+	if s, err := here.Panel.Site(t.Context(), me, m.Site); err != nil || s.Web != "nginx" {
+		t.Fatalf("WordPress runs on %q: %v", s.Web, err)
+	}
 	return me, only(t, me, m.Site, "")
 }
 
@@ -183,6 +186,10 @@ func TestAppNeighbours(t *testing.T) {
 	do(t, err)
 	if log, err := wait(t, me, m.Task); err != nil {
 		t.Fatal(log, err)
+	}
+	// phpBB has addresses like /app.php/help, which nginx does not know.
+	if s, err := p.Site(ctx, me, a.Site); err != nil || s.Web != "apache" {
+		t.Fatalf("it runs on %q: %v", s.Web, err)
 	}
 	task, err := p.RemoveApp(ctx, me, a.ID, "komsu.example")
 	do(t, err)

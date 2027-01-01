@@ -144,7 +144,7 @@ var Catalog = []App{
 	{Name: "answer", Title: "Apache Answer", Group: "talk", Kind: core.KindOther, Home: "https://answer.apache.org", DB: "file mariadb postgresql", Login: true, Mail: true, Door: "/users/login", from: github("apache/answer", `apache-answer-{v}-bin-linux-{arch}\.tar\.gz`), arch: true, start: "./app/answer run -C ./data",
 		Note: core.T("Questions and answers, where the best answer rises to the top.", "En iyi yanıtın üste çıktığı soru-cevap sitesi.")},
 
-	{Name: "mediawiki", Title: "MediaWiki", Group: "wiki", Kind: core.KindPHP, Home: "https://www.mediawiki.org", DB: "mariadb", From: "8.3", Login: true, Folder: true, Door: "/index.php?title=Special:UserLogin", Langs: tongues, from: mediawikiRelease,
+	{Name: "mediawiki", Title: "MediaWiki", Group: "wiki", Kind: core.KindPHP, Home: "https://www.mediawiki.org", DB: "mariadb", From: "8.3", Login: true, Folder: true, Door: "/index.php?title=Special:UserLogin", Langs: tongues, from: mediawikiRelease, web: "apache",
 		Note: core.T("The program behind Wikipedia.", "Vikipedi'nin arkasındaki program.")},
 	{Name: "dokuwiki", Title: "DokuWiki", Group: "wiki", Kind: core.KindPHP, Home: "https://www.dokuwiki.org", From: "8.2", Login: true, Folder: true, Door: "/doku.php?do=login", Langs: tongues, from: github("dokuwiki/dokuwiki", `dokuwiki-{v}\.tgz`),
 		Note: core.T("A simple wiki without a database.", "Veritabanı istemeyen basit bir wiki.")},

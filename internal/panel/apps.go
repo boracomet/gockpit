@@ -281,6 +281,14 @@ func (p *Panel) reshape(ctx context.Context, s *Site, change func(*core.Site), l
 	return nil
 }
 
+// runs gives the site the web server the program works with. nginx sends /remote.php/files to index.php, and then the
+// Nextcloud of a phone finds nothing. Somebody who chose LiteSpeed keeps it: that one knows such addresses.
+func (a *App) runs(s *core.Site) {
+	if a.web != "" && (s.Web == "" || s.Web == "nginx") {
+		s.Web = a.web
+	}
+}
+
 // needs gives PHP what the program asks for, and never takes anything away.
 func (a *App) needs(s *core.Site) {
 	s.PHP.Memory, s.PHP.Upload, s.PHP.Time, s.PHP.Vars = max(s.PHP.Memory, a.php.Memory), max(s.PHP.Upload, a.php.Upload), max(s.PHP.Time, a.php.Time), max(s.PHP.Vars, a.php.Vars)
@@ -575,9 +583,7 @@ func (p *Panel) putApp(ctx context.Context, t *User, s *Site, a *App, in *NewApp
 		if in.Path == "" && a.Public != "" {
 			c.Public = a.Public
 		}
-		if a.web != "" && c.Web == "" {
-			c.Web = a.web
-		}
+		a.runs(c)
 		if a.Kind == core.KindPHP {
 			a.needs(c)
 		} else if a.start != "" { // the first page would answer where the program is set up
@@ -1491,6 +1497,7 @@ func (p *Panel) copyInto(ctx context.Context, x *place, to *Site, in CopyTo, log
 		if c.Kind == core.KindPHP {
 			c.PHP.Memory, c.PHP.Upload, c.PHP.Time, c.PHP.Vars = max(c.PHP.Memory, x.s.PHP.Memory), max(c.PHP.Upload, x.s.PHP.Upload), max(c.PHP.Time, x.s.PHP.Time), max(c.PHP.Vars, x.s.PHP.Vars)
 			c.PHP.Exec, c.PHP.IonCube = c.PHP.Exec || x.s.PHP.Exec, c.PHP.IonCube || x.s.PHP.IonCube
+			x.Of.runs(c)
 		}
 		c.NoRobots = c.NoRobots || in.Trial
 	}, log); err != nil {
