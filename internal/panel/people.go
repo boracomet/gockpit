@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -242,9 +243,7 @@ func (p *Panel) AddPerson(ctx context.Context, u *User, in NewPerson) (n User, e
 	if in.Locale == "" && u != nil {
 		in.Locale = u.Locale
 	}
-	if in.Locale != "tr" {
-		in.Locale = "en"
-	}
+	in.Locale = cmp.Or(core.Locale(in.Locale), "en")
 	var parent any
 	if in.Server == 0 {
 		in.Server = 1
@@ -361,20 +360,19 @@ func (p *Panel) promise(ctx context.Context, q querier, parent, except int64, ad
 		}
 		if f.Key == "iops" || f.Key == "io" { // nobody uses all of it all the time, so these are not added up
 			if n := f.Of(add); n < 0 || n > most {
-				return core.Conflict(core.Text{EN: f.Title.EN + ": the reseller has " + f.Show(most, "en") + ", so a customer cannot get more.", TR: f.Title.TR + ": bayinin sınırı " + f.Show(most, "tr") + ", müşteriye bundan fazlası verilemez."})
+				return core.Conflict(core.Tf("%s: the reseller has %s, so a customer cannot get more.", "%s: bayinin sınırı %s, müşteriye bundan fazlası verilemez.", f.Title, f.Says(most)))
 			}
 			continue
 		}
 		sum := f.Of(add)
 		if sum < 0 {
-			return core.Conflict(core.Text{EN: f.Title.EN + ": this package has no limit, but the reseller has one.", TR: f.Title.TR + ": bu pakette sınır yok ama bayinin sınırı var."})
+			return core.Conflict(core.Tf("%s: this package has no limit, but the reseller has one.", "%s: bu pakette sınır yok ama bayinin sınırı var.", f.Title))
 		}
 		for _, k := range kids {
 			sum += max(f.Of(k.Limits), 0)
 		}
 		if sum > most {
-			return core.Conflict(core.Text{EN: f.Title.EN + ": " + f.Show(sum, "en") + " would be given away, but the reseller only has " + f.Show(most, "en") + ".",
-				TR: f.Title.TR + ": toplam " + f.Show(sum, "tr") + " verilmiş olur, ama bayinin hakkı " + f.Show(most, "tr") + "."})
+			return core.Conflict(core.Tf("%s: %s would be given away, but the reseller only has %s.", "%s: toplam %s verilmiş olur, ama bayinin hakkı %s.", f.Title, f.Says(sum), f.Says(most)))
 		}
 	}
 	return nil

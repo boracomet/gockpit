@@ -51,7 +51,7 @@ func (s *Server) orders() {
 				servers = append(servers, x.Name)
 			}
 		}
-		return gin.H{"program": brand.Name, "version": brand.Version, "packages": packages, "apps": apps, "servers": servers, "locales": []string{"en", "tr"}}, nil
+		return gin.H{"program": brand.Name, "version": brand.Version, "packages": packages, "apps": apps, "servers": servers, "locales": locales()}, nil
 	})
 	s.router.GET("/orders/module/:kit", s.in(staff, func(r *req) error {
 		k, ok := integrations.Find(r.Param("kit"))
@@ -178,4 +178,11 @@ func init() {
 		tool{name: "order_link", about: "A link that signs in to the account of an order once, within two minutes, without a password. For the customer in your shop, or for your staff. Make it when somebody clicks, never beforehand.", role: panel.Reseller, method: act, path: "/orders/{order}/link", args: []arg{argOrder, one("open", "Where it leads: a page of the panel, or app for the administration of the installed program", "panel", "sites", "files", "databases", "mail", "dns", "backups", "apps", "usage", "app")}},
 		tool{name: "adopt_order", about: "Gives an account that is there already the number of an order, so that a shop can go on with it. An app password that is only for orders may not do this.", role: panel.Reseller, method: act, path: "/orders/adopt", args: []arg{argOrder, argPerson}},
 	)
+}
+
+func locales() (out []string) {
+	for _, l := range core.Languages {
+		out = append(out, l.Code)
+	}
+	return out
 }

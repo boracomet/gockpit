@@ -96,7 +96,7 @@ func replace(ctx context.Context, raw []byte, want string) error {
 	out, err := exec.CommandContext(ctx, fresh, "version").Output()
 	version, ok := strings.CutPrefix(strings.TrimSpace(string(out)), brand.Name+" ")
 	if err != nil || !ok || want != "" && version != want {
-		return say("This file is not "+brand.Name+" for this server. Nothing was changed.", "Bu dosya bu sunucuya uygun "+brand.Name+" değil. Hiçbir şey değiştirilmedi.")
+		return errors.New(core.Tf("This file is not %s for this server. Nothing was changed.", "Bu dosya bu sunucuya uygun %s değil. Hiçbir şey değiştirilmedi.", brand.Name).In(locale))
 	}
 	fmt.Println(brand.Name, brand.Version, "→", version)
 	if err := copyFile(program, old); err != nil {

@@ -222,7 +222,7 @@ func (p *Panel) ImportBoxes(ctx context.Context, u *User, domain int64, list str
 		return nil, err
 	}
 	wrong := func(b core.NewBox, why core.Text) error {
-		return core.Bad("list", core.Text{EN: "Line " + strconv.Itoa(b.Line) + ": " + why.EN, TR: strconv.Itoa(b.Line) + ". satır: " + why.TR})
+		return core.Bad("list", core.Tf("Line %d: %s", "%d. satır: %s", b.Line, why))
 	}
 	made := make([]NewMailbox, len(all))
 	addresses := make([]string, len(all))

@@ -513,7 +513,7 @@ func (b *oldBase) proxy(s *OldSite, backs []back, hints ...string) (state string
 	if home == len(backs) && b.src.Port == nil || first.socket != "" {
 		// The program stays behind on the old server. Here it gets a place of its own.
 		s.Site.Kind, s.Program = kind, words
-		return near, T("On the old server "+words.EN+" answered. The site is made for it: upload its files and say how it starts.", "Eski sunucuda "+words.TR+" yanıt veriyordu. Site onun için açılır: dosyalarını yükleyin ve nasıl başladığını yazın.")
+		return near, Tf("On the old server %s answered. The site is made for it: upload its files and say how it starts.", "Eski sunucuda %s yanıt veriyordu. Site onun için açılır: dosyalarını yükleyin ve nasıl başladığını yazın.", words)
 	}
 	s.Site.Kind = KindProxy
 	if home > 0 {

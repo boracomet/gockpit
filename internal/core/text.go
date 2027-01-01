@@ -2,8 +2,10 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -11,20 +13,37 @@ import (
 type Text struct {
 	EN string `json:"en"`
 	TR string `json:"tr"`
+	Of string `json:"of,omitempty"` // what it was made of, for the languages that lie in files
 }
 
-func T(en, tr string) Text { return Text{en, tr} }
+func T(en, tr string) Text { return Text{EN: en, TR: tr} }
 
+// Tf fills values in. A Text among them is said in the same language as the rest.
 func Tf(en, tr string, args ...any) Text {
-	return Text{fmt.Sprintf(en, args...), fmt.Sprintf(tr, args...)}
+	if len(args) == 0 && !strings.Contains(en, "%") {
+		return T(en, tr)
+	}
+	mine, yours := args, args
+	for n, a := range args {
+		if t, ok := a.(Text); ok {
+			if &mine[0] == &args[0] {
+				mine, yours = slices.Clone(args), slices.Clone(args)
+			}
+			mine[n], yours[n] = t.EN, t.TR
+		}
+	}
+	return Text{EN: fmt.Sprintf(en, mine...), TR: fmt.Sprintf(tr, yours...), Of: keep(en, args)}
 }
 
 // In returns the text in a language. English stands in for every language the text does not have.
 func (t Text) In(locale string) string {
-	if strings.HasPrefix(locale, "tr") && t.TR != "" {
-		return t.TR
+	switch {
+	case locale == "en" || locale == "":
+		return t.EN
+	case strings.HasPrefix(locale, "tr"):
+		return cmp.Or(t.TR, t.EN)
 	}
-	return t.EN
+	return t.other(locale)
 }
 
 func (t Text) String() string { return t.EN }

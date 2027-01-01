@@ -359,10 +359,7 @@ func (l *List) note(to, answer, subject, body string) []byte {
 }
 
 func (l *List) say(en, tr string) string {
-	if l.Lang == "tr" {
-		return tr
-	}
-	return en
+	return core.T(en, tr).In(l.Lang)
 }
 
 // failed says whether this is the news that a letter could not be delivered for good.

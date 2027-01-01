@@ -229,7 +229,7 @@ func databaseMove(c *cmd) error {
 	if bad := start(); bad != nil {
 		_ = sh(ctx, "systemctl", "stop", unit)
 		_, err := step(ctx, "undo", "")
-		return core.Conflict(core.T("The panel did not start from there, so it uses its old database again. The reason: journalctl -u "+unit, "Panel oradan başlamadı, yeniden eski veritabanını kullanıyor. Nedeni: journalctl -u "+unit)).With(errors.Join(bad, err, start()))
+		return core.Conflict(core.Tf("The panel did not start from there, so it uses its old database again. The reason: journalctl -u %s", "Panel oradan başlamadı, yeniden eski veritabanını kullanıyor. Nedeni: journalctl -u %s", unit)).With(errors.Join(bad, err, start()))
 	}
 	if _, err := step(ctx, "finish", ""); err != nil {
 		return err

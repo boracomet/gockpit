@@ -419,9 +419,7 @@ func (p *Panel) SaveMate(ctx context.Context, u *User, in SaveMate) (m User, err
 		p.CheckTerms(ctx)
 		return p.user(ctx, p.DB, m.ID)
 	}
-	if in.Locale != "tr" && in.Locale != "en" {
-		in.Locale = u.Locale
-	}
+	in.Locale = cmp.Or(core.Locale(in.Locale), u.Locale)
 	err = store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
 		n := 0
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE boss = ?`, u.ID).Scan(&n); err != nil {

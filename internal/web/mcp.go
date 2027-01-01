@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -261,10 +262,7 @@ func (r *req) mcpGuide() string {
 	if r.U.ReadOnly {
 		may = "You may only look: this app password cannot change anything."
 	}
-	lang := "English"
-	if r.U.Locale == "tr" {
-		lang = "Turkish"
-	}
+	lang := cmp.Or(map[string]string{"tr": "Turkish", "de": "German"}[r.U.Locale], "English")
 	return r.P.BrandOf(r.Request.Context(), r.U).Name + " is a web hosting panel. You act for " + who + " and see only what they may see. " + may + `
 Start with "overview". Websites are named by their domain, accounts by their e-mail address, databases by their name.
 Work that takes long goes on in the background: the answer says how far it is, and "show_work" tells the rest.

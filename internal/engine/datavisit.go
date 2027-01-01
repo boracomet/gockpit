@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -134,11 +135,8 @@ func beginVisit(ctx context.Context, in openVisit) (*toolVisit, error) {
 // visitParams is what the tool gets to know with every request.
 func visitParams(in openVisit, v *toolVisit) map[string]string {
 	kind := core.DBKindOf(in.Engine)
-	p := map[string]string{"VISIT_DB": in.Name, "VISIT_USER": v.guest.name, "VISIT_PASSWORD": v.guest.password, "VISIT_TITLE": kind.Title, "VISIT_SECRET": core.Secret(32), "VISIT_LANG": "en",
+	p := map[string]string{"VISIT_DB": in.Name, "VISIT_USER": v.guest.name, "VISIT_PASSWORD": v.guest.password, "VISIT_TITLE": kind.Title, "VISIT_SECRET": core.Secret(32), "VISIT_LANG": cmp.Or(core.Locale(in.Locale), "en"),
 		"VISIT_HOST": "127.0.0.1:" + strconv.Itoa(kind.Port), "VISIT_DRIVER": map[string]string{"postgresql": "pgsql", "mongodb": "mongo"}[in.Engine]}
-	if in.Locale == "tr" {
-		p["VISIT_LANG"] = "tr"
-	}
 	if k, ok := kindOf(in.Engine).(sqlKind); ok {
 		p["VISIT_SOCKET"], p["VISIT_HOST"], p["VISIT_DRIVER"] = k.socket, ":"+k.socket, "server"
 	}

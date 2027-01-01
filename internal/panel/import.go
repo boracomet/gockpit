@@ -549,8 +549,7 @@ func (p *Panel) short(ctx context.Context, t *User, f *core.Found, k Pick) ([]co
 				if s.Key == "disk" {
 					free += " MB"
 				}
-				t := core.Tf("%s: %d are needed, %s are free.", "%s: %d gerekiyor, %s boş.", s.Title.EN, n, free)
-				t.TR = strings.Replace(t.TR, s.Title.EN, s.Title.TR, 1)
+				t := core.Tf("%s: %d are needed, %s are free.", "%s: %d gerekiyor, %s boş.", s.Title, n, free)
 				out = append(out, t)
 			}
 		}
@@ -578,8 +577,7 @@ func (p *Panel) ImportStart(ctx context.Context, u *User, user int64, k Pick) (i
 	if len(short) > 0 {
 		all := core.T("The package has no room for this.", "Pakette bunun için yer yok.")
 		for _, s := range short {
-			all.EN += " " + s.EN
-			all.TR += " " + s.TR
+			all = core.Tf("%s %s", "%s %s", all, s)
 		}
 		return 0, core.Conflict(all)
 	}

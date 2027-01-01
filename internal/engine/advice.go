@@ -68,7 +68,7 @@ func rootAils(ctx context.Context) []ail {
 	}
 	a := advise("root", core.T("root can sign in over SSH with a password", "root, SSH'ye parolayla girebiliyor"), core.T("Programs all over the world try passwords for root all day. A key cannot be guessed.", "Dünyanın her yerindeki programlar gün boyu root için parola dener. Anahtar tahmin edilemez."))
 	if !rootHasKey(says["authorizedkeysfile"]) {
-		a.Why = core.T(a.Why.EN+" Give root an SSH key first (ssh-copy-id on your computer). Then a button here switches the password off.", a.Why.TR+" Önce root'a bir SSH anahtarı verin (bilgisayarınızda ssh-copy-id). Sonra buradaki düğme parolayı kapatır.")
+		a.Why = core.Tf("%s Give root an SSH key first (ssh-copy-id on your computer). Then a button here switches the password off.", "%s Önce root'a bir SSH anahtarı verin (bilgisayarınızda ssh-copy-id). Sonra buradaki düğme parolayı kapatır.", a.Why)
 		return []ail{a}
 	}
 	a.repair(core.T("Lets root in with a key only. root has one already; make sure that you hold it. Signed-in people stay.", "root yalnızca anahtarla girebilir. root'un anahtarı var; sizde olduğundan emin olun. Açık oturumlar sürer."), func(ctx context.Context, _ func(string)) error {
@@ -131,7 +131,7 @@ func openAils(ctx context.Context) (out []ail) {
 		a := advise(fmt.Sprintf("port:%d", l.port), core.Tf("Everybody can reach port %d (%s)", "%d portuna (%s) herkes ulaşabiliyor", l.port, inside[l.port]), core.T("Websites on this server reach it without that. Close the port in the firewall, or let only certain addresses in.", "Bu sunucudaki siteler buna gerek duymadan ulaşır. Portu güvenlik duvarında kapatın ya da yalnızca belli adreslere açın."))
 		a.Link, a.Detail = link, l.name
 		if l.name == "docker-proxy" {
-			a.Why = core.T("Docker opens its ports past the firewall. Start the container with 127.0.0.1 in front of the port, such as -p 127.0.0.1:"+fmt.Sprint(l.port)+":"+fmt.Sprint(l.port)+".", "Docker, portlarını güvenlik duvarının önünden açar. Kapsayıcıyı portun önüne 127.0.0.1 yazarak başlatın, örneğin -p 127.0.0.1:"+fmt.Sprint(l.port)+":"+fmt.Sprint(l.port)+".")
+			a.Why = core.Tf("Docker opens its ports past the firewall. Start the container with 127.0.0.1 in front of the port, such as -p 127.0.0.1:%[1]d:%[1]d.", "Docker, portlarını güvenlik duvarının önünden açar. Kapsayıcıyı portun önüne 127.0.0.1 yazarak başlatın, örneğin -p 127.0.0.1:%[1]d:%[1]d.", l.port)
 			a.Link = ""
 		}
 		out = append(out, a)

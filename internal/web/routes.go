@@ -635,11 +635,11 @@ func (s *Server) sites() {
 			return nil, err
 		}
 		task, notes, err := r.P.SetCompose(r.Request.Context(), r.U, r.id(), in)
-		en, tr := "Saved.", "Kaydedildi."
+		msg := core.T("Saved.", "Kaydedildi.")
 		for _, n := range notes {
-			en, tr = en+" "+n.EN, tr+" "+n.TR
+			msg = core.Tf("%s %s", "%s %s", msg, n)
 		}
-		return said(en, tr).task(task), err
+		return (&Done{msg: msg}).task(task), err
 	})
 	s.do(anyone, "/sites/:id/remove", func(r *req) (*Done, error) {
 		var in struct {
@@ -1521,7 +1521,7 @@ func (s *Server) server() {
 		if err := r.P.TryPost(ctx, r.U); err != nil {
 			return nil, err
 		}
-		return said("Saved. A test letter to "+r.U.Email+" was taken.", "Kaydedildi. "+r.U.Email+" adresine deneme iletisi gönderildi."), nil
+		return &Done{msg: core.Tf("Saved. A test letter to %s was taken.", "Kaydedildi. %s adresine deneme iletisi gönderildi.", r.U.Email)}, nil
 	})
 }
 

@@ -351,14 +351,15 @@ func (p *Panel) certify(ctx context.Context, s *Site, log func(string)) (err err
 	return nil
 }
 
-func encodeText(t core.Text) string { return t.EN + "\n" + t.TR }
+func encodeText(t core.Text) string { return strings.TrimSuffix(t.EN+"\n"+t.TR+"\n"+t.Of, "\n") }
 
 func decodeText(s string) *core.Text {
 	if s == "" {
 		return nil
 	}
 	en, tr, _ := strings.Cut(s, "\n")
-	return &core.Text{EN: en, TR: tr}
+	tr, of, _ := strings.Cut(tr, "\n")
+	return &core.Text{EN: en, TR: tr, Of: of}
 }
 
 func expiry(cert string) (time.Time, error) {

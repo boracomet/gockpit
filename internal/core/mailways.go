@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/csv"
-	"fmt"
 	"io"
 	"net/netip"
 	"slices"
@@ -133,7 +132,7 @@ func ParseBoxes(text, domain string) ([]NewBox, error) {
 		}
 		line, _ := r.FieldPos(0)
 		wrong := func(why Text) error {
-			return Bad("list", Text{EN: fmt.Sprintf("Line %d: %s", line, why.EN), TR: fmt.Sprintf("%d. satır: %s", line, why.TR)})
+			return Bad("list", Tf("Line %d: %s", "%d. satır: %s", line, why))
 		}
 		if err != nil {
 			return nil, Bad("list", T("This is not a list with columns.", "Bu, sütunları olan bir liste değil."))

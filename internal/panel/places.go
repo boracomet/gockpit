@@ -348,7 +348,7 @@ func (p *Panel) TryPlace(ctx context.Context, u *User, id int64) error {
 	if err := p.carry(ctx, &l, &n); err != nil {
 		p.placeState(ctx, l.ID, err)
 		why := said(err)
-		return (&core.Error{Status: 502, Code: "place", Msg: core.Text{EN: "It did not arrive: " + why.EN, TR: "Ulaşmadı: " + why.TR}}).With(err)
+		return (&core.Error{Status: 502, Code: "place", Msg: core.Tf("It did not arrive: %s", "Ulaşmadı: %s", why)}).With(err)
 	}
 	p.placeState(ctx, l.ID, nil)
 	return nil

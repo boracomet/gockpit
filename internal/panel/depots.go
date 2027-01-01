@@ -438,7 +438,7 @@ func (p *Panel) testDepot(ctx context.Context, u *User, pl *Depot) (print string
 		if err := c.Call(ctx, "vault.test", engine.Repo{Place: pl.Place, Name: "check-" + itoa(s.ID), Secret: secret}, &out, nil); err != nil {
 			if len(servers) > 1 && s.Name != "" && u.Role == Admin {
 				e := *core.AsError(err)
-				e.Msg = core.Text{EN: s.Name + ": " + e.Msg.EN, TR: s.Name + ": " + e.Msg.TR}
+				e.Msg = core.Tf("%s: %s", "%s: %s", s.Name, e.Msg)
 				return "", &e
 			}
 			return "", err

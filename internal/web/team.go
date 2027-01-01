@@ -26,13 +26,16 @@ func whatOf(r panel.Rights) core.Text {
 		x = core.Text{}
 		for _, p := range panel.Parts {
 			if slices.Contains(r.Parts, p.Key) {
-				x.EN, x.TR = x.EN+", "+p.Title.EN, x.TR+", "+p.Title.TR
+				if x == (core.Text{}) {
+					x = p.Title
+				} else {
+					x = core.Tf("%s, %s", "%s, %s", x, p.Title)
+				}
 			}
 		}
-		x.EN, x.TR = x.EN[min(2, len(x.EN)):], x.TR[min(2, len(x.TR)):]
 	}
 	if r.Look {
-		x.EN, x.TR = x.EN+" · only looking", x.TR+" · yalnızca bakma"
+		x = core.Tf("%s · only looking", "%s · yalnızca bakma", x)
 	}
 	return x
 }

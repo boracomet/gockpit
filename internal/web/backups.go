@@ -206,7 +206,7 @@ func (s *Server) backups() {
 			return nil, err
 		}
 		if print != "" {
-			return said("It works. A small backup went there and back. The key of that server is "+print+". From now on only this one is trusted.", "Çalışıyor. Küçük bir yedek gidip geri geldi. O sunucunun anahtarı "+print+". Bundan sonra yalnızca ona güvenilir."), nil
+			return &Done{msg: core.Tf("It works. A small backup went there and back. The key of that server is %s. From now on only this one is trusted.", "Çalışıyor. Küçük bir yedek gidip geri geldi. O sunucunun anahtarı %s. Bundan sonra yalnızca ona güvenilir.", print)}, nil
 		}
 		if in.Off || in.ID == 1 {
 			return said("Saved.", "Kaydedildi."), nil

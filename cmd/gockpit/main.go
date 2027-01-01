@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,21 +31,13 @@ import (
 var locale = func() string {
 	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); v != "" {
-			if strings.HasPrefix(v, "tr") {
-				return "tr"
-			}
-			return "en"
+			return cmp.Or(core.Locale(v), "en")
 		}
 	}
 	return "en"
 }()
 
-func tr(en, trText string) string {
-	if locale == "tr" {
-		return trText
-	}
-	return en
-}
+func tr(en, trText string) string { return core.T(en, trText).In(locale) }
 
 func say(en, trText string) error { return errors.New(tr(en, trText)) }
 
@@ -58,7 +51,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "off", "trash", "tr", "en", "read"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "off", "trash", "tr", "de", "en", "read"} // these take no value, or on and off
 
 // bare tells whether an option stands alone before the next word. --databases deletes them with a site, and with a number it
 // is the limit of a package. --keep leaves records alone, and with a number it says how many backups stay. --remove takes
@@ -120,10 +113,11 @@ func main() {
 		what, args = args[0], args[1:]
 	}
 	f := parse(args)
-	if f.on("tr") {
-		locale = "tr"
-	} else if f.on("en") {
-		locale = "en"
+	for _, l := range core.Languages {
+		if f.on(l.Code) {
+			locale = l.Code
+			break
+		}
 	}
 	var err error
 	switch what {

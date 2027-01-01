@@ -599,7 +599,7 @@ func unitOf(f panel.Field) core.Text {
 	if f.Unit == "" {
 		return f.Title
 	}
-	return core.Text{EN: f.Title.EN + " (" + f.Unit + ")", TR: f.Title.TR + " (" + f.Unit + ")"}
+	return core.Tf("%s (%s)", "%s (%s)", f.Title, f.Unit)
 }
 
 func offHint() core.Text {

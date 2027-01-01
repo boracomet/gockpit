@@ -73,7 +73,7 @@ func (s *Server) watching() {
 		d := said("The site is there.", "Site açılıyor.")
 		if w.Misses > 0 {
 			why := panel.WhyText(&w)
-			d = said(why.EN, why.TR)
+			d = &Done{msg: why}
 		}
 		return d.with(w), nil
 	})
@@ -238,13 +238,16 @@ func placeID(r *req) int64 {
 }
 
 // upShare writes a share of time. Rounding never makes 100 out of something that was not.
-func upShare(p float64, tr bool) string {
+func upShare(p float64, locale string) string {
 	if p < 0 {
 		return "–"
 	}
 	s := strconv.FormatFloat(float64(int(min(p, 100)*100))/100, 'f', -1, 64)
-	if tr {
+	switch locale {
+	case "tr":
 		return "%" + strings.Replace(s, ".", ",", 1)
+	case "de":
+		return strings.Replace(s, ".", ",", 1) + " %"
 	}
 	return s + " %"
 }
@@ -258,21 +261,23 @@ func whyOutage(o panel.Outage, locale string) string {
 	return panel.WhyText(&panel.Watch{Why: o.Why, Code: o.Code}).In(locale)
 }
 
-func seconds(ms any, tr bool) string {
+func seconds(ms any, locale string) string {
 	n := toFloat(ms)
 	if n < 1000 {
 		return fmt.Sprintf("%.0f ms", n)
 	}
-	s := fmt.Sprintf("%.1f s", n/1000)
-	if tr {
-		s = strings.Replace(fmt.Sprintf("%.1f sn", n/1000), ".", ",", 1)
+	switch locale {
+	case "tr":
+		return strings.Replace(fmt.Sprintf("%.1f sn", n/1000), ".", ",", 1)
+	case "de":
+		return strings.Replace(fmt.Sprintf("%.1f s", n/1000), ".", ",", 1)
 	}
-	return s
+	return fmt.Sprintf("%.1f s", n/1000)
 }
 
 // hours draws the last day: how long the answers took, and where the site was away. Every hour has its place, also the
 // ones in which nobody looked.
-func hours(list []panel.Hour, now time.Time, tr bool) template.HTML {
+func hours(list []panel.Hour, now time.Time, locale string) template.HTML {
 	const h, n = 120.0, 24
 	at := map[int64]panel.Hour{}
 	top := int64(300)
@@ -283,7 +288,7 @@ func hours(list []panel.Hour, now time.Time, tr bool) template.HTML {
 	first := now.Unix()/3600*3600 - (n-1)*3600
 	w := 600.0 / n
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="chart bars" viewBox="0 0 600 %g" preserveAspectRatio="none" role="img" aria-label="%s">`, h, map[bool]string{true: "Son 24 saat", false: "The last 24 hours"}[tr])
+	fmt.Fprintf(&b, `<svg class="chart bars" viewBox="0 0 600 %g" preserveAspectRatio="none" role="img" aria-label="%s">`, h, core.T("The last 24 hours", "Son 24 saat").In(locale))
 	for i := range int64(n) {
 		x, ok := at[first+i*3600]
 		label := time.Unix(first+i*3600, 0).In(now.Location()).Format("15:04")
@@ -291,10 +296,10 @@ func hours(list []panel.Hour, now time.Time, tr bool) template.HTML {
 			label += " –"
 		} else {
 			if x.MS > 0 {
-				label += " · " + seconds(x.MS, tr)
+				label += " · " + seconds(x.MS, locale)
 			}
 			if x.Good < x.Secs {
-				label += " · " + map[bool]string{true: "kapalı: ", false: "down: "}[tr] + span(x.Secs-x.Good, tr)
+				label += " · " + core.Tf("down: %s", "kapalı: %s", span(x.Secs-x.Good, locale)).In(locale)
 			}
 		}
 		left := float64(i) * w

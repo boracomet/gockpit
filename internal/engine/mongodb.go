@@ -71,13 +71,13 @@ func whyNoMongo() core.Text {
 }
 
 func mongoNote() core.Text {
-	en, tr := "", ""
+	note := core.T("Keeps documents instead of tables, often used with Node.js. Free to use (SSPL licence, not open source in the strict sense). In memory about 200 MB.",
+		"Tablo yerine belge saklar, Node.js ile sık kullanılır. Kullanımı ücretsizdir (SSPL lisansı, tam anlamıyla açık kaynak değil). Bellekte yaklaşık 200 MB.")
 	os := osRelease()
 	if t, foreign := mongoTarget(os["ID"], os["VERSION_ID"], arch()); foreign && t != "" {
-		en, tr = " MongoDB has no version for Debian on ARM. The one for Ubuntu runs here, but its maker does not promise that.", " MongoDB'nin ARM üzerinde Debian için sürümü yok. Ubuntu sürümü burada çalışır, ama yayıncısı bunun sözünü vermez."
+		note = core.Tf("%s MongoDB has no version for Debian on ARM. The one for Ubuntu runs here, but its maker does not promise that.", "%s MongoDB'nin ARM üzerinde Debian için sürümü yok. Ubuntu sürümü burada çalışır, ama yayıncısı bunun sözünü vermez.", note)
 	}
-	return core.Text{EN: "Keeps documents instead of tables, often used with Node.js. Free to use (SSPL licence, not open source in the strict sense). In memory about 200 MB." + en,
-		TR: "Tablo yerine belge saklar, Node.js ile sık kullanılır. Kullanımı ücretsizdir (SSPL lisansı, tam anlamıyla açık kaynak değil). Bellekte yaklaşık 200 MB." + tr}
+	return note
 }
 
 type mongoArchive struct {

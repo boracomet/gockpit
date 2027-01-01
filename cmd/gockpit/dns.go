@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -116,7 +117,7 @@ func (c *cmd) record(args []string) (r core.Record, err error) {
 	for name, at := range map[string]*int{"ttl": &r.TTL, "prio": &r.Prio} {
 		if v := c.get(name); v != "" {
 			if *at, err = strconv.Atoi(v); err != nil {
-				return r, say("--"+name+" takes a number", "--"+name+" bir sayı ister")
+				return r, errors.New(core.Tf("--%s takes a number", "--%s bir sayı ister", name).In(locale))
 			}
 		}
 	}
@@ -201,7 +202,7 @@ func dnsTimes(c *cmd) error {
 		if v := c.get(name); v != "" {
 			changed = true
 			if *at, err = strconv.Atoi(v); err != nil {
-				return say("--"+name+" takes seconds", "--"+name+" saniye ister")
+				return errors.New(core.Tf("--%s takes seconds", "--%s saniye ister", name).In(locale))
 			}
 		}
 	}

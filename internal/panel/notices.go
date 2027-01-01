@@ -242,7 +242,7 @@ func (p *Panel) watchCerts(ctx context.Context) {
 			core.Tf("%d days are left. After that browsers warn everybody who visits the site.", "%d gün kaldı. Sonrasında tarayıcılar siteyi açan herkesi uyarır.", left),
 		}}
 		if s.CertError != nil {
-			l.Lines = append(l.Lines, core.T("Renewing did not work: "+s.CertError.EN, "Yenilenemedi: "+s.CertError.TR))
+			l.Lines = append(l.Lines, core.Tf("Renewing did not work: %s", "Yenilenemedi: %s", *s.CertError))
 		}
 		p.tell(ctx, &u, l)
 		p.about(ctx, u.ID, report{Letter: l, topic: "certificate", state: "warn", sites: []string{s.Domain}})
@@ -261,7 +261,7 @@ func (p *Panel) watchAddresses(ctx context.Context) {
 			core.Tf("%d days are left. After that browsers warn everybody who signs in there.", "%d gün kaldı. Sonrasında tarayıcılar oradan giriş yapan herkesi uyarır.", max(a.CertUntil-now, 0)/86400),
 		}}
 		if a.CertError != nil {
-			l.Lines = append(l.Lines, core.T("Renewing did not work: "+a.CertError.EN, "Yenilenemedi: "+a.CertError.TR))
+			l.Lines = append(l.Lines, core.Tf("Renewing did not work: %s", "Yenilenemedi: %s", *a.CertError))
 		}
 		p.tell(ctx, &u, l)
 		p.give(ctx, &u, true, report{Letter: l, topic: "certificate", state: "warn"})

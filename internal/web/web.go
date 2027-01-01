@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"encoding"
@@ -197,7 +198,7 @@ func (s *Server) known(c *gin.Context) (*panel.User, error) {
 			}
 			u.IP = "terminal"
 		}
-		if l := c.GetHeader("Accept-Language"); l == "tr" || l == "en" {
+		if l := core.Locale(c.GetHeader("Accept-Language")); l != "" {
 			u.Locale = l // the person at the terminal reads the answer
 		}
 		u.Root = true
@@ -378,10 +379,7 @@ func (s *Server) fail(c *gin.Context, err error) {
 
 // language is the one of a visitor without an account.
 func language(c *gin.Context) string {
-	if strings.HasPrefix(c.GetHeader("Accept-Language"), "tr") {
-		return "tr"
-	}
-	return "en"
+	return cmp.Or(core.Locale(c.GetHeader("Accept-Language")), "en")
 }
 
 // show writes a page. It is made completely first, so that a mistake never leaves half a page behind.

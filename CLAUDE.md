@@ -6,7 +6,7 @@ A web hosting panel in Go, for people who know nothing about servers. It should 
 
 - **Panel** (`internal/panel`, `internal/web`, `internal/store`): user `gockpit`, port 8443. **Engine** (`internal/engine`): root, fixed typed operations over `/run/gockpit/engine.sock`; other servers over mutually pinned TLS on 8444. The panel never runs a command itself.
 - Pages are Gin templates in `internal/web/templates`, without inline script or style (strict CSP). Every page also answers JSON at the same URL; the command line (`cmd/gockpit/cli.go`) and the terminal view (`internal/tui`) use that. A new feature belongs into all three.
-- Two languages everywhere: `core.T("en", "tr")`, `{{t "en" "tr"}}`. Short, plain sentences: say what a thing does, not what it is called. Rare settings are folded away.
+- Two languages everywhere: `core.T("en", "tr")`, `{{t "en" "tr"}}`. Others lie in `internal/core/words`; `go run ./cmd/words` says what is missing there. Put values in with `core.Tf`, never glue sentences together. Short, plain sentences: say what a thing does, not what it is called. Rare settings are folded away.
 - The name of the product stands only in `internal/brand/brand.go`.
 - `internal/stand` is a stand-in engine for tests and for `go run ./cmd/preview` (http://localhost:8099).
 - Colours are the variables in `internal/web/static/app.css`: blue can be pressed, apricot shows where you are. Never plain black and white. The logo is a squirrel in a small plane.

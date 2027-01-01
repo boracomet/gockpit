@@ -52,7 +52,7 @@ func behind(ctx context.Context, err error) error {
 		return err
 	}
 	out := *e
-	out.Msg = core.T(e.Msg.EN+" Administrators sign in over the VPN only.", e.Msg.TR+" Yöneticiler yalnızca VPN üzerinden giriş yapar.")
+	out.Msg = core.Tf("%s Administrators sign in over the VPN only.", "%s Yöneticiler yalnızca VPN üzerinden giriş yapar.", e.Msg)
 	return &out
 }
 

@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -465,9 +466,7 @@ func (p *Panel) SetLook(ctx context.Context, u *User, l Look) error {
 	if err != nil {
 		return err
 	}
-	if l.Locale != "tr" {
-		l.Locale = "en"
-	}
+	l.Locale = cmp.Or(core.Locale(l.Locale), "en")
 	if l.Skin != "cpanel" && l.Skin != "plesk" {
 		l.Skin = ""
 	}

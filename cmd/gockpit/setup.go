@@ -212,9 +212,9 @@ func setup(ctx context.Context, f flags) error {
 		who.Name = "Admin"
 	}
 	if who.Account == "" {
-		who.Account = "yonetici"
-		if locale == "en" {
-			who.Account = "owner"
+		who.Account = "owner"
+		if locale == "tr" {
+			who.Account = "yonetici"
 		}
 	}
 	_, err = c.Post(ctx, "/local/first", who)

@@ -455,16 +455,16 @@ func (p *Panel) leadsHere(ctx context.Context, name string) error {
 	switch {
 	case len(found) == 0:
 		say = core.Tf("%s has no DNS record yet.", "%s için henüz DNS kaydı yok.", core.ShowDomain(name))
-		say = core.T(say.EN+" "+add.EN, say.TR+" "+add.TR)
+		say = core.Tf("%s %s", "%s %s", say, add)
 	case right && len(wrong) > 0:
 		say = core.Tf("%s also leads to %s, which is not this server. Remove that DNS record.", "%s aynı zamanda bu sunucu olmayan %s adresine gidiyor. O DNS kaydını silin.", core.ShowDomain(name), strings.Join(wrong, ", "))
 	case right:
 		say = core.Tf("%s leads to this server, but nobody can reach port 80 from outside. Open it in the firewall of your provider.", "%s bu sunucuya geliyor ama 80 numaralı porta dışarıdan ulaşılamıyor. Sağlayıcınızın güvenlik duvarında açın.", core.ShowDomain(name))
 	default:
 		say = core.Tf("%s leads to %s, which is not this server.", "%s şu an bu sunucu olmayan %s adresine gidiyor.", core.ShowDomain(name), strings.Join(wrong, ", "))
-		say = core.T(say.EN+" "+add.EN, say.TR+" "+add.TR)
+		say = core.Tf("%s %s", "%s %s", say, add)
 	}
-	return core.Conflict(core.T(say.EN+" The rest then follows by itself.", say.TR+" Gerisi kendiliğinden gelir."))
+	return core.Conflict(core.Tf("%s The rest then follows by itself.", "%s Gerisi kendiliğinden gelir.", say))
 }
 
 // ours are the addresses of the server the panel runs on, those of the internet first.

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -149,26 +150,33 @@ const pagesKept = 16
 func (s *Server) parse() error {
 	s.pages.base = map[string]*template.Template{}
 	s.pages.ready = map[string]*template.Template{}
-	for _, locale := range []string{"en", "tr"} {
-		t, err := template.New("").Funcs(helpers(locale)).ParseFS(assets, "templates/_*.html")
-		if err != nil {
-			return err
-		}
-		s.pages.base[locale] = t
+	_, err := s.pages.shared("en") // the other languages when somebody speaks them: each costs memory
+	return err
+}
+
+// shared are the parts all pages have, in one language.
+func (p *pages) shared(locale string) (*template.Template, error) {
+	if t := p.base[locale]; t != nil {
+		return t, nil
 	}
-	return nil
+	t, err := template.New("").Funcs(helpers(locale)).ParseFS(assets, "templates/_*.html")
+	if err == nil {
+		p.base[locale] = t
+	}
+	return t, err
 }
 
 func (p *pages) get(locale, name string) (*template.Template, error) {
+	locale = cmp.Or(core.Locale(locale), "en")
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := locale + "/" + name
 	if t := p.ready[key]; t != nil {
 		return t, nil
 	}
-	base := p.base[locale]
-	if base == nil {
-		return nil, fmt.Errorf("no language %q", locale)
+	base, err := p.shared(locale)
+	if err != nil {
+		return nil, err
 	}
 	t, err := base.Clone()
 	if err != nil {
@@ -185,14 +193,9 @@ func (p *pages) get(locale, name string) (*template.Template, error) {
 }
 
 func helpers(locale string) template.FuncMap {
-	tr := locale == "tr"
 	return template.FuncMap{
-		"t": func(en, trText string) string {
-			if tr {
-				return trText
-			}
-			return en
-		},
+		"t":         func(en, tr string) string { return core.T(en, locale).In(locale) },
+		"languages": func() []core.Language { return core.Languages },
 		"tx": func(v any) string {
 			switch t := v.(type) {
 			case core.Text:
@@ -214,7 +217,7 @@ func helpers(locale string) template.FuncMap {
 		"domain":   core.ShowDomain,
 		"bytes":    func(n any) string { return size(toFloat(n)) },
 		"mb":       func(n int) string { return size(float64(n) * (1 << 20)) },
-		"ago":      func(at int64) string { return ago(time.Unix(at, 0), time.Now(), tr) },
+		"ago":      func(at int64) string { return ago(time.Unix(at, 0), time.Now(), locale) },
 		"when": func(at any) string {
 			var t time.Time
 			switch v := at.(type) {
@@ -223,7 +226,8 @@ func helpers(locale string) template.FuncMap {
 			case time.Time:
 				t = v
 			}
-			if tr {
+			switch locale {
+			case "tr", "de":
 				return t.Format("02.01.2006 15:04")
 			}
 			return t.Format("2006-01-02 15:04")
@@ -274,17 +278,17 @@ func helpers(locale string) template.FuncMap {
 		"chart":   chart,
 		"bars":    bars,
 		"course": func(points []engine.Sample, of string, most any, days int) template.HTML {
-			return course(points, of, most, days, tr)
+			return course(points, of, most, days, locale)
 		},
 		"daily":    daily,
-		"clock":    func(at int64) string { return clock(at, tr) },
-		"month":    func(m string) string { return monthName(m, tr) },
+		"clock":    func(at int64) string { return clock(at, locale) },
+		"month":    func(m string) string { return monthName(m, locale) },
 		"share":    func(f panel.Share) string { return shareText(f, locale) },
 		"kind":     func(k core.Kind) string { return kindName(k).In(locale) },
 		"action":   func(a string) string { return actionName(a).In(locale) },
 		"limit":    func(f panel.Field, l core.Limits) string { return f.Show(f.Of(l), locale) },
 		"limitval": func(f panel.Field, l core.Limits) string { return limitValue(f, l) },
-		"cron":     func(w string) string { return cronWords(w, tr) },
+		"cron":     func(w string) string { return cronWords(w, locale) },
 		"web":      webName,
 		"role": func(r string) string {
 			return map[string]core.Text{panel.Admin: core.T("Administrator", "Yönetici"), panel.Reseller: core.T("Reseller", "Bayi"), panel.Customer: core.T("Customer", "Müşteri")}[r].In(locale)
@@ -351,10 +355,14 @@ func helpers(locale string) template.FuncMap {
 			return string(b), err
 		},
 		"cmwords": func() (string, error) {
-			if !tr {
+			if locale == "en" {
 				return "{}", nil
 			}
-			b, err := json.Marshal(cmWords)
+			out := map[string]string{}
+			for en, tr := range cmWords {
+				out[en] = core.T(en, tr).In(locale)
+			}
+			b, err := json.Marshal(out)
 			return string(b), err
 		},
 		"recordform": recordForm,
@@ -412,18 +420,18 @@ func helpers(locale string) template.FuncMap {
 			}
 			return limitText(f, f.Standard)
 		},
-		"span":      func(n any) string { return span(int64(toFloat(n)), tr) },
+		"span":      func(n any) string { return span(int64(toFloat(n)), locale) },
 		"ports":     portText,
 		"browser":   browser,
 		"keep":      func(n int) string { return keepFor(n).In(locale) },
 		"inzone":    shortName,
 		"percentof": func(w float64) int { return int(math.Round(w * 100)) },
-		"upshare":   func(p float64) string { return upShare(p, tr) },
-		"secs":      func(ms any) string { return seconds(ms, tr) },
-		"hours":     func(l []panel.Hour) template.HTML { return hours(l, time.Now(), tr) },
+		"upshare":   func(p float64) string { return upShare(p, locale) },
+		"secs":      func(ms any) string { return seconds(ms, locale) },
+		"hours":     func(l []panel.Hour) template.HTML { return hours(l, time.Now(), locale) },
 		"why":       func(w panel.Watch) string { return whyWatch(w, locale) },
 		"whyout":    func(o panel.Outage) string { return whyOutage(o, locale) },
-		"lasted":    func(o panel.Outage) string { return span(o.Ended-o.Began, tr) },
+		"lasted":    func(o panel.Outage) string { return span(o.Ended-o.Began, locale) },
 		"signer":    signatureHeader,
 	}
 }
@@ -440,24 +448,15 @@ func editable(name string, size int64) bool {
 }
 
 // span is a length of time in its two largest parts.
-func span(n int64, tr bool) string {
+func span(n int64, locale string) string {
 	d, h, m := n/86400, n%86400/3600, n%3600/60
-	if tr {
-		switch {
-		case d > 0:
-			return fmt.Sprintf("%d gün %d saat", d, h)
-		case h > 0:
-			return fmt.Sprintf("%d saat %d dk", h, m)
-		}
-		return fmt.Sprintf("%d dk", max(m, 1))
-	}
 	switch {
 	case d > 0:
-		return fmt.Sprintf("%d d %d h", d, h)
+		return core.Tf("%d d %d h", "%d gün %d saat", d, h).In(locale)
 	case h > 0:
-		return fmt.Sprintf("%d h %d min", h, m)
+		return core.Tf("%d h %d min", "%d saat %d dk", h, m).In(locale)
 	}
-	return fmt.Sprintf("%d min", max(m, 1))
+	return core.Tf("%d min", "%d dk", max(m, 1)).In(locale)
 }
 
 func portText(l []core.Port) string {
@@ -522,40 +521,34 @@ func size(n float64) string {
 	return fmt.Sprintf("%.1f TB", n)
 }
 
-func ago(t, now time.Time, tr bool) string {
+func ago(t, now time.Time, locale string) string {
 	d := now.Sub(t)
-	future := d < 0
-	if future {
+	past := [3][2]core.Text{
+		{core.T("1 minute ago", "1 dakika önce"), core.T("%d minutes ago", "%d dakika önce")},
+		{core.T("1 hour ago", "1 saat önce"), core.T("%d hours ago", "%d saat önce")},
+		{core.T("1 day ago", "1 gün önce"), core.T("%d days ago", "%d gün önce")}}
+	if d < 0 {
 		d = -d
+		past = [3][2]core.Text{
+			{core.T("in 1 minute", "1 dakika sonra"), core.T("in %d minutes", "%d dakika sonra")},
+			{core.T("in 1 hour", "1 saat sonra"), core.T("in %d hours", "%d saat sonra")},
+			{core.T("in 1 day", "1 gün sonra"), core.T("in %d days", "%d gün sonra")}}
 	}
-	var n int
-	var en, trWord string
+	var n, unit int
 	switch {
 	case d < time.Minute:
-		if tr {
-			return "az önce"
-		}
-		return "just now"
+		return core.T("just now", "az önce").In(locale)
 	case d < time.Hour:
-		n, en, trWord = int(d.Minutes()), "minute", "dakika"
+		n = int(d.Minutes())
 	case d < 24*time.Hour:
-		n, en, trWord = int(d.Hours()), "hour", "saat"
+		n, unit = int(d.Hours()), 1
 	default:
-		n, en, trWord = int(d.Hours()/24), "day", "gün"
+		n, unit = int(d.Hours()/24), 2
 	}
-	if tr {
-		if future {
-			return fmt.Sprintf("%d %s sonra", n, trWord)
-		}
-		return fmt.Sprintf("%d %s önce", n, trWord)
+	if n == 1 {
+		return past[unit][0].In(locale)
 	}
-	if n != 1 {
-		en += "s"
-	}
-	if future {
-		return fmt.Sprintf("in %d %s", n, en)
-	}
-	return fmt.Sprintf("%d %s ago", n, en)
+	return core.Tf(past[unit][1].EN, past[unit][1].TR, n).In(locale)
 }
 
 func kindName(k core.Kind) core.Text {
@@ -596,29 +589,27 @@ func limitText(f panel.Field, n int) string {
 }
 
 // monthName turns 2026-12 into December 2026.
-func monthName(m string, tr bool) string {
+func monthName(m, locale string) string {
 	t, err := time.Parse("2006-01", m)
 	if err != nil {
 		return m
 	}
-	if tr {
-		return []string{"Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"}[t.Month()-1] + t.Format(" 2006")
-	}
-	return t.Format("January 2006")
+	return months[t.Month()-1].In(locale) + t.Format(" 2006")
 }
+
+var months = []core.Text{core.T("January", "Ocak"), core.T("February", "Şubat"), core.T("March", "Mart"), core.T("April", "Nisan"), core.T("May", "Mayıs"), core.T("June", "Haziran"),
+	core.T("July", "Temmuz"), core.T("August", "Ağustos"), core.T("September", "Eylül"), core.T("October", "Ekim"), core.T("November", "Kasım"), core.T("December", "Aralık")}
+
+// weekdays as they stand in "Every … at 04:00".
+var weekdays = []core.Text{core.T("Sunday", "pazar"), core.T("Monday", "pazartesi"), core.T("Tuesday", "salı"), core.T("Wednesday", "çarşamba"), core.T("Thursday", "perşembe"), core.T("Friday", "cuma"), core.T("Saturday", "cumartesi")}
 
 func shareText(f panel.Share, locale string) string {
 	return f.Show(f.Used, locale) + " / " + f.Show(f.Most, locale)
 }
 
 // cronWords reads the common times aloud.
-func cronWords(w string, tr bool) string {
-	say := func(en, trText string) string {
-		if tr {
-			return trText
-		}
-		return en
-	}
+func cronWords(w string, locale string) string {
+	say := func(en, tr string, args ...any) string { return core.Tf(en, tr, args...).In(locale) }
 	f := strings.Fields(w)
 	if len(f) != 5 {
 		return w
@@ -628,16 +619,16 @@ func cronWords(w string, tr bool) string {
 	case w == "* * * * *":
 		return say("Every minute", "Her dakika")
 	case strings.HasPrefix(f[0], "*/") && f[1] == "*" && rest == "* * *":
-		return say("Every "+f[0][2:]+" minutes", "Her "+f[0][2:]+" dakikada bir")
+		return say("Every %s minutes", "Her %s dakikada bir", f[0][2:])
 	case f[1] == "*" && rest == "* * *":
-		return say("Every hour at minute "+f[0], "Her saatin "+f[0]+". dakikasında")
+		return say("Every hour at minute %s", "Her saatin %s. dakikasında", f[0])
 	case rest == "* * *" && !strings.ContainsAny(f[0]+f[1], "*/,-"):
-		return say(fmt.Sprintf("Every day at %02s:%02s", f[1], f[0]), fmt.Sprintf("Her gün %02s:%02s", f[1], f[0]))
+		return say("Every day at %02s:%02s", "Her gün %02s:%02s", f[1], f[0])
 	case f[2] == "*" && f[3] == "*" && !strings.ContainsAny(f[0]+f[1]+f[4], "*/,-"):
 		day := int(f[4][0]-'0') % 7
-		return say(fmt.Sprintf("Every %s at %02s:%02s", time.Weekday(day), f[1], f[0]), fmt.Sprintf("Her %s %02s:%02s", []string{"pazar", "pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi"}[day], f[1], f[0]))
+		return say("Every %s at %02s:%02s", "Her %s %02s:%02s", weekdays[day], f[1], f[0])
 	case f[3] == "*" && f[4] == "*" && !strings.ContainsAny(f[0]+f[1]+f[2], "*/,-"):
-		return say(fmt.Sprintf("On day %s of every month at %02s:%02s", f[2], f[1], f[0]), fmt.Sprintf("Her ayın %s. günü %02s:%02s", f[2], f[1], f[0]))
+		return say("On day %s of every month at %02s:%02s", "Her ayın %s. günü %02s:%02s", f[2], f[1], f[0])
 	}
 	return w
 }
@@ -754,15 +745,15 @@ func chart(points []engine.Sample, of string, most any) template.HTML {
 }
 
 // clock is a moment without its year: 5 Ocak 14:00.
-func clock(at int64, tr bool) string {
+func clock(at int64, locale string) string {
 	t := time.Unix(at, 0)
-	m, _, _ := strings.Cut(monthName(t.Format("2006-01"), tr), " ")
+	m, _, _ := strings.Cut(monthName(t.Format("2006-01"), locale), " ")
 	return t.Format("2 ") + m + t.Format(" 15:04")
 }
 
 // course draws one line over the last days. Where the server was off there is a hole, and the mouse shows what a place
 // of the line stands for. most is the top of the chart, 0 = a little above the largest value.
-func course(points []engine.Sample, of string, most any, days int, tr bool) template.HTML {
+func course(points []engine.Sample, of string, most any, days int, locale string) template.HTML {
 	const w, h, low = 900.0, 150.0, 3.0
 	pick := map[string]func(engine.Sample) (float64, string){
 		"cpu":    func(s engine.Sample) (float64, string) { return s.CPU, fmt.Sprintf("%.0f %%", s.CPU) },
@@ -820,14 +811,14 @@ func course(points []engine.Sample, of string, most any, days int, tr bool) temp
 			right = x(points[i+step].At)
 		}
 		_, said := pick(p)
-		fmt.Fprintf(&hits, `<g><title>%s: %s</title><rect class="hit" x="%.1f" y="0" width="%.1f" height="%g"/></g>`, clock(p.At, tr), said, left, math.Max(right-left, 1), h)
+		fmt.Fprintf(&hits, `<g><title>%s: %s</title><rect class="hit" x="%.1f" y="0" width="%.1f" height="%g"/></g>`, clock(p.At, locale), said, left, math.Max(right-left, 1), h)
 	}
 	edge := func(at int64) string {
 		if days > 90 { // the same day of two years would look the same
 			t := time.Unix(at, 0)
-			return t.Format("2 ") + monthName(t.Format("2006-01"), tr)
+			return t.Format("2 ") + monthName(t.Format("2006-01"), locale)
 		}
-		return clock(at, tr)
+		return clock(at, locale)
 	}
 	return template.HTML(fmt.Sprintf(`<svg class="chart course" viewBox="0 0 %g %g" preserveAspectRatio="none" aria-hidden="true"><path class="rule" d="M0 %g H%g M0 %g H%g" vector-effect="non-scaling-stroke"/>%s<path class="area" d="%s"/><path class="line" d="%s" vector-effect="non-scaling-stroke"/></svg><p class="axis"><span>%s</span><span>%s</span></p>`,
 		w, h, low, w, h/2, w, hits.String(), area.String(), line.String(), edge(from), edge(end)))

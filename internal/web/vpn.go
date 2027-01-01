@@ -84,7 +84,7 @@ func deviceGuides(inner string) []guide {
 	return out
 }
 
-func join(a, b core.Text) core.Text { return core.Text{EN: a.EN + b.EN, TR: a.TR + b.TR} }
+func join(a, b core.Text) core.Text { return core.Tf("%s%s", "%s%s", a, b) }
 
 // tailGuide is for people who have Tailscale, or want it. The panel signs nobody up anywhere.
 func tailGuide() []step {

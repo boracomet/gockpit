@@ -122,7 +122,11 @@ func TestEveryPage(t *testing.T) {
 	for _, who := range []string{"bora@panel.example", "ege@ajans.example", "defne@kahve.example"} {
 		t.Run(who, func(t *testing.T) {
 			for _, skin := range []string{"", "cpanel", "plesk"} {
-				for _, lang := range []string{"tr", "en"} {
+				langs := []string{"tr", "en"}
+				if skin == "" {
+					langs = append(langs, "de") // one that lies in a file
+				}
+				for _, lang := range langs {
 					p := enter(t, who)
 					if code, _ := p.post("/account/look", url.Values{"name": {"Deneme"}, "locale": {lang}, "skin": {skin}}); code != 200 {
 						t.Fatalf("the look was not saved: %d", code)

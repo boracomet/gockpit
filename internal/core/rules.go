@@ -2,12 +2,10 @@ package core
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"regexp"
 	"regexp/syntax"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -477,7 +475,7 @@ func (m *Move) from() Text {
 		from = Text{EN: "…" + bare, TR: "…" + bare}
 	}
 	if m.Not {
-		from = Text{EN: "Everything but " + from.EN, TR: from.TR + " dışındaki her adres"}
+		from = Tf("Everything but %s", "%s dışındaki her adres", from)
 	}
 	return from
 }
@@ -486,7 +484,7 @@ func (m *Move) from() Text {
 func (m *Move) Says() Text {
 	from := m.from()
 	say := func(en, tr string, more ...any) Text {
-		return Text{EN: from.EN + ": " + fmt.Sprintf(en, more...), TR: from.TR + ": " + fmt.Sprintf(tr, more...)}
+		return Tf("%s: %s", "%s: %s", from, Tf(en, tr, more...))
 	}
 	switch m.Code {
 	case Stay:
@@ -512,32 +510,37 @@ func (c Cond) Says() Text {
 	if !ok {
 		what = Text{EN: c.What, TR: c.What}
 	}
-	not := map[bool][2]string{false: {"is", "şu"}, true: {"is not", "şu değil"}}[c.Not]
+	not := T("%s is %s", "%s şu: %s")
+	if c.Not {
+		not = T("%s is not %s", "%s şu değil: %s")
+	}
 	switch c.Is {
 	case "file", "folder":
-		en, tr := "there is a file", "dosya var"
-		if c.Is == "folder" {
-			en, tr = "there is a folder", "klasör var"
-		}
-		if c.Not {
-			en, tr = strings.Replace(en, "is a", "is no", 1), strings.Replace(tr, "var", "yok", 1)
+		there := T("there is a file", "dosya var")
+		switch {
+		case c.Is == "folder" && c.Not:
+			there = T("there is no folder", "klasör yok")
+		case c.Is == "folder":
+			there = T("there is a folder", "klasör var")
+		case c.Not:
+			there = T("there is no file", "dosya yok")
 		}
 		if c.What != "path" {
-			return Tf("%s: "+strings.ReplaceAll(en, "%", ""), "%s: "+tr, c.What)
+			return Tf("%s: %s", "%s: %s", c.What, there)
 		}
-		return Text{EN: en, TR: tr}
+		return there
 	case "like":
 		if c.Not {
-			not = [2]string{"does not fit", "uymuyor"}
+			not = T("%s does not fit %s", "%s uymuyor: %s")
 		} else {
-			not = [2]string{"fits", "uyuyor"}
+			not = T("%s fits %s", "%s uyuyor: %s")
 		}
 	}
 	text := c.Text
 	if text == "" {
 		text = "∅"
 	}
-	return Text{EN: fmt.Sprintf("%s %s %s", what.EN, not[0], text), TR: fmt.Sprintf("%s %s: %s", what.TR, not[1], text)}
+	return Tf(not.EN, not.TR, what, text)
 }
 
 // FilesSay names the files a header or a time is for.
@@ -601,16 +604,18 @@ func (r *Rules) Add(o Rules) {
 // Span writes seconds as people say them.
 func Span(s int) Text {
 	for _, u := range []struct {
-		n      int
-		en, tr string
-	}{{31536000, "year", "yıl"}, {2592000, "month", "ay"}, {604800, "week", "hafta"}, {86400, "day", "gün"}, {3600, "hour", "saat"}, {60, "minute", "dakika"}} {
-		if s >= u.n && s%u.n == 0 {
-			many := ""
-			if s/u.n > 1 {
-				many = "s"
-			}
-			return Text{EN: fmt.Sprintf("%d %s%s", s/u.n, u.en, many), TR: fmt.Sprintf("%d %s", s/u.n, u.tr)}
+		n         int
+		one, many Text
+	}{
+		{31536000, T("1 year", "1 yıl"), T("%d years", "%d yıl")}, {2592000, T("1 month", "1 ay"), T("%d months", "%d ay")}, {604800, T("1 week", "1 hafta"), T("%d weeks", "%d hafta")},
+		{86400, T("1 day", "1 gün"), T("%d days", "%d gün")}, {3600, T("1 hour", "1 saat"), T("%d hours", "%d saat")}, {60, T("1 minute", "1 dakika"), T("%d minutes", "%d dakika")},
+	} {
+		if s == u.n {
+			return u.one
+		}
+		if s > u.n && s%u.n == 0 {
+			return Tf(u.many.EN, u.many.TR, s/u.n)
 		}
 	}
-	return Text{EN: strconv.Itoa(s) + " seconds", TR: strconv.Itoa(s) + " saniye"}
+	return Tf("%d seconds", "%d saniye", s)
 }

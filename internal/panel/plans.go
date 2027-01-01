@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,16 +67,19 @@ func (f Field) Read(s string) (int, error) {
 }
 
 // Show writes a number the way people read it.
-func (f Field) Show(n int, locale string) string {
+func (f Field) Show(n int, locale string) string { return f.Says(n).In(locale) }
+
+// Says is Show in every language.
+func (f Field) Says(n int) core.Text {
 	switch {
 	case n < 0:
-		return core.T("unlimited", "sınırsız").In(locale)
+		return core.T("unlimited", "sınırsız")
 	case f.Unit == "MB" && n >= 1024:
-		return fmt.Sprintf("%.4g GB", float64(n)/1024)
+		return core.Tf("%.4g GB", "%.4g GB", float64(n)/1024)
 	case f.Unit != "":
-		return fmt.Sprintf("%d %s", n, f.Unit)
+		return core.Tf("%d %s", "%d %s", n, f.Unit)
 	}
-	return fmt.Sprint(n)
+	return core.Tf("%d", "%d", n)
 }
 
 // Plan is a package an administrator or a reseller gives to people.
@@ -296,7 +298,7 @@ func (p *Panel) room(ctx context.Context, u *User, key string) error {
 func (p *Panel) roomFor(ctx context.Context, u *User, key string, more int) error {
 	check := func(x *User) error {
 		if part, _ := partOf(partOfLimit[key]); part.Key != "" && slices.Contains(x.Off, part.Key) {
-			return core.Conflict(core.Text{EN: part.Title.EN + ": the package of this account does not have this part.", TR: part.Title.TR + ": bu hesabın paketinde bu bölüm yok."})
+			return core.Conflict(core.Tf("%s: the package of this account does not have this part.", "%s: bu hesabın paketinde bu bölüm yok.", part.Title))
 		}
 		all, err := p.Used(ctx, x)
 		if err != nil {
@@ -304,7 +306,7 @@ func (p *Panel) roomFor(ctx context.Context, u *User, key string, more int) erro
 		}
 		for _, s := range all {
 			if s.Key == key && s.Most >= 0 && s.Used+more > s.Most {
-				return core.Conflict(core.Text{EN: fmt.Sprintf("%s: the package allows %d, and all are used.", s.Title.EN, s.Most), TR: fmt.Sprintf("%s: paket %d tane veriyor ve hepsi dolu.", s.Title.TR, s.Most)})
+				return core.Conflict(core.Tf("%s: the package allows %d, and all are used.", "%s: paket %d tane veriyor ve hepsi dolu.", s.Title, s.Most))
 			}
 			if s.Key == "disk" && key != "targets" && s.Most > 0 && s.Used >= s.Most {
 				return errFull

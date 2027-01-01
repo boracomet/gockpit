@@ -67,10 +67,11 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - Selling hosting: an order makes the account, the website and a program such as WordPress, hands over a letter for the customer, and opens with one click from the shop. Modules for WHMCS, HostBill, Blesta, WISECP, FOSSBilling and Clientexec (each tried against a real panel with a stand-in for the billing program; only FOSSBilling also with its own classes), libraries for PHP, Node.js, Python and Go, and an app password for the shop that opens orders and nothing else
 - Containers: a site can run a ready image (Docker Hub, GitHub and others, also private ones with a password) as its own customer, without Docker and without anything with special rights. Port, variables, folders of the site at a place inside, a newer version with one click and back again; when the new version does not answer, the old one comes back by itself. Up to five more containers can stand beside the first one, such as a database of its own, also from a compose file with ready images (nothing is built, nothing runs once and ends, and all share one network, so two cannot use the same port). Only the site reaches them; while a backup reads their files they stand still for at most five minutes. What the program writes outside the lent folders is gone after every start, commands and scheduled jobs of the site run beside the container and not in it, and it has no IPv6. It can reach MariaDB over its socket, PostgreSQL not yet. Backups and moves take the folders with the users of their files and the exact version of the image, not the image, which is fetched again; so a move fails before anything is paused when the registry does not hand it out
 - Several servers under one panel, JSON for every page, command line, terminal view, layouts arranged like cPanel and Plesk
+- English, Turkish and German, each person in their own language, on pages, in letters, on the command line and in the terminal view. What the server writes into the log of a task is English in places
 
 ## Not there yet
 
 | What | Who has it | Work |
 |---|---|---|
 | Watching sites from other places of the world, SMS and phone calls | - | later |
-| Site builder, extensions, more languages | C P | later |
+| Site builder, extensions, languages other than English, Turkish and German | C P | later |

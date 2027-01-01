@@ -150,7 +150,7 @@ func (p *Panel) ChangePart(ctx context.Context, u *User, id int64, kind, do, nam
 	if name != "-" {
 		about = name + " · " + about
 	}
-	return p.appTask(ctx, u, x, "app.part", core.Text{EN: title.EN + ": " + about, TR: title.TR + ": " + about}, func(ctx context.Context, log func(string)) error {
+	return p.appTask(ctx, u, x, "app.part", core.Tf("%s: %s", "%s: %s", title, about), func(ctx context.Context, log func(string)) error {
 		work := func() error {
 			_, err := x.script(ctx, "part", values{What: what}, true, log)
 			return err
