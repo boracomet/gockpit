@@ -57,6 +57,9 @@ func fromText(r core.GateRule, locale string) string {
 // inOrder makes names sort as people of both languages expect.
 var inOrder = strings.NewReplacer("Ç", "C{", "Ğ", "G{", "İ", "I{", "Ö", "O{", "Ş", "S{", "Ü", "U{", "ç", "c{", "ğ", "g{", "ı", "h{", "ö", "o{", "ş", "s{", "ü", "u{", "Å", "A{", "ô", "o", "é", "e", "ã", "a", "í", "i")
 
+// The other languages take a letter with a sign for the letter below it.
+var inOrderElse = strings.NewReplacer("Ä", "A", "Á", "A", "Å", "A", "Í", "I", "Ö", "O", "Ü", "U", "ä", "a", "á", "a", "ã", "a", "ç", "c", "é", "e", "í", "i", "ñ", "n{", "ö", "o", "ó", "o", "ô", "o", "ü", "u", "ú", "u")
+
 func (s *Server) gates() {
 	s.get(anyone, "/sites/:id/gate", "site-gate", func(r *req) (any, error) {
 		ctx := r.Request.Context()
@@ -65,6 +68,10 @@ func (s *Server) gates() {
 			return nil, err
 		}
 		p := gatePage{Lands: core.Lands(), You: ip(r.Context), Method: core.GateMethods, Tried: map[string]string{}}
+		order := inOrderElse
+		if r.U.Locale == "tr" {
+			order = inOrder
+		}
 		slices.SortFunc(p.Lands, func(a, b core.Land) int {
 			on := func(l core.Land) int {
 				if slices.Contains(x.Gate.Lands, l.Code) {
@@ -72,7 +79,7 @@ func (s *Server) gates() {
 				}
 				return 1
 			}
-			return cmp.Or(on(a)-on(b), strings.Compare(inOrder.Replace(a.Name.In(r.U.Locale)), inOrder.Replace(b.Name.In(r.U.Locale))))
+			return cmp.Or(on(a)-on(b), strings.Compare(order.Replace(a.Name.In(r.U.Locale)), order.Replace(b.Name.In(r.U.Locale))))
 		})
 		if p.You != "" {
 			p.Land, _ = r.P.LandOf(ctx, r.U, x.ID, p.You, false)

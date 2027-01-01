@@ -14,7 +14,7 @@ import (
 // their own, words/de.txt for one, and a sentence they do not have is shown in English.
 type Language struct{ Code, Name string }
 
-var Languages = []Language{{"en", "English"}, {"tr", "Türkçe"}, {"de", "Deutsch"}}
+var Languages = []Language{{"en", "English"}, {"tr", "Türkçe"}, {"de", "Deutsch"}, {"es", "Español"}}
 
 // Locale finds the language somebody means: "de-AT,de;q=0.9" and "de_DE.UTF-8" are both "de". What the panel does not speak is "".
 func Locale(wish string) string {
@@ -38,9 +38,15 @@ func Locale(wish string) string {
 //go:embed words/de.txt
 var german string
 
+//go:embed words/es.txt
+var spanish string
+
 func wordsOf(locale string) string {
-	if locale == "de" {
+	switch locale {
+	case "de":
 		return german
+	case "es":
+		return spanish
 	}
 	return ""
 }

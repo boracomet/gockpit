@@ -42,7 +42,7 @@ func TestLooksAreReadable(t *testing.T) {
 
 func TestStarts(t *testing.T) {
 	for _, x := range Starts {
-		for _, l := range []string{"en", "tr", "de"} {
+		for _, l := range []string{"en", "tr", "de", "es"} {
 			s, err := Begin(x.Name, "Kahve & Kek", l)
 			if err != nil {
 				t.Fatalf("%s %s: %v", x.Name, l, err)

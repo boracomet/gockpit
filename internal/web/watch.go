@@ -246,7 +246,7 @@ func upShare(p float64, locale string) string {
 	switch locale {
 	case "tr":
 		return "%" + strings.Replace(s, ".", ",", 1)
-	case "de":
+	case "de", "es":
 		return strings.Replace(s, ".", ",", 1) + " %"
 	}
 	return s + " %"
@@ -269,7 +269,7 @@ func seconds(ms any, locale string) string {
 	switch locale {
 	case "tr":
 		return strings.Replace(fmt.Sprintf("%.1f sn", n/1000), ".", ",", 1)
-	case "de":
+	case "de", "es":
 		return strings.Replace(fmt.Sprintf("%.1f s", n/1000), ".", ",", 1)
 	}
 	return fmt.Sprintf("%.1f s", n/1000)

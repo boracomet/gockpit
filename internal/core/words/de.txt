@@ -656,11 +656,14 @@ Administrators open the panel only over the VPN now. Everybody else signs in as 
 Advanced	Erweitert
 Advice	Rat
 Advice. If you want it this way, put it aside.	Ein Rat. Wenn Sie es so haben möchten, stellen Sie ihn zurück.
+Afghanistan	Afghanistan
 After a change that visitors do not see yet.	Nach einer Änderung, die Besucher noch nicht sehen.
 After that nobody closes holes in it any more. Set up a new server with a newer system and move the accounts, or update the system.	Danach schließt niemand mehr seine Lücken. Richten Sie einen neuen Server mit einem neueren System ein und ziehen Sie die Konten um, oder aktualisieren Sie das System.
 After the @ comes the exact version, as in @sha256:… with 64 digits.	Nach dem @ kommt die genaue Version, wie bei @sha256:… mit 64 Ziffern.
 After this everybody signs in again.	Danach melden sich alle neu an.
+Albania	Albanien
 Albums for your photos.	Alben für Ihre Fotos.
+Algeria	Algerien
 Algorithm	Algorithmus
 Aliases	Aliasse
 All	Alle
@@ -704,6 +707,7 @@ Always spam	Immer Spam
 Always use https	Immer https verwenden
 Always with www	Immer mit www
 Always without www	Immer ohne www
+American Samoa	Amerikanisch-Samoa
 An address cannot lead upwards with .. in it.	Eine Adresse darf nicht mit .. nach oben führen.
 An address of Discord starts with https://discord.com/api/webhooks/.	Eine Adresse von Discord beginnt mit https://discord.com/api/webhooks/.
 An address of Slack starts with https://hooks.slack.com/services/.	Eine Adresse von Slack beginnt mit https://hooks.slack.com/services/.
@@ -724,6 +728,9 @@ And %d more.	Und %d weitere.
 And if	Und wenn
 And in a second one for whom. Visitors decide within seconds whether they stay.	Und im zweiten Satz, für wen. Besucher entscheiden in Sekunden, ob sie bleiben.
 And without an answer again after	Und ohne Antwort erneut nach
+Andorra	Andorra
+Angola	Angola
+Anguilla	Anguilla
 Another disk of this server	Eine andere Festplatte dieses Servers
 Another line in /etc/ssh/sshd_config says something else and comes first. Change PermitRootLogin there.	Eine andere Zeile in /etc/ssh/sshd_config sagt etwas anderes und kommt zuerst. Ändern Sie PermitRootLogin dort.
 Another name	Ein anderer Name
@@ -742,6 +749,8 @@ Answer automatically	Automatisch antworten
 Answer took	Antwortzeit
 Answer when away	Abwesenheitsantwort
 Answers	Antworten
+Antarctica	Antarktis
+Antigua and Barbuda	Antigua und Barbuda
 Any authenticator works: Google, Microsoft, Aegis, 1Password.	Jede Authenticator-App funktioniert: Google, Microsoft, Aegis, 1Password.
 Any of %s	Eines von %s
 Any program that speaks MCP	Jedes Programm, das MCP spricht
@@ -755,10 +764,13 @@ Applications	Anwendungen
 Apps	Apps
 Apps, Incoming Webhooks	Apps, Incoming Webhooks
 April	April
+Argentina	Argentinien
+Armenia	Armenien
 Arrow down	Pfeil nach unten
 Arrow left	Pfeil nach links
 Arrow right	Pfeil nach rechts
 Arrow up	Pfeil nach oben
+Aruba	Aruba
 As a number	Als Zahl
 As chosen below	Wie unten ausgewählt
 As it stands in the address, for instance /admin. The same folder can have more than one person.	So wie es in der Adresse steht, zum Beispiel /admin. Derselbe Ordner kann mehrere Personen haben.
@@ -790,10 +802,13 @@ At the bottom of every page	Am Ende jeder Seite
 At work	Läuft
 Attack mode on or off	Angriffsmodus ein- oder ausschalten
 August	August
+Australia	Australien
+Austria	Österreich
 Authenticator app	Authenticator-App
 Automatic answer	Automatische Antwort
 Automation and messages	Automatisierung und Nachrichten
 Autoresponders	Automatische Antworten
+Azerbaijan	Aserbaidschan
 Azure needs the name of the storage account and one of its keys.	Azure braucht den Namen des Speicherkontos und einen seiner Schlüssel.
 Back	Zurück
 Back it up	Sichern
@@ -815,7 +830,11 @@ Backups of an earlier account with this name are still here. Bring it back, dele
 Backups of deleted accounts stay until somebody deletes them.	Sicherungen gelöschter Konten bleiben, bis jemand sie löscht.
 Backups of the site then contain the database.	Dann enthalten die Sicherungen der Website auch die Datenbank.
 Backups only lie on the same server	Sicherungen liegen nur auf demselben Server
+Bahamas	Bahamas
+Bahrain	Bahrain
 Bandwidth	Bandbreite
+Bangladesh	Bangladesch
+Barbados	Barbados
 Basic Setup	Grundeinrichtung
 Becomes a line of the web server. You find it on the page of the site, under the settings for administrators.	Wird zu einer Zeile des Webservers. Sie finden sie auf der Seite der Website, in den Einstellungen für Administratoren.
 Becomes a redirect of the whole site.	Wird zu einer Umleitung der ganzen Website.
@@ -835,23 +854,34 @@ Begins in the home folder with all websites in it. It cannot reach anybody else'
 Behind it	Dahinter
 Being cleaned up	Wird aufgeräumt
 Being set up	Wird eingerichtet
+Belarus	Belarus
+Belgium	Belgien
+Belize	Belize
 Belongs to	Gehört zu
 Belongs to a folder outside of this site.	Gehört zu einem Ordner außerhalb dieser Website.
 Belongs to a rule above that jumps over others.	Gehört zu einer Regel weiter oben, die andere überspringt.
 Belongs to the program behind the site.	Gehört zum Programm hinter der Website.
 Below is what was found. It comes over only when you say so on the next page.	Unten steht, was gefunden wurde. Es wird erst übernommen, wenn Sie es auf der nächsten Seite sagen.
+Benin	Benin
+Bermuda	Bermuda
 Beside it	Daneben
 Besides the password	Zusätzlich zum Passwort
 Between 1 and %d days.	Zwischen 1 und %d Tagen.
 Between 10 and 99 percent, or 0 for never.	Zwischen 10 und 99 Prozent, oder 0 für nie.
+Bhutan	Bhutan
 Bin	Papierkorb
 Blocked addresses	Gesperrte Adressen
 Blocked addresses get in, and customers' programs reach services that are not meant for them.	Gesperrte Adressen kommen herein, und Programme von Kunden erreichen Dienste, die nicht für sie gedacht sind.
 Blog, shop, forum, files…	Blog, Shop, Forum, Dateien…
 Blogs, company sites and shops. The most used program for websites.	Blogs, Firmenseiten und Shops. Das meistgenutzte Programm für Websites.
+Bolivia	Bolivien
 Book headings, plain text	Überschriften wie im Buch, schlichter Text
+Bosnia and Herzegovina	Bosnien und Herzegowina
 Both stay as they are	Beide bleiben, wie sie sind
+Botswana	Botsuana
+Bouvet Island	Bouvetinsel
 Branch	Branch
+Brazil	Brasilien
 Break long lines	Lange Zeilen umbrechen
 Breakfast	Frühstück
 Bring a backup back…	Sicherung wiederherstellen…
@@ -875,6 +905,8 @@ Bring this backup back? What changed since then is lost.	Diese Sicherung wiederh
 Bring this file back? The website can use it again.	Diese Datei zurückholen? Die Website kann sie dann wieder benutzen.
 Bring websites from elsewhere	Websites von anderswo holen
 Bring websites over from cPanel, Plesk, CyberPanel or any other server. Press n.	Holen Sie Websites von cPanel, Plesk, CyberPanel oder einem anderen Server. Drücken Sie n.
+British Indian Ocean Territory	Britisches Territorium im Indischen Ozean
+British Virgin Islands	Britische Jungferninseln
 Broken	Defekt
 Brought a locked file back	Gesperrte Datei zurückgeholt
 Brought mail over from another provider	E-Mails von einem anderen Anbieter geholt
@@ -886,8 +918,12 @@ Browsers reach this site with HTTP/3, the newest way. It helps most on phones an
 Browsers show a lock, but passwords travel openly on the second half of the way. A site that insists on https turns in circles and does not open. Choose Full (strict).	Browser zeigen ein Schloss, aber Passwörter gehen auf der zweiten Hälfte des Weges offen durchs Netz. Eine Website, die auf https besteht, dreht sich im Kreis und öffnet nicht. Wählen Sie Full (strict).
 Browsers warn about it	Browser warnen davor
 Browsers warn everybody who visits the site.	Browser warnen alle, die die Website besuchen.
+Brunei	Brunei Darussalam
 Bucket or container	Bucket oder Container
 Builds the lists for searching anew. The entries themselves are whole and stay as they are.	Baut die Listen für die Suche neu auf. Die Einträge selbst sind unversehrt und bleiben, wie sie sind.
+Bulgaria	Bulgarien
+Burkina Faso	Burkina Faso
+Burundi	Burundi
 By choice	Nach Wahl
 By e-mail, and at the places you chose under Notifications. 0 means never.	Per E-Mail und an den Empfangsorten, die Sie unter Benachrichtigungen gewählt haben. 0 bedeutet nie.
 By its name, from outside	Über seinen Namen, von außen
@@ -898,18 +934,26 @@ Calendar and contacts	Kalender und Kontakte
 Calendars and Contacts	Kalender und Kontakte
 Calendars and address books for phone and computer.	Kalender und Adressbücher für Handy und Computer.
 Called a file harmless	Eine Datei als harmlos eingestuft
+Cambodia	Kambodscha
 Came with the database and may change everything	Kam mit der Datenbank und darf alles ändern
+Cameroon	Kamerun
 Can be limited in the package	Kann im Paket begrenzt werden
 Can only be set for the whole site.	Kann nur für die ganze Website eingestellt werden.
+Canada	Kanada
 Cancel	Abbrechen
 Cannot be limited on this file system	Kann auf diesem Dateisystem nicht begrenzt werden
 Cannot be taken over	Kann nicht übernommen werden
+Cape Verde	Cabo Verde
 Cards	Karten
+Caribbean Netherlands	Bonaire, Sint Eustatius und Saba
+Cayman Islands	Kaimaninseln
+Central African Republic	Zentralafrikanische Republik
 Certificate	Zertifikat
 Certificate and its chain	Zertifikat und seine Kette
 Certificate for %s	Zertifikat für %s
 Certificate for the mail of %s	Zertifikat für die E-Mail von %s
 Certificates from Let's Encrypt cost nothing and renew themselves.	Zertifikate von Let's Encrypt sind kostenlos und erneuern sich selbst.
+Chad	Tschad
 Change	Ändern
 Change %s	%s ändern
 Change Language	Sprache ändern
@@ -980,6 +1024,8 @@ Character set	Zeichensatz
 Chat ID	Chat-ID
 Check its safety	Sicherheit prüfen
 Check them	Prüfen
+Chile	Chile
+China	China
 Choose	Wählen
 Choose %s	%s wählen
 Choose 1, 5 or 15 minutes, or 0 for not at all.	Wählen Sie 1, 5 oder 15 Minuten, oder 0 für gar nicht.
@@ -1053,6 +1099,7 @@ Chose a new password by e-mail	Neues Passwort per E-Mail gewählt
 Chose the tool for databases	Werkzeug für Datenbanken gewählt
 Chose which updates come by themselves	Gewählt, welche Aktualisierungen von selbst kommen
 Chosen resellers and their customers	Ausgewählte Reseller und ihre Kunden
+Christmas Island	Weihnachtsinsel
 Clay	Ton
 Clear	Leeren
 Clear all copies of this domain? The next visitors wait a little longer.	Alle Kopien dieser Domain löschen? Die nächsten Besucher warten etwas länger.
@@ -1098,9 +1145,11 @@ Cloudflare serves pictures, scripts and styles	Cloudflare liefert Bilder, Skript
 Cloudflare stands between your visitors and this server: it hides the server, holds attacks off and serves files from nearby.	Cloudflare steht zwischen Ihren Besuchern und diesem Server: Es versteckt den Server, wehrt Angriffe ab und liefert Dateien aus der Nähe.
 Cloudflare then asks this server again.	Cloudflare fragt dann wieder diesen Server.
 Cluster	Cluster
+Cocos (Keeling) Islands	Kokosinseln
 Code from your phone	Code von Ihrem Handy
 Coffee	Kaffee
 Collections	Sammlungen
+Colombia	Kolumbien
 Colour	Farbe
 Colour of buttons and links	Farbe von Schaltflächen und Links
 Colours	Farben
@@ -1113,11 +1162,14 @@ Command line	Kommandozeile
 Command line over SSH	Kommandozeile über SSH
 Commands that run at fixed times	Befehle, die zu festen Zeiten laufen
 Commands that run by themselves, for instance every night.	Befehle, die von selbst laufen, zum Beispiel jede Nacht.
+Comoros	Komoren
 Company or address	Firma oder Adresse
 Company sites in several languages, with roles for editors.	Firmenwebsites in mehreren Sprachen, mit Rollen für Redakteure.
 Compare	Vergleichen
 Complete	Vollständig
 Compose file	Compose-Datei
+Congo - Brazzaville	Kongo-Brazzaville
+Congo - Kinshasa	Kongo-Kinshasa
 Connect	Verbinden
 Connect Devices	Geräte verbinden
 Connect Google	Google verbinden
@@ -1138,6 +1190,7 @@ Containers of this site	Container dieser Website
 Continue	Weiter
 Control character	Steuerzeichen
 Controlled a service	Dienst gesteuert
+Cook Islands	Cookinseln
 Cookies	Cookies
 Copied	Kopiert
 Copied a program	Programm kopiert
@@ -1167,6 +1220,7 @@ Copy to the other window	Ins andere Fenster kopieren
 Copy to there	Dorthin kopieren
 Copy to…	Kopieren nach…
 Copying %s	%s wird kopiert
+Costa Rica	Costa Rica
 Could be better	Könnte besser sein
 Count	Zählen
 Counted by receivers. Whoever sends very much at once is stopped, because this is what a stolen password looks like.	Gezählt nach Empfängern. Wer auf einmal sehr viel sendet, wird gestoppt, denn so sieht ein gestohlenes Passwort aus.
@@ -1177,7 +1231,10 @@ Courses, exercises and marks for schools.	Kurse, Aufgaben und Noten für Schulen
 Create %s	%s erstellen
 Create a New Account	Neues Konto anlegen
 Create a New Domain	Neue Domain anlegen
+Croatia	Kroatien
 Cron Jobs	Cron-Aufgaben
+Cuba	Kuba
+Curaçao	Curaçao
 Current User	Aktueller Benutzer
 Customer	Kunde
 Customer: has websites	Kunde: hat Websites
@@ -1192,6 +1249,9 @@ Customers see these instead of ours, on the sign-in page, in the menu and in let
 Customers, offers and appointments in one place.	Kunden, Angebote und Termine an einem Ort.
 Cut	Ausschneiden
 CyberPanel does not put scheduled jobs, FTP accounts and forwards into its backups. Add them again.	CyberPanel nimmt geplante Aufgaben, FTP-Konten und Weiterleitungen nicht in seine Sicherungen auf. Legen Sie sie neu an.
+Cyprus	Zypern
+Czechia	Tschechien
+Côte d’Ivoire	Côte d’Ivoire
 DB_PASSWORD=…	DB_PASSWORD=…
 DELETED	GELÖSCHT
 DNS	DNS
@@ -1310,6 +1370,7 @@ Deletes downloaded packages and old logs of the system, about %d MB. Files, mail
 Deletes downloaded packages and old logs of the system, about 812 MB. Files, mail and backups of customers stay.	Löscht heruntergeladene Pakete und alte Protokolle des Systems, etwa 812 MB. Dateien, E-Mails und Sicherungen der Kunden bleiben.
 Delete…	Löschen…
 Deleting %s	%s wird gelöscht
+Denmark	Dänemark
 Depends on something the panel does not know.	Hängt von etwas ab, das das Panel nicht kennt.
 Details	Details
 Dev Tools	Entwicklerwerkzeuge
@@ -1335,6 +1396,7 @@ Disk speed	Geschwindigkeit des Speichers
 Disk speed per customer	Speichergeschwindigkeit pro Kunde
 Disk, percent (empty: as it is, 0: never)	Speicherplatz, Prozent (leer: wie bisher, 0: nie)
 Django, FastAPI, Flask	Django, FastAPI, Flask
+Djibouti	Dschibuti
 Do it	Ausführen
 Do not build the password from your name or e-mail address.	Bilden Sie das Passwort nicht aus Ihrem Namen oder Ihrer E-Mail-Adresse.
 Do without HTTP/3 for this site	Bei dieser Website auf HTTP/3 verzichten
@@ -1353,6 +1415,8 @@ Domain of the website	Domain der Website
 Domains	Domains
 Domains that are here already do not change.	Domains, die schon hier sind, ändern sich nicht.
 Domains that use this server for DNS cannot be found.	Domains, die diesen Server für DNS nutzen, können nicht gefunden werden.
+Dominica	Dominica
+Dominican Republic	Dominikanische Republik
 Done	Fertig
 Done.	Fertig.
 Done. %d links or special files were left out.	Fertig. %d Verknüpfungen oder Sonderdateien wurden ausgelassen.
@@ -1383,11 +1447,14 @@ Each account can choose other times, and as many backups as its package allows.	
 Each mailbox	Jedes Postfach
 Each site gets its own folder and a new certificate, once its domain leads to this server.	Jede Website bekommt ihren eigenen Ordner und ein neues Zertifikat, sobald ihre Domain auf diesen Server führt.
 Each website	Jede Website
+Ecuador	Ecuador
 Ed25519	Ed25519
 Ed448	Ed448
 Edit	Bearbeiten
 Edit Zone Templates	Zonenvorlagen bearbeiten
+Egypt	Ägypten
 Eight second name servers are enough.	Acht zweite Nameserver genügen.
+El Salvador	El Salvador
 Elsewhere	Anderswohin
 Email	E-Mail
 Email Accounts	E-Mail-Konten
@@ -1435,7 +1502,12 @@ Enter this in your shop. The app password is shown only once. It opens orders an
 Enter this on the server itself. After that nobody can open a terminal as root from the panel, not even with a stolen password.	Geben Sie dies auf dem Server selbst ein. Danach kann niemand mehr aus dem Panel ein Terminal als root öffnen, auch nicht mit einem gestohlenen Passwort.
 Enter your password again to open a terminal as root.	Geben Sie Ihr Passwort erneut ein, um ein Terminal als root zu öffnen.
 Entries can be missing. Often a full disk or a hard switch-off is the reason. Put back a copy of the folder of the panel if nothing below helps.	Es können Einträge fehlen. Oft liegt es an einem vollen Speicherplatz oder einem harten Ausschalten. Spielen Sie eine Kopie des Panel-Ordners zurück, wenn nichts von unten hilft.
+Equatorial Guinea	Äquatorialguinea
+Eritrea	Eritrea
 Errors	Fehler
+Estonia	Estland
+Eswatini	Swasiland
+Ethiopia	Äthiopien
 Even if names still lead to the old server	Auch wenn Namen noch zum alten Server führen
 Every %s at %02s:%02s	Jeden %s um %02s:%02s
 Every %s minutes	Alle %s Minuten
@@ -1513,10 +1585,13 @@ FTP is not set up on this server	FTP ist auf diesem Server nicht eingerichtet
 FTP, encrypted	FTP, verschlüsselt
 FTP, readable on the way	FTP, unterwegs lesbar
 Failed	Fehlgeschlagen
+Falkland Islands	Falklandinseln
+Faroe Islands	Färöer
 Fast and light. Right for almost everybody.	Schnell und leicht. Für fast alle richtig.
 Fast memory for your sites	Schneller Zwischenspeicher für Ihre Websites
 February	Februar
 Fetch the files	Dateien holen
+Fiji	Fidschi
 File	Datei
 File Manager	Dateimanager
 File access	Dateizugriff
@@ -1556,6 +1631,7 @@ Fingerprint of a certificate	Fingerabdruck eines Zertifikats
 Fingerprint of an SSH server	Fingerabdruck eines SSH-Servers
 Fingerprint of the key, only when the panel has no certificate of its own yet	Fingerabdruck des Schlüssels, nur wenn das Panel noch kein eigenes Zertifikat hat
 Finished	Fertig
+Finland	Finnland
 Firewall	Firewall
 Firewall on	Firewall an
 First a website	Zuerst eine Website
@@ -1661,7 +1737,11 @@ Forwarders	Weiterleitungen
 Forwards	Weiterleitungen
 Found	Gefunden
 Found programs	Installierte Programme gefunden
+France	Frankreich
 Free. Fast with WordPress and the LiteSpeed cache; reads the rewrite rules in .htaccess files.	Kostenlos. Schnell mit WordPress und dem LiteSpeed-Cache; liest die Umschreibregeln in .htaccess-Dateien.
+French Guiana	Französisch-Guayana
+French Polynesia	Französisch-Polynesien
+French Southern Territories	Französische Süd- und Antarktisgebiete
 Fresh from the oven, every morning	Jeden Morgen frisch aus dem Ofen
 Friday	Freitag
 From	Von
@@ -1678,11 +1758,15 @@ From your device	Von Ihrem Gerät
 From your provider	Von Ihrem Anbieter
 From, before @%s	Von, vor @%s
 Further to the front in the menu	Im Menü weiter nach vorn
+Gabon	Gabun
+Gambia	Gambia
 Gave a read backup to an account	Eingelesene Sicherung einem Konto gegeben
 Gave an account an order number	Einem Konto eine Bestellnummer gegeben
 General Information	Allgemeine Informationen
 Gentle	Sanft
 Gentle: only what is almost certain	Sanft: nur was fast sicher ist
+Georgia	Georgien
+Germany	Deutschland
 Get %s ready	%s vorbereiten
 Get Tailscale from its page and sign in with the same account.	Holen Sie Tailscale von der Seite des Anbieters und melden Sie sich mit demselben Konto an.
 Get WireGuard	WireGuard holen
@@ -1698,6 +1782,8 @@ Gets in	Kommt herein
 Gets nothing	Bekommt nichts
 Gets visitors	Bekommt Besucher
 Getting ready	Wird vorbereitet
+Ghana	Ghana
+Gibraltar	Gibraltar
 Git	Git
 Git Version Control	Git-Versionsverwaltung
 Give at least 1 MB/s.	Geben Sie mindestens 1 MB/s an.
@@ -1751,17 +1837,29 @@ Google no longer opens your account.	Google öffnet Ihr Konto nicht mehr.
 Google sends people back to a name, and this server has none yet.	Google schickt Menschen an einen Namen zurück, und dieser Server hat noch keinen.
 Google sends people back to a name. First give the server one under Settings.	Google schickt Menschen an einen Namen zurück. Geben Sie dem Server zuerst unter Einstellungen einen.
 Google then asks which of your accounts it should be.	Google fragt dann, welches Ihrer Konten es sein soll.
+Greece	Griechenland
+Greenland	Grönland
+Grenada	Grenada
 Group	Gruppe
 Groups of icons, facts on the right	Gruppen von Symbolen, Angaben rechts
+Guadeloupe	Guadeloupe
+Guam	Guam
+Guatemala	Guatemala
+Guernsey	Guernsey
+Guinea	Guinea
+Guinea-Bissau	Guinea-Bissau
+Guyana	Guyana
 HTML, CSS and pictures without a program	HTML, CSS und Bilder ohne Programm
 HTTP headers, for instance Content-Security-Policy. An empty value takes a header away.	HTTP-Header, zum Beispiel Content-Security-Policy. Ein leerer Wert entfernt einen Header.
 HTTP/3, the newest way for browsers to reach the sites	HTTP/3, der neueste Weg, auf dem Browser die Websites erreichen
+Haiti	Haiti
 Harmless	Harmlos
 Has an older version	Hat eine ältere Version
 Has no name yet	Hat noch keinen Namen
 Header, if the program asks for one	Header, falls das Programm danach fragt
 Heading	Überschrift
 Hear your own music everywhere.	Hören Sie Ihre eigene Musik überall.
+Heard and McDonald Islands	Heard und McDonaldinseln
 Hello	Hallo
 Hello %s,	Hallo %s,
 Here	Hier
@@ -1774,6 +1872,8 @@ History and warnings	Verlauf und Warnungen
 Home	Startseite
 Home Directory	Home-Verzeichnis
 Home folder	Home-Ordner
+Honduras	Honduras
+Hong Kong	Sonderverwaltungsregion Hongkong
 Host Access Control	Host-Zugriffskontrolle
 Hosting & DNS	Hosting & DNS
 Hosting Services	Hosting-Dienste
@@ -1805,6 +1905,7 @@ How to check that a message is real	So prüfen Sie, ob eine Nachricht echt ist
 How to do it with Tailscale	So geht es mit Tailscale
 How to get there	Anfahrt
 How to reach us	So erreichen Sie uns
+Hungary	Ungarn
 I copied it	Ich habe es kopiert
 I do them myself	Ich mache sie selbst
 I forgot my password	Ich habe mein Passwort vergessen
@@ -1814,6 +1915,7 @@ IP Blocker	IP-Sperre
 IP address	IP-Adresse
 IP address of the server	IP-Adresse des Servers
 IPv6 address of the server	IPv6-Adresse des Servers
+Iceland	Island
 If	Wenn
 If a name is there already	Wenn ein Name schon vorhanden ist
 If a name is there already, you are asked first.	Wenn ein Name schon vorhanden ist, werden Sie zuerst gefragt.
@@ -1852,6 +1954,8 @@ In the bin	Im Papierkorb
 In the folder of this site, with its version of PHP, Node.js or Python	Im Ordner dieser Website, mit ihrer Version von PHP, Node.js oder Python
 In this folder and everything below it.	In diesem Ordner und allem darunter.
 In use	In Benutzung
+India	Indien
+Indonesia	Indonesien
 Inside the server block	Innerhalb des server-Blocks
 Install	Installieren
 Install %s	%s installieren
@@ -1886,6 +1990,9 @@ Into the bin	In den Papierkorb
 Into this folder	In diesen Ordner
 Invited somebody of the team	Jemanden aus dem Team eingeladen
 Invoices, offers and working hours for small companies.	Rechnungen, Angebote und Arbeitszeiten für kleine Firmen.
+Iran	Iran
+Iraq	Irak
+Ireland	Irland
 Is a database missing?	Fehlt eine Datenbank?
 Is being installed	Wird installiert
 Is it up?	Ist sie erreichbar?
@@ -1893,6 +2000,8 @@ Is kept out	Wird ausgesperrt
 Is left out	Wird ausgelassen
 Is taken over	Wird übernommen
 Is this file really harmless? The scan will not mention it again.	Ist diese Datei wirklich harmlos? Der Virenscan wird sie nicht mehr melden.
+Isle of Man	Isle of Man
+Israel	Israel
 Istanbul 2	Istanbul 2
 It answered with error %d.	Die Antwort war Fehler %d.
 It answers as it should again.	Die Antwort ist wieder, wie sie sein soll.
@@ -1979,6 +2088,7 @@ It works. A small backup went there and back.	Es funktioniert. Eine kleine Siche
 It works. A small backup went there and back. The key of that server is %s. From now on only this one is trusted.	Es funktioniert. Eine kleine Sicherung ging hin und wieder zurück. Der Schlüssel dieses Servers ist %s. Von nun an wird nur diesem vertraut.
 It works. Mail goes over the other server from now on.	Es funktioniert. E-Mails gehen von nun an über den anderen Server.
 It would read another file, and that is not allowed here. Paste that file separately.	Dabei würde eine andere Datei gelesen, und das ist hier nicht erlaubt. Fügen Sie diese Datei separat ein.
+Italy	Italien
 Its IP address	Seine IP-Adresse
 Its accounts, settings and keys in one file, locked with a password you write down. You need it when this server is lost: without it nobody can open the other backups.	Konten, Einstellungen und Schlüssel in einer Datei, gesperrt mit einem Passwort, das Sie sich aufschreiben. Sie brauchen es, wenn dieser Server verloren geht: Ohne das kann niemand die anderen Sicherungen öffnen.
 Its address in the VPN: %s. If you have no device for it yet, ask %s.	Seine Adresse im VPN: %s. Wenn Sie dafür noch kein Gerät haben, fragen Sie %s.
@@ -1999,10 +2109,15 @@ Its program may have been broken into, or a form on it is used by strangers. Loo
 Its settings are gone on the server. Whoever types the name alone does not get to the sign-in page.	Die Einstellungen auf dem Server sind weg. Wer nur den Namen eingibt, kommt nicht zur Anmeldeseite.
 Its settings do not name a database of this account.	In den Einstellungen steht keine Datenbank dieses Kontos.
 JPEG, PNG, WebP, AVIF, GIF or SVG. Everybody who knows the address of a picture can open it.	JPEG, PNG, WebP, AVIF, GIF oder SVG. Wer die Adresse eines Bildes kennt, kann es öffnen.
+Jamaica	Jamaika
 January	Januar
+Japan	Japan
+Jersey	Jersey
+Jordan	Jordanien
 July	Juli
 June	Juni
 KIND is telegram, slack, discord or address	KIND ist telegram, slack, discord oder address
+Kazakhstan	Kasachstan
 Keep 1 to %d backups.	Behalten Sie 1 bis %d Sicherungen.
 Keep AI robots away	KI-Roboter fernhalten
 Keep articles from the web to read them later.	Artikel aus dem Web speichern und später lesen.
@@ -2020,6 +2135,7 @@ Keep these codes in a safe place. The old ones no longer work.	Bewahren Sie dies
 Keeping spam away	Spam fernhalten
 Keeps documents instead of tables, often used with Node.js. Free to use (SSPL licence, not open source in the strict sense). In memory about 200 MB.	Speichert Dokumente statt Tabellen, oft mit Node.js verwendet. Kostenlos nutzbar (SSPL-Lizenz, im strengen Sinn nicht Open Source). Braucht etwa 200 MB Arbeitsspeicher.
 Keeps often used data in memory, so sites answer faster.	Hält oft genutzte Daten im Arbeitsspeicher, so antworten Websites schneller.
+Kenya	Kenia
 Kept backups	Behaltene Sicherungen
 Kernel	Kernel
 Key	Schlüssel
@@ -2036,13 +2152,18 @@ Kind of site	Art der Website
 Kind, with an example	Art, mit Beispiel
 Kinds of files	Dateiarten
 Kinds of files the browser takes	Dateiarten, die der Browser annimmt
+Kiribati	Kiribati
 Knowledge and wikis	Wissen und Wikis
 Known from most hosting providers, for MariaDB and MySQL.	Von den meisten Hosting-Anbietern bekannt, für MariaDB und MySQL.
 Known holes are used within days. At night the server can close them by itself.	Bekannte Lücken werden innerhalb von Tagen ausgenutzt. Der Server kann sie nachts selbst schließen.
+Kosovo	Kosovo
+Kuwait	Kuwait
+Kyrgyzstan	Kirgisistan
 LAST USED	ZULETZT BENUTZT
 LEFT OUT	AUSGELASSEN
 Language	Sprache
 Language of the website	Sprache der Website
+Laos	Laos
 Laptop	Laptop
 Large sites with special needs.	Große Websites mit besonderen Anforderungen.
 Large words at the top, with a picture and a button.	Große Worte ganz oben, mit Bild und Button.
@@ -2060,6 +2181,7 @@ Last used	Zuletzt benutzt
 Lasting connections (WebSocket) get through anyway.	Dauerhafte Verbindungen (WebSocket) kommen ohnehin durch.
 Latest letters	Neueste E-Mails
 Latest work	Neueste Arbeiten
+Latvia	Lettland
 Lead %s here	%s hierher leiten
 Lead them here	Hierher leiten
 Leads the name to a server.	Führt den Namen zu einem Server.
@@ -2086,10 +2208,12 @@ Leave one out and only that part does not work.	Wenn Sie eines weglassen, funkti
 Leave the server empty to use the mail server of this machine. The one of your e-mail provider often arrives more surely.	Lassen Sie den Server leer, um den E-Mail-Server dieses Rechners zu nutzen. Über den Ihres E-Mail-Anbieters kommen Nachrichten oft sicherer an.
 Leave this empty	Dieses Feld leer lassen
 Leave “ticket” out of the address. The panel adds it.	Lassen Sie „ticket“ in der Adresse weg. Das Panel fügt es hinzu.
+Lebanon	Libanon
 Led a site here	Website hierher geleitet
 Led domains to a second name server	Domains zu einem zweiten Nameserver geleitet
 Left out	Ausgelassen
 Left window	Linkes Fenster
+Lesotho	Lesotho
 Let Cloudflare serve files and pages	Cloudflare Dateien und Seiten ausliefern lassen
 Let a held sender go on	Angehaltenen Absender wieder freigegeben
 Let an AI program work here	Ein KI-Programm hier arbeiten lassen
@@ -2115,8 +2239,11 @@ Letters are being brought into this mailbox already.	In dieses Postfach werden b
 Letters come from	E-Mails kommen von
 Letters go through	E-Mails gehen über
 Letters of "%s" now come to %s.	E-Mails von "%s" kommen jetzt an %s.
+Liberia	Liberia
+Libya	Libyen
 Licence key	Lizenzschlüssel
 Licence key, only for LiteSpeed Enterprise	Lizenzschlüssel, nur für LiteSpeed Enterprise
+Liechtenstein	Liechtenstein
 Light	Hell
 Light or dark	Hell oder dunkel
 Like Plesk	Wie Plesk
@@ -2157,6 +2284,7 @@ LiteSpeed cannot keep a visitor of %s at the same address. Turn that off, or put
 LiteSpeed has its own store. Install the plugin LiteSpeed Cache in WordPress and it works at once.	LiteSpeed hat einen eigenen Cache. Installieren Sie in WordPress das Plugin LiteSpeed Cache, und er funktioniert sofort.
 LiteSpeed was not installed. The log shows why.	LiteSpeed wurde nicht installiert. Das Protokoll zeigt, warum.
 LiteSpeed was not installed. The log shows why; often the licence key is wrong or in use elsewhere.	LiteSpeed wurde nicht installiert. Das Protokoll zeigt, warum; oft ist der Lizenzschlüssel falsch oder wird anderswo verwendet.
+Lithuania	Litauen
 Load	Laden
 Load balancing	Lastverteilung
 Load from an address	Von einer Adresse laden
@@ -2220,7 +2348,10 @@ Looks for viruses in the files of the websites. Needs about 1.3 GB of free memor
 Looks whether the image has a newer version and moves the site to it. When the new one does not answer, the old one comes back by itself.	Sieht nach, ob es eine neuere Version des Images gibt, und stellt die Website darauf um. Wenn die neue nicht antwortet, kommt die alte von selbst zurück.
 Lost the secret, or somebody else knows it?	Geheimnis verloren, oder kennt es jemand anderes?
 Lost their phone	Telefon verloren
+Luxembourg	Luxemburg
 MAY	DARF
+Macau	Sonderverwaltungsregion Macau
+Madagascar	Madagaskar
 Made a backup	Sicherung erstellt
 Made a link that signs somebody in once	Link erstellt, mit dem sich jemand einmal anmeldet
 Made a new join command	Neuen Beitrittsbefehl erstellt
@@ -2308,12 +2439,21 @@ Make, pause and delete accounts, and work in them	Konten anlegen, pausieren, lö
 Makes WebP and AVIF copies of the pictures of a site, for the switch on its Speed page. Needs about 250 MB of disk.	Erstellt WebP- und AVIF-Kopien der Bilder einer Website, für den Schalter auf der Seite Geschwindigkeit. Braucht etwa 250 MB Speicherplatz.
 Makes a file of 2 GB on the disk that serves as spare memory, also after a restart.	Legt auf dem Speicherplatz eine 2 GB große Datei an, die als Reserve-Arbeitsspeicher dient, auch nach einem Neustart.
 Makes the empty folder again. The files themselves only come back from a backup.	Erstellt den leeren Ordner neu. Die Dateien selbst kommen nur aus einer Sicherung zurück.
+Malawi	Malawi
+Malaysia	Malaysia
+Maldives	Malediven
+Mali	Mali
+Malta	Malta
 Manage API Tokens	API-Tokens verwalten
 Manage My Databases	Meine Datenbanken verwalten
 Many mailboxes at once	Viele Postfächer auf einmal
 Many sites are being looked at right now. Try again in a minute.	Gerade werden viele Websites geprüft. Versuchen Sie es in einer Minute noch einmal.
 Many wrong passwords for SSH, mail or the panel close the door for a while.	Viele falsche Passwörter bei SSH, E-Mail oder Panel sperren die Tür für eine Weile.
 March	März
+Marshall Islands	Marshallinseln
+Martinique	Martinique
+Mauritania	Mauretanien
+Mauritius	Mauritius
 May	Mai
 May add addresses	Darf Adressen hinzufügen
 May change everything	Darf alles ändern
@@ -2322,6 +2462,7 @@ May issue certificates for all subdomains (*)	Darf Zertifikate für alle Subdoma
 May only look	Darf nur ansehen
 May only look, not change	Darf nur ansehen, nicht ändern
 May only read	Darf nur lesen
+Mayotte	Mayotte
 Me and chosen customers	Ich und ausgewählte Kunden
 Meant for a server without that module.	Gedacht für einen Server ohne dieses Modul.
 Memory	Arbeitsspeicher
@@ -2336,6 +2477,8 @@ Message from %s	Nachricht von %s
 Messages	Nachrichten
 Messages from visitors	Nachrichten von Besuchern
 Metrics	Messwerte
+Mexico	Mexiko
+Micronesia	Mikronesien
 Mine	Meine
 Minute, hour, day, month, weekday	Minute, Stunde, Tag, Monat, Wochentag
 Minute, hour, day, month, weekday. Empty means never.	Minute, Stunde, Tag, Monat, Wochentag. Leer bedeutet nie.
@@ -2344,19 +2487,25 @@ Missing	Fehlt
 ModSecurity	ModSecurity
 Mode	Modus
 Modules and libraries	Module und Bibliotheken
+Moldova	Republik Moldau
+Monaco	Monaco
 Monday	Montag
 Monday to Friday, 9 to 18	Montag bis Freitag, 9 bis 18 Uhr
 MongoDB did not take the old password. Set a new one.	MongoDB hat das alte Passwort nicht angenommen. Legen Sie ein neues fest.
 MongoDB needs a newer processor than the one of this server (AVX, or ARMv8.2). On a virtual server the provider can often switch it on.	MongoDB braucht einen neueren Prozessor als den dieses Servers (AVX oder ARMv8.2). Bei einem virtuellen Server kann der Anbieter das oft einschalten.
 MongoDB publishes no version for %s on this kind of processor.	MongoDB veröffentlicht für %s auf dieser Art von Prozessor keine Version.
+Mongolia	Mongolei
 Monitoring	Überwachung
+Montenegro	Montenegro
 Month	Monat
+Montserrat	Montserrat
 More	Mehr
 More for %s	Mehr zu %s
 More kinds are under	Weitere Arten finden Sie unter
 More records, so that phones and programs set themselves up	Weitere Einträge, damit sich Telefone und Programme selbst einrichten
 More than the package	Mehr als das Paket
 More than the package allows	Mehr als das Paket erlaubt
+Morocco	Marokko
 Most form fields (max_input_vars)	Höchstzahl an Formularfeldern (max_input_vars)
 Most programs only need the address and the password.	Die meisten Programme brauchen nur die Adresse und das Passwort.
 Most requests from one visitor	Höchstzahl an Anfragen von einem Besucher
@@ -2376,6 +2525,7 @@ Moved	Verschoben
 Moved an account to another server	Konto auf einen anderen Server umgezogen
 Moved files	Dateien verschoben
 Moving %s	%s wird verschoben
+Mozambique	Mosambik
 My Programs	Meine Programme
 My account	Mein Konto
 My address	Meine Adresse
@@ -2386,6 +2536,7 @@ My phone	Mein Telefon
 My programs	Meine Programme
 My shop (%s)	Mein Shop (%s)
 My work	Meine Arbeiten
+Myanmar (Burma)	Myanmar
 Myself	Ich selbst
 NAME	NAME
 NUMBER	NUMBER
@@ -2429,20 +2580,26 @@ Names and passwords for FTP programs	Namen und Passwörter für FTP-Programme
 Names and passwords stay the same, but these people need a new one: %s.	Namen und Passwörter bleiben gleich, aber diese Personen brauchen ein neues: %s.
 Names and passwords stay the same.	Namen und Passwörter bleiben gleich.
 Names of images have only small letters.	Namen von Images bestehen nur aus Kleinbuchstaben.
+Namibia	Namibia
+Nauru	Nauru
 Needed by a few programs (exec, shell_exec). Safer when off.	Wird von wenigen Programmen gebraucht (exec, shell_exec). Ausgeschaltet ist es sicherer.
 Needed by the theme in use	Vom verwendeten Theme benötigt
 Needed when the site is opened from another domain, for instance behind a CDN.	Nötig, wenn die Website von einer anderen Domain aus geöffnet wird, zum Beispiel hinter einem CDN.
 Needs a hand	Von Hand zu erledigen
 Needs a paid licence key from LiteSpeed.	Braucht einen kostenpflichtigen Lizenzschlüssel von LiteSpeed.
 Needs you	Sie sind gefragt
+Nepal	Nepal
+Netherlands	Niederlande
 Network	Netzwerk
 Network on this server	Netzwerk auf diesem Server
 Never block	Nie sperren
 Never by itself	Nie von selbst
 Never spam	Niemals Spam
 New	Neu
+New Caledonia	Neukaledonien
 New FTP account	Neues FTP-Konto
 New SSH key	Neuer SSH-Schlüssel
+New Zealand	Neuseeland
 New account	Neues Konto
 New address	Neue Adresse
 New address for a reseller	Neue Adresse für einen Reseller
@@ -2490,7 +2647,11 @@ News from the café	Neuigkeiten aus dem Café
 Next	Weiter
 Next.js, Express and other JavaScript programs	Next.js, Express und andere JavaScript-Programme
 Nginx, together with others	Nginx, zusammen mit anderen
+Nicaragua	Nicaragua
+Niger	Niger
+Nigeria	Nigeria
 Night	Nacht
+Niue	Niue
 No / at the end of addresses	Kein / am Ende von Adressen
 No AI program is connected. Press n to connect one.	Kein KI-Programm ist verbunden. Drücken Sie n, um eines zu verbinden.
 No Cloudflare account is linked	Kein Cloudflare-Konto verknüpft
@@ -2596,7 +2757,12 @@ None yet. All mail goes into the inbox.	Noch keine. Alle E-Mails gehen in den Po
 None yet. One is made before every update.	Noch keine. Vor jeder Aktualisierung wird eine erstellt.
 None, only the addresses below	Keine, nur die Adressen unten
 None.	Keine.
+Norfolk Island	Norfolkinsel
 Normal	Normal
+North Korea	Nordkorea
+North Macedonia	Mazedonien
+Northern Mariana Islands	Nördliche Marianen
+Norway	Norwegen
 Not at all	Gar nicht
 Not by itself.	Nicht von selbst.
 Not connected	Nicht verbunden
@@ -2672,6 +2838,7 @@ Old address	Alte Adresse
 Old copies of %d moved accounts are still on this server. Delete them first.	Auf diesem Server liegen noch alte Kopien von %d umgezogenen Konten. Löschen Sie diese zuerst.
 Old password	Altes Passwort
 Older than some days	Älter als eine Anzahl Tage
+Oman	Oman
 On	Ein
 On day %s of every month at %02s:%02s	Am %s. jedes Monats um %02s:%02s
 On its way	Unterwegs
@@ -2912,9 +3079,15 @@ Page the visitor comes from	Seite, von der der Besucher kommt
 Pages	Seiten
 Pages are sent compressed anyway.	Seiten werden ohnehin komprimiert gesendet.
 Pages without writing code	Seiten ohne Code
+Pakistan	Pakistan
+Palau	Palau
+Palestinian Territories	Palästinensische Autonomiegebiete
+Panama	Panama
 Panel behind a VPN	Panel hinter ein VPN legen
 Panel's VPN	VPN des Panels
 Panel: %s	Panel: %s
+Papua New Guinea	Papua-Neuguinea
+Paraguay	Paraguay
 Part of the name	Teil des Namens
 Part of the planned backups	Bei den geplanten Sicherungen dabei
 Parts it does not have	Teile, die es nicht hat
@@ -2966,6 +3139,8 @@ People see it as the sender.	Wird als Absender angezeigt.
 People this account lets in. Only its owner changes that.	Personen, die dieses Konto hereinlässt. Nur der Inhaber ändert das.
 People who look after everything here and sign in with nothing but a password: %d	Personen, die sich hier um alles kümmern und sich nur mit einem Passwort anmelden: %d
 Performance	Leistung
+Peru	Peru
+Philippines	Philippinen
 Phone	Telefon
 Phone and computer	Telefon und Computer
 Phone, e-mail, address and hours.	Telefon, E-Mail, Adresse und Öffnungszeiten.
@@ -2979,6 +3154,7 @@ Pictures and fonts for a year, styles and scripts for a month. Pages are asked f
 Pictures are most of what a page weighs. As WebP or AVIF they look the same and need a fraction of the bytes.	Bilder machen den größten Teil des Gewichts einer Seite aus. Als WebP oder AVIF sehen sie gleich aus und brauchen nur einen Bruchteil der Bytes.
 Pictures, styles or whole folders are missing on the page.	Bilder, Stile oder ganze Ordner fehlen auf der Seite.
 Pictures, videos and PDF files only open from your own pages. Search engines may need an exception below.	Bilder, Videos und PDF-Dateien lassen sich nur von Ihren eigenen Seiten aus öffnen. Für Suchmaschinen brauchen Sie vielleicht unten eine Ausnahme.
+Pitcairn Islands	Pitcairninseln
 Place	Ort
 Place of a service	Ort eines Dienstes
 Places	Orte
@@ -3001,10 +3177,12 @@ Point it at this server at your registrar, now or later. No domain yet? Leave th
 Point it at this server at your registrar, now or later. No domain yet? Leave this empty; a test address shows the site to others.	Richten Sie die Domain bei Ihrem Domain-Anbieter auf diesen Server, jetzt oder später. Noch keine Domain? Lassen Sie das Feld leer; eine Testadresse zeigt die Website anderen.
 Point the domain to: %s	Richten Sie die Domain auf: %s
 Points to	Zeigt auf
+Poland	Polen
 Port	Port
 Port %d belongs to %s and not to %s	Port %d gehört zu %s und nicht zu %s
 Port %d is taken by another site.	Port %d ist von einer anderen Website belegt.
 Port in the container	Port im Container
+Portugal	Portugal
 PostgreSQL Databases	PostgreSQL-Datenbanken
 PostgreSQL databases of cPanel are not taken over: %s. Export them there and load them here under Databases.	PostgreSQL-Datenbanken von cPanel werden nicht übernommen: %s. Exportieren Sie sie dort und laden Sie sie hier unter Datenbanken.
 Preferences	Vorlieben
@@ -3051,6 +3229,7 @@ Proved a domain for a certificate	Domain für ein Zertifikat nachgewiesen
 Public folder	Öffentlicher Ordner
 Public key	Öffentlicher Schlüssel
 Public name	Öffentlicher Name
+Puerto Rico	Puerto Rico
 Put a piece of advice aside	Empfehlung beiseitegelegt
 Put a program of your own or of somebody else into the menu.	Nehmen Sie ein eigenes oder fremdes Programm ins Menü auf.
 Put a test copy live	Testkopie live geschaltet
@@ -3080,6 +3259,7 @@ Puts a temporary one in place, so that the site answers. The panel then gets a r
 Python	Python
 Python in the browser, for data and lessons.	Python im Browser, für Daten und Unterricht.
 Python version	Python-Version
+Qatar	Katar
 Questions	Fragen
 Questions and answers, where the best answer rises to the top.	Fragen und Antworten, bei denen die beste Antwort nach oben steigt.
 Questions of customers become tickets nobody forgets.	Fragen von Kunden werden zu Tickets, die niemand vergisst.
@@ -3220,6 +3400,7 @@ Rights of %s	Rechte von %s
 Rights the token needs	Rechte, die das Token braucht
 Robots try passwords there. Only the phone app of WordPress and Jetpack need it.	Roboter probieren dort Passwörter aus. Gebraucht wird das nur von der Handy-App von WordPress und von Jetpack.
 Robots try this name first. Make another administrator in WordPress and delete this one.	Roboter probieren diesen Namen zuerst. Legen Sie in WordPress einen anderen Administrator an und löschen Sie diesen.
+Romania	Rumänien
 Rose	Rose
 Round	Rund
 Rows such as 12345, abcde or qwerty are guessed at once. Avoid them.	Reihen wie 12345, abcde oder qwerty werden sofort erraten. Vermeiden Sie sie.
@@ -3252,6 +3433,9 @@ Runs after every update from git.	Läuft nach jeder Aktualisierung aus Git.
 Runs on	Läuft mit
 Runs on PHP %s.	Läuft mit PHP %s.
 Runs ready-made images, as for Docker, each as its own customer and without a service in the background.	Führt fertige Images aus wie bei Docker, jedes als eigener Kunde und ohne Dienst im Hintergrund.
+Russia	Russland
+Rwanda	Ruanda
+Réunion	Réunion
 S3 and WebDAV: https://…	S3 und WebDAV: https://…
 S3 storage: Amazon, Cloudflare R2, Backblaze B2, Wasabi, MinIO	S3-Speicher: Amazon, Cloudflare R2, Backblaze B2, Wasabi, MinIO
 S3, Google and Azure	S3, Google und Azure
@@ -3277,7 +3461,10 @@ SSL/TLS Certificates	SSL/TLS-Zertifikate
 SSL/TLS Status	SSL/TLS-Status
 Safer than a password.	Sicherer als ein Passwort.
 Safety	Sicherheit
+Samoa	Samoa
+San Marino	San Marino
 Saturday	Samstag
+Saudi Arabia	Saudi-Arabien
 Save	Speichern
 Save and send a test	Speichern und Test senden
 Save anyway	Trotzdem speichern
@@ -3409,6 +3596,7 @@ Send your backups to a storage of your own as well. They are encrypted before th
 Sender	Absender
 Sending (SMTP)	Versand (SMTP)
 Sends on everybody who asks for a name that belongs to no site. Not needed here.	Leitet alle weiter, die nach einem Namen fragen, der zu keiner Website gehört. Wird hier nicht gebraucht.
+Senegal	Senegal
 Sent	Gesendet
 Sent an invitation	Einladung gesendet
 Sent by e-mail too	Auch per E-Mail gesendet
@@ -3416,6 +3604,7 @@ Sent by the panel at %s	Gesendet vom Panel unter %s
 Sent waiting mail again	Wartende E-Mails erneut gesendet
 Sent. It should be there by now.	Gesendet. Es sollte inzwischen angekommen sein.
 September	September
+Serbia	Serbien
 Server	Server
 Server Information	Serverinformationen
 Server Management	Serververwaltung
@@ -3452,6 +3641,7 @@ Settings, domains, certificates and protection	Einstellungen, Domains, Zertifika
 Setup Node.js App	Node.js-Programm einrichten
 Setup Python App	Python-Programm einrichten
 Several pictures in rows.	Mehrere Bilder in Reihen.
+Seychelles	Seychellen
 Share	Anteil
 Share a folder with others in the browser.	Einen Ordner mit anderen im Browser teilen.
 Share between several addresses	Auf mehrere Adressen verteilen
@@ -3472,6 +3662,7 @@ Shows	Zeigt
 Shows a new code every 30 seconds	Zeigt alle 30 Sekunden einen neuen Code
 Shows files to visitors	Zeigt Besuchern Dateien
 Side by side, one below the other on a phone.	Nebeneinander, auf dem Telefon untereinander.
+Sierra Leone	Sierra Leone
 Sign in	Anmelden
 Sign in with Google	Mit Google anmelden
 Sign in with a key	Mit einem Schlüssel anmelden
@@ -3501,6 +3692,8 @@ Signs the answers so that nobody can forge them.	Signiert die Antworten, damit n
 Simple counts of visits, without cookies.	Einfache Besucherzahlen, ohne Cookies.
 Simpler, for programs that ask for it by name.	Einfacher, für Programme, die ausdrücklich danach fragen.
 Since	Seit
+Singapore	Singapur
+Sint Maarten	Sint Maarten
 Site Monitoring	Website-Überwachung
 Site Publisher	Website-Baukasten
 Site builder	Website-Baukasten
@@ -3519,6 +3712,8 @@ Skip it	Überspringen
 Skip to the page	Zum Seiteninhalt springen
 Skip what is there	Vorhandenes überspringen
 Slack	Slack
+Slovakia	Slowakei
+Slovenia	Slowenien
 Slow	Langsam
 Slow from	Langsam ab
 Small and quick. Opens every kind of database; for MongoDB its maker still calls it a trial.	Klein und schnell. Öffnet jede Art von Datenbank; für MongoDB nennt der Hersteller es noch eine Testversion.
@@ -3533,6 +3728,8 @@ So browsers warn about its certificate, and people get used to clicking warnings
 So long a change may take to be seen	So lange kann es dauern, bis eine Änderung sichtbar ist
 Soft background	Sanfter Hintergrund
 Software	Software
+Solomon Islands	Salomonen
+Somalia	Somalia
 Some data does not stay.	Manche Daten bleiben nicht erhalten.
 Somebody already uses this address.	Jemand nutzt diese Adresse bereits.
 Somebody already uses this address. Everybody needs one of their own.	Jemand nutzt diese Adresse bereits. Jede Person braucht eine eigene.
@@ -3565,7 +3762,12 @@ Something with this name is already there.	Etwas mit diesem Namen gibt es dort s
 Soon	Bald
 Sort by: %s	Sortieren nach: %s
 Sort mail by itself	E-Mails automatisch sortieren
+South Africa	Südafrika
+South Georgia and South Sandwich Islands	Südgeorgien und die Südlichen Sandwichinseln
+South Korea	Südkorea
+South Sudan	Südsudan
 Space the copies take	Platzbedarf der Kopien
+Spain	Spanien
 Spam	Spam
 Spam Filters	Spamfilter
 Spam folder	Spam-Ordner
@@ -3573,6 +3775,14 @@ Spam folder and trash	Spam-Ordner und Papierkorb
 Special	Besondere
 Special, neither a file nor a folder	Besonderes, weder Datei noch Ordner
 Speed	Geschwindigkeit
+Sri Lanka	Sri Lanka
+St. Barthélemy	St. Barthélemy
+St. Helena	St. Helena
+St. Kitts and Nevis	St. Kitts und Nevis
+St. Lucia	St. Lucia
+St. Martin	St. Martin
+St. Pierre and Miquelon	St. Pierre und Miquelon
+St. Vincent and Grenadines	St. Vincent und die Grenadinen
 Stands inside <%s>, which this panel does not have.	Steht innerhalb von <%s>, was dieses Panel nicht kennt.
 Start	Starten
 Start again	Von vorn beginnen
@@ -3627,10 +3837,14 @@ Styles, scripts and pictures are kept for a week.	Stylesheets, Skripte und Bilde
 Subject	Betreff
 Subject: %s\n\n%s	Betreff: %s\n\n%s
 Such as an S3 storage or another server of theirs. 0 means none	Zum Beispiel ein S3-Speicher oder ein anderer eigener Server. 0 heißt keiner
+Sudan	Sudan
 Sunday	Sonntag
+Suriname	Suriname
 Suspended	Gesperrt
 Suspicious files	Verdächtige Dateien
 Suspicious files: %d	Verdächtige Dateien: %d
+Svalbard and Jan Mayen	Spitzbergen und Jan Mayen
+Sweden	Schweden
 Switch %s off	%s ausschalten
 Switch %s on	%s einschalten
 Switch Google off here	Google hier ausschalten
@@ -3655,10 +3869,15 @@ Switched off	Ausgeschaltet
 Switched the terminal off	Terminal ausgeschaltet
 Switched the terminal on	Terminal eingeschaltet
 Switched the tunnel of a site	Tunnel einer Website geschaltet
+Switzerland	Schweiz
+Syria	Syrien
+São Tomé and Príncipe	São Tomé und Príncipe
 Tables	Tabellen
 Tables like in a spreadsheet, for several people at once.	Tabellen wie in einer Tabellenkalkulation, für mehrere Personen gleichzeitig.
 Tailscale asks every device to sign in again after 180 days. For a server that means: one day the panel is gone. Find this server on the page, open the menu at the end of its row and choose “Disable Key Expiry”.	Tailscale verlangt nach 180 Tagen von jedem Gerät eine neue Anmeldung. Für einen Server heißt das: Eines Tages ist das Panel nicht mehr erreichbar. Suchen Sie diesen Server auf der Seite, öffnen Sie das Menü am Ende seiner Zeile und wählen Sie „Disable Key Expiry“.
 Tailscale, the VPN of your company, or a fixed address you always come from.	Tailscale, das VPN Ihrer Firma oder eine feste Adresse, von der Sie immer kommen.
+Taiwan	Taiwan
+Tajikistan	Tadschikistan
 Take %s away?	%s wegnehmen?
 Take %s off the list of %s?	%s von der Liste von %s streichen?
 Take %s off the list?	%s von der Liste streichen?
@@ -3705,6 +3924,7 @@ Take this server out of the panel? Nothing on it changes.	Diesen Server aus dem 
 Taken from	Übernommen aus
 Taken off the list.	Von der Liste gestrichen.
 Taken out. What lies there stays there.	Herausgenommen. Was dort liegt, bleibt dort.
+Tanzania	Tansania
 Tea	Tee
 Team	Team
 Team Manager	Teamverwaltung
@@ -3730,6 +3950,7 @@ Test copy of	Testkopie von
 Text	Text
 Text in the file	Text in der Datei
 Text inside the file	Text innerhalb der Datei
+Thailand	Thailand
 Thank you. Your message has arrived.	Vielen Dank. Ihre Nachricht ist angekommen.
 The * stands at the end after a /, as in /old/* to /new/*.	Das * steht am Ende nach einem /, wie bei /old/* nach /new/*.
 The .htaccess file	Die .htaccess-Datei
@@ -4706,6 +4927,7 @@ Tick at least one part.	Wählen Sie mindestens einen Teil aus.
 Tick what this person may do	Wählen Sie, was diese Person tun darf
 Tiles with pictures	Kacheln mit Bildern
 Time	Dauer
+Timor-Leste	Timor-Leste
 Title	Titel
 To	Ziel
 To build and run Go programs.	Zum Bauen und Ausführen von Go-Programmen.
@@ -4721,10 +4943,13 @@ To the other window	Zum anderen Fenster
 To try changes. Search engines stay away, and it can take the place of the live one later.	Zum Ausprobieren von Änderungen. Suchmaschinen bleiben draußen, und sie kann später den Platz der Live-Website einnehmen.
 To which folder?	In welchen Ordner?
 Together with the other backups	Zusammen mit den anderen Sicherungen
+Togo	Togo
+Tokelau	Tokelau
 Token	Token
 Token from Cloudflare	Token von Cloudflare
 Token of the bot	Token des Bots
 Token: 	Token: 
+Tonga	Tonga
 Too many attempts. Please wait %d seconds.	Zu viele Versuche. Bitte warten Sie %d Sekunden.
 Too many attempts. Please wait a moment.	Zu viele Versuche. Bitte warten Sie einen Moment.
 Too many terminals are open on this server. Close one first.	Auf diesem Server sind zu viele Terminals offen. Schließen Sie zuerst eines.
@@ -4748,6 +4973,7 @@ Traffic by month	Datenverkehr nach Monaten
 Traffic in	Eingehender Datenverkehr
 Traffic out	Ausgehend
 Traffic used up	Datenverkehr aufgebraucht
+Trinidad and Tobago	Trinidad und Tobago
 Try	Testen
 Try again	Erneut versuchen
 Try all now	Jetzt alle versuchen
@@ -4757,7 +4983,10 @@ Try it and save	Testen und speichern
 Try now	Jetzt versuchen
 Try what you like here. When it is good, it takes the place of	Probieren Sie hier aus, was Sie möchten. Wenn alles gut ist, tritt sie an die Stelle von
 Tuesday	Dienstag
+Tunisia	Tunesien
 Tunnel for %s	Tunnel für %s
+Turkmenistan	Turkmenistan
+Turks and Caicos Islands	Turks- und Caicosinseln
 Turn it on and open the panel	Einschalten und das Panel öffnen
 Turn mail off for this domain	E-Mail für diese Domain ausschalten
 Turn mail off…	E-Mail ausschalten…
@@ -4774,6 +5003,7 @@ Turned sign-in with Google off	Anmeldung mit Google ausgeschaltet
 Turned two-step sign-in off	Anmeldung in zwei Schritten ausgeschaltet
 Turned two-step sign-in on	Anmeldung in zwei Schritten eingeschaltet
 Turns on the time service of the system.	Schaltet den Zeitdienst des Systems ein.
+Tuvalu	Tuvalu
 Two answers are enough: its name and what it runs on.	Zwei Antworten genügen: der Name und worauf es läuft.
 Two containers cannot both be called %s.	Zwei Container können nicht beide %s heißen.
 Two folders cannot both be %s.	Zwei Ordner können nicht beide %s sein.
@@ -4798,11 +5028,19 @@ Type the path	Pfad eingeben
 Type the short name to go on	Geben Sie den Kurznamen ein, um fortzufahren
 Type the word yes to go on: 	Zum Fortfahren ja eingeben: 
 Type these values into your mail program.	Tragen Sie diese Werte in Ihr E-Mail-Programm ein.
+Türkiye	Türkei
+U.S. Outlying Islands	Amerikanische Überseeinseln
+U.S. Virgin Islands	Amerikanische Jungferninseln
+Uganda	Uganda
+Ukraine	Ukraine
 Under attack	Wird angegriffen
 Understands .htaccess files completely.	Versteht .htaccess-Dateien vollständig.
 Undo	Rückgängig
 Unfold line	Zeile aufklappen
 Unfolded lines	Aufgeklappte Zeilen
+United Arab Emirates	Vereinigte Arabische Emirate
+United Kingdom	Vereinigtes Königreich
+United States	Vereinigte Staaten
 Unlink	Trennen
 Unlink the account? Records and settings at Cloudflare stay as they are.	Die Verknüpfung mit dem Konto aufheben? Einträge und Einstellungen bei Cloudflare bleiben, wie sie sind.
 Unlink this account	Dieses Konto trennen
@@ -4838,6 +5076,7 @@ Uploaded files cannot run as programs	Hochgeladene Dateien können nicht als Pro
 Uploaded.	Hochgeladen.
 Uploading	Wird hochgeladen
 Uploading %s	%s wird hochgeladen
+Uruguay	Uruguay
 Usage	Nutzung
 Use	Verwendung
 Use 3 to 16 small letters and digits, starting with a letter.	Verwenden Sie 3 bis 16 kleine Buchstaben und Ziffern, beginnend mit einem Buchstaben.
@@ -4871,13 +5110,17 @@ User name or access key	Benutzername oder Zugriffsschlüssel
 User name there	Benutzername dort
 Users	Benutzer
 Usual	Üblich
+Uzbekistan	Usbekistan
 Valid until	Gültig bis
 Value	Wert
 Values for the program belong into its own settings, for instance the file .env.	Werte für das Programm gehören in dessen eigene Einstellungen, zum Beispiel in die Datei .env.
 Values it asks for, with a space between them	Werte, die es verlangt, mit Leerzeichen dazwischen
 Values the file asks for	Werte, die die Datei verlangt
 Values to type in	Werte zum Eintippen
+Vanuatu	Vanuatu
 Variables	Variablen
+Vatican City	Vatikanstadt
+Venezuela	Venezuela
 Version	Version
 Version %s could not be installed on %s	Version %s konnte nicht auf %s installiert werden
 Version %s has no program for this kind of server.	Version %s hat kein Programm für diese Art von Server.
@@ -4886,6 +5129,7 @@ Version %s is ready.	Version %s ist bereit.
 Version and settings	Version und Einstellungen
 Very many letters went out from there at once, so the server stopped it.	Von dort gingen auf einmal sehr viele E-Mails raus, deshalb hat der Server das gestoppt.
 Video and sound	Video und Ton
+Vietnam	Vietnam
 View	Ansicht
 Virus Scan	Virenscan
 Virus Scanner	Virenscanner
@@ -4918,6 +5162,7 @@ Waiting for its command	Wartet auf seinen Befehl
 Waiting mail	Wartende E-Mails
 Waits for its name servers	Wartet auf seine Nameserver
 Waits for you	Wartet auf Sie
+Wallis and Futuna	Wallis und Futuna
 Warn me	Mich warnen
 Watch	Beobachten
 Way in	Zugang
@@ -4948,6 +5193,7 @@ Weight	Gewichtung
 Weight, port and server belong here, for instance 5 5060 sip.example.com.	Hierher gehören Gewichtung, Port und Server, zum Beispiel 5 5060 sip.example.com.
 Weights go up to 10 here. The shares stay about the same.	Gewichtungen gehen hier bis 10. Die Anteile bleiben ungefähr gleich.
 Welcome to the list	Willkommen auf der Liste
+Western Sahara	Westsahara
 What	Was
 What changed since the backup is lost. Add --yes.	Was sich seit der Sicherung geändert hat, geht verloren. Fügen Sie --yes hinzu.
 What does it cost?	Was kostet es?
@@ -5248,6 +5494,7 @@ Written as in the shell of MongoDB: find, aggregate, countDocuments, insertOne, 
 Wrong answer	Falsche Antwort
 Wrong password	Falsches Passwort
 Wrong password or passkey for the terminal	Falsches Passwort oder falscher Passkey für das Terminal
+Yemen	Jemen
 You already have %d open terminals. Close one first.	Sie haben schon %d offene Terminals. Schließen Sie zuerst eines.
 You are an administrator, so that is the whole server.	Sie sind Administrator, also ist das der ganze Server.
 You are here for somebody else, so nothing changes on this page. Go back to your account and change it there.	Sie sind hier für jemand anderen, daher ändert sich auf dieser Seite nichts. Gehen Sie in Ihr eigenes Konto zurück und ändern Sie es dort.
@@ -5349,6 +5596,8 @@ Your websites and those of your customers.	Ihre Websites und die Ihrer Kunden.
 Your websites are paused: the traffic is used up	Ihre Websites sind pausiert: Der Datenverkehr ist aufgebraucht
 Your websites stay open.	Ihre Websites bleiben offen.
 Your websites, files, databases and e-mail settings.	Ihre Websites, Dateien, Datenbanken und E-Mail-Einstellungen.
+Zambia	Sambia
+Zimbabwe	Simbabwe
 Zone Editor	Zoneneditor
 \nTo leave, send any letter to: %s	\nZum Abmelden senden Sie eine beliebige E-Mail an: %s
 \n\nTo say yes, answer this letter and send it. Leave the subject as it is.\nIf this was not you, do nothing. The question ends in seven days.	\n\nUm zuzustimmen, antworten Sie auf diese E-Mail und senden Sie sie ab. Lassen Sie den Betreff, wie er ist.\nWenn Sie das nicht waren, tun Sie nichts. Die Anfrage endet in sieben Tagen.
@@ -6218,6 +6467,7 @@ your name servers, one line for each	Ihre Nameserver, eine Zeile für jeden
 your own address	Ihre eigene Adresse
 your passkey	Ihr Passkey
 © 2027 My company	© 2027 Meine Firma
+Åland Islands	Ålandinseln
 “%s” is not a country. Use its two letters, such as TR or DE.	„%s“ ist kein Land. Verwenden Sie die zwei Buchstaben, etwa TR oder DE.
 …all mailboxes of a domain	…alle Postfächer einer Domain
 …all mailing lists of a domain	…alle Verteiler einer Domain

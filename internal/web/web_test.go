@@ -124,7 +124,7 @@ func TestEveryPage(t *testing.T) {
 			for _, skin := range []string{"", "cpanel", "plesk"} {
 				langs := []string{"tr", "en"}
 				if skin == "" {
-					langs = append(langs, "de") // one that lies in a file
+					langs = append(langs, "de", "es") // these lie in files
 				}
 				for _, lang := range langs {
 					p := enter(t, who)

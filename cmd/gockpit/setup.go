@@ -282,7 +282,7 @@ func uninstall(ctx context.Context) error {
 	fmt.Print(tr("Type the word yes to go on: ", "Devam etmek için evet yazın: "))
 	var answer string
 	_, _ = fmt.Scanln(&answer)
-	if !slices.Contains([]string{"yes", "evet", "ja"}, strings.ToLower(answer)) {
+	if !slices.Contains([]string{"yes", "evet", "ja", "si", "sí"}, strings.ToLower(answer)) {
 		return nil
 	}
 	for _, u := range []string{brand.Bin + ".service", brand.Bin + "-engine.service"} {

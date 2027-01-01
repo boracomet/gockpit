@@ -172,6 +172,9 @@ func sentences(root string) (all map[string]string, glued, double []string, err 
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	for _, l := range core.Lands() {
+		add(l.Name.EN, l.Name.TR)
+	}
 	for _, pkg := range files {
 		say := speakers(pkg)
 		for _, f := range pkg {

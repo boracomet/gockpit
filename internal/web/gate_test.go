@@ -121,3 +121,21 @@ func TestGatePage(t *testing.T) {
 		t.Error("the page does not show the rules")
 	}
 }
+
+func TestCountriesInOrder(t *testing.T) {
+	p := enter(t, "defne@kahve.example")
+	for lang, want := range map[string][]string{"de": {"Afghanistan", "Ägypten", "Albanien", "Vietnam"}, "es": {"Afganistán", "Albania", "Alemania", "Vietnam"}, "tr": {"Çad", "Çekya", "Danimarka"}} {
+		if code, _ := p.post("/account/look", url.Values{"name": {"Defne"}, "locale": {lang}}); code != 200 {
+			t.Fatal(code)
+		}
+		_, body := p.get("/sites/1/gate")
+		at := 0
+		for _, w := range want {
+			i := strings.Index(body[at:], "<span>"+w+"</span>")
+			if i < 0 {
+				t.Fatalf("%s: %s is not in its place", lang, w)
+			}
+			at += i
+		}
+	}
+}

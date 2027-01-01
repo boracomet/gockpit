@@ -69,7 +69,7 @@ func TestOther(t *testing.T) {
 }
 
 func TestLocale(t *testing.T) {
-	for wish, want := range map[string]string{"de-AT,de;q=0.9,en": "de", "tr_TR.UTF-8": "tr", "fr, EN-us": "en", "fr": "", "": "", "C": "", "deu": ""} {
+	for wish, want := range map[string]string{"de-AT,de;q=0.9,en": "de", "es-MX": "es", "tr_TR.UTF-8": "tr", "fr, EN-us": "en", "fr": "", "": "", "C": "", "deu": ""} {
 		if got := Locale(wish); got != want {
 			t.Errorf("%q is %q", wish, got)
 		}
