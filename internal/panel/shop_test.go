@@ -51,6 +51,20 @@ func only(t *testing.T, u *panel.User, site int64, path string) panel.Installed 
 	return panel.Installed{}
 }
 
+// change writes other settings of a site down, past all checks.
+func change(t *testing.T, site int64, f func(*core.Site)) {
+	t.Helper()
+	var raw string
+	do(t, here.Panel.DB.QueryRowContext(t.Context(), `SELECT spec FROM sites WHERE id = ?`, site).Scan(&raw))
+	var s core.Site
+	do(t, json.Unmarshal([]byte(raw), &s))
+	f(&s)
+	b, err := json.Marshal(s)
+	do(t, err)
+	_, err = here.Panel.DB.ExecContext(t.Context(), `UPDATE sites SET spec = ? WHERE id = ?`, string(b), site)
+	do(t, err)
+}
+
 func id(n int64) string { return strconv.FormatInt(n, 10) }
 
 func calls(op, part string) (n int) {
@@ -268,9 +282,8 @@ func TestAppCopyBusy(t *testing.T) {
 func TestAppUpdateSaysWhy(t *testing.T) {
 	ctx, p := t.Context(), here.Panel
 	me, a := shop(t, "neden.example")
-	_, err := p.DB.ExecContext(ctx, `UPDATE sites SET spec = json_set(spec, '$.php.version', '7.3') WHERE id = ?`, a.Site)
-	do(t, err)
-	_, err = p.DB.ExecContext(ctx, `INSERT OR REPLACE INTO releases (app, data, at) SELECT 'wordpress/7.3', data, at FROM releases WHERE app = 'wordpress/8.3'`)
+	change(t, a.Site, func(s *core.Site) { s.PHP.Version = "7.3" })
+	_, err := p.DB.ExecContext(ctx, `INSERT INTO releases (app, data, at) SELECT 'wordpress/7.3', data, at FROM releases WHERE app = 'wordpress/8.3' ON CONFLICT (app) DO UPDATE SET data = excluded.data, at = excluded.at`)
 	do(t, err)
 	old := here.Engine.Answer("app.ask")
 	defer here.Engine.On("app.ask", old)
@@ -299,20 +312,17 @@ func TestAppApache(t *testing.T) {
 		}
 		return err
 	}
-	set := func(what string) {
-		_, err := p.DB.ExecContext(ctx, `UPDATE sites SET spec = json_set(spec, '$.php.version', '8.4', '$.cache', json(?)) WHERE id = ?`, what, a.Site)
-		do(t, err)
-	}
+	set := func(cache bool) { change(t, a.Site, func(s *core.Site) { s.PHP.Version, s.Cache = "8.4", cache }) }
 	web := func() string {
 		s, err := p.Site(ctx, me, a.Site)
 		do(t, err)
 		return s.Web
 	}
-	set("true")
+	set(true)
 	if err := add(); err == nil || !strings.Contains(err.Error(), "Apache") || web() != "nginx" {
 		t.Fatalf("it went on: %v, %s", err, web())
 	}
-	set("false")
+	set(false)
 	if err := add(); err != nil || web() != "apache" {
 		t.Fatalf("%v, it runs on %s", err, web())
 	}
