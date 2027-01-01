@@ -57,6 +57,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - History of a server for a day, a week, a month, three months or a year: processor, memory, disk and traffic, the busiest moment, and in how many days the disk is full. Own levels for warnings about disk, memory and processor
 - A watchdog: services that crash come back, those that hang are restarted at most three times an hour, what you stop stays stopped
 - Updates of the system by hand or, for security, every night
+- Taking the panel away with `gockpit uninstall`: websites, containers, databases and mail go on, and a new setup finds the accounts again. Nobody renews certificates or makes backups then, and it says so first
 - New versions of the panel itself: signed, fetched from the page, the command line or at night, or from a file you bring; the old one comes back with its data when the new one does not answer. There is no published version yet
 - The panel's own data in SQLite or in PostgreSQL, moved from one to the other with one command
 - Test address for a site from Cloudflare, without an account and behind a home router; it ends by itself

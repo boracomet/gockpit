@@ -279,6 +279,7 @@ func uninstall(ctx context.Context) error {
 		return say("Run this as root on a Linux server.", "Bunu bir Linux sunucuda root olarak çalıştırın.")
 	}
 	fmt.Println(tr("The panel goes, all websites, databases and mailboxes stay and keep running.", "Panel kalkar; bütün web siteleri, veritabanları ve posta kutuları kalır ve çalışmayı sürdürür."))
+	fmt.Println(tr("From then on nobody renews certificates, makes backups or updates the programs. Certificates run out after at most 90 days.", "Bundan sonra sertifikaları yenileyen, yedek alan ve programları güncelleyen kimse kalmaz. Sertifikaların süresi en geç 90 günde dolar."))
 	fmt.Print(tr("Type the word yes to go on: ", "Devam etmek için evet yazın: "))
 	var answer string
 	_, _ = fmt.Scanln(&answer)
@@ -292,5 +293,23 @@ func uninstall(ctx context.Context) error {
 	// The VPN only led to the panel. Its rules and its key go with it, and the next panel begins with an open door.
 	gone := engine.EndVPN(ctx)
 	fmt.Println(tr("Its data is still in ", "Verileri hâlâ burada: ") + brand.Lib + ", " + brand.Etc)
-	return errors.Join(gone, sh(ctx, "systemctl", "daemon-reload"), os.Remove(program))
+	gone = errors.Join(gone, sh(ctx, "systemctl", "daemon-reload"))
+	if leftover() {
+		fmt.Println(program + tr(" stays, too: websites in containers, letters that websites send, and mailing lists need it.", " da kalır: kapsayıcıdaki siteler, sitelerin gönderdiği e-postalar ve posta listeleri onu kullanır."))
+		return gone
+	}
+	return errors.Join(gone, os.Remove(program))
+}
+
+// leftover tells whether something that stays behind still calls the program.
+func leftover() bool {
+	for _, p := range []string{"/etc/systemd/system/" + brand.Bin + "-*.service", brand.Etc + "/sites/*/php.d/*", "/etc/postfix/master.cf"} {
+		files, _ := filepath.Glob(p)
+		for _, f := range files {
+			if b, err := os.ReadFile(f); err != nil || strings.Contains(string(b), program) {
+				return true
+			}
+		}
+	}
+	return false
 }
