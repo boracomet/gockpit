@@ -2,7 +2,7 @@
 # apps.sh [NAME…]: the shop of programs on a real server. First everything that can be done with an installed WordPress: older version, update,
 # a broken update that comes back, backup, copy, test copy and back, folder, plugins, safety, removal, and one that was there already.
 # Then each program named is installed into a site of its own and its page is looked at: apps.sh joomla memos, or apps.sh all.
-# QUICK=1 leaves the WordPress part out.
+# QUICK=1 leaves the WordPress part out. SHARE=2/6 takes the second of six parts of the list.
 . "$(dirname "$0")/lib.sh"; T=$(date +%s); A=wpa.magaza.test; H=/home/ali/sites
 part() { echo "== $1 ($(( $(date +%s) - T )) s)"; }
 ready; g accounts | grep -q ali@lab.test || g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
@@ -83,6 +83,7 @@ fi
 
 part programs
 [ "$1" = all ] && set -- $(g apps shop --json | python3 -c 'import json,sys; print(*[a["name"] for a in json.load(sys.stdin)])')
+[ -n "$SHARE" ] && set -- $(printf "%s\n" "$@" | awk -v k="${SHARE%/*}" -v n="${SHARE#*/}" 'NR % n == k % n')
 for n; do
 	d=$n.magaza.test; t=$(date +%s); o=$(timeout 900 gockpit apps add $n $d --user ali@lab.test --title "Kahve & Co" --email ali@example.com --en 2>&1) || { no "$n: $(tail -c 600 <<<"$o")"; continue; }
 	for i in $(seq 25); do c=$(curl -sk -m 25 -o /tmp/p-$n -w '%{http_code}' -L --resolve $d:443:127.0.0.1 https://$d/); [ "$c" = 200 ] && break; sleep 1; done
