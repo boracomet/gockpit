@@ -3,9 +3,18 @@ package core
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 )
+
+// AskAs puts the key from the variable GITHUB_TOKEN of the service onto a question for GitHub, if there is one: GitHub then
+// counts by key and not by address. Nobody else gets to see it, and Go takes it off when an answer leads to another host.
+func AskAs(req *http.Request) {
+	if t := os.Getenv("GITHUB_TOKEN"); t != "" && req.URL.Scheme == "https" && req.URL.Host == "api.github.com" {
+		req.Header.Set("Authorization", "Bearer "+t)
+	}
+}
 
 // TooOften is the error for an answer that says this server asked too often, nil for every other one. GitHub counts by
 // address, and servers of one house often share theirs, so this happens to people who did nothing wrong.

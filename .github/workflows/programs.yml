@@ -34,4 +34,6 @@ jobs:
       - run: scripts/lab/up.sh lab "$SYSTEM" -v lab-home:/home
         env:
           SYSTEM: ${{ inputs.system || 'debian:13' }}
-      - run: docker exec -e QUICK=1 -e SHARE=${{ matrix.part }}/6 lab bash /root/lab/apps.sh all
+      - run: docker exec -e QUICK=1 -e SHARE=${{ matrix.part }}/6 -e GITHUB_TOKEN lab bash /root/lab/apps.sh all
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # of this run alone, and it may only read this public project

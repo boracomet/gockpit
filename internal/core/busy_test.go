@@ -31,3 +31,16 @@ func TestTooOften(t *testing.T) {
 		}
 	}
 }
+
+func TestAskAs(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "abc")
+	for at, want := range map[string]string{"https://api.github.com/repos/a/b": "Bearer abc", "http://api.github.com/x": "", "https://github.com/x": "", "https://api.github.com.evil.example/x": "", "https://evil.example/api.github.com": ""} {
+		req, err := http.NewRequest(http.MethodGet, at, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if AskAs(req); req.Header.Get("Authorization") != want {
+			t.Errorf("%s: got %q", at, req.Header.Get("Authorization"))
+		}
+	}
+}

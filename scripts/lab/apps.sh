@@ -7,6 +7,12 @@
 part() { echo "== $1 ($(( $(date +%s) - T )) s)"; }
 ready; g accounts | grep -q ali@lab.test || g accounts add ali@lab.test --role customer --name Ali --account ali >/dev/null
 
+g plans set Starter --domains 90 --ram 3G --databases 90 --disk 60G >/dev/null # room for all of them
+if [ -n "$GITHUB_TOKEN" ]; then # the machines of GitHub share their addresses, so its lists of releases are often used up there
+	for u in gockpit gockpit-engine; do mkdir -p /etc/systemd/system/$u.service.d; (umask 077; printf '[Service]\nEnvironment=GITHUB_TOKEN=%s\n' "$GITHUB_TOKEN" > /etc/systemd/system/$u.service.d/github.conf); done
+	systemctl daemon-reload; systemctl restart gockpit-engine gockpit; late restarted 200 curl -sk -o /dev/null -w '%{http_code}' -L https://127.0.0.1:8443/
+fi
+
 if [ -z "$QUICK" ]; then
 wpc() { sudo -u ali env PATH="$PATH:/usr/local/bin" wp --path=$H/$1 "${@:2}" 2>/dev/null; }
 runs() { g run $A "wp --path=public $1" | sed '1d;/^●/d'; }

@@ -62,6 +62,7 @@ func askMaker(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "hosting-panel")
+	core.AskAs(req)
 	res, err := makers.Do(req)
 	if err != nil {
 		return nil, err

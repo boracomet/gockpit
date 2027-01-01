@@ -488,6 +488,7 @@ func fetch(ctx context.Context, url string, most int64) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "hosting-panel")
+	core.AskAs(req)
 	res, err := web.Do(req)
 	if err != nil {
 		return nil, away(url, err)
