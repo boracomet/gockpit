@@ -35,4 +35,6 @@ Tek dosyada iki program. **Panel** insanların gördüğü kısımdır; yetkisiz
     scripts/ci.sh real debian:13 ubuntu:24.04     # aynısı birkaç sistemde, her şeyle
     scripts/release.sh 0.2.0 notes.json           # sürümü derler ve imzalar, hiçbir şey yayımlamaz
 
-Başkalarından gelenler [NOTICE](NOTICE) dosyasında yazar.
+## Lisans
+
+Gockpit, [Apache Lisansı 2.0](LICENSE) ile özgür yazılımdır. Başkalarından gelenler [NOTICE](NOTICE) dosyasında yazar.

@@ -1,6 +1,6 @@
 # cues.py: reads when every word is spoken and writes the times the picture and the sound hang on
 import json, os
-L = json.load(open('lines.json')); gap = {'meet': 2.6, 'parts': 1.5, 'run': 1.5, 'feel': 1.5, 'memory': 1.6, 'people': 2.0, 'ways': 1.6, 'end': 2.3}
+L = json.load(open('lines.json')); gap = {'meet': 2.6, 'parts': 1.5, 'run': 1.5, 'feel': 1.5, 'memory': 1.6, 'people': 2.0, 'sell': 1.7, 'ways': 1.6, 'end': 2.3}
 t = 0; C = {}; spoken = {}
 for x in L:
     f = f"voice/{x['id']}.json"; s = x['text']
@@ -14,6 +14,7 @@ C['w'] = {'panel': w('meet', 'A hosting'), 'go': w('meet', 'written'),
  'cp': w('feel', 'cPanel'), 'pl': w('feel', 'Plesk'), 'light': w('feel', 'Light'), 'dark': w('feel', 'or dark'),
  'mcp': w('memory', 'cPanel takes'), 'mpl': w('memory', 'Plesk, five'), 'more': w('memory', 'to seven'), 'rest': w('memory', 'Gockpit'), 'own': w('memory', 'And the panel'),
  'acc': w('people', 'their own'), 'lim': w('people', 'each with'), 'res': w('people', 'Add resellers'), 'srv': w('people', 'Add more'),
+ 'bill': [w('sell', k) for k in ('WHMCS', 'HostBill')], 'shop': w('sell', 'or a shop'), 'api': w('sell', 'an API'), 'order': w('sell', 'An order'), 'made': w('sell', 'the account'), 'press': w('sell', 'One click'), 'in': w('sell', 'your customer'),
  'click': w('ways', 'Click'), 'term': w('ways', 'open it'), 'line': w('ways', 'or just'), 'seat': w('end', 'The pilot')}
 C['total'] = round(t + 4.6, 1)
 json.dump(C, open('cues.json', 'w'), indent=1); open('cues.js', 'w').write('window.Q=' + json.dumps(C)); print(C['total'], 's')

@@ -1,5 +1,5 @@
 // The film of Gockpit. Every picture is computed from its time, so it comes out the same each time: renderAt(seconds).
-const Q = window.Q, W = Q.w, ids = ['meet', 'parts', 'run', 'feel', 'memory', 'people', 'ways', 'end']
+const Q = window.Q, W = Q.w, ids = ['meet', 'parts', 'run', 'feel', 'memory', 'people', 'sell', 'ways', 'end']
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, u) => a + (b - a) * u
 const io = u => { u = cl(u); return u * u * u * (u * (u * 6 - 15) + 10) }, out = u => 1 - Math.pow(1 - cl(u), 4), P = (t, a, d) => cl((t - a) / d)
 const spring = u => { u = cl(u); return 1 - Math.exp(-6.2 * u) * Math.cos(u * 7.6) }
@@ -90,17 +90,34 @@ person(0, 432, 330, W.res, 'Ege', 'reseller, with a share of his own'.replace('h
 person(430, 424, 330, W.res + .5, 'Ada', 'customer of Ege', [45, 20]); person(430, 604, 330, W.res + .65, 'Mert', 'customer of Ege', [80, 55])
 ;[0, 1, 2].forEach(k => el(5, `<div class="card" style="width:270px;height:150px;padding:20px 24px"><svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="${[B, O, '#2f8159'][k]}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON.server}"/></svg><div style="font-size:29px;margin-top:6px">${['panel', 'web-2', 'web-3'][k]}<span style="float:right;width:14px;height:14px;border-radius:7px;background:#2f8159;margin-top:10px"></span></div></div>`, X + 830, 240 + k * 180, t => { const a = k ? W.srv + .1 + k * .28 : Q.people.at + .3, u = spring(P(t, a, 1.1)); return { o: P(t, a, .2), x: (1 - u) * 60 } }))
 
-// ---- 6 ways: pages, terminal, one line
-el(6, '<h1>Fly it your way</h1>', X, 90, show(Q.ways.at - .3))
-el(6, '<div class="win" style="width:860px;height:537px"><img src="img/light-site.jpg"></div>', X, 226, t => { const u = spring(P(t, W.click - .1, 1.2)); return { o: P(t, W.click - .1, .2), y: (1 - u) * 90 } })
-el(6, `<div class="win" style="width:900px;height:430px;padding:26px 30px"><pre style="font-size:15.6px;line-height:1.36">${window.TUI}</pre></div>`, X + 290, 470, t => { const u = spring(P(t, W.term - .1, 1.2)); return { o: P(t, W.term - .1, .2), y: (1 - u) * 90 } })
-el(6, '<div class="win" style="width:1020px;height:150px;padding:28px 34px;background:#1a1d21"><pre style="font-size:29px"><span style="color:#77818e">$ </span><span id="typed"></span><span id="caret" style="background:#f3bd8c"> </span></pre><pre id="done" style="font-size:27px;color:#86d1a8">● Done.</pre></div>', X + 40, 846, t => { const u = spring(P(t, W.line - .1, 1.2)); return { o: P(t, W.line - .1, .2), y: (1 - u) * 90 } })
+// ---- 6 sell: a shop takes the order, the panel does the rest. The code is the one of integrations/node.
+el(6, '<h1>Ready for your shop</h1>', X, 90, show(Q.sell.at - .3))
+;[['WHMCS', W.bill[0]], ['HostBill', W.bill[1]], ['Blesta', W.bill[1] + .28], ['WISECP', W.bill[1] + .4], ['FOSSBilling', W.bill[1] + .52], ['Clientexec', W.bill[1] + .64]].reduce((x, [n, a], k) => { const w = [204, 218, 168, 186, 236, 220][k]
+  el(6, `<div class="chip" style="width:${w}px;height:78px;padding:0;justify-content:center;font-size:${k < 2 ? 38 : 32}px;${k < 2 ? `background:${k ? O : B}` : 'background:#fff;color:#59626d;font-weight:600'}">${n}</div>`, x, 226, t => { const u = spring(P(t, a - .1, 1)); return { o: P(t, a - .1, .18), y: (1 - u) * 44 } }); return x + w + 14 }, X)
+el(6, `<div class="win" style="width:1302px;height:252px;padding:45px 34px 0"><pre style="font-size:25px;line-height:1.5"><span style="color:#8b95a1">// your own shop: PHP, Node.js, Python or Go</span>
+await shop.<b style="color:#9cc0ec">make</b>({ order: <span style="color:#f3bd8c">'A-1042'</span>, email: <span style="color:#f3bd8c">'defne@kahve.example'</span>,
+  package: <span style="color:#f3bd8c">'Starter'</span>, domain: <span style="color:#f3bd8c">'shop.example'</span>, app: <span style="color:#f3bd8c">'wordpress'</span> })
+res.redirect(await shop.<b style="color:#9cc0ec">link</b>(<span style="color:#f3bd8c">'A-1042'</span>))</pre></div>`, X, 336, t => { const u = spring(P(t, W.shop - .1, 1.2)); return { o: P(t, W.shop - .1, .2), y: (1 - u) * 70 } })
+el(6, '<div class="tag" style="background:#2f8159;color:#fff">API + SDK</div>', X + 1084, 350, t => { const u = spring(P(t, W.api - .05, 1)); return { o: P(t, W.api - .05, .2), s: lerp(.6, 1, u) } })
+el(6, '<div class="card" style="width:400px;height:300px;padding:30px 32px;font-size:38px;background:#fcefe0">Order A-1042<small style="font-size:27px;margin-top:10px">shop.example</small><small style="font-size:27px">Package Starter</small><small style="font-size:27px">defne@kahve.example</small><small style="font-size:27px;color:#2f8159">Paid</small></div>', X, 640, t => { const u = spring(P(t, W.order - .1, 1.1)); return { o: P(t, W.order - .1, .2), x: (1 - u) * -80 } })
+el(6, `<div style="width:58px;height:6px;border-radius:3px;background:${B}"></div>`, X + 414, 787, t => ({ sx: out(P(t, W.made - .45, .5)), left: 1, x: 0 }))
+el(6, '<div class="card" style="width:816px;height:300px"></div>', X + 486, 640, t => { const u = spring(P(t, W.made - .25, 1.1)); return { o: P(t, W.made - .25, .2), x: (1 - u) * 60 } })
+;['Account', 'Website', 'WordPress', 'Letter for the customer'].forEach((n, k) => el(6, `<div style="display:flex;align-items:center;gap:18px;font-size:34px;font-weight:700;color:#272b31;white-space:nowrap"><svg viewBox="0 0 24 24" width="42" height="42"><circle cx="12" cy="12" r="11" fill="#2f8159"/><path d="M6.800 12.400 10.400 16 17.300 8.800" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg>${n}</div>`, X + 520 + k % 2 * 270, 672 + Math.floor(k / 2) * 74, show(W.made - .1 + k * .24, 20, .6)))
+el(6, `<div class="chip" style="background:${B};width:300px;height:84px;padding:0;justify-content:center;font-size:34px">Open panel</div>`, X + 520, 832, t => { const d = Math.sin(Math.PI * P(t, W.press + .4, .28)); return { o: P(t, W.made + 1.0, .3), s: 1 - .07 * d } })
+el(6, '<div class="win" style="width:1000px;height:625px"><img src="img/light-customer.jpg"></div>', X + 302, 330, t => { const u = spring(P(t, W.press + .62, 1.2)); return { o: P(t, W.press + .62, .18), s: lerp(.35, 1, u), y: (1 - u) * 240, x: (1 - u) * -130 } })
+el(6, '<svg width="64" height="64" viewBox="0 0 24 24"><path d="M5 2.500 19.500 13.200 12.900 14.100 16.300 21 13.300 22.400 10 15.500 5 20Z" fill="#272b31" stroke="#fff" stroke-width="1.600" stroke-linejoin="round"/></svg>', X + 700, 866, t => { const u = io(P(t, W.press - .35, .7)); return { o: P(t, W.press - .35, .2) * (1 - P(t, W.press + .75, .2)), x: (1 - u) * 330, y: (1 - u) * 150 } })
+
+// ---- 7 ways: pages, terminal, one line
+el(7, '<h1>Fly it your way</h1>', X, 90, show(Q.ways.at - .3))
+el(7, '<div class="win" style="width:860px;height:537px"><img src="img/light-site.jpg"></div>', X, 226, t => { const u = spring(P(t, W.click - .1, 1.2)); return { o: P(t, W.click - .1, .2), y: (1 - u) * 90 } })
+el(7, `<div class="win" style="width:900px;height:430px;padding:26px 30px"><pre style="font-size:15.6px;line-height:1.36">${window.TUI}</pre></div>`, X + 290, 470, t => { const u = spring(P(t, W.term - .1, 1.2)); return { o: P(t, W.term - .1, .2), y: (1 - u) * 90 } })
+el(7, '<div class="win" style="width:1020px;height:150px;padding:28px 34px;background:#1a1d21"><pre style="font-size:29px"><span style="color:#77818e">$ </span><span id="typed"></span><span id="caret" style="background:#f3bd8c"> </span></pre><pre id="done" style="font-size:27px;color:#86d1a8">● Done.</pre></div>', X + 40, 846, t => { const u = spring(P(t, W.line - .1, 1.2)); return { o: P(t, W.line - .1, .2), y: (1 - u) * 90 } })
 const LINE = 'gockpit sites add shop.example --app wordpress'
 
-// ---- 7 end
-el(7, '<h1 style="font-size:210px">Gockpit</h1>', X, 300, show(Q.end.at - .35, 60, 1.2))
-el(7, '<h2 style="font-size:62px;font-weight:700;color:#272b31">The pilot’s seat is yours.</h2>', X + 8, 552, show(W.seat - .1))
-el(7, '<div class="small" style="font-size:24px">Independent project, not affiliated with cPanel or Plesk.<br>Voice and effects: elevenlabs.io</div>', X + 8, 950, show(Q.end.end + .2))
+// ---- 8 end
+el(8, '<h1 style="font-size:210px">Gockpit</h1>', X, 300, show(Q.end.at - .35, 60, 1.2))
+el(8, '<h2 style="font-size:62px;font-weight:700;color:#272b31">The pilot’s seat is yours.</h2>', X + 8, 552, show(W.seat - .1))
+el(8, '<div class="small" style="font-size:24px">Independent project, not affiliated with cPanel, Plesk or the billing programs shown.<br>Voice and effects: elevenlabs.io</div>', X + 8, 950, show(Q.end.end + .2))
 
 // ---- the sky and what is in it
 const NS = 'http://www.w3.org/2000/svg', S = document.querySelector('#sky'), F = document.querySelector('#front')
@@ -127,7 +144,7 @@ g('plane').innerHTML = `<g id="tail"><path fill="${C.deep}" d="M27 41.500C13 41.
 <ellipse cx="61" cy="47.500" rx="1.900" ry="11.500" fill="#dfe8f2" opacity=".42"/><path id="blade" fill="#7d8995" d="M61.200 36.500Q63.500 42 62 47.500T61.200 58.500Q58.800 53 60.300 47.500T61.200 36.500Z"/><circle cx="60" cy="47.500" r="2.500" fill="${C.fur}"/>`
 
 // the seat of the plane at every stop: [x, y, scale]
-const SEAT = [[1420, 520, 8.2], [1520, 560, 6.6], [1530, 520, 6.4], [1570, 470, 5.8], [1520, 450, 6.2], [1620, 770, 4.8], [1610, 420, 5.2], [1430, 510, 8.4]]
+const SEAT = [[1420, 520, 8.2], [1520, 560, 6.6], [1530, 520, 6.4], [1570, 470, 5.8], [1520, 450, 6.2], [1620, 770, 4.8], [1655, 470, 4.6], [1610, 420, 5.2], [1430, 510, 8.4]]
 function plane(t, night) {
   const c = cam(t); let i = Math.min(SEAT.length - 1, Math.floor(c)), u = c - i, a = SEAT[i], b = SEAT[Math.min(i + 1, SEAT.length - 1)]
   let x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u), s = lerp(a[2], b[2], u), r = 0
@@ -143,7 +160,7 @@ function plane(t, night) {
   const roll = Math.max(-1, Math.min(1, r / 9)); g('wing').setAttribute('d', `M24.500 46.300H41Q43.500 46.300 42.600 48.600L${37.500 + roll} ${59.300 + 3 * roll}Q36.700 ${61 + 3 * roll} 34.900 ${61 + 3 * roll}H29Q27 ${61 + 3 * roll} 26.600 ${59 + 3 * roll}L22.800 48.600Q22 46.300 24.500 46.300Z`)
   const front = P(t, Q.end.at - .4, .5), ahead = t < 2.3 ? 1 : -1, look = lerp(ahead * (1.1 + .25 * Math.sin(t * .7)), 0, front); T(g('face'), `translate(${look.toFixed(2)} ${(.25 * Math.sin(t * .9)).toFixed(2)})`)
   T(g('head'), `rotate(${(1.8 * Math.sin(t * 1.3 + 1) - r * .35).toFixed(2)} 39 40) translate(0 ${(.35 * Math.sin(t * 3.1)).toFixed(2)})`)
-  g('lids').style.display = [3.1, 7.4, 11.9, 16.2, 21.8, 26.5, 31, 35.7, 40.9, 46.1, 51.3, 56.4, 60.8, 66, 71.2, 75].some(k => t > k && t < k + .13) ? '' : 'none'
+  g('lids').style.display = [3.1, 7.4, 11.9, 16.2, 21.8, 26.5, 31, 35.7, 40.9, 46.1, 51.3, 56.4, 60.8, 66, 71.2, 75, 79.3, 84.1, 88.6].some(k => t > k && t < k + .13) ? '' : 'none'
   const w = k => Math.sin(t * 7 + k * 1.1) * k * .45; g('scarf').setAttribute('d', `M33 38.500Q26 ${36.500 + w(1)} 20 ${38 + w(2)}T7 ${36.500 + w(3)}L6 ${32.800 + w(3)}Q13 ${32.500 + w(2.500)} 20 ${34 + w(2)}T33 34Z`)
   g('paw').style.display = wave > .01 ? '' : 'none'; T(g('paw'), `rotate(${((1 - wave) * 70 + 12 * Math.sin(t * 9) * wave).toFixed(2)} 48.500 41)`)
   // what it carries in the scene about memory

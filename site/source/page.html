@@ -24,6 +24,7 @@
     <a href="#jobs">{{t "What it does" "Ne yapar"}}</a>
     <a href="#panel">{{t "The panel" "Panel"}}</a>
     <a href="#memory">{{t "Memory" "Bellek"}}</a>
+    <a href="#sell">{{t "Selling" "Satış"}}</a>
     <a href="#ready">{{t "What is ready" "Neler hazır"}}</a>
   </nav>
   <div class="switches" role="group" aria-label="{{a "Language and colours" "Dil ve görünüm"}}">
@@ -125,9 +126,37 @@
   <div class="scene share" data-scene="share" role="img" aria-label="{{a "A blue server carries two apricot trays, the resellers. On them and between them stand glass boxes, the customers, filled to different heights. One is full and stops at its rim. Then two more servers arrive and are joined by cables." "Mavi bir sunucunun üzerinde iki kayısı rengi tepsi duruyor, bunlar bayiler. Tepsilerin üzerinde ve arasında cam kutular var, bunlar müşteriler. Kutular farklı yüksekliklerde dolu, biri tam dolu ve kenarında duruyor. Sonra iki sunucu daha gelip kablolarla bağlanıyor."}}"><canvas aria-hidden="true"></canvas></div>
 </section>
 
+<section class="sell" id="sell" aria-labelledby="sell-h">
+  <div class="wrap">
+    <div>
+      <h2 id="sell-h">{{t "Ready for your shop" "Mağazanıza hazır"}}</h2>
+      <p class="lead">{{t "Your shop takes the order and the money. Gockpit makes the account, the website and, if you like, WordPress, and writes the letter for your customer. One click in the shop, and they are in their panel." "Siparişi ve parayı mağazanız alır. Hesabı, web sitesini ve isterseniz WordPress'i Gockpit kurar, müşterinize verilecek mektubu yazar. Müşteri mağazada tek tıkla kendi paneline girer."}}</p>
+      <h3>{{t "Modules for" "Hazır modüller"}}</h3>
+      <ul class="names"><li>WHMCS</li><li>HostBill</li><li>Blesta</li><li>WISECP</li><li>FOSSBilling</li><li>Clientexec</li></ul>
+      <h3>{{t "API and SDK for a shop of your own" "Kendi mağazanız için API ve SDK"}}</h3>
+      <ul class="names"><li>PHP</li><li>Node.js</li><li>Python</li><li>Go</li><li>OpenAPI</li></ul>
+      <p class="note">{{t "Every module was tried against a real panel with a stand-in for the billing program. WHMCS, HostBill, Blesta, WISECP and Clientexec themselves need a paid licence and have not been tried yet." "Her modül gerçek bir panelle, satış yazılımının yerine geçen bir deneme programıyla sınandı. WHMCS, HostBill, Blesta, WISECP ve Clientexec ücretli lisans ister, kendileriyle henüz denenmedi."}}</p>
+    </div>
+    <figure>
+      <pre><code>const shop = new Shop({ host, password })
+
+await shop.<b>make</b>({
+  order:   'A-1042',
+  email:   'ada@example.com',
+  package: 'Starter',
+  domain:  'shop.example',
+  app:     'wordpress',
+})
+
+res.redirect(await shop.<b>link</b>('A-1042'))</code></pre>
+      <figcaption>{{t "Node.js, one file without other packages. The same order number never makes anything twice." "Node.js, başka paket istemeyen tek dosya. Aynı sipariş numarası hiçbir şeyi ikinci kez kurmaz."}}</figcaption>
+    </figure>
+  </div>
+</section>
+
 <section class="ready wrap" id="ready" aria-labelledby="ready-h">
   <h2 id="ready-h">{{t "What is ready, and what is not" "Neler hazır, neler değil"}}</h2>
-  <p class="lead">{{t "Gockpit is still being built. This is the state on 31 December 2026." "Gockpit hâlâ yapım aşamasında. 31 Aralık 2026'daki durum bu."}}</p>
+  <p class="lead">{{t "Gockpit is still being built. This is the state on 1 January 2027." "Gockpit hâlâ yapım aşamasında. 1 Ocak 2027'deki durum bu."}}</p>
   <div class="two">
     <div>
       <h3>{{t "Ready" "Hazır"}}</h3>
@@ -141,17 +170,24 @@
         <li>{{t "Limits per customer for processor, memory, disk space, IOPS and disk speed" "Müşteri başına işlemci, bellek, disk alanı, IOPS ve disk hızı sınırı"}}</li>
         <li>{{t "Updates of the system and the panel, a forgotten password by mail" "Sistem ve panel güncellemeleri, unutulan parolayı e-postayla yenileme"}}</li>
         <li>{{t "Two-step sign-in, activity log and a firewall that gives you a minute to change your mind" "İki adımlı giriş, işlem günlüğü ve vazgeçmeniz için bir dakika bekleyen güvenlik duvarı"}}</li>
+        <li>{{t "Moving accounts over from cPanel, Plesk and CyberPanel, and between your own servers" "cPanel, Plesk ve CyberPanel'den, ayrıca kendi sunucularınız arasında hesap taşıma"}}</li>
+        <li>{{t "69 free programs with one click, WordPress care and a site builder" "Tek tıkla kurulan 69 ücretsiz program, WordPress bakımı ve site oluşturucu"}}</li>
+        <li>{{t "MySQL, MariaDB, PostgreSQL and MongoDB, with phpMyAdmin and Adminer" "MySQL, MariaDB, PostgreSQL ve MongoDB, phpMyAdmin ve Adminer ile"}}</li>
+        <li>{{t "Mail in the browser, mailing lists, calendars and contacts" "Tarayıcıda e-posta, posta listeleri, takvim ve kişiler"}}</li>
+        <li>{{t "Backups of whole accounts to S3, SFTP, WebDAV, Google Cloud and Azure" "S3, SFTP, WebDAV, Google Cloud ve Azure'a hesabın tamamının yedeği"}}</li>
+        <li>{{t "Sites in containers, several that work together too" "Kapsayıcıda çalışan siteler, birlikte çalışan birkaçı da"}}</li>
+        <li>{{t "Cloudflare: test addresses, DNS, static files" "Cloudflare: test adresleri, DNS, statik dosyalar"}}</li>
+        <li>{{t "Teams with roles, traffic limits, the panel behind a VPN" "Rolleri olan ekipler, trafik sınırı, VPN arkasında panel"}}</li>
       </ul>
     </div>
     <div>
       <h3>{{t "Not there yet" "Henüz yok"}}</h3>
       <ul class="no">
-        <li>{{t "Moving accounts over from cPanel or Plesk" "cPanel ya da Plesk'ten hesap taşıma"}}</li>
-        <li>{{t "Mail, DNS and settings inside the backup" "Yedeğin içinde e-posta, DNS ve ayarlar"}}</li>
-        <li>{{t "Webmail and mailing lists" "Tarayıcıdan e-posta ve posta listeleri"}}</li>
-        <li>{{t "MySQL, MongoDB and phpMyAdmin" "MySQL, MongoDB ve phpMyAdmin"}}</li>
-        <li>{{t "Cloudflare: test addresses, DNS and static files" "Cloudflare: test adresleri, DNS ve statik dosyalar"}}</li>
-        <li>{{t "Team members with roles, traffic limits" "Rolleri olan ekip üyeleri, trafik sınırı"}}</li>
+        <li>{{t "A first version to download" "İndirilebilecek ilk sürüm"}}</li>
+        <li>{{t "Languages other than English, Turkish, German and Spanish" "İngilizce, Türkçe, Almanca ve İspanyolca dışındaki diller"}}</li>
+        <li>{{t "A catalogue of extensions" "Eklenti kataloğu"}}</li>
+        <li>{{t "In the site builder's shop: paying by card, stock and delivery costs" "Site oluşturucunun mağazasında kartla ödeme, stok ve kargo ücreti"}}</li>
+        <li>{{t "Watching sites from other places of the world, messages by SMS" "Siteleri dünyanın başka yerlerinden izleme, SMS ile haber"}}</li>
       </ul>
     </div>
   </div>
@@ -183,7 +219,7 @@
 <footer>
   <div class="wrap">
     <p class="name"><img src="img/logo.svg" width="46" height="40" alt="">Gockpit</p>
-    <p>{{t "Gockpit is an independent project. It is not connected with cPanel or Plesk. Their names belong to their owners." "Gockpit bağımsız bir projedir. cPanel ve Plesk ile bir bağı yoktur. Bu adlar sahiplerine aittir."}}</p>
+    <p>{{t "Gockpit is an independent project. It is not connected with cPanel, Plesk or the billing programs named here. Their names belong to their owners. Gockpit will be free software under the Apache License 2.0." "Gockpit bağımsız bir projedir. cPanel, Plesk ya da burada adı geçen satış yazılımlarıyla bir bağı yoktur. Bu adlar sahiplerine aittir. Gockpit, Apache Lisansı 2.0 ile özgür yazılım olacak."}}</p>
     <p>{{t "This page sets no cookies, counts no visitors and loads nothing from other addresses. Your choice of language and colours stays in your browser." "Bu sayfa çerez bırakmaz, ziyaretçi saymaz ve başka adreslerden bir şey yüklemez. Dil ve görünüm seçiminiz tarayıcınızda kalır."}}</p>
   </div>
 </footer>

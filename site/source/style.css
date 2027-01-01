@@ -101,6 +101,11 @@ html[data-theme=dark] .pics .light, html:not([data-theme=dark]) .pics .dark { di
 .roles > div::before { content: ""; position: absolute; left: 0; top: 1.05rem; width: 20px; height: 20px; border-radius: 5px; background: light-dark(#7ba7dc, #6f9fd6) } .roles .r2::before { background: var(--apricot) }
 .roles .r3::before { background: none; border: 2px solid light-dark(#7ba7dc, #9cc0ec) } .roles .r4::before { border: 2px solid light-dark(#7ba7dc, #9cc0ec); background: linear-gradient(transparent 45%, var(--apricot) 45%) }
 
+/* selling */
+.sell { margin-top: var(--gap); background: var(--ground); padding-block: clamp(4rem, 8vw, 7rem) } .sell > .wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: clamp(2rem, 5vw, 5rem) }
+.sell .lead, .sell .note { color: light-dark(#565149, #bdb8b3) } .sell h3 { margin-top: 1.9rem } .sell .note { margin-top: 1.9rem }
+.names { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem } .names li { padding: .3rem .85rem; border-radius: 9px; background: var(--surface); font-weight: 600 }
+
 /* ready or not */
 .ready { padding-block: var(--gap) }
 .two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2.5rem clamp(2rem, 7vw, 6rem); margin-top: 2.6rem } .two h3 { font-size: 1.5rem; margin-bottom: .6rem }
@@ -117,13 +122,13 @@ footer { padding: 3rem 0 4rem; color: var(--dim); font-size: .95rem } footer .wr
 @media (max-width: 899px) {
   .hero { height: auto } .words { padding-top: 6.6rem } .words > * { max-width: 13em } .top nav { display: none } .switches { margin-left: auto }
   .flight { position: relative; height: clamp(330px, 92vw, 560px); margin-top: -1.2rem; background-image: url(img/flight-small-light.webp) } [data-theme=dark] .flight { background-image: url(img/flight-small-dark.webp) }
-  .plain .wrap, .jobs, .people, .two, .setup > .wrap { grid-template-columns: minmax(0, 1fr) } .people .scene { order: -1 }
+  .plain .wrap, .jobs, .people, .two, .sell > .wrap, .setup > .wrap { grid-template-columns: minmax(0, 1fr) } .people .scene { order: -1 }
   .shelf, .share { width: 100%; max-width: 620px; margin-inline: auto } footer .wrap { grid-template-columns: 1fr }
 }
 @media (max-width: 640px) {
   .six > div { grid-template-columns: 1fr } .six dd { padding-left: 1.4rem } .three { grid-template-columns: 1fr; gap: .5rem } .pick { flex-direction: column; gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden } .pick label { border-radius: 0 } .pick label + label { border-top: 1px solid var(--line) }
   .weight { aspect-ratio: 35 / 31; margin-inline: -10px } .weight:is(.near, [data-theme=""] *) { background-image: url(img/weight-small-light.webp) } [data-theme=dark] .weight.near { background-image: url(img/weight-small-dark.webp) }
   .loads { margin-inline: -10px } .loads .big { font-size: 1.12rem; white-space: nowrap } .loads h3 { font-size: .95rem } .loads .kind, .loads p:last-child { font-size: .84rem; line-height: 1.4 } .loads .kind { margin-top: .3rem } .loads p:last-child { margin-top: .45rem } .loads a { display: inline-block } .big span { display: block }
-  pre { font-size: .84rem }
+  pre { font-size: .84rem } .sell pre { font-size: clamp(.68rem, 3.1vw, .84rem) }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } * { transition: none !important } }

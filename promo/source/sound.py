@@ -54,7 +54,7 @@ ir = rng.normal(size=(int(1.9 * R), 2)) * np.exp(-sec(1.9) * 3.3)[:, None]; ir =
 wet = np.stack([fftconvolve(mus[:, c], ir[:, c])[:n] for c in (0, 1)], 1); mus = filt(mus * .8 + wet * .45, 7500, 'low')
 
 def read(p): return np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'f32le', '-ac', '1', '-ar', str(R), '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
-ids = ['meet', 'parts', 'run', 'feel', 'memory', 'people', 'ways', 'end']
+ids = ['meet', 'parts', 'run', 'feel', 'memory', 'people', 'sell', 'ways', 'end']
 for i in ids: x = read(f'voice/{i}.mp3'); j = int(Q[i]['at'] * R); x = x[:n - j]; vo[j:j + len(x)] += x
 F = {k: (lambda x: x / np.abs(x).max())(read(f'fx/{k}.mp3')) for k in ('whoosh', 'pop', 'plop', 'thud', 'keys', 'chime')}
 def eff(k, t, g, pan=0, cut=None):
@@ -74,6 +74,9 @@ for j in range(13): put(fx, brush(.05), W['from'] + .15 + (W['to'] - W['from'] +
 eff('plop', W['cp'] - .2, .2, -.4); eff('plop', W['pl'] - .05, .2, -.1)
 eff('thud', W['mcp'] + .92, .42, -.4); eff('thud', W['mpl'] + .72, .27, -.1); eff('thud', W['more'] + .27, .2, -.1); eff('pop', W['rest'] + .1, .2, .4); put(fx, bell(81, 1.8), W['rest'] + .16, .07, .4); put(fx, bell(85, 1.8), W['own'] + .1, .05, .4)
 for a in (W['acc'], W['acc'] + .2, W['res'], W['res'] + .5, W['res'] + .65, W['srv'] + .1, W['srv'] + .38, W['srv'] + .66): eff('pop', a, .11, -.2)
+for a in (*W['bill'], W['shop'], W['order']): eff('pop', a - .1, .13, -.3)
+for j in range(4): put(fx, bell([73, 76, 78, 81][j], 1.1), W['made'] - .1 + j * .24, .045, -.1)
+eff('plop', W['press'] + .45, .2, -.1)
 for a in (W['click'], W['term']): eff('plop', a, .18, -.2)
 eff('keys', W['line'] + .15, .22, -.2, 1.25); put(fx, bell(85, 1.4), W['line'] + 1.7, .07, -.2)
 eff('chime', W['seat'] - .1, .10, .2); motor(Q['end']['end'] + 1.0, 3.2, .10, 72, 104, .3, .95)

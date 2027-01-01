@@ -37,4 +37,6 @@ Two programs in one file. The **panel** is what people see; it runs as a user wi
     scripts/ci.sh real debian:13 ubuntu:24.04     # the same for several systems, with everything
     scripts/release.sh 0.2.0 notes.json           # builds and signs a version, publishes nothing
 
-What comes from others stands in [NOTICE](NOTICE).
+## Licence
+
+Gockpit is free software under the [Apache License 2.0](LICENSE). What comes from others stands in [NOTICE](NOTICE).

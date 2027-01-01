@@ -24,6 +24,7 @@
     <a href="#jobs"><span lang="en">What it does</span><span lang="tr">Ne yapar</span></a>
     <a href="#panel"><span lang="en">The panel</span><span lang="tr">Panel</span></a>
     <a href="#memory"><span lang="en">Memory</span><span lang="tr">Bellek</span></a>
+    <a href="#sell"><span lang="en">Selling</span><span lang="tr">Satış</span></a>
     <a href="#ready"><span lang="en">What is ready</span><span lang="tr">Neler hazır</span></a>
   </nav>
   <div class="switches" role="group" aria-label="Language and colours" data-on="aria-label" data-en="Language and colours" data-tr="Dil ve görünüm">
@@ -54,7 +55,7 @@
 
 <section class="film wrap" id="film" aria-labelledby="film-h">
   <h2 id="film-h"><span lang="en">The film</span><span lang="tr">Film</span></h2>
-  <a class="play" href="film.mp4"><img src="img/film.webp" width="1600" height="900" loading="lazy" alt=""><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z"/></svg><span lang="en">Play the film</span><span lang="tr">Filmi oynat</span> <small>(5 MB)</small></span></a>
+  <a class="play" href="film.mp4"><img src="img/film.webp" width="1600" height="900" loading="lazy" alt=""><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500Z"/></svg><span lang="en">Play the film</span><span lang="tr">Filmi oynat</span> <small>(6 MB)</small></span></a>
   <p class="note"><span lang="en">The file is loaded only when you press play. The film is in English.</span><span lang="tr">Dosya yalnızca oynat düğmesine basınca yüklenir. Film İngilizcedir.</span></p>
 </section>
 
@@ -107,7 +108,7 @@
       <div><h3>Plesk Obsidian</h3><p class="big">500–700 MB</p><p class="kind"><span lang="en">At rest, published figure</span><span lang="tr">Boşta, yayımlanan değer</span></p><p><a href="https://adminbolt.com/blog/hosting-panel-resource-usage-compared/">adminbolt.com</a></p></div>
       <div class="us"><h3>Gockpit</h3><p class="big">256 MB</p><p class="kind"><span lang="en">At rest, our own measurement</span><span lang="tr">Boşta, kendi ölçümümüz</span></p><p><span lang="en">45 MB of it is Gockpit itself, the blue piece. The rest is Linux and nginx.</span><span lang="tr">Bunun 45 MB'ı Gockpit'in kendisi, yani mavi parça. Kalanı Linux ve nginx.</span></p></div>
     </div>
-    <p class="note"><span lang="en">Where the numbers come from: Gockpit was measured on 1 January 2027 in a virtual machine with Debian 13 and 4 GB, ten minutes after the installation, as total minus available memory. The empty system alone took 205 MB. The figures for cPanel and Plesk come from AdminBolt, the maker of another panel (February 2026), who does not say how they were measured. A fresh cPanel or Plesk already runs a database and mail; Gockpit adds these when you need them, and then takes more.</span><span lang="tr">Sayılar nereden geliyor: Gockpit 31 Aralık 2026'da, Debian 13 kurulu 4 GB'lık bir sanal makinede, kurulumdan on dakika sonra ölçüldü (toplam bellek eksi kullanılabilir bellek). Boş sistem tek başına 205 MB kullanıyordu. cPanel ve Plesk değerleri, başka bir panelin üreticisi olan AdminBolt'un Şubat 2026 tarihli yazısından. Nasıl ölçtüklerini yazmıyorlar. Yeni kurulan cPanel ve Plesk'te veritabanı ve e‑posta baştan çalışır. Gockpit bunları ihtiyacınız olunca ekler, o zaman bellek kullanımı da artar.</span></p>
+    <p class="note"><span lang="en">Where the numbers come from: Gockpit was measured on 31 December 2026 in a virtual machine with Debian 13 and 4 GB, ten minutes after the installation, as total minus available memory. The empty system alone took 205 MB. The figures for cPanel and Plesk come from AdminBolt, the maker of another panel (February 2026), who does not say how they were measured. A fresh cPanel or Plesk already runs a database and mail; Gockpit adds these when you need them, and then takes more.</span><span lang="tr">Sayılar nereden geliyor: Gockpit 31 Aralık 2026'da, Debian 13 kurulu 4 GB'lık bir sanal makinede, kurulumdan on dakika sonra ölçüldü (toplam bellek eksi kullanılabilir bellek). Boş sistem tek başına 205 MB kullanıyordu. cPanel ve Plesk değerleri, başka bir panelin üreticisi olan AdminBolt'un Şubat 2026 tarihli yazısından. Nasıl ölçtüklerini yazmıyorlar. Yeni kurulan cPanel ve Plesk'te veritabanı ve e‑posta baştan çalışır. Gockpit bunları ihtiyacınız olunca ekler, o zaman bellek kullanımı da artar.</span></p>
   </div>
 </section>
 
@@ -123,6 +124,34 @@
     </dl>
   </div>
   <div class="scene share" data-scene="share" role="img" aria-label="A blue server carries two apricot trays, the resellers. On them and between them stand glass boxes, the customers, filled to different heights. One is full and stops at its rim. Then two more servers arrive and are joined by cables." data-on="aria-label" data-en="A blue server carries two apricot trays, the resellers. On them and between them stand glass boxes, the customers, filled to different heights. One is full and stops at its rim. Then two more servers arrive and are joined by cables." data-tr="Mavi bir sunucunun üzerinde iki kayısı rengi tepsi duruyor, bunlar bayiler. Tepsilerin üzerinde ve arasında cam kutular var, bunlar müşteriler. Kutular farklı yüksekliklerde dolu, biri tam dolu ve kenarında duruyor. Sonra iki sunucu daha gelip kablolarla bağlanıyor."><canvas aria-hidden="true"></canvas></div>
+</section>
+
+<section class="sell" id="sell" aria-labelledby="sell-h">
+  <div class="wrap">
+    <div>
+      <h2 id="sell-h"><span lang="en">Ready for your shop</span><span lang="tr">Mağazanıza hazır</span></h2>
+      <p class="lead"><span lang="en">Your shop takes the order and the money. Gockpit makes the account, the website and, if you like, WordPress, and writes the letter for your customer. One click in the shop, and they are in their panel.</span><span lang="tr">Siparişi ve parayı mağazanız alır. Hesabı, web sitesini ve isterseniz WordPress'i Gockpit kurar, müşterinize verilecek mektubu yazar. Müşteri mağazada tek tıkla kendi paneline girer.</span></p>
+      <h3><span lang="en">Modules for</span><span lang="tr">Hazır modüller</span></h3>
+      <ul class="names"><li>WHMCS</li><li>HostBill</li><li>Blesta</li><li>WISECP</li><li>FOSSBilling</li><li>Clientexec</li></ul>
+      <h3><span lang="en">API and SDK for a shop of your own</span><span lang="tr">Kendi mağazanız için API ve SDK</span></h3>
+      <ul class="names"><li>PHP</li><li>Node.js</li><li>Python</li><li>Go</li><li>OpenAPI</li></ul>
+      <p class="note"><span lang="en">Every module was tried against a real panel with a stand-in for the billing program. WHMCS, HostBill, Blesta, WISECP and Clientexec themselves need a paid licence and have not been tried yet.</span><span lang="tr">Her modül gerçek bir panelle, satış yazılımının yerine geçen bir deneme programıyla sınandı. WHMCS, HostBill, Blesta, WISECP ve Clientexec ücretli lisans ister, kendileriyle henüz denenmedi.</span></p>
+    </div>
+    <figure>
+      <pre><code>const shop = new Shop({ host, password })
+
+await shop.<b>make</b>({
+  order:   'A-1042',
+  email:   'ada@example.com',
+  package: 'Starter',
+  domain:  'shop.example',
+  app:     'wordpress',
+})
+
+res.redirect(await shop.<b>link</b>('A-1042'))</code></pre>
+      <figcaption><span lang="en">Node.js, one file without other packages. The same order number never makes anything twice.</span><span lang="tr">Node.js, başka paket istemeyen tek dosya. Aynı sipariş numarası hiçbir şeyi ikinci kez kurmaz.</span></figcaption>
+    </figure>
+  </div>
 </section>
 
 <section class="ready wrap" id="ready" aria-labelledby="ready-h">
@@ -141,24 +170,24 @@
         <li><span lang="en">Limits per customer for processor, memory, disk space, IOPS and disk speed</span><span lang="tr">Müşteri başına işlemci, bellek, disk alanı, IOPS ve disk hızı sınırı</span></li>
         <li><span lang="en">Updates of the system and the panel, a forgotten password by mail</span><span lang="tr">Sistem ve panel güncellemeleri, unutulan parolayı e‑postayla yenileme</span></li>
         <li><span lang="en">Two-step sign-in, activity log and a firewall that gives you a minute to change your mind</span><span lang="tr">İki adımlı giriş, işlem günlüğü ve vazgeçmeniz için bir dakika bekleyen güvenlik duvarı</span></li>
-        <li><span lang="en">Backups with sites, databases, mail, DNS and settings, here, on S3 and elsewhere</span><span lang="tr">Siteler, veritabanları, e‑posta, DNS ve ayarlarla birlikte yedek; burada, S3'te ve başka yerlerde</span></li>
-        <li><span lang="en">Accounts from cPanel, Plesk and CyberPanel archives</span><span lang="tr">cPanel, Plesk ve CyberPanel arşivlerinden hesap taşıma</span></li>
-        <li><span lang="en">Mail in the browser, mailing lists, calendars and contacts</span><span lang="tr">Tarayıcıdan e‑posta, posta listeleri, takvim ve kişiler</span></li>
-        <li><span lang="en">MariaDB, MySQL, PostgreSQL and MongoDB, with phpMyAdmin or Adminer</span><span lang="tr">MariaDB, MySQL, PostgreSQL ve MongoDB; phpMyAdmin ya da Adminer ile</span></li>
-        <li><span lang="en">Cloudflare: test addresses, DNS and static files</span><span lang="tr">Cloudflare: test adresleri, DNS ve statik dosyalar</span></li>
-        <li><span lang="en">Team members with roles, traffic limits</span><span lang="tr">Rolleri olan ekip üyeleri, trafik sınırı</span></li>
-        <li><span lang="en">Containers from ready images, several for one site too</span><span lang="tr">Hazır imajlardan kapsayıcılar, bir sitede birden çok da olur</span></li>
-        <li><span lang="en">A site builder with a contact form and a small shop, without writing code</span><span lang="tr">Kod yazmadan, iletişim formu ve küçük mağazası olan site oluşturucu</span></li>
-        <li><span lang="en">The panel in English, Turkish, German and Spanish</span><span lang="tr">Panel İngilizce, Türkçe, Almanca ve İspanyolca</span></li>
+        <li><span lang="en">Moving accounts over from cPanel, Plesk and CyberPanel, and between your own servers</span><span lang="tr">cPanel, Plesk ve CyberPanel'den, ayrıca kendi sunucularınız arasında hesap taşıma</span></li>
+        <li><span lang="en">69 free programs with one click, WordPress care and a site builder</span><span lang="tr">Tek tıkla kurulan 69 ücretsiz program, WordPress bakımı ve site oluşturucu</span></li>
+        <li><span lang="en">MySQL, MariaDB, PostgreSQL and MongoDB, with phpMyAdmin and Adminer</span><span lang="tr">MySQL, MariaDB, PostgreSQL ve MongoDB, phpMyAdmin ve Adminer ile</span></li>
+        <li><span lang="en">Mail in the browser, mailing lists, calendars and contacts</span><span lang="tr">Tarayıcıda e‑posta, posta listeleri, takvim ve kişiler</span></li>
+        <li><span lang="en">Backups of whole accounts to S3, SFTP, WebDAV, Google Cloud and Azure</span><span lang="tr">S3, SFTP, WebDAV, Google Cloud ve Azure'a hesabın tamamının yedeği</span></li>
+        <li><span lang="en">Sites in containers, several that work together too</span><span lang="tr">Kapsayıcıda çalışan siteler, birlikte çalışan birkaçı da</span></li>
+        <li><span lang="en">Cloudflare: test addresses, DNS, static files</span><span lang="tr">Cloudflare: test adresleri, DNS, statik dosyalar</span></li>
+        <li><span lang="en">Teams with roles, traffic limits, the panel behind a VPN</span><span lang="tr">Rolleri olan ekipler, trafik sınırı, VPN arkasında panel</span></li>
       </ul>
     </div>
     <div>
       <h3><span lang="en">Not there yet</span><span lang="tr">Henüz yok</span></h3>
       <ul class="no">
-        <li><span lang="en">A first version to download</span><span lang="tr">İndirilebilen ilk sürüm</span></li>
-        <li><span lang="en">A catalogue of extensions to choose from</span><span lang="tr">Aralarından seçilecek bir eklenti kataloğu</span></li>
-        <li><span lang="en">Languages other than English, Turkish, German and Spanish</span><span lang="tr">İngilizce, Türkçe, Almanca ve İspanyolca dışında diller</span></li>
-        <li><span lang="en">Watching sites from other places of the world, SMS and phone calls</span><span lang="tr">Siteleri dünyanın başka yerlerinden izleme, SMS ve telefon</span></li>
+        <li><span lang="en">A first version to download</span><span lang="tr">İndirilebilecek ilk sürüm</span></li>
+        <li><span lang="en">Languages other than English, Turkish, German and Spanish</span><span lang="tr">İngilizce, Türkçe, Almanca ve İspanyolca dışındaki diller</span></li>
+        <li><span lang="en">A catalogue of extensions</span><span lang="tr">Eklenti kataloğu</span></li>
+        <li><span lang="en">In the site builder's shop: paying by card, stock and delivery costs</span><span lang="tr">Site oluşturucunun mağazasında kartla ödeme, stok ve kargo ücreti</span></li>
+        <li><span lang="en">Watching sites from other places of the world, messages by SMS</span><span lang="tr">Siteleri dünyanın başka yerlerinden izleme, SMS ile haber</span></li>
       </ul>
     </div>
   </div>
@@ -190,7 +219,7 @@
 <footer>
   <div class="wrap">
     <p class="name"><img src="img/logo.svg" width="46" height="40" alt="">Gockpit</p>
-    <p><span lang="en">Gockpit is an independent project. It is not connected with cPanel or Plesk. Their names belong to their owners.</span><span lang="tr">Gockpit bağımsız bir projedir. cPanel ve Plesk ile bir bağı yoktur. Bu adlar sahiplerine aittir.</span></p>
+    <p><span lang="en">Gockpit is an independent project. It is not connected with cPanel, Plesk or the billing programs named here. Their names belong to their owners. Gockpit will be free software under the Apache License 2.0.</span><span lang="tr">Gockpit bağımsız bir projedir. cPanel, Plesk ya da burada adı geçen satış yazılımlarıyla bir bağı yoktur. Bu adlar sahiplerine aittir. Gockpit, Apache Lisansı 2.0 ile özgür yazılım olacak.</span></p>
     <p><span lang="en">This page sets no cookies, counts no visitors and loads nothing from other addresses. Your choice of language and colours stays in your browser.</span><span lang="tr">Bu sayfa çerez bırakmaz, ziyaretçi saymaz ve başka adreslerden bir şey yüklemez. Dil ve görünüm seçiminiz tarayıcınızda kalır.</span></p>
   </div>
 </footer>
