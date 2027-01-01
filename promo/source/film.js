@@ -63,19 +63,19 @@ const look = (img, x, y, a, tag, ty) => { const e = el(3, `<div class="win" styl
 const darks = [look('cp', X, 262, W.cp - .3, 'arranged like cPanel', -32), look('pl', X + 330, 540, W.pl - .15, 'arranged like Plesk', -32)]
 
 // ---- 4 memory: clouds that carry what a whole server takes while it rests
-const REST = { cpanel: 920, plesk: [500, 700], all: 256, own: 45 } // MB, fresh server without websites; where from: site/README.md
+const REST = { cloud: 960, virtual: 705, all: 256, own: 45 } // MB, fresh server without websites; where from: site/README.md
 el(4, '<h1>Now, memory</h1>', X, 96, show(Q.memory.at - .3))
 el(4, '<h2>A fresh server at rest, no websites yet</h2>', X + 4, 204, show(Q.memory.at + .5))
 const MB = .46, C2 = 'M0 60A44 44 0 0 1 44 14 62 62 0 0 1 160-6 48 48 0 0 1 244 20 38 38 0 0 1 246 96H44A40 40 0 0 1 0 60Z'
 const load = (x, a, name, parts, sink) => { // a cloud, two ropes and what hangs on them
   let y = 0; const w = 236, sub = parts.map(([mb, txt, bg, when]) => { const h = mb * MB, r = { h, y, txt, bg, when, mb }; y += h + 8; return r })
-  const drop = t => sub.reduce((s, p) => s + sink * p.mb / REST.cpanel * spring(P(t, p.when, 1.5)), 0)
+  const drop = t => sub.reduce((s, p) => s + sink * p.mb / REST.cloud * spring(P(t, p.when, 1.5)), 0)
   el(4, `<svg width="300" height="130" viewBox="-6 -24 300 130" style="overflow:visible"><path d="${C2}" fill="#77818e"/><path d="M48 92V150M236 92V150" stroke="#77818e" stroke-width="5"/></svg>`, x - 30, 330, t => { const u = spring(P(t, a - .5, 1.2)); return { o: P(t, a - .5, .25), y: (1 - u) * -60 + drop(t) + 4 * Math.sin(t * 1.3 + x) } })
   sub.forEach(p => el(4, `<div class="block" style="width:${w}px;height:${p.h}px;background:${p.bg};font-size:${p.h > 150 ? 52 : 40}px;text-align:center;line-height:1.1">${p.txt}</div>`, x, 476 + p.y, t => { const u = spring(P(t, p.when, 1.1)); return { o: P(t, p.when, .15), y: (1 - u) * -90 + drop(t) + 4 * Math.sin(t * 1.3 + x) } }))
   el(4, `<div style="width:300px;text-align:center;font-size:38px;font-weight:700">${name}</div>`, x - 32, 284, show(a - .4)) }
-load(X + 60, W.mcp, 'cPanel', [[REST.cpanel, `~${REST.cpanel} MB`, '#b0b8c2', W.mcp + .75]], 40)
-load(X + 460, W.mpl, 'Plesk', [[REST.plesk[0], `${REST.plesk[0]} MB`, '#b0b8c2', W.mpl + .55], [REST.plesk[1] - REST.plesk[0], `<span style="font-size:36px">to ${REST.plesk[1]} MB</span>`, 'repeating-linear-gradient(135deg,#8b95a1 0 14px,#7d8793 14px 28px)', W.more + .1]], 40)
-el(4, '<div class="small" style="width:1100px;font-size:22px">The whole server with its operating system. cPanel &amp; WHM and Plesk, with database and mail: adminbolt.com, February 2026, method not given. Gockpit with nginx, database and mail are added when needed: own measurement, 31 December 2026, Debian 13, 4 GB, total minus available.</div>', X, 972, show(W.mcp + 1))
+load(X + 60, W.mcp, 'CloudPanel', [[REST.cloud, `${REST.cloud} MB`, '#b0b8c2', W.mcp + .75]], 40)
+load(X + 460, W.mpl, 'Virtualmin', [[REST.virtual, `${REST.virtual} MB`, '#b0b8c2', W.mpl + .75]], 40)
+el(4, '<div class="small" style="width:1100px;font-size:22px">The whole server, Linux included. All on Debian 13 with 4 GB: total minus available memory after ten idle minutes. CloudPanel and Virtualmin, with a database: dreamhost.com, October 2026. Gockpit, which adds a database when needed: own measurement, 31 December 2026.</div>', X, 972, show(W.mcp + 1))
 el(4, `<div style="font-size:44px;font-weight:800;color:#9cc0ec;white-space:nowrap">The panel itself: ${REST.own} MB</div>`, 1330, 176, show(W.own - .1))
 
 // ---- 5 people: from you to resellers to their customers, and to more servers

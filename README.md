@@ -6,6 +6,8 @@
 
 A web hosting panel for your own server, written in Go. Websites, databases, e-mail, DNS, certificates, backups, customers and resellers: in the browser, in the terminal and as single commands. Made for people who do not want to learn how a server works.
 
+Guides: [docs/guide](docs/guide/en/install.md), or easier to read at [gockpit.com/docs](https://gockpit.com/docs/).
+
 **Not released yet.** What is ready and what is missing: [docs/features.md](docs/features.md).
 
 ## Put it on a server

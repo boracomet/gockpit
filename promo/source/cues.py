@@ -12,7 +12,7 @@ C['w'] = {'panel': w('meet', 'A hosting'), 'go': w('meet', 'written'),
  'tiles': [w('parts', k) for k in ('Websites', 'databases', 'e-mail', 'DNS', 'certificates', 'backups')], 'one': w('parts', 'One program'),
  'from': w('run', 'from five'), 'to': w('run', 'to eight'), 'node': w('run', 'Or Node'), 'python': w('run', 'or Python'), 'web': [w('run', k) for k in ('nginx', 'Apache', 'OpenLiteSpeed')], 'site': w('run', 'site by site'),
  'cp': w('feel', 'cPanel'), 'pl': w('feel', 'Plesk'), 'light': w('feel', 'Light'), 'dark': w('feel', 'or dark'),
- 'mcp': w('memory', 'cPanel takes'), 'mpl': w('memory', 'Plesk, five'), 'more': w('memory', 'to seven'), 'rest': w('memory', 'Gockpit'), 'own': w('memory', 'And the panel'),
+ 'mcp': w('memory', 'CloudPanel takes'), 'mpl': w('memory', 'Virtualmin'), 'rest': w('memory', 'Gockpit'), 'own': w('memory', 'And the panel'),
  'acc': w('people', 'their own'), 'lim': w('people', 'each with'), 'res': w('people', 'Add resellers'), 'srv': w('people', 'Add more'),
  'bill': [w('sell', k) for k in ('WHMCS', 'HostBill')], 'shop': w('sell', 'or a shop'), 'api': w('sell', 'an API'), 'order': w('sell', 'An order'), 'made': w('sell', 'the account'), 'press': w('sell', 'One click'), 'in': w('sell', 'your customer'),
  'click': w('ways', 'Click'), 'term': w('ways', 'open it'), 'line': w('ways', 'or just'), 'seat': w('end', 'The pilot')}

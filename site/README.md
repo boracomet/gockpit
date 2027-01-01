@@ -21,6 +21,8 @@ A file opened directly (`file://`) does not work, because browsers do not load m
 
 The live site runs Pursae, and the page is its theme there. `node theme.mjs OUT ADDRESS-OF-THE-FILM` makes the theme from the same
 `page.html`; count `theme/version` up, zip the content of OUT and install it under Appearance, Themes. `/` is English, `/tr/` Turkish.
+The guides at `/docs/` and `/tr/docs/` are written in `docs/guide/{en,tr}/*.md`; `docs.mjs` makes pages of them, and `python3 publish.py OUT`
+sends theme and pages (its head says where the key belongs). A new guide needs both languages and a place in `MENU` of `docs.mjs`.
 Title, descriptions and sharing pictures are kept by the SEO plugin of the site, the film lies in its media library.
 
 ## Where the memory numbers come from
@@ -28,8 +30,11 @@ Title, descriptions and sharing pictures are kept by the SEO plugin of the site,
 - Gockpit: 256 MB for the whole server, 45 MB of it panel and engine. Own measurement on 31 December 2026: virtual machine, Debian 13
   (arm64), 2 processors, 4 GB, `gockpit setup` and nothing else, median of `MemTotal - MemAvailable` over ten minutes. The same
   machine before the setup: 205 MB.
-- cPanel (~920 MB) and Plesk (500 to 700 MB): adminbolt.com, "Hosting panel resource usage compared", February 2026. AdminBolt makes
-  a panel too and does not say how it measured. Both start with database and mail, Gockpit adds them when they are needed.
+- CloudPanel (960 MB) and Virtualmin GPL (705 MB), in the note also HestiaCP (1,685 MB): DreamHost, https://www.dreamhost.com/guides/lamp/leaving-cpanel-control-panels-on-a-vps/ , measured on
+  20 October 2026 under the same conditions: Debian 13 (arm64), 2 processors, 4 GB, total minus available, median after ten idle minutes. Its empty
+  Debian took 210 MB. They start with a database (HestiaCP with mail and filters, too), Gockpit adds these when they are needed.
+- cPanel and Plesk: no measurement with a method is known. 2 GB, and 1 GB plus 1 GB of swap, are the makers' minimum (docs.cpanel.net, docs.plesk.com,
+  read on 1 January 2027). The figures from adminbolt.com that stood here before were taken off that page on 31 December 2026.
 - The same numbers stand in `source/weight.js`, `source/page.html` and `promo/source/film.js`.
 
 ## The film

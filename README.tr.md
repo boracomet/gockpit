@@ -6,6 +6,8 @@
 
 Kendi sunucunuz için Go ile yazılmış bir web hosting paneli. Web siteleri, veritabanları, e-posta, DNS, sertifikalar, yedekler, müşteriler ve bayiler: tarayıcıda, terminalde ve tek tek komutlarla. Sunucunun nasıl çalıştığını öğrenmek istemeyenler için yapıldı.
 
+Rehberler: [docs/guide/tr](docs/guide/tr/install.md), daha rahat okumak için [gockpit.com/tr/docs](https://gockpit.com/tr/docs/).
+
 **Henüz yayımlanmadı.** Neyin hazır, neyin eksik olduğu: [docs/features.md](docs/features.md) (İngilizce).
 
 ## Sunucuya kurun

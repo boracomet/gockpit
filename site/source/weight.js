@@ -8,9 +8,9 @@ const BRICK = 128, BW = .98, BH = .7, BD = 1, GAP = .07, ROPE = 1, PLANE = .66
 export function weight(dark) {
   const c = colours(dark), s = stage(c, { at: [-5, 10, 11], reach: 9.5, far: 34 }), m = toon()
   const grey = dark ? { body: '#8294ab', wing: '#5c6c81', hub: '#94a3b6', steel: '#94a3b6' } : { body: '#c0d0e3', wing: '#93a9c2', hub: '#a9bbd0', steel: '#93a4b8' }
-  const bricks = { full: dark ? '#8fa2b9' : '#a9bdd4', more: dark ? '#56667a' : '#e4ecf5', ours: c.apricot, own: dark ? '#6f9fd6' : '#3a6ea5' }
+  const bricks = { full: dark ? '#8fa2b9' : '#a9bdd4', ours: c.apricot, own: dark ? '#6f9fd6' : '#3a6ea5' }
   // MB up to which each colour goes. Where the numbers come from stands on the page.
-  const loads = [{ to: [[920, bricks.full]] }, { to: [[500, bricks.full], [700, bricks.more]] }, { to: [[REST.own, bricks.own], [REST.all, bricks.ours]], ours: true }]
+  const loads = [{ to: [[960, bricks.full]] }, { to: [[705, bricks.full]] }, { to: [[REST.own, bricks.own], [REST.all, bricks.ours]], ours: true }]
   const st = loads.map((l, i) => {
     const g = new Group(), p = l.ours ? pilot() : airframe(grey, m), fly = new Group(), k = new Kit(), all = l.to.at(-1)[0], total = all / BRICK
     fly.add(p.g); g.add(fly); s.add(g)

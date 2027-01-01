@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="tr" data-theme="" data-docs>
+<head>
+{{template "head" .}}{{$at := "docs/"}}{{with .Post}}{{if ne .Post.Slug "docs"}}{{$at = printf "docs/%s/" .Post.Slug}}{{end}}{{end}}<link rel="alternate" hreflang="en" href="{{.HomeURL}}{{$at}}">
+<link rel="alternate" hreflang="tr" href="{{.HomeURL}}tr/{{$at}}">
+<link rel="alternate" hreflang="x-default" href="{{.HomeURL}}{{$at}}">
+<script src="{{.ThemeURI}}/first.js?ver={{.Theme.Version}}"></script>
+{{.Head}}
+<script type="module" src="{{.ThemeURI}}/docs.js?ver={{.Theme.Version}}"></script>
+</head>
+<body class="docs {{.BodyClass}}">
+{{.BodyOpen}}@@TOP@@
+<main id="main" class="wrap">{{with .Post}}{{.Content}}{{end}}</main>
+@@FOOT@@
+{{.Footer}}{{.AdminBar}}
+</body>
+</html>
