@@ -50,6 +50,24 @@ gockpit firewall unban ADRESİNİZ
 
 Sunucunun sayfası diskin nasıl dolduğunu gösterir. Çoğu zaman nedeni aynı diskteki eski yedeklerdir: onları başka bir yere taşıyın ve burada daha az tutun. Sildikleriniz çöp kutusunda 30 gün bekler ve o zamana kadar yer kaplar.
 
+## GitHub bu adrese saatte yalnızca birkaç kez yanıt veriyor
+
+Bazı programlar ve güncellemeler GitHub'dan gelir. GitHub adrese göre sayar, aynı firmadaki sunucular ise çoğu zaman aynı adresi paylaşır. Bir saat beklemek yeter. Sık sık oluyorsa GitHub'da hiçbir yetkisi olmayan bir anahtar oluşturun ve iki servise de verin:
+
+```
+systemctl edit gockpit
+systemctl edit gockpit-engine
+```
+
+Her birine şu iki satırı yazın:
+
+```
+[Service]
+Environment=GITHUB_TOKEN=ANAHTARINIZ
+```
+
+Sonra `systemctl restart gockpit-engine gockpit` çalıştırın. Anahtar yalnızca GitHub'a gönderilir.
+
 ## Henüz olmayanlar
 
 İngilizce, Türkçe, Almanca ve İspanyolca dışındaki diller, eklenti kataloğu, site oluşturucunun mağazasında kartla ödeme ve siteleri dünyanın başka yerlerinden izleme.

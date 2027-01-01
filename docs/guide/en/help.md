@@ -50,6 +50,24 @@ gockpit firewall unban YOUR-ADDRESS
 
 The page of the server shows how it filled. Often it is old backups on the same disk: move them to another place and keep fewer here. What you deleted waits in the bin for 30 days and takes space until then.
 
+## GitHub answers this address only a few times an hour
+
+Some programs and updates come from GitHub. It counts by address, and servers of one provider often share theirs. Waiting an hour helps. When it happens again and again, make a key at GitHub that has no rights at all, and give it to both services:
+
+```
+systemctl edit gockpit
+systemctl edit gockpit-engine
+```
+
+Write these two lines into each of them:
+
+```
+[Service]
+Environment=GITHUB_TOKEN=YOUR-KEY
+```
+
+Then run `systemctl restart gockpit-engine gockpit`. The key goes to GitHub and to nobody else.
+
 ## What is not there yet
 
 Languages other than English, Turkish, German and Spanish, a catalogue of extensions, paying by card in the site builder's shop, and watching sites from other places of the world.
