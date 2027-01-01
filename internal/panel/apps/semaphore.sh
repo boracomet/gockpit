@@ -3,7 +3,8 @@ install() {
 	mkdir -p data/work
 	settings
 	quiet app/semaphore migrate --config config.json
-	quiet app/semaphore user add --admin --login "$ADMIN" --name "$ADMIN" --email "$EMAIL" --password "$PASS" --config config.json
+	quiet app/semaphore user add --admin --login "$ADMIN" --name "$ADMIN" --email "$EMAIL" --password "$(dice)" --config config.json
+	password
 }
 settings() {
 	key() { head -c 32 /dev/urandom | base64; }
@@ -26,5 +27,5 @@ update() {
 	binary
 	app/semaphore migrate --config config.json
 }
-password() { cd "$S" && quiet app/semaphore user change-by-login --login "$ADMIN" --password "$PASS" --config config.json; }
+password() { cd "$S" && other data/semaphore.db user password username "$ADMIN"; }
 moved() { sed -i -e "s|\"web_host\": .*|\"web_host\": \"$URL\",|" -e "s|\"port\": .*|\"port\": \"$SPORT\",|" -e "s|{\"host\": .*|{\"host\": \"$S/data/semaphore.db\"},|" -e "s|\"tmp_path\": .*|\"tmp_path\": \"$S/data/work\",|" "$S/config.json"; }

@@ -186,6 +186,20 @@ func (x *place) whole() error {
 
 var errAppBusy = core.Conflict(core.T("Something else is going on with a program of this site. Wait until it has ended.", "Bu sitedeki bir programda başka bir iş sürüyor. Bitmesini bekleyin."))
 
+// workOn is hold for work that writes to the account: the last round of a move waits for it, and none begins during that round.
+func (p *Panel) workOn(ctx context.Context, user int64, sites ...int64) (func(), error) {
+	done, err := p.writing(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	free, err := p.hold(sites...)
+	if err != nil {
+		done()
+		return nil, err
+	}
+	return func() { free(); done() }, nil
+}
+
 // hold keeps other work on the programs of these sites out until the returned function is called.
 func (p *Panel) hold(sites ...int64) (func(), error) {
 	slices.Sort(sites)
@@ -236,13 +250,33 @@ func (x *place) script(ctx context.Context, do string, v values, loud bool, log 
 		}, in[n])
 	}
 	b.WriteString(x.Of.source() + "\n" + do + "\n")
-	var out string
+	var out, last string
+	quiet := log == nil
+	if quiet { // nobody sees a log, so the reason belongs into the answer
+		log = func(l string) { last = cmp.Or(strings.TrimSpace(l), last) }
+	}
 	err := x.c.Call(ctx, "app.ask", map[string]any{"id": x.Site, "script": b.String(), "input": strings.Join(in, "\n") + "\n", "loud": loud, "fresh": do == "install", "still": do == "update" || do == "password"}, &out, log)
+	var e *core.Error
+	if quiet && last != "" && errors.As(err, &e) && e.Code == "command" {
+		last = string([]rune(last)[:min(len([]rune(last)), 300)])
+		err = &core.Error{Status: e.Status, Code: e.Code, Msg: core.Tf("%s did not take it: %s", "%s bunu kabul etmedi: %s", x.Of.Title, last)}
+	}
 	return strings.TrimSpace(out), err
 }
 
-// reshape changes the settings of a site in the middle of other work.
+// reshape changes the settings of a site in the middle of other work. That may have taken minutes, so it begins with the
+// settings of this moment: a site that is gone stays gone, and one that was paused stays paused.
 func (p *Panel) reshape(ctx context.Context, s *Site, change func(*core.Site), log func(string)) error {
+	now, err := scanSite(p.DB.QueryRowContext(ctx, `SELECT `+siteCols+` WHERE s.id = ?`, s.ID).Scan)
+	if err != nil {
+		return err
+	}
+	t, err := p.user(ctx, p.DB, now.User)
+	if err != nil {
+		return err
+	}
+	*s = now
+	s.Suspended, s.Over = t.Suspended || t.Over, t.Over && !t.Suspended
 	change(&s.Site)
 	if err := s.Clean(); err != nil {
 		return err
@@ -259,6 +293,14 @@ func (p *Panel) reshape(ctx context.Context, s *Site, change func(*core.Site), l
 	}
 	p.stale(*s)
 	return nil
+}
+
+// runs gives the site the web server the program works with. nginx sends /remote.php/files to index.php, and then the
+// Nextcloud of a phone finds nothing. Somebody who chose LiteSpeed keeps it: that one knows such addresses.
+func (a *App) runs(s *core.Site) {
+	if a.web != "" && (s.Web == "" || s.Web == "nginx") {
+		s.Web = a.web
+	}
 }
 
 // needs gives PHP what the program asks for, and never takes anything away.
@@ -448,7 +490,7 @@ func (p *Panel) AddApp(ctx context.Context, u *User, in NewApp) (m MadeApp, err 
 	if n > 0 {
 		return m, core.Bad("path", core.T("There is a program in this place already.", "Bu yerde zaten bir program var."))
 	}
-	free, err := p.hold(s.ID)
+	free, err := p.workOn(ctx, s.User, s.ID)
 	if err != nil {
 		return m, err
 	}
@@ -500,13 +542,16 @@ func (p *Panel) vacant(ctx context.Context, s *Site, a *App, folder string, log 
 	}
 	at, others := ".", ""
 	if folder != "" {
+		if a.web != "" && s.Web == "nginx" && s.Cache {
+			return core.Conflict(core.Tf("%s needs Apache, and this site keeps finished pages with nginx (Speed). Choose another site, or turn that off first.", "%s için Apache gerekir, bu site ise hazır sayfaları nginx ile saklıyor (Hız). Başka bir site seçin ya da önce bunu kapatın.", a.Title))
+		}
 		at = path.Join(s.Public, folder)
 	} else {
 		all, err := p.installed(ctx, "a.site = ? AND a.path <> ''", s.ID)
 		if err != nil {
 			return err
 		}
-		if len(all) > 0 && a.Public != "" {
+		if len(all) > 0 && (a.Public != "" || s.Kind != a.Kind) {
 			return core.Conflict(core.Tf("%s needs the whole site, and there is a program in %s.", "%s sitenin tamamını ister, ama %s içinde bir program var.", a.Title, all[0].Path))
 		}
 		for _, o := range all {
@@ -555,13 +600,14 @@ func (p *Panel) putApp(ctx context.Context, t *User, s *Site, a *App, in *NewApp
 	if err := p.vacant(ctx, s, a, in.Path, log); err != nil {
 		return 0, err
 	}
+	if a.web != "" && s.Web == "nginx" {
+		log("› " + core.Tf("Apache runs this site from now on, %s needs it.", "Bu siteyi artık Apache çalıştırıyor, %s bunu istiyor.", a.Title).In(t.Locale))
+	}
 	if err := p.reshape(ctx, s, func(c *core.Site) {
 		if in.Path == "" && a.Public != "" {
 			c.Public = a.Public
 		}
-		if a.web != "" && c.Web == "" {
-			c.Web = a.web
-		}
+		a.runs(c)
 		if a.Kind == core.KindPHP {
 			a.needs(c)
 		} else if a.start != "" { // the first page would answer where the program is set up
@@ -693,8 +739,14 @@ func (p *Panel) takeAway(ctx context.Context, x *place, log func(string)) error 
 		return err
 	}
 	if x.db != nil {
-		if err := p.dropDatabase(ctx, *x.db, x.s.Account); err != nil {
+		var others int
+		if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM apps WHERE db = ? AND id <> ?`, x.DB, x.ID).Scan(&others); err != nil {
 			return err
+		}
+		if others == 0 {
+			if err := p.dropDatabase(ctx, *x.db, x.s.Account); err != nil {
+				return err
+			}
 		}
 	}
 	if err := x.c.Call(ctx, "app.forget", map[string]any{"app": x.ID, "id": x.Site}, nil, nil); err != nil {
@@ -704,7 +756,7 @@ func (p *Panel) takeAway(ctx context.Context, x *place, log func(string)) error 
 		return err
 	}
 	return p.reshape(ctx, &x.s, func(c *core.Site) {
-		c.Rules.Moves = x.otherMoves(false)
+		c.Rules.Moves = x.otherMoves(c, false)
 		if x.Path == "" {
 			c.Public = ""
 			if x.Kind.App() {
@@ -722,8 +774,8 @@ func (p *Panel) takeAway(ctx context.Context, x *place, log func(string)) error 
 func (x *place) mark() string { return brand.Name + " Apps " + cmp.Or(x.Path, "/") }
 
 // otherMoves are the rules of the site without those the program brought. The ones of its safety page stay when guards is true.
-func (x *place) otherMoves(guards bool) []core.Move {
-	return slices.DeleteFunc(slices.Clone(x.s.Rules.Moves), func(m core.Move) bool { return m.Note == x.mark() || !guards && m.Note == x.guard() })
+func (x *place) otherMoves(s *core.Site, guards bool) []core.Move {
+	return slices.DeleteFunc(slices.Clone(s.Rules.Moves), func(m core.Move) bool { return m.Note == x.mark() || !guards && m.Note == x.guard() })
 }
 
 const cutHere = "=====htaccess====="
@@ -740,13 +792,12 @@ func (p *Panel) appRules(ctx context.Context, x *place, log func(string)) error 
 	if err := x.c.Call(ctx, "app.ask", map[string]any{"id": x.Site, "script": line}, &out, log); err != nil {
 		return err
 	}
-	moves := x.otherMoves(true)
 	mine := readMoves(out, x.Path, x.mark())
-	if len(mine) == 0 && len(moves) == len(x.s.Rules.Moves) {
+	if len(mine) == 0 && len(x.otherMoves(&x.s.Site, true)) == len(x.s.Rules.Moves) {
 		return nil
 	}
 	// Those of the program stand first: a shut folder stays shut, whatever else is written below.
-	return p.reshape(ctx, &x.s, func(c *core.Site) { c.Rules.Moves = append(mine, moves...) }, log)
+	return p.reshape(ctx, &x.s, func(c *core.Site) { c.Rules.Moves = append(mine, x.otherMoves(c, true)...) }, log)
 }
 
 // readMoves translates the .htaccess files of a program that opens at base.
@@ -768,7 +819,20 @@ func readMoves(files, base, mark string) (out []core.Move) {
 		}
 		for _, g := range t.Gate { // "deny from all", perhaps with a few addresses that may
 			if g.Do == "block" && len(g.From) == 0 && g.Method == "" && len(g.Agents) == 0 && !g.Off && strings.HasPrefix(g.Path, base+"/") {
-				shut = append(shut, g.Path)
+				if len(t.Open) == 0 {
+					shut = append(shut, g.Path)
+					continue
+				}
+				// Only what a page needs may be fetched: pictures, styles, scripts.
+				in, err := core.PathPattern("begins", g.Path+"/")
+				if err != nil {
+					continue
+				}
+				m := core.Move{Match: in, Code: 403, Note: mark}
+				for _, f := range t.Open {
+					m.If = append(m.If, core.Cond{What: "path", Is: "like", Text: f, Not: true})
+				}
+				rest = append(rest, m)
 			}
 		}
 		for _, m := range t.Rules.Moves {
@@ -842,26 +906,35 @@ func (p *Panel) lookApp(ctx context.Context, x *place, version string) {
 
 // Updates
 
-// answers tells how the page of a program looks from the server itself.
-func (p *Panel) answers(ctx context.Context, x *place) core.Seen {
+// pause is how long a program gets between two looks.
+var pause = 3 * time.Second
+
+// answers tells how the page of a program looks from the server itself. When before is given, it waits until the page is as good as it was then: some
+// programs say "not found" while they start.
+func (p *Panel) answers(ctx context.Context, x *place, before ...core.Seen) core.Seen {
 	var out []core.Seen
 	for try := 0; ; try++ {
 		err := x.c.Call(ctx, "site.look", []core.Look{{ID: x.Site, Path: x.Path + "/"}}, &out, nil)
 		if err != nil || len(out) == 0 {
 			return core.Seen{Why: "gone"}
 		}
-		if fine(out[0]) || try == 10 || !x.Kind.App() && try == 2 {
+		if fine(out[0]) && (len(before) == 0 || !worse(before[0], out[0])) || try == 30 || !x.Kind.App() && try == 2 {
 			return out[0]
 		}
 		select { // a program of its own may need a moment
 		case <-ctx.Done():
 			return out[0]
-		case <-time.After(3 * time.Second):
+		case <-time.After(pause):
 		}
 	}
 }
 
 func fine(s core.Seen) bool { return s.Why == "" && s.Code < 500 }
+
+// worse tells whether a page that was there does not come any more. "Not found" and "no entry" count too.
+func worse(before, after core.Seen) bool {
+	return fine(before) && (!fine(after) || before.Code < 400 && after.Code >= 400)
+}
 
 // UpdateApp brings a program to a new version. A copy is made first and comes back when the site does not answer afterwards.
 func (p *Panel) UpdateApp(ctx context.Context, u *User, id int64, want string) (int64, error) {
@@ -875,7 +948,7 @@ func (p *Panel) UpdateApp(ctx context.Context, u *User, id int64, want string) (
 	if !x.Of.Updates() {
 		return 0, x.Of.noUpdate()
 	}
-	free, err := p.hold(x.Site)
+	free, err := p.workOn(ctx, x.User, x.Site)
 	if err != nil {
 		return 0, err
 	}
@@ -907,6 +980,9 @@ func (p *Panel) update(ctx context.Context, x *place, want, parts string, log fu
 	return p.careful(ctx, x, func() error {
 		log("› " + x.Title + " " + cmp.Or(x.Version, "?") + " → " + r.Version)
 		_, err := x.script(ctx, "update", values{Release: r, Email: x.t.Email, Auto: parts}, true, log)
+		if why := x.Of.runsOn(cmp.Or(x.s.PHP.Version, x.s.App.Version)); err != nil && why != nil {
+			return why // that is the reason, most likely
+		}
 		return err
 	}, r.Version, log)
 }
@@ -919,6 +995,9 @@ func (p *Panel) careful(ctx context.Context, x *place, work func() error, versio
 	if err := x.c.Call(ctx, "app.save", map[string]any{"app": x.ID, "at": x.at, "version": x.Version, "why": "update"}, &kept, log); err != nil {
 		return err
 	}
+	if err := p.unsafe(ctx, x, kept.Name); err != nil {
+		return err
+	}
 	err := work()
 	if err == nil {
 		err = p.wake(ctx, x, log)
@@ -926,20 +1005,84 @@ func (p *Panel) careful(ctx context.Context, x *place, work func() error, versio
 	if err == nil {
 		err = p.appRules(ctx, x, log)
 	}
-	if after := p.answers(ctx, x); err == nil && fine(before) && !fine(after) {
+	if after := p.answers(ctx, x, before); err == nil && worse(before, after) {
 		err = core.Conflict(core.Tf("The site does not answer any more (%s).", "Site artık yanıt vermiyor (%s).", cmp.Or(after.Why, strconv.Itoa(after.Code))))
 	}
 	if err == nil {
+		if err := p.unsafe(ctx, x, ""); err != nil {
+			return err
+		}
 		p.lookApp(ctx, x, version)
 		log("✓ " + x.Title + " " + x.Version)
 		return nil
+	}
+	if ctx.Err() != nil { // the panel ends or this took too long; mend brings the copy back in its own time
+		return err
 	}
 	log("▲ " + core.AsError(err).Msg.In(x.t.Locale))
 	log("› " + core.T("The version from before comes back.", "Önceki sürüm geri geliyor.").In(x.t.Locale))
 	if bad := x.c.Call(context.WithoutCancel(ctx), "app.back", map[string]any{"app": x.ID, "at": x.at, "name": kept.Name}, nil, log); bad != nil {
 		return errors.Join(bad, err)
 	}
+	if err := p.unsafe(ctx, x, ""); err != nil {
+		return err
+	}
 	return &core.Error{Status: 409, Code: "undone", Msg: core.T("The update did not work, so everything is as it was before. The log shows why.", "Güncelleme olmadı, bu yüzden her şey eskisi gibi. Nedeni günlükte yazıyor.")}
+}
+
+// unsafe writes down which copy has to come back when the panel ends in the middle of the work. "" says that all is well.
+func (p *Panel) unsafe(ctx context.Context, x *place, back string) error {
+	state := "ready"
+	if back != "" {
+		state = "back:" + back
+	}
+	_, err := p.DB.ExecContext(context.WithoutCancel(ctx), `UPDATE apps SET state = ? WHERE id = ?`, state, x.ID)
+	return err
+}
+
+// mend finishes what was cut through when the panel ended: a program that was being changed gets its copy back, and one
+// that was being installed goes away again, so that it can be installed anew.
+func (p *Panel) mend(ctx context.Context) {
+	all, err := p.installed(ctx, "a.state <> 'ready'")
+	if err != nil {
+		slog.Error("programs were not looked at", "err", err)
+		return
+	}
+	for _, i := range all {
+		free, err := p.workOn(ctx, i.User, i.Site)
+		if err != nil { // somebody is at work on it, or the account is moving
+			continue
+		}
+		x := &place{}
+		if x.Installed, err = p.anyApp(ctx, i.ID); err != nil || x.State == "ready" || p.fill(ctx, x) != nil || x.c.Call(ctx, "app.copies", map[string]any{"app": x.ID, "id": x.Site}, new([]engine.AppCopy), nil) != nil {
+			free() // it ended meanwhile, or its server does not answer: another time
+			continue
+		}
+		title := core.Tf("Remove %s", "%s kaldırılıyor", x.Title+" · "+x.Shown())
+		name, changed := strings.CutPrefix(x.State, "back:")
+		if changed {
+			title = core.Tf("Restore %s", "%s geri yükleniyor", x.Title+" · "+x.Shown())
+		}
+		_, err = p.Start(ctx, &x.t, title, "/apps/mine", func(ctx context.Context, log func(string)) error {
+			defer free()
+			log(core.T("The panel was restarted in the middle of the work. So that nothing stays half done, it goes back to how it was before.", "Bu iş sürerken panel yeniden başladı. Yarım kalmasın diye her şey önceki hâline dönüyor.").In(x.t.Locale))
+			if !changed {
+				return p.takeAway(ctx, x, log)
+			}
+			err := x.c.Call(ctx, "app.back", map[string]any{"app": x.ID, "at": x.at, "name": name}, nil, log)
+			if ctx.Err() != nil {
+				return err
+			}
+			if err = errors.Join(err, p.unsafe(ctx, x, "")); err != nil { // trying again and again would not help
+				return err
+			}
+			p.lookApp(ctx, x, x.Version)
+			return errors.Join(p.wake(ctx, x, log), p.appRules(ctx, x, log))
+		})
+		if err != nil {
+			free()
+		}
+	}
 }
 
 // wake starts a program of its own again, so that it runs with its new files.
@@ -1004,7 +1147,7 @@ func (p *Panel) AppRound(ctx context.Context) {
 }
 
 func (p *Panel) oneNight(ctx context.Context, i Installed, log func(string)) error {
-	free, err := p.hold(i.Site)
+	free, err := p.workOn(ctx, i.User, i.Site)
 	if err != nil {
 		return err
 	}
@@ -1075,7 +1218,7 @@ func (p *Panel) AppPassword(ctx context.Context, u *User, id int64, password str
 	} else if err := p.checkPassword(password, x.t.Email, x.Admin); err != nil {
 		return "", "", err
 	}
-	free, err := p.hold(x.Site)
+	free, err := p.workOn(ctx, x.User, x.Site)
 	if err != nil {
 		return "", "", err
 	}
@@ -1172,10 +1315,14 @@ func (p *Panel) SaveApp(ctx context.Context, u *User, id int64) (int64, error) {
 
 // appTask runs work on one program and keeps everything else out meanwhile.
 func (p *Panel) appTask(ctx context.Context, u *User, x *place, what string, title core.Text, work func(ctx context.Context, log func(string)) error, also ...int64) (int64, error) {
-	free, err := p.hold(append(also, x.Site)...)
+	free, err := p.workOn(ctx, x.User, append(also, x.Site)...)
 	if err != nil {
 		return 0, err
 	}
+	return p.heldTask(ctx, u, x, what, title, free, work)
+}
+
+func (p *Panel) heldTask(ctx context.Context, u *User, x *place, what string, title core.Text, free func(), work func(ctx context.Context, log func(string)) error) (int64, error) {
 	p.Audit(ctx, u, what, x.Domain+x.Path)
 	task, err := p.Start(ctx, u, title, appLink(x.ID), func(ctx context.Context, log func(string)) error {
 		defer free()
@@ -1204,7 +1351,14 @@ func (p *Panel) BackApp(ctx context.Context, u *User, id int64, name string) (in
 		return 0, core.Conflict(core.T("This backup and the program do not have the same kind of database.", "Bu yedek ile programın veritabanı türü aynı değil."))
 	}
 	return p.appTask(ctx, u, x, "app.back", core.Tf("Restore %s", "%s geri yükleniyor", x.Title+" · "+x.Shown()), func(ctx context.Context, log func(string)) error {
-		if err := x.c.Call(ctx, "app.back", map[string]any{"app": x.ID, "at": x.at, "name": name}, nil, log); err != nil {
+		if err := p.unsafe(ctx, x, name); err != nil {
+			return err
+		}
+		err := x.c.Call(ctx, "app.back", map[string]any{"app": x.ID, "at": x.at, "name": name}, nil, log)
+		if ctx.Err() == nil {
+			err = errors.Join(err, p.unsafe(ctx, x, ""))
+		}
+		if err != nil {
 			return err
 		}
 		if err := p.appRules(ctx, x, log); err != nil {
@@ -1223,6 +1377,11 @@ func (p *Panel) ForgetCopy(ctx context.Context, u *User, id int64, name string) 
 	if name == "" {
 		return core.ErrNotFound
 	}
+	free, err := p.workOn(ctx, i.User, i.Site) // it may be the one that has to come back
+	if err != nil {
+		return err
+	}
+	defer free()
 	c, err := p.Engine(ctx, i.server)
 	if err != nil {
 		return err
@@ -1270,6 +1429,19 @@ func (p *Panel) CopyApp(ctx context.Context, u *User, id int64, in CopyTo) (site
 			return 0, 0, err
 		}
 	}
+	held := []int64{x.Site}
+	if in.Site != 0 {
+		held = append(held, in.Site)
+	}
+	free, err := p.workOn(ctx, x.User, held...) // before a new site is made, or it would stay behind
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() {
+		if err != nil {
+			free()
+		}
+	}()
 	var to Site
 	var make func(ctx context.Context, log func(string)) error
 	if in.Site != 0 {
@@ -1304,9 +1476,15 @@ func (p *Panel) CopyApp(ctx context.Context, u *User, id int64, in CopyTo) (site
 		if to, err = p.Site(ctx, u, m.ID); err != nil {
 			return 0, 0, err
 		}
+		also, err := p.hold(m.ID)
+		if err != nil {
+			return 0, 0, err
+		}
+		first := free
+		free = func() { first(); also() }
 	}
 	title := core.Tf("Copy %s to %s", "%s kopyalanıyor: %s", x.Shown(), to.Title()+in.Path)
-	task, err = p.appTask(ctx, u, x, "app.copy", title, func(ctx context.Context, log func(string)) error {
+	task, err = p.heldTask(ctx, u, x, "app.copy", title, free, func(ctx context.Context, log func(string)) error {
 		if make != nil {
 			if err := make(ctx, log); err != nil {
 				return err
@@ -1316,7 +1494,10 @@ func (p *Panel) CopyApp(ctx context.Context, u *User, id int64, in CopyTo) (site
 			}
 		}
 		return p.copyInto(ctx, x, &to, in, log)
-	}, to.ID)
+	})
+	if err != nil {
+		free = func() {} // heldTask did it
+	}
 	return to.ID, task, err
 }
 
@@ -1324,16 +1505,23 @@ func (p *Panel) copyInto(ctx context.Context, x *place, to *Site, in CopyTo, log
 	if err := p.vacant(ctx, to, &x.Of, in.Path, log); err != nil {
 		return err
 	}
-	if err := p.reshape(ctx, to, func(c *core.Site) {
-		if in.Path == "" {
-			c.Public = x.s.Public
-			if x.Path != "" {
-				c.Public = ""
-			}
+	public := to.Public
+	if in.Path == "" && x.Path == "" && public != x.s.Public {
+		public = x.s.Public
+		all, err := p.installed(ctx, "a.site = ?", to.ID)
+		if err != nil {
+			return err
 		}
+		if len(all) > 0 {
+			return core.Conflict(core.Tf("The files everybody may see would move to another folder, and the program in %s would be gone. Choose another site.", "Herkesin gördüğü dosyalar başka bir klasöre taşınır, %s içindeki program da görünmez olurdu. Başka bir site seçin.", all[0].Path))
+		}
+	}
+	if err := p.reshape(ctx, to, func(c *core.Site) {
+		c.Public = public
 		if c.Kind == core.KindPHP {
 			c.PHP.Memory, c.PHP.Upload, c.PHP.Time, c.PHP.Vars = max(c.PHP.Memory, x.s.PHP.Memory), max(c.PHP.Upload, x.s.PHP.Upload), max(c.PHP.Time, x.s.PHP.Time), max(c.PHP.Vars, x.s.PHP.Vars)
 			c.PHP.Exec, c.PHP.IonCube = c.PHP.Exec || x.s.PHP.Exec, c.PHP.IonCube || x.s.PHP.IonCube
+			x.Of.runs(c)
 		}
 		c.NoRobots = c.NoRobots || in.Trial
 	}, log); err != nil {
@@ -1468,7 +1656,7 @@ func (p *Panel) RemoveApp(ctx context.Context, u *User, id int64, confirm string
 	if err := p.fill(ctx, x); err != nil {
 		return 0, err
 	}
-	free, err := p.hold(x.Site)
+	free, err := p.workOn(ctx, x.User, x.Site)
 	if err != nil {
 		return 0, err
 	}
@@ -1521,8 +1709,12 @@ func (p *Panel) FindApps(ctx context.Context, u *User, site int64) ([]OldApp, er
 			slog.Warn("a site was not searched for programs", "site", s.Domain, "err", err)
 			continue
 		}
-		for l := range strings.Lines(said) {
-			f := strings.Split(strings.TrimRight(l, "\n"), "\t")
+		lines := strings.Split(strings.TrimRight(said, "\n"), "\n")
+		slices.SortStableFunc(lines, func(a, b string) int { // the one of the whole site before an old copy in a folder of it
+			return strings.Count(strings.Split(a, "\t")[0], "/") - strings.Count(strings.Split(b, "\t")[0], "/")
+		})
+		for _, l := range lines {
+			f := strings.Split(l, "\t")
 			if len(f) != 4 || !reVersion.MatchString(f[1]) {
 				continue
 			}
@@ -1558,6 +1750,13 @@ func (p *Panel) takeApp(ctx context.Context, s *Site, at, version, db, admin str
 	}
 	if !known.Valid {
 		return 0, core.T("Its settings do not name a database of this account.", "Ayarlarında bu hesaba ait bir veritabanı yazmıyor."), nil
+	}
+	// Two in one database: an update of the one that goes wrong would take the other one back too.
+	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM apps WHERE db = ?`, known.Int64).Scan(&n); err != nil {
+		return 0, why, err
+	}
+	if n > 0 {
+		return 0, core.Tf("It shares the database %s with a program that is in the list already.", "%s veritabanını listede olan başka bir programla paylaşıyor.", db), nil
 	}
 	if core.LoginName("admin", admin) != nil {
 		admin = ""

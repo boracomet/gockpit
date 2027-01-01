@@ -84,6 +84,11 @@ func (p *Panel) UpdateSelf(ctx context.Context, u *User, server int64) error {
 	if err != nil {
 		return err
 	}
+	busy := false
+	p.busy.Range(func(any, any) bool { busy = true; return false })
+	if busy { // the panel and the engine start again
+		return core.Conflict(core.T("A program is being installed or changed right now. Wait until it has ended.", "Şu anda bir program kuruluyor ya da değiştiriliyor. Bitmesini bekleyin."))
+	}
 	p.Audit(ctx, u, "updates.self", "")
 	return c.Call(ctx, "updates.self", struct{}{}, nil, nil)
 }

@@ -74,6 +74,13 @@ func (e *Engine) Say(op string, v any) {
 	e.On(op, func(json.RawMessage) (any, error) { return v, nil })
 }
 
+// Answer is what an operation says now, so that a test can put it back.
+func (e *Engine) Answer(op string) func(json.RawMessage) (any, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.Answers[op]
+}
+
 func (e *Engine) On(op string, f func(in json.RawMessage) (any, error)) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

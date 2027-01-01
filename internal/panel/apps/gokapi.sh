@@ -1,6 +1,8 @@
+# The name of the program in the archive changes now and then.
+fetch() { binary; [ -e app/gokapi ] || mv app/gokapi* app/gokapi; }
 gokapi() { env GOKAPI_CONFIG_DIR=./config GOKAPI_DATA_DIR=./data "$@"; }
 install() {
-	binary
+	fetch
 	export GOKAPI_CONFIG_DIR=./config GOKAPI_DATA_DIR=./data GOKAPI_PORT=$SPORT
 	mkdir -p config
 	# Its first steps are a page of questions that anybody could answer: answer them before the site shows it.
@@ -17,6 +19,4 @@ install() {
 	[ -s config/config.json ] || { cat "$T/answer" "$T/ran" >&2; exit 1; }
 }
 version() { cd "$S" && gokapi app/gokapi --version | sed -n 's/^[^0-9]*\([0-9][0-9.]*\).*/\1/p' | head -n 1; }
-update() {
-	binary
-}
+update() { fetch; }

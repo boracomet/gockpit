@@ -6,5 +6,9 @@ install() {
 }
 version() { cd "$S" && app/pocketbase --version | sed 's/[^0-9.]//g' | head -n 1; }
 update() { binary; }
-password() { cd "$S" && quiet app/pocketbase superuser upsert "$EMAIL" "$PASS" --dir ./data; }
+password() {
+	cd "$S"
+	quiet app/pocketbase superuser upsert "$EMAIL" "$(dice)" --dir ./data # ends the visits of whoever had the old one
+	other data/data.db _superusers password email "$EMAIL"
+}
 moved() { :; }

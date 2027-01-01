@@ -333,7 +333,7 @@ func (p *Panel) Fix(ctx context.Context, u *User, id int64, which string) error 
 			}
 		}
 	}
-	free, err := p.hold(x.Site)
+	free, err := p.workOn(ctx, x.User, x.Site)
 	if err != nil {
 		return err
 	}
@@ -368,7 +368,7 @@ func (p *Panel) Mode(ctx context.Context, u *User, id int64, name string, on boo
 	if err != nil {
 		return err
 	}
-	free, err := p.hold(x.Site)
+	free, err := p.workOn(ctx, x.User, x.Site)
 	if err != nil {
 		return err
 	}

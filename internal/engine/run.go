@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -14,21 +15,43 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/peek"
 )
 
 // runAs runs a command line of the customer as the customer, locked into the site like its own programs.
 func runAs(ctx context.Context, s *core.Site, line string, in io.Reader, out io.Writer, log func(string)) error {
-	args := []string{"--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--uid=" + s.Account, "--gid=" + s.Account, "--slice=" + slice(s.Account), "--working-directory=" + siteDir(s),
-		"-p", "EnvironmentFile=" + siteEtc(s.ID) + "/env", "-p", "RuntimeMaxSec=3600"}
+	return runUnit(ctx, s, line, in, out, log)
+}
+
+// runApp is runAs for work on a program that nothing else may cut into. systemd goes on with it when the one who asked has gone,
+// so it is ended here, or by endApps when the engine itself was restarted.
+func runApp(ctx context.Context, s *core.Site, line string, in io.Reader, out io.Writer, log func(string)) error {
+	unit := appUnits + core.Secret(12) + ".service"
+	err := runUnit(ctx, s, line, in, out, log, "--unit="+unit, "-p", "TimeoutStopSec=10")
+	if ctx.Err() != nil {
+		err = errors.Join(err, systemctl(context.WithoutCancel(ctx), "stop", unit))
+	}
+	return err
+}
+
+const appUnits = brand.Bin + "-app-"
+
+func endApps(ctx context.Context) error { return systemctl(ctx, "stop", appUnits+"*.service") }
+
+func runUnit(ctx context.Context, s *core.Site, line string, in io.Reader, out io.Writer, log func(string), more ...string) error {
+	args := append(more, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--uid="+s.Account, "--gid="+s.Account, "--slice="+slice(s.Account), "--working-directory="+siteDir(s),
+		"-p", "EnvironmentFile="+siteEtc(s.ID)+"/env", "-p", "RuntimeMaxSec=3600")
 	for _, p := range sandbox(s) {
 		if !strings.HasPrefix(p, "User=") && !strings.HasPrefix(p, "Group=") && !strings.HasPrefix(p, "Slice=") {
 			args = append(args, "-p", p)
 		}
 	}
-	// systemd would fill in ${…} itself before the shell sees it; "$$" is how it is told not to.
-	err := cmd{name: "systemd-run", args: append(args, "/bin/sh", "-c", strings.ReplaceAll(line, "$", "$$")), in: in, out: out, log: log}.run(ctx)
+	// systemd fills in ${…} itself before the shell sees it. And when another site is made at that very moment, systemd reads its
+	// units anew and garbles ";", "$" and "%" of a command that is just starting. So the command travels in letters it leaves alone.
+	line = "eval \"`echo " + base64.StdEncoding.EncodeToString([]byte(line)) + " | base64 -d`\""
+	err := cmd{name: "systemd-run", args: append(args, "/bin/sh", "-c", line), in: in, out: out, log: log}.run(ctx)
 	var te *toolError
 	if errors.As(err, &te) {
 		var end interface{ ExitCode() int }

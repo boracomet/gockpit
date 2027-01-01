@@ -48,4 +48,4 @@ print("\n".join(rest + [n + ":" + bcrypt.hashpw(os.environ["P"].encode(), bcrypt
 }
 version() { cd "$S" && python -c "from importlib.metadata import version; print(version('radicale'))"; }
 update() { add; }
-moved() { sed -i -e "s|^htpasswd_filename = .*|htpasswd_filename = $S/users|" -e "s|^filesystem_folder = .*|filesystem_folder = $S/collections|" "$S/radicale.conf"; }
+moved() { venv; sed -i -e "s|^htpasswd_filename = .*|htpasswd_filename = $S/users|" -e "s|^filesystem_folder = .*|filesystem_folder = $S/collections|" "$S/radicale.conf"; }

@@ -9,4 +9,4 @@ add() {
 }
 version() { cd "$S" && python -c "from importlib.metadata import version; print(version('datasette'))"; }
 update() { add; }
-moved() { :; }
+moved() { venv; }

@@ -16,9 +16,7 @@ install() {
 version() { ls "$AT/version" | head -n 1; }
 update() {
 	program
-	for d in plugins marketplace; do
-		for x in "$AT/$d"/*; do [ -e "$NEW/$d/$(basename "$x")" ] || cp -a "$x" "$NEW/$d/"; done
-	done
+	added plugins marketplace
 	renew "$AT" config files
 	cd "$AT"
 	php bin/console database:update --no-interaction --no-telemetry

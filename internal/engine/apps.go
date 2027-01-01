@@ -101,17 +101,18 @@ func (a *AppAt) not() (tar, find string) {
 
 func (a *AppAt) pack(ctx context.Context, s *core.Site, w io.Writer, log func(string)) error {
 	tar, _ := a.not()
-	return runAs(ctx, s, "cd '"+a.Dir+"' && { tar --anchored"+tar+" --warning=no-file-changed -cf - . || [ $? -eq 1 ]; }", nil, w, log)
+	return runApp(ctx, s, "cd '"+a.Dir+"' && { tar --anchored"+tar+" --warning=no-file-changed -cf - . || [ $? -eq 1 ]; }", nil, w, log)
 }
 
 // unpack puts files in the place of those that are there. Everything runs as the customer, so a link leads nowhere else.
 func (a *AppAt) unpack(ctx context.Context, s *core.Site, r io.Reader, log func(string)) error {
-	return runAs(ctx, s, a.clear()+" && tar -xf -", r, nil, log)
+	return runApp(ctx, s, a.clear()+" && tar -xf -", r, nil, log)
 }
 
 func (a *AppAt) clear() string {
 	_, find := a.not()
-	return "mkdir -p '" + a.Dir + "' && cd '" + a.Dir + "' && find . -mindepth 1 " + find + "! -type d -exec rm -f {} + && find . -mindepth 1 -depth -type d -empty -not -path './.home/*' -delete"
+	// Some programs, Drupal for one, take the right to write away from a folder of theirs.
+	return "mkdir -p '" + a.Dir + "' && cd '" + a.Dir + "' && find . -mindepth 1 " + find + "-type d ! -perm -u=wx -exec chmod u+wx {} \\; && find . -mindepth 1 " + find + "! -type d -exec rm -f {} + && find . -mindepth 1 -depth -type d -empty -not -path './.home/*' -delete"
 }
 
 // still stops a program while its files are read or written, because it may keep a database among them.
@@ -173,6 +174,13 @@ func (e *Engine) saveApp(ctx context.Context, app int64, at *AppAt, c AppCopy, l
 		if err := keep(tmp+"/db.sql.gz", func(w io.Writer) error { return dumpDB(ctx, at.DB, w) }); err != nil {
 			return nil, err
 		}
+		login, err := loginOf(ctx, at.DB)
+		if err != nil {
+			return nil, err
+		}
+		if err := keep(tmp+"/login", func(w io.Writer) error { _, err := io.WriteString(w, login); return err }); err != nil {
+			return nil, err
+		}
 	}
 	if c.Size, err = sizeOf(tmp); err != nil {
 		return nil, err
@@ -197,6 +205,36 @@ func (e *Engine) saveApp(ctx context.Context, app int64, at *AppAt, c AppCopy, l
 		}
 	}
 	return &c, nil
+}
+
+var reLogin = regexp.MustCompile(`^(\*[0-9A-F]{40}|md5[0-9a-f]{32}|SCRAM-SHA-256\$[0-9]+:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+)$`)
+
+// loginOf reads what the database keeps in the place of a password. The names in d were checked.
+func loginOf(ctx context.Context, d Database) (string, error) {
+	var b strings.Builder
+	var err error
+	if d.Engine == "mariadb" {
+		err = mariadb(ctx, "SELECT authentication_string FROM mysql.user WHERE User = '"+d.User+"' AND Host = 'localhost';", &b)
+	} else {
+		err = postgres(ctx, "SELECT rolpassword FROM pg_authid WHERE rolname = "+literal(d.User)+";", &b)
+	}
+	if err != nil {
+		return "", err
+	}
+	if l := strings.TrimSpace(b.String()); reLogin.MatchString(l) {
+		return l, nil
+	}
+	return "", nil // somebody changed how this user signs in; that stays as it is
+}
+
+func setLogin(ctx context.Context, d Database, login string) error {
+	if !reLogin.MatchString(login) || (login[0] == '*') != (d.Engine == "mariadb") {
+		return core.ErrDenied
+	}
+	if d.Engine == "mariadb" {
+		return mariadb(ctx, "ALTER USER '"+d.User+"'@'localhost' IDENTIFIED BY PASSWORD '"+login+"', '"+d.User+"'@'127.0.0.1' IDENTIFIED BY PASSWORD '"+login+"';", nil)
+	}
+	return postgres(ctx, `ALTER ROLE "`+d.User+`" PASSWORD `+literal(login)+";", nil)
 }
 
 func keep(path string, f func(io.Writer) error) error {
@@ -260,7 +298,17 @@ func (e *Engine) backApp(ctx context.Context, app int64, at *AppAt, name string,
 			if err != nil {
 				return err
 			}
-			return loadDB(ctx, at.DB, r, true)
+			if err := loadDB(ctx, at.DB, r, true); err != nil {
+				return err
+			}
+			// The files that came back hold the password of that time.
+			login, err := os.ReadFile(dir + "/login")
+			if errors.Is(err, os.ErrNotExist) || err == nil && len(login) == 0 {
+				return nil // nobody knew it then
+			} else if err != nil {
+				return err
+			}
+			return setLogin(ctx, at.DB, string(login))
 		}()
 	}
 	return errors.Join(err, again(), e.fresh(ctx, &s, log))
@@ -342,7 +390,7 @@ func (e *Engine) apps() {
 		if err != nil {
 			return nil, err
 		}
-		if in.Script == "" || len(in.Script) > 128<<10 {
+		if in.Script == "" || len(in.Script) > 90<<10 {
 			return nil, core.ErrDenied
 		}
 		if in.Fresh {
@@ -358,9 +406,9 @@ func (e *Engine) apps() {
 		}
 		b := &cut{left: maxSaid}
 		if in.Loud {
-			err = runAs(ctx, &s, in.Script, strings.NewReader(in.Input), nil, log)
+			err = runApp(ctx, &s, in.Script, strings.NewReader(in.Input), nil, log)
 		} else {
-			err = runAs(ctx, &s, in.Script, strings.NewReader(in.Input), b, log)
+			err = runApp(ctx, &s, in.Script, strings.NewReader(in.Input), b, log)
 		}
 		if err != nil {
 			err = errors.Join(err, again())
@@ -393,7 +441,7 @@ func (e *Engine) apps() {
 		} else {
 			line += " && { cd / && rmdir '" + siteDir(&s) + "/" + in.Dir + "' 2>/dev/null || true; }"
 		}
-		return nil, errors.Join(runAs(ctx, &s, line, nil, nil, log), again())
+		return nil, errors.Join(runApp(ctx, &s, line, nil, nil, log), again())
 	})
 	add(e, "app.save", func(ctx context.Context, in struct {
 		App     int64

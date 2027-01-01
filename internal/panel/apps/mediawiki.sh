@@ -18,9 +18,7 @@ install() {
 version() { sed -n "s/.*define( 'MW_VERSION', '\([^']*\)' ).*/\1/p" "$AT/includes/Defines.php"; }
 update() {
 	program "$KEYS"
-	for d in extensions skins; do
-		for x in "$AT/$d"/*; do [ -e "$NEW/$d/$(basename "$x")" ] || cp -a "$x" "$NEW/$d/"; done
-	done
+	added extensions skins
 	renew "$AT" LocalSettings.php images .htaccess
 	cd "$AT"
 	php maintenance/run.php update --quick

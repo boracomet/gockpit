@@ -22,6 +22,7 @@ END
 	cd ..
 	# A new Drupal has no page for visitors yet and answers them "Access denied". Until there is one, they see the sign-in.
 	[ ! -f vendor/bin/dr ] || quiet tool config:set --no-interaction system.site page.front /user/login
+	quiet tool cache:rebuild # who came in between was told that there is no page, and Drupal remembers that
 }
 # Since Drupal 12 the commands of drush belong to a program of Drupal itself.
 tool() { if [ -f vendor/bin/dr ]; then php vendor/bin/dr "$@"; else php vendor/bin/drush "$@"; fi; }
@@ -40,7 +41,9 @@ version() { sed -n "s/.*const VERSION = '\([^']*\)'.*/\1/p" "$AT/web/core/lib/Dr
 update() {
 	cd "$AT"
 	chmod u+w web/sites/default web/sites/default/*.php
-	composer update --no-interaction --no-progress --with-all-dependencies 'drupal/core-*' drush/drush
+	set -- update --no-interaction --no-progress --with-all-dependencies 'drupal/core-*' drush/drush
+	# Composer takes no part with a known weakness, but Drupal may ask for just that part. The old Drupal would be worse.
+	composer "$@" || COMPOSER_NO_SECURITY_BLOCKING=1 composer "$@"
 	if [ -f vendor/bin/dr ]; then tool updatedb --no-interaction; else tool updatedb -y; fi
 	tool cache:rebuild
 }
@@ -61,9 +64,8 @@ END
 }
 login() {
 	cd "$AT"
-	uri=uri
-	[ ! -f vendor/bin/dr ] || uri=url
-	tool user:login --name="$ADMIN" --$uri="$URL" --no-browser | grep '^http'
+	if [ -f vendor/bin/dr ]; then set -- --url="$URL"; else set -- --uri="$URL" --no-browser; fi
+	tool user:login --name="$ADMIN" "$@" | grep '^http'
 }
 moved() {
 	cd "$AT"

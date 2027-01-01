@@ -23,7 +23,7 @@ settings() {
 version() { sed -n "s/.*appVersion = '\([^']*\)'.*/\1/p" "$AT/app/Core/Configuration/AppSettings.php"; }
 update() {
 	program
-	for x in "$AT"/app/Plugins/*; do [ ! -e "$x" ] || [ -e "$NEW/app/Plugins/$(basename "$x")" ] || cp -a "$x" "$NEW/app/Plugins/"; done
+	added app/Plugins
 	renew "$AT" config/.env userfiles public/userfiles storage/logs
 	cd "$AT"
 	php bin/leantime db:migrate --no-interaction
@@ -33,4 +33,10 @@ password() {
 	echo "UPDATE zp_user SET password = $(quoted "$(crypt)") WHERE username = $(quoted "$EMAIL");" >"$T/q"
 	sql "$T/q"
 }
-moved() { cd "$AT" && settings && { quiet php bin/leantime cache:clearAll || true; }; }
+# It writes down where its files lie, and "cache:clearAll" leaves that as it is.
+moved() {
+	cd "$AT"
+	settings
+	rm -rf storage/framework/cache/installation storage/framework/composerPaths.php storage/framework/viewPaths.php
+	quiet php bin/leantime cache:clearAll || true
+}

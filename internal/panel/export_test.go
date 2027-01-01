@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/boracomet/gockpit/internal/wire"
 )
@@ -50,6 +51,12 @@ func (p *Panel) Pretend(t *testing.T, here func(name string) bool, order func(na
 		return order(names)
 	}
 }
+
+func init() { pause = 5 * time.Millisecond }
+
+func (p *Panel) Mend(ctx context.Context) { p.mend(ctx) }
+
+func (p *Panel) Hold(site int64) (func(), error) { return p.hold(site) }
 
 func (p *Panel) RenewAddresses(ctx context.Context) { p.renewAddresses(ctx) }
 

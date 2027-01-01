@@ -575,6 +575,11 @@ func (p *Panel) RemoveSite(ctx context.Context, u *User, id int64, confirm strin
 	if err != nil {
 		return err
 	}
+	free, err := p.hold(id)
+	if err != nil {
+		return err
+	}
+	defer free()
 	if dbs {
 		all, err := p.databases(ctx, "site = ?", id)
 		if err != nil {

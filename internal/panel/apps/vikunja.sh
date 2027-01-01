@@ -4,7 +4,8 @@ install() {
 	mv app/vikunja-* app/vikunja
 	settings
 	quiet app/vikunja migrate
-	quiet app/vikunja user create -u "$ADMIN" -e "$EMAIL" -p "$PASS"
+	quiet app/vikunja user create -u "$ADMIN" -e "$EMAIL" -p "$(dice)"
+	password
 }
 settings() {
 	cd "$S"
@@ -34,5 +35,5 @@ update() {
 	mv app/vikunja-* app/vikunja
 	app/vikunja migrate
 }
-password() { cd "$S" && id=$(app/vikunja user list 2>/dev/null | grep -F " $ADMIN " | sed 's/[^0-9]*\([0-9]*\).*/\1/' | head -n 1) && quiet app/vikunja user reset-password "${id:-1}" --direct --password "$PASS"; }
+password() { cd "$S" && other data/vikunja.db users password username "$ADMIN"; }
 moved() { settings; }

@@ -71,6 +71,8 @@ func apps(c *cmd) error {
 			news = tr("paused", "duraklatıldı")
 		case a.State == "new":
 			news = tr("is being installed", "kuruluyor")
+		case a.State != "ready":
+			news = tr("is being changed", "değiştiriliyor")
 		case a.Newest != "":
 			news = "▲ " + a.Newest + " " + tr("is out", "çıktı")
 		}

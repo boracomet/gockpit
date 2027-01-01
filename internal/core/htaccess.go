@@ -21,6 +21,7 @@ type Taken struct {
 	PHP   string            `json:"php,omitempty"`   // the version the file asks for
 	HTTPS bool              `json:"https,omitempty"` // everybody goes to https
 	Lines []Taking          `json:"lines"`
+	Open  []string          `json:"-"` // files everybody may have although the folder is shut
 }
 
 // Taking is one line of the file and what became of it.
@@ -415,6 +416,9 @@ func each(p string, f func(string) string) string {
 // fileMatch turns a pattern for the name of a file into one for the path.
 func (r *reader) fileMatch(p string) string {
 	in := regexp.QuoteMeta(r.folder)
+	if rest, ok := strings.CutPrefix(p, "(?i)"); ok { // it stays in front, or a ^ behind it would never fit
+		return "(?i)" + r.fileMatch(rest)
+	}
 	return each(p, func(a string) string {
 		if !strings.HasSuffix(a, "$") || strings.HasSuffix(a, `\$`) {
 			a += "[^/]*$"
@@ -774,6 +778,9 @@ func (r *reader) access(s *scope) {
 	}
 	closed := len(s.allow) == 0 && s.all == "deny"
 	if len(s.allow) == 0 && len(s.deny) == 0 && !closed {
+		if s.files != "" {
+			r.t.Open = append(r.t.Open, s.files)
+		}
 		mark(already, T("Everybody gets in anyway.", "Zaten herkes girebiliyor."))
 		return
 	}
@@ -891,6 +898,14 @@ func (r *reader) cond(at int, a []string) {
 		}
 	case "-l", "-L", "-h", "-U", "-x":
 		if p != "-U" && c.Not {
+			r.say(at, already, T("Links into other folders are not followed anyway.", "Başka klasörlere giden bağlantılar zaten izlenmez."))
+			return
+		}
+		// "a file, a link or a folder": what is left asks for the file and the folder.
+		if last := len(r.conds) - 1; p != "-U" && (c.Or || last >= 0 && r.conds[last].Or) {
+			if !c.Or {
+				r.conds[last].Or = false
+			}
 			r.say(at, already, T("Links into other folders are not followed anyway.", "Başka klasörlere giden bağlantılar zaten izlenmez."))
 			return
 		}
@@ -1106,7 +1121,9 @@ func (r *reader) target(to, match string, asked bool) (string, *Text) {
 			i += j
 			switch {
 			case v == "ENV:BASE" || v == "ENV:REWRITEBASE":
-				b.WriteString(r.base)
+				if b.WriteString(r.base); i+1 < len(to) && to[i+1] != '/' { // some write it with the / at its end
+					b.WriteByte('/')
+				}
 			case v == "DOCUMENT_ROOT":
 			case factNamed(v) != "":
 				b.WriteString("%{" + factNamed(v) + "}")

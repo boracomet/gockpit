@@ -1,7 +1,7 @@
 install() {
 	add
 	settings
-	up "env NODE_ENV=production node current/index.js"
+	up "env NODE_ENV=production node -r ./addresses.js current/index.js"
 	n=0
 	until post /ghost/api/admin/authentication/setup/ <<-END 2>"$T/why"
 		{"setup": [{"name": $(js "$(nick)"), "email": $(js "$EMAIL"), "password": $(js "$PASS"), "blogTitle": $(js "$TITLE")}]}
@@ -15,6 +15,8 @@ install() {
 }
 settings() {
 	cd "$S"
+	# Ghost wants to know the network cards of the server, and a site does not get to see them.
+	echo 'require("os").networkInterfaces = () => ({}); require("module").syncBuiltinESMExports();' >addresses.js
 	mkdir -p content/data content/images content/files content/media content/logs content/settings content/themes content/adapters content/public
 	private config.production.json <<-END
 		{
@@ -54,7 +56,7 @@ version() { sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' "$S/current/package.json
 update() { add; }
 password() {
 	cd "$S/current"
-	P=$PASS node -e 'console.log(require("bcryptjs").hashSync(process.env.P, 10))' >"$T/h"
+	P=$PASS node -e 'require("@tryghost/security").password.hash(process.env.P).then(h => console.log(h))' >"$T/h"
 	echo "UPDATE users SET password = $(sqlq "$(cat "$T/h")"), status = 'active' WHERE email = $(sqlq "$EMAIL");" >"$T/q"
 	sql "$T/q"
 }

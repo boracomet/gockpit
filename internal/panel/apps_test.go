@@ -168,6 +168,22 @@ func TestAppRules(t *testing.T) {
 	}
 }
 
+// A folder of themes is shut but for the pictures and styles in it.
+func TestAppRulesOpen(t *testing.T) {
+	files := cutHere + " ./themes/.htaccess\nRequire all denied\n<Files ~ \"(?i)^.*\\.(png|css)$\">\nRequire all granted\n</Files>\n"
+	for _, base := range []string{"/shop", ""} {
+		m := readMoves(files, base, "mark")
+		if len(m) != 1 || m[0].Code != 403 || len(m[0].If) != 1 || !m[0].If[0].Not || !regexp.MustCompile(m[0].Match).MatchString(base+"/themes/a.php") {
+			t.Fatalf("%q: %+v", base, m)
+		}
+		for name, open := range map[string]bool{"/themes/a.CSS": true, "/themes/classic/b.png": true, "/themes/classic/secret.php": false, "/themes/theme.yml": false} {
+			if regexp.MustCompile(m[0].If[0].Text).MatchString(base+name) != open {
+				t.Errorf("%q: %s: %+v", base, name, m[0])
+			}
+		}
+	}
+}
+
 func condPaths(m core.Move) (s string) {
 	for _, c := range m.If {
 		s += c.Text

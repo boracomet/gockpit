@@ -3,7 +3,8 @@ install() {
 	settings
 	quiet app/writefreely -c config.ini keys generate
 	quiet app/writefreely -c config.ini db init
-	quiet app/writefreely -c config.ini user create --admin "$ADMIN:$PASS"
+	quiet app/writefreely -c config.ini user create --admin "$ADMIN:$(dice)"
+	password
 }
 settings() {
 	private config.ini <<-END

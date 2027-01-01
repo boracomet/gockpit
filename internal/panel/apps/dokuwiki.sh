@@ -48,11 +48,7 @@ update() {
 	program
 	rm -f "$NEW/install.php"
 	mkdir -p "$T/keep"
-	for d in plugins tpl; do
-		for x in "$AT/lib/$d"/*; do
-			[ -e "$NEW/lib/$d/$(basename "$x")" ] || cp -a "$x" "$NEW/lib/$d/"
-		done
-	done
+	added lib/plugins lib/tpl
 	for x in "$NEW"/conf/*; do [ ! -f "$x" ] || cp -a "$x" "$T/keep/"; done
 	renew "$AT" data conf .htaccess
 	cp -a "$T/keep/." "$AT/conf/"

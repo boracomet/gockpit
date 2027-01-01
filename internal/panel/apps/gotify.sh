@@ -25,4 +25,4 @@ update() {
 	mv app/gotify-linux-* app/gotify
 }
 moved() { cd "$S" && settings; }
-password() { cd "$S" && quiet app/gotify user set-password "$ADMIN" "$PASS"; }
+password() { cd "$S" && other data/gotify.db users pass name "$ADMIN"; }
