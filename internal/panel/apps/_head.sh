@@ -97,6 +97,8 @@ program() {
 
 # put lays the files of a release into a folder. What has the same name is written over.
 put() {
+	[ -n "$LAID" ] || rm -f "$S/.home/.names/of-$(printf %s "$ROOT" | tr / _)" # of a program that was here before
+	LAID=1
 	names
 	lay "$1"
 }
