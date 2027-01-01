@@ -2877,6 +2877,8 @@ One click adds them to the list above, where you can change them.	Ein Klick füg
 One click adds them, and you can take them away again.	Ein Klick fügt sie hinzu, und Sie können sie wieder entfernen.
 One click instead of the password.	Ein Klick statt des Passworts.
 One command	Ein Befehl
+One day is left. After that browsers warn everybody who signs in there.	Noch ein Tag. Danach warnen Browser alle, die sich dort anmelden.
+One day is left. After that browsers warn everybody who visits the site.	Noch ein Tag. Danach warnen Browser alle, die die Website besuchen.
 One ending in each line, with its kind.	In jede Zeile eine Endung mit ihrer Art.
 One folder up	Einen Ordner nach oben
 One letter to the address of a list goes to everybody on it. Nobody sees the addresses of the others.	Eine E-Mail an die Adresse eines Verteilers geht an alle darauf. Niemand sieht die Adressen der anderen.
@@ -2900,11 +2902,13 @@ One on each line: a folder of the site, a colon, its place in the container. Eve
 One page for every address	Eine Seite für jede Adresse
 One page until the rest is ready.	Eine Seite, bis der Rest fertig ist.
 One panel for all your machines. New accounts go to the server you choose.	Ein Panel für alle Ihre Maschinen. Neue Konten kommen auf den Server, den Sie wählen.
+One program has a newer version.	Ein Programm hat eine neuere Version.
 One rule can have at most 500 addresses.	Eine Regel kann höchstens 500 Adressen haben.
 One sentence about how you work.	Ein Satz darüber, wie Sie arbeiten.
 One sentence for search engines	Ein Satz für Suchmaschinen
 One step first:	Zuerst ein Schritt:
 One that belongs to somebody else	Einen, der jemand anderem gehört
+One thing needs attention.	Eine Sache braucht Aufmerksamkeit.
 Online	Online
 Online lessons that are easy to set up.	Online-Kurse, die einfach einzurichten sind.
 Only	Nur
@@ -5768,6 +5772,7 @@ contains	enthält
 copy a website from another server; KIND is sftp, ftps or ftp	eine Website von einem anderen Server kopieren; KIND ist sftp, ftps oder ftp
 copy into a folder, also into the one of another website	in einen Ordner kopieren, auch in den einer anderen Website
 copy it to another address; --test keeps search engines away	an eine andere Adresse kopieren; --test hält Suchmaschinen fern
+core	Kern
 cores	Kerne
 could not be delivered, the sender was told	konnte nicht zugestellt werden, der Absender wurde informiert
 countries	Länder
@@ -6214,6 +6219,7 @@ ready	bereit
 ready to be taken over	bereit zur Übernahme
 receivers within an hour for one mailbox, one mail domain or with --site one website; 0 the usual number, -1 no limit	Empfänger pro Stunde für ein Postfach, eine E-Mail-Domain oder mit --site eine Website; 0 die übliche Zahl, -1 kein Limit
 receiving (IMAP)	Empfangen (IMAP)
+record	Eintrag
 records	Einträge
 records and settings of a domain	Einträge und Einstellungen einer Domain
 records by themselves:	Einträge, die von selbst entstehen:

@@ -216,9 +216,15 @@ func helpers(locale string) template.FuncMap {
 		"appicon":  func(group string) string { return appIcons[group] },
 		"logo":     func() template.HTML { return template.HTML(logoSVG) },
 		"domain":   core.ShowDomain,
-		"bytes":    func(n any) string { return size(toFloat(n)) },
-		"mb":       func(n int) string { return size(float64(n) * (1 << 20)) },
-		"ago":      func(at int64) string { return ago(time.Unix(at, 0), time.Now(), locale) },
+		"many": func(n any, one, more string) string { // 1 mailbox, 2 mailboxes
+			if k := toFloat(n); k != 1 {
+				one = more
+			}
+			return fmt.Sprint(n) + " " + one
+		},
+		"bytes": func(n any) string { return size(toFloat(n)) },
+		"mb":    func(n int) string { return size(float64(n) * (1 << 20)) },
+		"ago":   func(at int64) string { return ago(time.Unix(at, 0), time.Now(), locale) },
 		"when": func(at any) string {
 			var t time.Time
 			switch v := at.(type) {

@@ -3,7 +3,6 @@ package tui
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,7 +26,7 @@ func mail(ctx context.Context, c *api.Client) ([]string, []row, []action, error)
 	for _, d := range v.Domains {
 		b := "/mail/" + itoa(d.ID)
 		title := core.ShowDomain(d.Name)
-		rows = append(rows, row{cells: []string{title, fmt.Sprintf("%d %s", len(d.Boxes), core.T("mailboxes", "posta kutusu").In(l)), d.Owner}, acts: []action{
+		rows = append(rows, row{cells: []string{title, many(len(d.Boxes), core.T("mailbox", "posta kutusu"), core.T("mailboxes", "posta kutusu"), l), d.Owner}, acts: []action{
 			{title: core.T("New mailbox", "Yeni posta kutusu"), fields: []field{{key: "name", label: core.Tf("Address, before @%s", "Adres, @%s öncesi", title)}, {key: "password", label: core.T("Password", "Parola"), value: core.Password(), hint: core.T("Copy it now, or type your own", "Şimdi kopyalayın ya da kendinizinkini yazın")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/boxes", panel.SaveBox{Name: v["name"], Password: v["password"], Quota: 1024})
 			}},

@@ -165,11 +165,11 @@ func summary(i *panel.Import, l string) string {
 	}
 	out := []string{}
 	for _, x := range []struct {
-		n    int
-		what core.Text
-	}{{len(a.Sites), core.T("websites", "site")}, {len(a.Databases), core.T("databases", "veritabanı")}, {boxes, core.T("mailboxes", "posta kutusu")}, {len(a.Zones), core.T("DNS", "DNS")}} {
+		n         int
+		one, more core.Text
+	}{{len(a.Sites), core.T("website", "site"), core.T("websites", "site")}, {len(a.Databases), core.T("database", "veritabanı"), core.T("databases", "veritabanı")}, {boxes, core.T("mailbox", "posta kutusu"), core.T("mailboxes", "posta kutusu")}, {len(a.Zones), core.T("DNS", "DNS"), core.T("DNS", "DNS")}} {
 		if x.n > 0 {
-			out = append(out, strconv.Itoa(x.n)+" "+x.what.In(l))
+			out = append(out, many(x.n, x.one, x.more, l))
 		}
 	}
 	return strings.Join(out, ", ")
@@ -191,4 +191,11 @@ func remarks(i *panel.Import, l string) string {
 		out = append(out, n.In(l))
 	}
 	return strings.Join(out, " ")
+}
+
+func many(n int, one, more core.Text, locale string) string {
+	if n != 1 {
+		one = more
+	}
+	return strconv.Itoa(n) + " " + one.In(locale)
 }

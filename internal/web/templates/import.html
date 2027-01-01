@@ -36,7 +36,7 @@
 <ul class="rows">{{range $a.Sites}}<li>{{icon "globe"}}<span class="what"><b>{{domain .Domain}}</b><small>PHP {{.PHP.Version}}{{if eq .Web "apache"}} · Apache{{end}}{{range .Aliases}} · {{domain .}}{{end}}</small></span></li>{{end}}
 {{range $a.Databases}}<li>{{icon "database"}}<span class="what"><b>{{.Name}}</b><small>{{t "database" "veritabanı"}}</small></span></li>{{end}}
 {{range $a.Mail}}{{range .Boxes}}<li>{{icon "mail"}}<span class="what"><b>{{.Address}}</b><small>{{t "mailbox" "posta kutusu"}}</small></span></li>{{end}}{{range .Aliases}}<li>{{icon "mail"}}<span class="what"><b>{{.From}}</b><small>{{t "goes on to" "şuraya iletilir:"}} {{range $n, $x := .To}}{{if $n}}, {{end}}{{$x}}{{end}}</small></span></li>{{end}}{{end}}
-{{range $a.Zones}}<li>{{icon "signpost"}}<span class="what"><b>{{domain .Name}}</b><small>DNS · {{len .Records}} {{t "records" "kayıt"}}</small></span></li>{{end}}
+{{range $a.Zones}}<li>{{icon "signpost"}}<span class="what"><b>{{domain .Name}}</b><small>DNS · {{many (len .Records) (t "record" "kayıt") (t "records" "kayıt")}}</small></span></li>{{end}}
 {{range $a.Jobs}}<li>{{icon "clock"}}<span class="what"><b><code>{{.Command}}</code></b><small>{{cron .When}}</small></span></li>{{end}}
 {{range $a.FTP}}<li>{{icon "key"}}<span class="what"><b>{{.Name}}</b><small>FTP · {{.Path}}</small></span></li>{{end}}</ul></section>
 {{range $i.Short}}<div class="note">{{icon "alert"}}<p>{{tx .}} {{t "Choose fewer things below, or a larger package." "Aşağıdan daha az şey ya da daha büyük bir paket seçin."}}</p></div>{{end}}

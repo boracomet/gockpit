@@ -239,7 +239,7 @@ func (p *Panel) watchCerts(ctx context.Context) {
 		}
 		left := max(s.CertUntil-now, 0) / 86400
 		l := Letter{Mark: "cert:" + itoa(s.ID) + ":" + p.week(), Subject: core.Tf("The certificate of %s ends soon", "%s sertifikasının süresi doluyor", s.Domain), Path: "/sites/" + itoa(s.ID) + "/ssl", Button: core.T("Open the certificate", "Sertifikayı aç"), Lines: []core.Text{
-			core.Tf("%d days are left. After that browsers warn everybody who visits the site.", "%d gün kaldı. Sonrasında tarayıcılar siteyi açan herkesi uyarır.", left),
+			oneOr(left, core.T("One day is left. After that browsers warn everybody who visits the site.", "Bir gün kaldı. Sonrasında tarayıcılar siteyi açan herkesi uyarır."), core.Tf("%d days are left. After that browsers warn everybody who visits the site.", "%d gün kaldı. Sonrasında tarayıcılar siteyi açan herkesi uyarır.", left)),
 		}}
 		if s.CertError != nil {
 			l.Lines = append(l.Lines, core.Tf("Renewing did not work: %s", "Yenilenemedi: %s", *s.CertError))
@@ -258,7 +258,7 @@ func (p *Panel) watchAddresses(ctx context.Context) {
 			continue
 		}
 		l := Letter{Must: true, Mark: "address:" + itoa(a.ID) + ":" + p.week(), Subject: core.Tf("The certificate of %s ends soon", "%s sertifikasının süresi doluyor", a.Title()), Path: addressLink(a.ID), Button: core.T("Open the address", "Adresi aç"), Lines: []core.Text{
-			core.Tf("%d days are left. After that browsers warn everybody who signs in there.", "%d gün kaldı. Sonrasında tarayıcılar oradan giriş yapan herkesi uyarır.", max(a.CertUntil-now, 0)/86400),
+			oneOr(max(a.CertUntil-now, 0)/86400, core.T("One day is left. After that browsers warn everybody who signs in there.", "Bir gün kaldı. Sonrasında tarayıcılar oradan giriş yapan herkesi uyarır."), core.Tf("%d days are left. After that browsers warn everybody who signs in there.", "%d gün kaldı. Sonrasında tarayıcılar oradan giriş yapan herkesi uyarır.", max(a.CertUntil-now, 0)/86400)),
 		}}
 		if a.CertError != nil {
 			l.Lines = append(l.Lines, core.Tf("Renewing did not work: %s", "Yenilenemedi: %s", *a.CertError))
@@ -345,4 +345,12 @@ func (p *Panel) missed(server int64, add int) int {
 		p.away[server] += add
 	}
 	return p.away[server]
+}
+
+// oneOr keeps "1 days" out of a sentence.
+func oneOr[N int | int64](n N, one, more core.Text) core.Text {
+	if n == 1 {
+		return one
+	}
+	return more
 }
