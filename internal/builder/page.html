@@ -13,17 +13,21 @@
 </head>
 <body>
 <header class="bar"><a class="name" href="index.html">{{.S.Name}}</a>{{if gt (len .S.Pages) 1}}<nav>{{$n := .N}}{{range $i, $p := .S.Pages}}{{if not $p.Hide}}<a href="{{address $p.File}}"{{if eq $i $n}} aria-current="page"{{end}}>{{$p.Title}}</a>{{end}}{{end}}</nav>{{end}}</header>
-<main>{{range $i, $t := .P.Parts}}
+<main>{{$w := .W}}{{$p := .P}}{{range $i, $t := .P.Parts}}
 <section class="{{$t.Kind}}{{if $t.Tint}} tint{{end}}{{if $t.Turn}} turn{{end}}{{if $t.Picture}} seen{{end}}"><div class="in">
 {{if eq $t.Kind "top"}}<div class="say">{{with $t.Title}}{{if eq $i 0}}<h1>{{.}}</h1>{{else}}<h2>{{.}}</h2>{{end}}{{end}}{{template "text" $t}}{{template "button" $t}}</div>{{template "picture" $t}}
 {{else if eq $t.Kind "beside"}}<div class="say">{{template "head" $t}}{{template "text" $t}}{{template "button" $t}}</div>{{template "picture" $t}}
-{{else}}{{template "head" $t}}{{template "text" $t}}{{template "button" $t}}{{end}}
+{{else}}{{template "head" $t}}{{template "text" $t}}{{if ne $t.Kind "form"}}{{template "button" $t}}{{end}}{{end}}
 {{if eq $t.Kind "cards"}}<ul class="grid">{{range $t.Items}}<li class="card">{{with .Picture}}<img src="{{src .}}" alt="" loading="lazy">{{end}}{{if .Title}}<h3>{{if .Link}}<a href="{{address .Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>{{end}}{{template "text" .}}</li>{{end}}</ul>
 {{else if eq $t.Kind "prices"}}<ul class="list">{{range $t.Items}}<li><div><b>{{.Title}}</b>{{with .Text}}<span>{{.}}</span>{{end}}</div>{{with .Price}}<strong>{{.}}</strong>{{end}}</li>{{end}}</ul>
 {{else if eq $t.Kind "gallery"}}<ul class="grid wall">{{range $t.Items}}{{if .Picture}}<li><figure><img src="{{src .Picture}}" alt="{{.Title}}" loading="lazy">{{with .Title}}<figcaption>{{.}}</figcaption>{{end}}</figure></li>{{end}}{{end}}</ul>
 {{else if eq $t.Kind "questions"}}{{range $t.Items}}<details><summary>{{.Title}}</summary>{{template "text" .}}</details>{{end}}
 {{else if eq $t.Kind "words"}}<div class="grid">{{range $t.Items}}<figure class="card"><blockquote>{{template "text" .}}</blockquote>{{with .Title}}<figcaption>{{.}}</figcaption>{{end}}</figure>{{end}}</div>
-{{else if eq $t.Kind "contact"}}<dl>{{range $t.Items}}<div><dt>{{.Title}}</dt><dd>{{$to := reach .Text}}{{if $to}}<a href="{{address $to}}">{{.Text}}</a>{{else}}{{range $k, $l := lines .Text}}{{if $k}}<br>{{end}}{{$l}}{{end}}{{end}}</dd></div>{{end}}</dl>{{end}}
+{{else if eq $t.Kind "contact"}}<dl>{{range $t.Items}}<div><dt>{{.Title}}</dt><dd>{{$to := reach .Text}}{{if $to}}<a href="{{address $to}}">{{.Text}}</a>{{else}}{{range $k, $l := lines .Text}}{{if $k}}<br>{{end}}{{$l}}{{end}}{{end}}</dd></div>{{end}}</dl>
+{{else if eq $t.Kind "form"}}{{$n := add $i 1}}<p class="said good" id="sent-{{$n}}" role="status">{{$w.sent}}</p><p class="said" id="wrong-{{$n}}" role="alert">{{$w.wrong}}</p><p class="said" id="later-{{$n}}" role="alert">{{$w.later}}</p>
+<form method="post" action="send.php" accept-charset="utf-8"><input type="hidden" name="form" value="{{formid $p $i}}"><label>{{$w.name}}<input name="name" autocomplete="name" maxlength="100" required></label><label>{{$w.email}}<input name="email" type="email" autocomplete="email" maxlength="200" required></label>
+{{range $k, $x := $t.Items}}<label>{{$x.Title}}<input name="ask{{add $k 1}}" maxlength="250"></label>{{end}}<label class="wide">{{$w.message}}<textarea name="message" rows="6" maxlength="2500" required></textarea></label>
+<label class="trap" aria-hidden="true">{{$w.empty}}<input name="website" tabindex="-1" autocomplete="off"></label><button class="press">{{or $t.Button $w.send}}</button></form>{{end}}
 </div></section>{{end}}
 </main>
 {{with .S.Foot}}<footer><div class="in">{{range $k, $l := lines .}}{{if $k}}<br>{{end}}{{$l}}{{end}}</div></footer>

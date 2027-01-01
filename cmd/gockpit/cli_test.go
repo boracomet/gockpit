@@ -86,6 +86,7 @@ func TestCommands(t *testing.T) {
 		{"sites build yeni.example --json", `"kind": "prices"`},
 		{"sites build yeni.example --from " + built + " --publish", "online"},
 		{"sites build yeni.example", "Tek"},
+		{"sites messages yeni.example", ""},
 		{"sites purge yeni.example", "●"},
 		{"run yeni.example php -v", "●"},
 		{"backup yeni.example", "Done."},

@@ -18,6 +18,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/bridge"
+	"github.com/boracomet/gockpit/internal/builder"
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/crate"
 	"github.com/boracomet/gockpit/internal/engine"
@@ -51,16 +52,16 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "off", "trash", "publish", "again", "tr", "de", "en", "read"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "off", "trash", "publish", "again", "forms", "tr", "de", "en", "read"} // these take no value, or on and off
 
 // bare tells whether an option stands alone before the next word. --databases deletes them with a site, and with a number it
 // is the limit of a package. --keep leaves records alone, and with a number it says how many backups stay. --remove takes
-// people off a mailing list when an address follows.
+// people off a mailing list when an address follows, and a message of a visitor when its number does.
 func bare(k, next string) bool {
 	if _, err := strconv.Atoi(next); err == nil && (k == "databases" || k == "keep") {
 		return false
 	}
-	if k == "remove" && strings.Contains(next, "@") {
+	if k == "remove" && (strings.Contains(next, "@") || builder.IsMessage(next+".json")) {
 		return false
 	}
 	return strings.HasPrefix(next, "--") || slices.Contains(switches, k) && next != "on" && next != "off"

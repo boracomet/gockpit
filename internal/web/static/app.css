@@ -339,6 +339,10 @@ dialog .acts { justify-content: flex-end; margin-top: 4px }
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px 18px }
 
 /* Site builder */
+.letters li { align-items: flex-start }
+.letters .what { min-width: 0; flex: 1 }
+.letters .what p { margin-top: 6px; overflow-wrap: anywhere }
+.letters .said { white-space: pre-wrap }
 dialog .entry { border-top: 1px solid var(--line); padding-top: 14px }
 dialog .entry legend { float: left; width: 100%; margin-bottom: 10px; font-weight: 620 }
 dialog > .body > .rows { margin: 0 -18px }

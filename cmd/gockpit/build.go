@@ -3,11 +3,13 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 
 	"github.com/boracomet/gockpit/internal/builder"
 	"github.com/boracomet/gockpit/internal/core"
+	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/panel"
 )
 
@@ -42,6 +44,12 @@ func siteBuild(c *cmd) error {
 			return core.Bad("", core.Tf("This file is no website of the builder: %s", "Bu dosya oluşturucunun bir sitesi değil: %s", err.Error()))
 		}
 		if err := c.done(c.Post(c, b, map[string]any{"site": in})); err != nil {
+			return err
+		}
+	}
+	if c.on("forms") { // a form needs PHP
+		did = true
+		if err := c.done(c.Post(c, b+"/do/php", nil)); err != nil {
 			return err
 		}
 	}
@@ -83,4 +91,35 @@ func siteBuild(c *cmd) error {
 		_, err = os.Stdout.WriteString(tr("There are changes visitors do not see yet. --publish puts them online.", "Ziyaretçilerin henüz görmediği değişiklikler var. --publish yayımlar.") + "\n")
 	}
 	return err
+}
+
+func siteMessages(c *cmd) error {
+	s, err := c.site(c.args[0])
+	if err != nil {
+		return err
+	}
+	at := "/sites/" + id(s.ID) + "/messages"
+	if x := c.get("remove"); c.on("remove") {
+		if x == "" {
+			return core.ErrNotFound
+		}
+		return c.done(c.Post(c, at+"/"+url.PathEscape(x)+"/remove", nil))
+	}
+	var v struct {
+		Extra struct {
+			Messages []builder.Message `json:"messages"`
+		} `json:"extra"`
+	}
+	if err := c.Get(c, at, &v); err != nil {
+		return err
+	}
+	rows := [][]string{}
+	for _, m := range v.Extra.Messages {
+		text := m.Text
+		for _, x := range m.More {
+			text = x.Title + ": " + x.Text + " · " + text
+		}
+		rows = append(rows, []string{m.ID, when(m.At), files.Look(m.Name), files.Look(m.Email), files.Look(strings.Join(strings.Fields(text), " "))})
+	}
+	return c.show(v.Extra.Messages, []string{"id", tr("when", "zaman"), tr("name", "ad"), tr("e-mail", "e-posta"), tr("message", "mesaj")}, rows)
 }

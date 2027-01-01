@@ -51,6 +51,7 @@ type Part struct {
 	Alt     string `json:"alt,omitempty"`     // what the picture shows
 	Button  string `json:"button,omitempty"`
 	Link    string `json:"link,omitempty"`
+	To      string `json:"to,omitempty"`   // for a form: who gets the messages by e-mail
 	Tint    bool   `json:"tint,omitempty"` // a soft background
 	Turn    bool   `json:"turn,omitempty"` // the picture on the other side
 	Items   []Item `json:"items,omitempty"`
@@ -96,6 +97,7 @@ var Kinds = []Kind{
 	{"questions", core.T("Questions", "Sorular"), core.T("A click on a question opens the answer.", "Soruya tıklanınca yanıtı açılır."), []string{"text"}, []string{"title", "text"}},
 	{"words", core.T("What others say", "Başkaları ne diyor"), core.T("Words of your customers, with their names.", "Müşterilerinizin sözleri, adlarıyla."), nil, []string{"title", "text"}},
 	{"contact", core.T("Contact", "İletişim"), core.T("Phone, e-mail, address and hours.", "Telefon, e-posta, adres ve saatler."), []string{"text"}, []string{"title", "text"}},
+	{"form", core.T("Form", "Form"), core.T("Visitors write to you. You read it here, and by e-mail if you like.", "Ziyaretçiler size yazar. Burada, isterseniz e-postayla da okursunuz."), []string{"text", "send"}, []string{"title"}},
 }
 
 func KindOf(name string) (Kind, bool) {
@@ -312,7 +314,7 @@ func (s *Site) Fix() error {
 	// A hostile file may name other files here, and these are deleted when a page goes away.
 	s.Written = slices.DeleteFunc(s.Written, func(n string) bool {
 		slug, ok := strings.CutSuffix(n, ".html")
-		return !ok || !reSlug.MatchString(slug)
+		return n != Sender && (!ok || !reSlug.MatchString(slug))
 	})
 	return nil
 }
@@ -340,10 +342,19 @@ func (t *Part) fix(pages []Page) (err error) {
 	if !k.With("picture") {
 		t.Picture, t.Alt = "", ""
 	}
-	if !k.With("button") {
-		t.Button, t.Link = "", ""
+	if t.To = strings.TrimSpace(t.To); t.To != "" && (!reMail.MatchString(t.To) || len(t.To) > 200) {
+		return core.Bad("to", core.T("Write an e-mail address, or leave it empty.", "Bir e-posta adresi yazın ya da boş bırakın."))
 	}
-	if t.Link == "" && t.Button != "" {
+	if !k.With("send") {
+		t.To = ""
+	}
+	if !k.With("button") {
+		t.Link = ""
+		if !k.With("send") {
+			t.Button = ""
+		}
+	}
+	if k.With("button") && t.Link == "" && t.Button != "" {
 		return core.Bad("link", core.T("Say where the button leads.", "Düğmenin nereye götüreceğini yazın."))
 	}
 	if len(t.Items) > MaxItems {
@@ -383,7 +394,7 @@ func Read(text string) (*Site, error) {
 	return &s, s.Fix()
 }
 
-//go:embed page.html style.css
+//go:embed page.html style.css send.php
 var assets embed.FS
 
 var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
@@ -392,6 +403,8 @@ var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 	"src":        func(s string) template.URL { return template.URL(Pictures + "/" + url.PathEscape(s)) },
 	"lines":      func(s string) []string { return strings.Split(s, "\n") },
 	"reach":      reach,
+	"formid":     formID,
+	"add":        func(a, b int) int { return a + b },
 }).ParseFS(assets, "page.html"))
 
 type block struct {
@@ -438,7 +451,7 @@ func reach(s string) string {
 // HTML is one page, ready for a browser.
 func (s *Site) HTML(n int) ([]byte, error) {
 	var b bytes.Buffer
-	err := page.Execute(&b, map[string]any{"S": s, "P": s.Pages[n], "N": n, "Maker": brand.Name})
+	err := page.Execute(&b, map[string]any{"S": s, "P": s.Pages[n], "N": n, "Maker": brand.Name, "W": s.formWords()})
 	return b.Bytes(), err
 }
 
@@ -446,7 +459,7 @@ const ours = "/* Made with " + brand.Name + ". The next time the pages go online
 
 // Made tells whether a file comes from here, so that nobody loses a page made by hand.
 func Made(text string) bool {
-	return strings.HasPrefix(text, ours) || strings.Contains(text[:min(len(text), 2000)], `<meta name="generator" content="`+brand.Name+`">`)
+	return strings.HasPrefix(text, ours) || strings.HasPrefix(text, phpMark) || strings.Contains(text[:min(len(text), 2000)], `<meta name="generator" content="`+brand.Name+`">`)
 }
 
 func (s *Site) CSS() string {
@@ -470,8 +483,8 @@ func (s *Site) CSS() string {
 		scheme, l.Page, l.Soft, l.Ink, l.Dim, l.Accent, l.On, l.Line, f.Head, f.Body, raw)
 }
 
-// Files is the whole website: name and content.
-func (s *Site) Files() (names []string, all map[string]string, err error) {
+// Files is the whole website: name and content. domain and public say where it will stand.
+func (s *Site) Files(domain, public string) (names []string, all map[string]string, err error) {
 	all = map[string]string{Style: s.CSS()}
 	names = []string{Style}
 	for i, p := range s.Pages {
@@ -481,6 +494,10 @@ func (s *Site) Files() (names []string, all map[string]string, err error) {
 		}
 		names = append(names, p.File())
 		all[p.File()] = string(b)
+	}
+	if s.HasForm() {
+		names = append(names, Sender)
+		all[Sender] = s.PHP(domain, public)
 	}
 	return names, all, nil
 }

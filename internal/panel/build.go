@@ -22,9 +22,11 @@ const buildFile = ".builder.json"
 type Build struct {
 	Site     *builder.Site `json:"site"`
 	Pictures []string      `json:"pictures"`
-	Folder   string        `json:"folder"`         // where the pictures go
-	Not      *core.Text    `json:"not,omitempty"`  // why there is no builder here
-	Open     bool          `json:"open,omitempty"` // something changed since it went online
+	Folder   string        `json:"folder"`              // where the pictures go
+	Not      *core.Text    `json:"not,omitempty"`       // why there is no builder here
+	Open     bool          `json:"open,omitempty"`      // something changed since it went online
+	PHP      bool          `json:"needs_php,omitempty"` // there is a form, and nothing that could take the words in
+	Messages int           `json:"messages"`
 }
 
 func notFound(err error) bool { return err != nil && core.AsError(err).Status == 404 }
@@ -95,6 +97,10 @@ func (p *Panel) Build(ctx context.Context, u *User, id int64) (Build, error) {
 		if builder.IsPicture(n) {
 			out.Pictures = append(out.Pictures, n)
 		}
+	}
+	out.PHP = out.Site.HasForm() && s.Kind != core.KindPHP
+	if err == nil {
+		out.Messages, err = p.countMessages(ctx, u, &s)
 	}
 	out.Open = out.Site.Online == 0 || out.Site.Changed > out.Site.Online
 	return out, err
@@ -183,7 +189,10 @@ func (p *Panel) Publish(ctx context.Context, u *User, id int64, replace bool) er
 	if err != nil {
 		return err
 	}
-	names, all, err := b.Files()
+	if b.HasForm() && s.Kind != core.KindPHP {
+		return &core.Error{Status: 409, Code: "php", Msg: core.T("A form needs PHP, and this website has only plain files. Switch PHP on first.", "Form için PHP gerekir; bu sitede yalnızca düz dosyalar var. Önce PHP'yi açın.")}
+	}
+	names, all, err := b.Files(s.Domain, s.Public)
 	if err != nil {
 		return err
 	}
@@ -245,4 +254,73 @@ func (p *Panel) DropBuild(ctx context.Context, u *User, id int64) error {
 	}
 	defer p.turn("build:" + s.Dir + s.Account)()
 	return p.FileCall(ctx, u, s.User, "remove", files.In{Paths: []string{path.Join("sites", s.Dir, buildFile)}}, nil)
+}
+
+// BuildPHP turns a website of plain files into one with PHP, so that its forms work. It goes on in the background.
+func (p *Panel) BuildPHP(ctx context.Context, u *User, id int64) (int64, error) {
+	s, err := p.Site(ctx, u, id)
+	if err == nil {
+		err = builds(&s)
+	}
+	if err != nil || s.Kind == core.KindPHP {
+		return 0, err
+	}
+	v := p.usual(ctx, s.Server, core.KindPHP)
+	return p.EditSite(ctx, u, id, func(x *Site) error {
+		x.Kind, x.PHP = core.KindPHP, core.PHP{Version: v}
+		return nil
+	})
+}
+
+const mostMessages = 100 // shown at once, the newest first
+
+func (p *Panel) messageNames(ctx context.Context, u *User, s *Site) ([]string, error) {
+	all, err := p.names(ctx, u, s.User, path.Join("sites", s.Dir, builder.Messages))
+	all = slices.DeleteFunc(all, func(n string) bool { return !builder.IsMessage(n) })
+	slices.Sort(all)
+	slices.Reverse(all)
+	return all, err
+}
+
+func (p *Panel) countMessages(ctx context.Context, u *User, s *Site) (int, error) {
+	all, err := p.messageNames(ctx, u, s)
+	return len(all), err
+}
+
+// FormMessages are what visitors wrote into the forms of a website, the newest first, and how many there are.
+func (p *Panel) FormMessages(ctx context.Context, u *User, id int64) ([]builder.Message, int, error) {
+	s, err := p.Site(ctx, u, id)
+	if err != nil {
+		return nil, 0, err
+	}
+	names, err := p.messageNames(ctx, u, &s)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := []builder.Message{}
+	for _, n := range names[:min(len(names), mostMessages)] {
+		var t files.Text
+		if err := p.FileCall(ctx, u, s.User, "read", files.In{Path: path.Join("sites", s.Dir, builder.Messages, n)}, &t); err != nil {
+			if ctx.Err() != nil {
+				return nil, 0, err
+			}
+			continue // gone in the meantime, or no file at all
+		}
+		if m, ok := builder.ReadMessage(n, t.Text); ok {
+			out = append(out, m)
+		}
+	}
+	return out, len(names), nil
+}
+
+// RemoveMessage puts a message into the bin of the file manager.
+func (p *Panel) RemoveMessage(ctx context.Context, u *User, id int64, message string) error {
+	s, err := p.Site(ctx, u, id)
+	if err != nil {
+		return err
+	}
+	if !builder.IsMessage(message + ".json") {
+		return core.ErrNotFound
+	}
+	return p.FileCall(ctx, u, s.User, "remove", files.In{Paths: []string{path.Join("sites", s.Dir, builder.Messages, message+".json")}}, nil)
 }

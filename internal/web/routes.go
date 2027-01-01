@@ -611,6 +611,7 @@ func (s *Server) sites() {
 	s.gates()
 	s.rules()
 	s.build()
+	s.messages()
 	s.do(anyone, "/sites/:id/do/:what", func(r *req) (*Done, error) {
 		d := said("Restarted.", "Yeniden başlatıldı.")
 		if r.Param("what") == "purge" {

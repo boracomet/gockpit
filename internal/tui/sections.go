@@ -14,6 +14,7 @@ import (
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/dns"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/panel"
 )
 
@@ -222,7 +223,25 @@ func websites(ctx context.Context, c *api.Client) ([]string, []row, []action, er
 				action{title: core.T("Begin in the site builder", "Site oluşturucuda başla"), fields: []field{{key: "start", label: core.T("What for", "Ne için"), options: beginnings(l)}, {key: "name", label: core.T("Name of the website", "Web sitesinin adı")}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 					return c.Post(ctx, b+"/build/start", map[string]any{"start": v["start"], "name": v["name"]})
 				}},
-				action{title: core.T("Put the built pages online", "Kurulan sayfaları yayımla"), ask: core.T("All pages of the site builder go online, and visitors see them at once.", "Site oluşturucunun bütün sayfaları yayımlanır ve ziyaretçiler hemen görür."), do: post(c, b+"/build/publish", nil)})
+				action{title: core.T("Put the built pages online", "Kurulan sayfaları yayımla"), ask: core.T("All pages of the site builder go online, and visitors see them at once.", "Site oluşturucunun bütün sayfaları yayımlanır ve ziyaretçiler hemen görür."), do: post(c, b+"/build/publish", nil)},
+				action{title: core.T("Messages from visitors", "Ziyaretçi mesajları"), do: func(ctx context.Context, _ map[string]string) (d api.Done, err error) {
+					var v struct {
+						Extra struct {
+							Messages []builder.Message `json:"messages"`
+						} `json:"extra"`
+					}
+					if err := c.Get(ctx, b+"/messages", &v); err != nil {
+						return d, err
+					}
+					d.Message = core.T("No message yet", "Henüz mesaj yok").In(l)
+					if all := v.Extra.Messages; len(all) > 0 {
+						d.Message = core.T("The newest messages", "En yeni mesajlar").In(l)
+						for _, m := range all[:min(len(all), 5)] {
+							d = d.With(files.Look(m.Name)+" <"+files.Look(m.Email)+">", files.Look(strings.Join(strings.Fields(m.Text), " ")))
+						}
+					}
+					return d, nil
+				}})
 		}
 		r.acts = append(r.acts,
 			action{title: core.T("Open a terminal here", "Burada terminal aç"), run: []string{"terminal", s.Domain}},

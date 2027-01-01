@@ -147,6 +147,42 @@ func TestBuilder(t *testing.T) {
 	if code := p.json("POST", "/files/write", `{"path":"`+home+`/public/index.html","text":"<h1>elle</h1>"}`, nil); code != 200 {
 		t.Fatal(code)
 	}
+	// One of the parts is a form, and a website of plain files cannot take words in.
+	send("/part", url.Values{"page": {"contact"}, "at": {"1"}, "kind": {"form"}, "title": {"Yazın"}, "to": {"kein"}}, 422)
+	send("/publish", url.Values{}, 409)
+	var on struct{ Task int64 }
+	if code := p.json("POST", b+"/do/php", `{}`, &on); code != 200 || on.Task == 0 {
+		t.Fatal(code, on)
+	}
+	p.finish(on.Task)
+	box := strings.TrimSuffix(b, "/build") + "/messages"
+	var letters struct {
+		Extra struct{ Messages []builder.Message }
+	}
+	const name = "1798770000-0123456789abcdef"
+	for n, text := range map[string]string{name: `{"at":1798770000,"name":"<i>Ada</i>","email":"ada@ornek.example","text":"Merhaba <script>","more":[{"title":"Tel","text":"555"}]}`, "1798770001-0123456789abcdef": `{broken`, "fremd": `{"name":"x"}`} {
+		req, _ := http.NewRequest("PUT", site.URL+"/files/put?path="+url.QueryEscape(home+"/.messages/"+n+".json"), strings.NewReader(text))
+		if code, body := p.read(p.Do(req)); code != 200 {
+			t.Fatal(code, body)
+		}
+	}
+	if code := p.json("GET", box, "", &letters); code != 200 || len(letters.Extra.Messages) != 1 || letters.Extra.Messages[0].ID != name {
+		t.Fatal(code, letters)
+	}
+	if _, body := p.get(box); strings.Contains(body, "<i>Ada") || strings.Contains(body, "Merhaba <script>") || !strings.Contains(body, "555") {
+		t.Error("the page with the messages")
+	}
+	if code := p.json("POST", box+"/..%2F..%2Fx/remove", `{}`, nil); code == 200 {
+		t.Error("any file can be removed")
+	}
+	if code := p.json("POST", box+"/"+name+"/remove", `{}`, nil); code != 200 {
+		t.Error(code)
+	}
+	letters.Extra.Messages = nil
+	if p.json("GET", box, "", &letters); len(letters.Extra.Messages) != 0 {
+		t.Error("it is still there")
+	}
+
 	if body := send("/publish", nil, 409); !strings.Contains(body, "index.html") {
 		t.Fatal(body)
 	}

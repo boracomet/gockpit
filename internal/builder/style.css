@@ -45,6 +45,16 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600 }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 22px; margin: 18px 0 0 }
 dt { color: var(--dim); font-size: .95rem }
 dd { margin: 2px 0 0; font-weight: 550 }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px; max-width: 720px; margin: 18px 0 0 }
+label { display: grid; gap: 6px; font-weight: 550 }
+.wide { grid-column: 1 / -1 }
+input, textarea { font: inherit; font-weight: 400; color: var(--ink); background: var(--page); border: 1px solid var(--dim); border-radius: 10px; padding: 11px 13px; width: 100%; box-sizing: border-box }
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+button.press { justify-self: start; border: 0; font: inherit; font-weight: 600; cursor: pointer }
+.trap { position: absolute; left: -9999px }
+.said { display: none; max-width: 720px; padding: 14px 18px; border: 1px solid var(--dim); border-radius: 10px }
+.said:target { display: block; scroll-margin-top: 90px }
+.good { border-color: var(--accent) }
 footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--dim); font-size: .95rem }
 @media (min-width: 760px) {
 	.seen .in { grid-template-columns: 1fr 1fr }

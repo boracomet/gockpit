@@ -283,6 +283,10 @@ func (s *Server) build() {
 		if what == "drop" {
 			return said("The builder is empty. The pages that are online stay.", "Oluşturucu boşaltıldı. Yayındaki sayfalar duruyor.").to(at(r, "")), r.P.DropBuild(ctx, r.U, r.id())
 		}
+		if what == "php" {
+			task, err := r.P.BuildPHP(ctx, r.U, r.id())
+			return said("PHP is switched on. After that you can put the pages online.", "PHP açılıyor. Bitince sayfaları yayımlayabilirsiniz.").task(task).to(at(r, in.Page)), err
+		}
 		next := in.Page
 		err := r.P.EditBuild(ctx, r.U, r.id(), func(b *builder.Site) error {
 			n := b.Find(in.Page)
@@ -336,6 +340,19 @@ func (s *Server) build() {
 			return nil, err
 		}
 		return said("The pages are online.", "Sayfalar yayında."), r.P.Publish(r.Request.Context(), r.U, r.id(), in.Replace)
+	})
+}
+
+func (s *Server) messages() {
+	s.get(anyone, "/sites/:id/messages", "site-messages", func(r *req) (any, error) {
+		all, n, err := r.P.FormMessages(r.Request.Context(), r.U, r.id())
+		if err != nil {
+			return nil, err
+		}
+		return s.sitePage(r, "build", gin.H{"messages": all, "count": n})
+	})
+	s.do(anyone, "/sites/:id/messages/:message/remove", func(r *req) (*Done, error) {
+		return said("Deleted. It lies in the bin of the file manager.", "Silindi. Dosya yöneticisinin çöp kutusunda duruyor.").to("/sites/" + strconv.FormatInt(r.id(), 10) + "/messages"), r.P.RemoveMessage(r.Request.Context(), r.U, r.id(), r.Param("message"))
 	})
 }
 

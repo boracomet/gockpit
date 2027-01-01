@@ -47,7 +47,7 @@ func TestStarts(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s %s: %v", x.Name, l, err)
 			}
-			names, all, err := s.Files()
+			names, all, err := s.Files("ornek.example", "public")
 			if err != nil {
 				t.Fatal(err)
 			}

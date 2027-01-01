@@ -419,6 +419,7 @@ A folder cannot go into itself.	Ein Ordner kann nicht in sich selbst verschoben 
 A folder needs a site that is there already.	Ein Ordner braucht eine Website, die schon vorhanden ist.
 A folder of %s cannot be read: %v	Ein Ordner von %s kann nicht gelesen werden: %v
 A folder on this server	Ein Ordner auf diesem Server
+A form needs PHP, and this website has only plain files. Switch PHP on first.	Ein Formular braucht PHP, und diese Website hat nur einfache Dateien. Schalten Sie zuerst PHP ein.
 A forum with many themes and plugins.	Ein Forum mit vielen Themes und Plugins.
 A framework for own PHP programs.	Ein Framework für eigene PHP-Programme.
 A framework for own Python programs.	Ein Framework für eigene Python-Programme.
@@ -709,6 +710,7 @@ An address of Slack starts with https://hooks.slack.com/services/.	Eine Adresse 
 An address of my own	Meine eigene Adresse
 An address of the panel begins with /.	Eine Adresse des Panels beginnt mit /.
 An authenticator app is connected already.	Eine Authenticator-App ist bereits verbunden.
+An e-mail address of yours. Empty means you read the messages only here.	Eine E-Mail-Adresse von Ihnen. Leer bedeutet: Sie lesen die Nachrichten nur hier.
 An empty line begins a new paragraph. Lines that begin with a hyphen become a list.	Eine leere Zeile beginnt einen neuen Absatz. Zeilen mit einem Bindestrich am Anfang werden eine Liste.
 An empty page	Eine leere Seite
 An event	Eine Veranstaltung
@@ -761,6 +763,7 @@ As a number	Als Zahl
 As chosen below	Wie unten ausgewählt
 As it stands in the address, for instance /admin. The same folder can have more than one person.	So wie es in der Adresse steht, zum Beispiel /admin. Derselbe Ordner kann mehrere Personen haben.
 As it stands on Docker Hub. An image from somewhere else has the name of its server in front, such as ghcr.io/owner/app.	So wie es auf Docker Hub steht. Bei einem Image von woanders steht der Name seines Servers davor, etwa ghcr.io/owner/app.
+As soon as somebody fills in a form, it stands here.	Sobald jemand ein Formular ausfüllt, steht es hier.
 As the administrator chose for everybody	Wie vom Administrator für alle gewählt
 As the site says	Wie die Website es vorgibt
 Ask	Fragen
@@ -1241,6 +1244,7 @@ Delete the account…	Konto löschen…
 Delete the backups as well	Auch die Sicherungen löschen
 Delete the backups of %s	Sicherungen von %s löschen
 Delete the line %s %s?	Zeile %s %s löschen?
+Delete the message from %s?	Nachricht von %s löschen?
 Delete the old copy	Alte Kopie löschen
 Delete the old copy of %s	Alte Kopie von %s löschen
 Delete the old copy? The account itself stays.	Alte Kopie löschen? Das Konto selbst bleibt.
@@ -1300,6 +1304,7 @@ Deleted letters of a mailbox	E-Mails eines Postfachs gelöscht
 Deleted the old copy of an account	Alte Kopie eines Kontos gelöscht
 Deleted websites	Gelöschte Websites
 Deleted.	Gelöscht.
+Deleted. It lies in the bin of the file manager.	Gelöscht. Sie liegt im Papierkorb des Dateimanagers.
 Deleted. It will not be sent.	Gelöscht. Es wird nicht gesendet.
 Deletes downloaded packages and old logs of the system, about %d MB. Files, mail and backups of customers stay.	Löscht heruntergeladene Pakete und alte Protokolle des Systems, etwa %d MB. Dateien, E-Mails und Sicherungen der Kunden bleiben.
 Deletes downloaded packages and old logs of the system, about 812 MB. Files, mail and backups of customers stay.	Löscht heruntergeladene Pakete und alte Protokolle des Systems, etwa 812 MB. Dateien, E-Mails und Sicherungen der Kunden bleiben.
@@ -1649,6 +1654,7 @@ Forbid this for good	Dauerhaft verbieten
 Forest	Wald
 Forgot the password?	Passwort vergessen?
 Forgotten.	Vergessen.
+Form	Formular
 Forums and questions	Foren und Fragen
 Forward	Weiterleitung
 Forwarders	Weiterleitungen
@@ -2078,6 +2084,7 @@ Leave it empty to use the name of the account.	Leer lassen, um den Namen des Kon
 Leave it out of the menu	Nicht im Menü zeigen
 Leave one out and only that part does not work.	Wenn Sie eines weglassen, funktioniert nur dieser Teil nicht.
 Leave the server empty to use the mail server of this machine. The one of your e-mail provider often arrives more surely.	Lassen Sie den Server leer, um den E-Mail-Server dieses Rechners zu nutzen. Über den Ihres E-Mail-Anbieters kommen Nachrichten oft sicherer an.
+Leave this empty	Dieses Feld leer lassen
 Leave “ticket” out of the address. The panel adds it.	Lassen Sie „ticket“ in der Adresse weg. Das Panel fügt es hinzu.
 Led a site here	Website hierher geleitet
 Led domains to a second name server	Domains zu einem zweiten Nameserver geleitet
@@ -2325,6 +2332,9 @@ Memory in use	Belegter Arbeitsspeicher
 Memory, for a quarter of an hour	Arbeitsspeicher, eine Viertelstunde lang
 Menu	Menü
 Menu with prices, hours and address.	Speisekarte mit Preisen, Öffnungszeiten und Adresse.
+Message from %s	Nachricht von %s
+Messages	Nachrichten
+Messages from visitors	Nachrichten von Besuchern
 Metrics	Messwerte
 Mine	Meine
 Minute, hour, day, month, weekday	Minute, Stunde, Tag, Monat, Wochentag
@@ -2407,6 +2417,7 @@ Name servers	Nameserver
 Name the server %s	Server %s nennen
 Name, after %s-	Name, nach %s-
 Name, colour and logo	Name, Farbe und Logo
+Name, e-mail address and message are always asked. Each entry below is one more line to fill in, such as a phone number.	Name, E-Mail-Adresse und Nachricht werden immer gefragt. Jeder Eintrag unten ist eine weitere Zeile zum Ausfüllen, zum Beispiel die Telefonnummer.
 Name, e-mail and password	Name, E-Mail und Passwort
 Name, if it should be another one	Name, falls es ein anderer sein soll
 Name, if you like	Name, wenn Sie möchten
@@ -2522,6 +2533,7 @@ No list yet.	Noch keine Liste.
 No mail waits.	Keine E-Mail wartet.
 No mail waits. Everything was delivered.	Keine E-Mail wartet. Alles wurde zugestellt.
 No mailbox yet.	Noch kein Postfach.
+No message yet	Noch keine Nachricht
 No more letters of "%s" come to %s.	E-Mails von „%s“ kommen nicht mehr bei %s an.
 No order yet. Press n to connect a shop.	Noch keine Bestellung. Drücken Sie n, um einen Shop zu verbinden.
 No orders yet	Noch keine Bestellungen
@@ -2878,6 +2890,7 @@ PHP files are never handed out as text.	PHP-Dateien werden nie als Text ausgelie
 PHP files in the uploads folder, wp-config.php and the files that tell the version.	PHP-Dateien im Upload-Ordner, wp-config.php und die Dateien, die die Version verraten.
 PHP gets this line anyway.	PHP bekommt diese Zeile ohnehin.
 PHP is not mentioned here, but nearly every site on Apache uses it. The newest one on this server is used.	PHP wird hier nicht erwähnt, aber fast jede Website auf Apache nutzt es. Es wird das neueste auf diesem Server verwendet.
+PHP is switched on. After that you can put the pages online.	PHP wird eingeschaltet. Danach können Sie die Seiten online stellen.
 PHP may start other programs	PHP darf andere Programme starten
 PHP runs .php files anyway.	PHP führt .php-Dateien ohnehin aus.
 PHP runs .php files. The version is chosen in the settings of the site.	PHP führt .php-Dateien aus. Die Version wird in den Einstellungen der Website gewählt.
@@ -3374,6 +3387,8 @@ Sees these things and changes nothing.	Sieht diese Dinge und ändert nichts.
 Select PHP Version	PHP-Version wählen
 Selected work	Ausgewählte Arbeiten
 Selection deleted	Auswahl gelöscht
+Send	Senden
+Send a copy to	Kopie senden an
 Send a copy to another address	Kopie an eine andere Adresse senden
 Send a link for the password	Link für das Passwort senden
 Send a try	Test senden
@@ -3396,6 +3411,7 @@ Sending (SMTP)	Versand (SMTP)
 Sends on everybody who asks for a name that belongs to no site. Not needed here.	Leitet alle weiter, die nach einem Namen fragen, der zu keiner Website gehört. Wird hier nicht gebraucht.
 Sent	Gesendet
 Sent an invitation	Einladung gesendet
+Sent by e-mail too	Auch per E-Mail gesendet
 Sent by the panel at %s	Gesendet vom Panel unter %s
 Sent waiting mail again	Wartende E-Mails erneut gesendet
 Sent. It should be there by now.	Gesendet. Es sollte inzwischen angekommen sein.
@@ -3620,6 +3636,7 @@ Switch %s on	%s einschalten
 Switch Google off here	Google hier ausschalten
 Switch HTTP/3 off	HTTP/3 ausschalten
 Switch HTTP/3 on	HTTP/3 einschalten
+Switch PHP on	PHP einschalten
 Switch off	Ausschalten
 Switch off…	Ausschalten…
 Switch on	Einschalten
@@ -3713,6 +3730,7 @@ Test copy of	Testkopie von
 Text	Text
 Text in the file	Text in der Datei
 Text inside the file	Text innerhalb der Datei
+Thank you. Your message has arrived.	Vielen Dank. Ihre Nachricht ist angekommen.
 The * stands at the end after a /, as in /old/* to /new/*.	Das * steht am Ende nach einem /, wie bei /old/* nach /new/*.
 The .htaccess file	Die .htaccess-Datei
 The DNS of this domain is not here:	Das DNS dieser Domain liegt nicht hier:
@@ -3892,6 +3910,7 @@ The folder of %s is not in the archive.	Der Ordner von %s ist nicht im Archiv.
 The folder of a site cannot change.	Der Ordner einer Website kann nicht geändert werden.
 The folder of a website keeps its name and place. To get rid of it, delete the website.	Der Ordner einer Website behält Namen und Platz. Um ihn loszuwerden, löschen Sie die Website.
 The folder of the FTP account %s did not come along.	Der Ordner des FTP-Kontos %s ist nicht mitgekommen.
+The form needs PHP	Das Formular braucht PHP
 The forward is gone.	Die Weiterleitung ist gelöscht.
 The groups of servers you made at Cloudflare. New ones are made and paid for there.	Die Servergruppen, die Sie bei Cloudflare angelegt haben. Neue werden dort angelegt und bezahlt.
 The header %s holds t=time,v1=signature. The signature is the HMAC-SHA256 of the time, a dot and the whole body, made with your secret and written in hex. Refuse times older than five minutes.	Der Header %s enthält t=time,v1=signature. Die Signatur ist der HMAC-SHA256 aus der Zeit, einem Punkt und dem ganzen Inhalt, gebildet mit Ihrem geheimen Schlüssel und hexadezimal geschrieben. Lehnen Sie Zeiten ab, die älter als fünf Minuten sind.
@@ -3990,6 +4009,8 @@ The new version is being installed already.	Die neue Version wird schon installi
 The new version is being installed. The panel is away for a few seconds, the websites keep running.	Die neue Version wird installiert. Das Panel ist ein paar Sekunden weg, die Websites laufen weiter.
 The new version is being installed. This takes less than a minute, the websites keep running.	Die neue Version wird installiert. Das dauert weniger als eine Minute, die Websites laufen weiter.
 The new web server did not take over, so the old one is back. The log shows why.	Der neue Webserver hat nicht übernommen, deshalb ist der alte wieder da. Das Protokoll zeigt den Grund.
+The newest %d of %d. Delete some to see the older ones.	Die neuesten %d von %d. Löschen Sie einige, um die älteren zu sehen.
+The newest messages	Die neuesten Nachrichten
 The newest version is on its way.	Die neueste Version ist unterwegs.
 The newest way for browsers to reach a site. Pages open faster on phones and weak networks. Browsers without it use the older ways, so nobody is left out.	Der neueste Weg, auf dem Browser eine Website erreichen. Seiten öffnen sich auf Handys und in schwachen Netzen schneller. Browser, die ihn nicht kennen, nutzen die älteren Wege, so bleibt niemand außen vor.
 The next move cleans it up first.	Der nächste Umzug räumt das zuerst auf.
@@ -4315,6 +4336,7 @@ There are no rules yet. Simple redirects are on the Domains page.	Es gibt noch k
 There are no services in this file.	In dieser Datei gibt es keine Dienste.
 There are still %d databases in it. Delete them first.	Darin sind noch %d Datenbanken. Löschen Sie sie zuerst.
 There are too many files in this archive.	In diesem Archiv sind zu viele Dateien.
+There are too many messages right now. Please try again in an hour.	Im Moment gibt es zu viele Nachrichten. Bitte versuchen Sie es in einer Stunde noch einmal.
 There is a ) without a ( before it.	Es gibt ein ) ohne ein ( davor.
 There is a character in this text that cannot be seen. Type it instead of copying it.	In diesem Text steht ein Zeichen, das man nicht sehen kann. Tippen Sie ihn ein, statt ihn zu kopieren.
 There is a copy of this very second already.	Es gibt schon eine Kopie aus genau dieser Sekunde.
@@ -4483,6 +4505,7 @@ This database already holds a panel. Use an empty one, or add --replace to a mov
 This database belongs to another secret.key than the one in %s. Put the right one there.	Diese Datenbank gehört zu einem anderen secret.key als dem in %s. Legen Sie dort den richtigen ab.
 This database is empty.	Diese Datenbank ist leer.
 This device already has a passkey for your account.	Dieses Gerät hat schon einen Passkey für Ihr Konto.
+This did not work. Please fill in your name, e-mail address and message.	Das hat nicht geklappt. Bitte geben Sie Name, E-Mail-Adresse und Nachricht an.
 This did not work:	Das hat nicht geklappt:
 This does not come back.	Das kann nicht zurückgeholt werden.
 This does not look like a token of Cloudflare.	Das sieht nicht wie ein Token von Cloudflare aus.
@@ -4663,6 +4686,7 @@ This visit is over. Open the database again from the panel. You can close this w
 This was found	Das wurde gefunden
 This was stopped.	Das wurde abgebrochen.
 This was the beginning of your own program. You update it yourself.	Das war der Anfang Ihres eigenen Programms. Aktualisieren Sie es selbst.
+This website has only plain files so far. With PHP it can take messages in; your pages stay as they are.	Diese Website hat bisher nur einfache Dateien. Mit PHP kann sie Nachrichten annehmen; Ihre Seiten bleiben, wie sie sind.
 This window is too small.	Dieses Fenster ist zu klein.
 This works for WordPress only.	Das geht nur mit WordPress.
 This works for the files of websites.	Das geht mit den Dateien von Websites.
@@ -4886,6 +4910,7 @@ Visitors turn in circles: use cloudflare set DOMAIN --ssl strict	Besucher drehen
 Visitors who are not signed in get the stored page, often ten times faster. Carts and signed-in people always get a fresh one.	Nicht angemeldete Besucher bekommen die gespeicherte Seite, oft zehnmal schneller. Warenkörbe und angemeldete Personen bekommen immer eine frische.
 Visitors who come over http are sent to the secure address.	Besucher, die über http kommen, werden zur sicheren Adresse geschickt.
 Visitors who come through Cloudflare get the originals, because Cloudflare keeps one version for everybody.	Besucher, die über Cloudflare kommen, bekommen die Originale, weil Cloudflare nur eine Fassung für alle speichert.
+Visitors write to you. You read it here, and by e-mail if you like.	Besucher schreiben Ihnen. Sie lesen es hier und auf Wunsch auch per E-Mail.
 Visits	Besuche
 WAS IN	LAG IN
 Waiting	Wartet
@@ -4970,6 +4995,7 @@ What to write about	Worüber geschrieben werden soll
 What visitors download from the websites. It begins again on the first of the month	Was Besucher von den Websites herunterladen. Am Monatsersten beginnt es von vorn
 What visitors downloaded from the websites.	Was Besucher von den Websites heruntergeladen haben.
 What visitors see, below the folder of the site. Laravel and Symfony use public.	Was Besucher sehen, unterhalb des Ordners der Website. Laravel und Symfony nutzen public.
+What visitors wrote into the forms of this website.	Was Besucher in die Formulare dieser Website geschrieben haben.
 What waits	Was wartet
 What was read	Was eingelesen wurde
 What was read goes. What came over already stays.	Das Eingelesene wird gelöscht. Was schon übernommen ist, bleibt.
@@ -5144,6 +5170,7 @@ Write an IP address such as 203.0.113.7. AAAA takes one of the long kind.	Geben 
 Write an IP address such as 203.0.113.7. For the name of another server, choose CNAME.	Geben Sie eine IP-Adresse wie 203.0.113.7 ein. Für den Namen eines anderen Servers wählen Sie CNAME.
 Write an address or a part of one.	Geben Sie eine Adresse oder einen Teil davon ein.
 Write an address that begins with https://	Geben Sie eine Adresse ein, die mit https:// beginnt
+Write an e-mail address, or leave it empty.	Geben Sie eine E-Mail-Adresse ein, oder lassen Sie das Feld leer.
 Write an e-mail address.	Geben Sie eine E-Mail-Adresse ein.
 Write an object in JSON.	Geben Sie ein JSON-Objekt an.
 Write errors down	Fehler mitschreiben
@@ -5277,11 +5304,13 @@ Your customers. Each one sees only their own things.	Ihre Kunden. Jeder sieht nu
 Your disk space is nearly used up	Ihr Speicherplatz ist fast voll
 Your disk space is used up	Ihr Speicherplatz ist voll
 Your domains there	Ihre Domains dort
+Your e-mail address	Ihre E-Mail-Adresse
 Your hosting account is ready	Ihr Hosting-Konto ist bereit
 Your hosting is ready	Ihr Hosting ist bereit
 Your letter did not go out	Ihre E-Mail wurde nicht verschickt
 Your logo	Ihr Logo
 Your mailbox	Ihr Postfach
+Your message	Ihre Nachricht
 Your name	Ihr Name
 Your name, and what you make	Ihr Name und was Sie machen
 Your new password is set. Other devices were signed out.	Ihr neues Passwort ist gespeichert. Andere Geräte wurden abgemeldet.
@@ -5754,6 +5783,7 @@ may administrators open a terminal as root of this server in the browser; only r
 may not send mail at the moment	darf zurzeit keine E-Mails senden
 may only look	darf nur ansehen
 memory	Arbeitsspeicher
+message	Nachricht
 minute hour day month weekday	Minute Stunde Tag Monat Wochentag
 missing right: 	fehlendes Recht: 
 module	Modul
@@ -6144,6 +6174,7 @@ what phones and mail programs need to know	was Telefone und E-Mail-Programme wis
 what runs or ran in the background	was im Hintergrund läuft oder lief
 what the last virus scan found	was der letzte Virenscan gefunden hat
 what visitors downloaded, by month and website	was Besucher heruntergeladen haben, nach Monat und Website
+what visitors wrote into the forms of the site builder	was Besucher in die Formulare des Website-Baukastens geschrieben haben
 what was found, and what cannot come along	was gefunden wurde und was nicht mitkommen kann
 when	wann
 when backups are made and how many stay	wann Sicherungen erstellt werden und wie viele bleiben
