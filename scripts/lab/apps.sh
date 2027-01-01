@@ -12,6 +12,8 @@ wpc() { sudo -u ali env PATH="$PATH:/usr/local/bin" wp --path=$H/$1 "${@:2}" 2>/
 runs() { g run $A "wp --path=public $1" | sed '1d;/^●/d'; }
 last() { g apps show $1 | awk '$1=="backup"{print $2; exit}'; }
 
+for x in $A $(g sites | grep -o "[a-z0-9-]*\.$A") wpk.lab.test eskiwp.lab.test; do g sites remove $x --yes --files --databases >/dev/null 2>&1; done # of a run before
+
 part "a WordPress that is not the newest"
 OLD=$(curl -s https://api.wordpress.org/core/stable-check/1.0/ | tr ',' '\n' | grep insecure | tail -1 | cut -d'"' -f2); echo "older version: $OLD"
 ok shop-search woocommerce g apps shop shop; ok shop-tr "Mağaza" gockpit apps shop --tr

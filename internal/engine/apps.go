@@ -290,7 +290,9 @@ func (e *Engine) backApp(ctx context.Context, app int64, at *AppAt, name string,
 			}
 			// The files that came back hold the password of that time.
 			login, err := os.ReadFile(dir + "/login")
-			if err != nil || len(login) == 0 {
+			if errors.Is(err, os.ErrNotExist) || err == nil && len(login) == 0 {
+				return nil // nobody knew it then
+			} else if err != nil {
 				return err
 			}
 			return setLogin(ctx, at.DB, string(login))
