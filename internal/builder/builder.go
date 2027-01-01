@@ -51,9 +51,11 @@ type Part struct {
 	Alt     string `json:"alt,omitempty"`     // what the picture shows
 	Button  string `json:"button,omitempty"`
 	Link    string `json:"link,omitempty"`
-	To      string `json:"to,omitempty"`   // for a form: who gets the messages by e-mail
-	Tint    bool   `json:"tint,omitempty"` // a soft background
-	Turn    bool   `json:"turn,omitempty"` // the picture on the other side
+	To      string `json:"to,omitempty"`    // for a form: who gets the messages by e-mail
+	Carry   string `json:"carry,omitempty"` // for a shop: what delivery costs
+	Free    string `json:"free,omitempty"`  // and the sum from which it costs nothing
+	Tint    bool   `json:"tint,omitempty"`  // a soft background
+	Turn    bool   `json:"turn,omitempty"`  // the picture on the other side
 	Items   []Item `json:"items,omitempty"`
 }
 
@@ -386,6 +388,7 @@ func (t *Part) fix(pages []Page) (err error) {
 	if k.Name == "shop" {
 		return t.fixShop()
 	}
+	t.Carry, t.Free = "", ""
 	return nil
 }
 

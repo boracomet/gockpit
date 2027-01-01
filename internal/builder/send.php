@@ -73,6 +73,11 @@ if ($shop) {
 	if (!$more || !$phone || strpos($phone, "\n") !== false || $address === null) {
 		leave($form, 'wrong');
 	}
+	if ($shop['carry'] > 0) {
+		$carry = $shop['free'] > 0 && $sum >= $shop['free'] ? 0 : $shop['carry'];
+		$more[] = array('title' => $shop['delivery'], 'text' => money($shop, $carry));
+		$sum += $carry;
+	}
 	$total = money($shop, $sum);
 	$more[] = array('title' => $shop['total'], 'text' => $total);
 	$more[] = array('title' => $shop['phone'], 'text' => $phone);

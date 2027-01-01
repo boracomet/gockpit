@@ -47,12 +47,12 @@ for i in 1 2 3 4; do post >/dev/null; done; ok "a flood is held back" '#later-1'
 for f in /home/ali/sites/$D/.messages/*; do f=${f##*/}; g sites messages $D --remove ${f%.json} >/dev/null; done
 [ -z "$(ls /home/ali/sites/$D/.messages)" ] && echo "ok   deleted" || no "messages stay"
 # A small shop: the server counts, whatever the browser says.
-echo '{"name":"Shop","lang":"en","pages":[{"title":"Start","parts":[{"kind":"shop","title":"Order","items":[{"title":"Bread","price":"3.50 €"},{"title":"Cake","price":"12 €"}]}]}]}' > /tmp/shop.json
+echo '{"name":"Shop","lang":"en","pages":[{"title":"Start","parts":[{"kind":"shop","title":"Order","carry":"5 €","free":"20 €","items":[{"title":"Bread","price":"3.50 €"},{"title":"Cake","price":"12 €"}]}]}]}' > /tmp/shop.json
 ok "the shop" online g sites build $D --from /tmp/shop.json --publish
 buy() { curl -sk -m 25 -o /dev/null -w '%{redirect_url}' --resolve "$D:443:127.0.0.1" --data-urlencode form=index-1 --data-urlencode name=Ada --data-urlencode email=ada@lab.test --data-urlencode phone=555 --data-urlencode "count1=$1" --data-urlencode count2=1 --data-urlencode total=1 "https://$D/send.php"; }
 late "an order" '#sent-1' buy 2
 ok "less than nothing" '#wrong-1' buy -2
-ok "the sum" '19.00 €' g sites messages $D --json
+ok "the sum, with delivery" '24.00 €' g sites messages $D --json
 for f in /home/ali/sites/$D/.messages/*; do f=${f##*/}; g sites messages $D --remove ${f%.json} >/dev/null; done
 g sites build $D --from /tmp/site.json --publish >/dev/null; [ -e $P/send.php ] && no "the program stays without a form" || echo "ok   without a form the program goes"
 [ -s $fails ] && { echo; echo "NOT GOOD:"; cat $fails; exit 1; }; echo "all good"

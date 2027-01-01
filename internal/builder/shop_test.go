@@ -28,7 +28,13 @@ func TestShop(t *testing.T) {
 			t.Errorf("%+v passes", x)
 		}
 	}
-	s := &Site{Name: "Fırın", Lang: "tr", Pages: []Page{{Title: "Sipariş", Parts: []Part{{Kind: "shop", To: "info@ornek.example", Items: []Item{{Title: "Ekmek's", Price: "12,50 ₺"}, {Title: "Pasta", Price: "1.200 ₺"}, {Title: "Çay", Price: "30 ₺"}}}}}}}
+	for _, x := range [][2]string{{"viel", ""}, {"3 $", ""}, {"3 €", "50 $"}, {"", "50 €"}, {"0 €", "50 €"}} {
+		p := Part{Kind: "shop", Items: []Item{{Title: "a", Price: "3 €"}}, Carry: x[0], Free: x[1]}
+		if p.fix(nil) == nil {
+			t.Errorf("delivery for %q, nothing from %q passes", x[0], x[1])
+		}
+	}
+	s := &Site{Name: "Fırın", Lang: "tr", Pages: []Page{{Title: "Sipariş", Parts: []Part{{Kind: "shop", To: "info@ornek.example", Carry: "49,90 ₺", Free: "1.500 ₺", Items: []Item{{Title: "Ekmek's", Price: "12,50 ₺"}, {Title: "Pasta", Price: "1.200 ₺"}, {Title: "Çay", Price: "30 ₺"}}}}}}}
 	if err := s.Fix(); err != nil || !s.HasForm() {
 		t.Fatal(err)
 	}
@@ -36,7 +42,7 @@ func TestShop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{`name="count3"`, `name="phone"`, "Siparişi gönder", "1.200 ₺"} {
+	for _, w := range []string{`name="count3"`, `name="phone"`, "Siparişi gönder", "1.200 ₺", "Kargo: 49,90 ₺ · 1.500 ₺ ve üzeri siparişte kargo ücretsiz"} {
 		if !strings.Contains(all["index.html"], w) {
 			t.Errorf("%s is not on the page", w)
 		}
@@ -73,7 +79,18 @@ func TestShop(t *testing.T) {
 	l, _ := filepath.Glob(filepath.Join(top, Messages, "*.json"))
 	raw, err := os.ReadFile(l[0])
 	m, ok := ReadMessage(filepath.Base(l[0]), string(raw))
-	if err != nil || !ok || m.Total != "1.237,50 ₺" || len(m.More) != 4 || m.More[0] != (Answer{"3 × Ekmek's", "37,50 ₺"}) || m.More[1].Text != "1.200,00 ₺" || m.More[3].Text != "555" || !m.Mailed {
+	if err != nil || !ok || m.Total != "1.287,40 ₺" || len(m.More) != 5 || m.More[0] != (Answer{"3 × Ekmek's", "37,50 ₺"}) || m.More[1].Text != "1.200,00 ₺" || m.More[2] != (Answer{"Kargo", "49,90 ₺"}) || m.More[4].Text != "555" || !m.Mailed {
 		t.Errorf("%v %+v", err, m)
+	}
+	if err := os.Remove(l[0]); err != nil {
+		t.Fatal(err)
+	}
+	order(`$_POST["count3"]="9";`) // 1.507,50 ₺
+	l, _ = filepath.Glob(filepath.Join(top, Messages, "*.json"))
+	if raw, err = os.ReadFile(l[0]); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = ReadMessage(filepath.Base(l[0]), string(raw)); m.Total != "1.507,50 ₺" || m.More[3] != (Answer{"Kargo", "0,00 ₺"}) {
+		t.Errorf("a large order: %+v", m)
 	}
 }

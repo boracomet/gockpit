@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -81,6 +82,19 @@ func TestBuilder(t *testing.T) {
 	}
 	if n := len(look().Pages[2].Parts); n != 1+len(builder.Kinds) {
 		t.Fatal(n)
+	}
+	// The last of them is the shop. Delivery is paid in the same currency.
+	last := strconv.Itoa(1 + len(builder.Kinds))
+	shop := url.Values{"page": {"contact"}, "at": {last}, "kind": {"shop"}, "title": {"Sipariş"}, "item1_title": {"Kahve"}, "item1_price": {"90 ₺"}, "carry": {"30 $"}}
+	send("/part", shop, 422)
+	shop.Set("carry", "30 ₺")
+	shop.Set("free", "500 ₺")
+	send("/part", shop, 200)
+	if x := look().Pages[2].Parts[len(builder.Kinds)]; x.Carry != "30 ₺" || x.Free != "500 ₺" {
+		t.Fatalf("%+v", x)
+	}
+	if _, body := p.get(b + "?page=contact"); !strings.Contains(body, `value="500 ₺"`) {
+		t.Error("the window does not show what delivery costs")
 	}
 	send("/do/up", url.Values{"page": {"contact"}, "at": {"2"}}, 200)
 	send("/do/copy", url.Values{"page": {"contact"}, "at": {"1"}}, 200)

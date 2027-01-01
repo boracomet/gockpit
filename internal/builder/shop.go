@@ -45,6 +45,11 @@ func readMoney(s string) (m money, ok bool) {
 	return m, err == nil
 }
 
+// like tells whether both are in the same currency, written in the same way.
+func (m money) like(o money) bool {
+	return strings.TrimSpace(m.before) == strings.TrimSpace(o.before) && strings.TrimSpace(m.after) == strings.TrimSpace(o.after)
+}
+
 // goods are the things of a shop that can be ordered, with their places.
 func goods(t Part) bool { return len(t.Items) > 0 }
 
@@ -57,9 +62,30 @@ func (t *Part) fixShop() error {
 		}
 		if i == 0 {
 			first = m
-		} else if strings.TrimSpace(m.before) != strings.TrimSpace(first.before) || strings.TrimSpace(m.after) != strings.TrimSpace(first.after) {
+		} else if !m.like(first) {
 			return core.Bad("items", core.Tf("All prices of a shop need the same currency. Look at number %d.", "Bir mağazadaki bütün fiyatlar aynı para biriminde olmalı. %d numaralı olana bakın.", i+1))
 		}
+	}
+	for _, x := range []struct {
+		field string
+		at    *string
+	}{{"carry", &t.Carry}, {"free", &t.Free}} {
+		if err := words(x.field, x.at, 40); err != nil {
+			return err
+		}
+		if *x.at == "" {
+			continue
+		}
+		m, ok := readMoney(*x.at)
+		if !ok || len(t.Items) > 0 && !m.like(first) {
+			return core.Bad(x.field, core.T("Write a sum in the same currency as the prices, or leave it empty.", "Fiyatlarla aynı para biriminde bir tutar yazın ya da boş bırakın."))
+		}
+		if m.cents == 0 {
+			*x.at = ""
+		}
+	}
+	if t.Carry == "" && t.Free != "" {
+		return core.Bad("carry", core.T("Say what delivery costs below that sum.", "Bu tutarın altında kargonun kaç para olduğunu yazın."))
 	}
 	return nil
 }
@@ -76,6 +102,11 @@ func (t *Part) shop(words map[string]string) string {
 		}
 		fmt.Fprintf(&b, "array(%s, %d), ", php(x.Title), m.cents)
 	}
-	return fmt.Sprintf("array('before' => %s, 'after' => %s, 'point' => %s, 'most' => %d, 'total' => %s, 'phone' => %s, 'address' => %s, 'goods' => array(%s))",
-		php(before), php(after), php(point), mostOfOne, php(words["total"]), php(words["phone"]), php(words["address"]), strings.TrimSuffix(b.String(), ", "))
+	carry, _ := readMoney(t.Carry)
+	free, _ := readMoney(t.Free)
+	if point == "" {
+		point = carry.point
+	}
+	return fmt.Sprintf("array('before' => %s, 'after' => %s, 'point' => %s, 'most' => %d, 'total' => %s, 'phone' => %s, 'address' => %s, 'carry' => %d, 'free' => %d, 'delivery' => %s, 'goods' => array(%s))",
+		php(before), php(after), php(point), mostOfOne, php(words["total"]), php(words["phone"]), php(words["address"]), carry.cents, free.cents, php(words["delivery"]), strings.TrimSuffix(b.String(), ", "))
 }

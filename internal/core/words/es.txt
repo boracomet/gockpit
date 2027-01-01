@@ -1378,6 +1378,8 @@ Deletes downloaded packages and old logs of the system, about %d MB. Files, mail
 Deletes downloaded packages and old logs of the system, about 812 MB. Files, mail and backups of customers stay.	Borra los paquetes descargados y los registros antiguos del sistema, unos 812 MB. Los archivos, el correo y las copias de los clientes se quedan.
 Delete…	Borrar…
 Deleting %s	Borrando %s
+Delivery	Envío
+Delivery costs	Gastos de envío
 Denmark	Dinamarca
 Depends on something the panel does not know.	Depende de algo que el panel no conoce.
 Details	Detalles
@@ -1721,6 +1723,7 @@ For the customer	Para el cliente
 For the days when nobody reads this mailbox. Everybody who writes gets it, at most once a day.	Para los días en que nadie lee este buzón. Todo el que escriba la recibe, como máximo una vez al día.
 For the person who writes it	Para quien escribe el programa
 For the sites of an nginx or Apache without a panel. Press n to read its settings.	Para los sitios de un nginx o Apache sin panel. Pulse n para leer sus ajustes.
+For the whole order, such as 5 €. Empty means the customer sees nothing about it.	Para todo el pedido, por ejemplo 5 €. Vacío significa que el cliente no ve nada al respecto.
 For the whole panel, instead of ours: on the sign-in page, in the menu and in letters. Resellers can choose their own for their customers.	Para todo el panel, en lugar de los nuestros: en la página de inicio de sesión, en el menú y en los correos. Los revendedores pueden elegir los suyos para sus clientes.
 For this the site needs both names, with and without www.	Para esto el sitio necesita los dos nombres, con y sin www.
 For three hours Cloudflare keeps no copies, so you see your changes at once.	Durante tres horas Cloudflare no guarda copias, así ve sus cambios al momento.
@@ -2695,6 +2698,8 @@ No copy has arrived there yet.	Todavía no ha llegado ninguna copia allí.
 No copy yet	Aún no hay copia
 No database yet	Aún no hay base de datos
 No database yet. Press n to make one.	Aún no hay base de datos. Pulse n para crear una.
+No delivery costs from	Envío gratis desde
+No delivery costs from %s	Envío gratis desde %s
 No device yet. Add the one you are holding first.	Aún no hay dispositivos. Añada primero el que tiene en la mano.
 No domain with mail yet	Aún no hay ningún dominio con correo
 No domain with mail yet. Press n to add one.	Aún no hay ningún dominio con correo. Pulse n para añadir uno.
@@ -3534,6 +3539,7 @@ Say the name of the header.	Indique el nombre de la cabecera.
 Say the number of the rule. “sites address DOMAIN” lists them.	Indique el número de la regla. “sites address DOMAIN” las muestra.
 Say the number of the rule. “sites gate DOMAIN” lists them.	Indique el número de la regla. “sites gate DOMAIN” las muestra.
 Say true or false.	Escriba true o false.
+Say what delivery costs below that sum.	Indique cuánto cuesta el envío por debajo de ese importe.
 Say what it has to contain.	Indique qué tiene que contener.
 Say what it is compared with.	Indique con qué se compara.
 Say what the program may do.	Indique qué puede hacer el programa.
@@ -4482,6 +4488,7 @@ The smallest number is asked first	Se pregunta primero al número más pequeño
 The spam folder and the trash too	También la carpeta de spam y la papelera
 The storage needs an access key and a secret key.	El almacenamiento necesita una clave de acceso y una clave secreta.
 The stored pages are gone.	Las páginas guardadas se han eliminado.
+The sum from which delivery costs nothing. Empty means it always costs.	El importe a partir del cual el envío no cuesta nada. Vacío significa que siempre se cobra.
 The switch [%s] is not possible here.	La opción [%s] no es posible aquí.
 The terminal could not be opened on this server.	No se pudo abrir el terminal en este servidor.
 The terminal is closed.	El terminal está cerrado.
@@ -5439,6 +5446,7 @@ Write a part of the name, such as GPTBot, with plain letters and digits.	Escriba
 Write a password or paste a private key.	Escriba una contraseña o pegue una clave privada.
 Write a region such as eu-central-1, or leave it empty.	Escriba una región como eu-central-1, o déjelo vacío.
 Write a server such as backup.example.com or backup.example.com:2222.	Escriba un servidor como backup.example.com o backup.example.com:2222.
+Write a sum in the same currency as the prices, or leave it empty.	Escriba un importe en la misma moneda que los precios o deje el campo vacío.
 Write a text.	Escriba un texto.
 Write a version such as 6.4.2.	Escriba una versión como 6.4.2.
 Write an IP address such as 203.0.113.7 or a network such as 203.0.113.0/24.	Escriba una dirección IP como 203.0.113.7 o una red como 203.0.113.0/24.

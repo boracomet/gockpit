@@ -1378,6 +1378,8 @@ Deletes downloaded packages and old logs of the system, about %d MB. Files, mail
 Deletes downloaded packages and old logs of the system, about 812 MB. Files, mail and backups of customers stay.	Löscht heruntergeladene Pakete und alte Protokolle des Systems, etwa 812 MB. Dateien, E-Mails und Sicherungen der Kunden bleiben.
 Delete…	Löschen…
 Deleting %s	%s wird gelöscht
+Delivery	Lieferung
+Delivery costs	Lieferkosten
 Denmark	Dänemark
 Depends on something the panel does not know.	Hängt von etwas ab, das das Panel nicht kennt.
 Details	Details
@@ -1721,6 +1723,7 @@ For the customer	Für den Kunden
 For the days when nobody reads this mailbox. Everybody who writes gets it, at most once a day.	Für die Tage, an denen niemand dieses Postfach liest. Alle, die schreiben, bekommen diese Antwort, höchstens einmal am Tag.
 For the person who writes it	Für alle, die sie programmieren
 For the sites of an nginx or Apache without a panel. Press n to read its settings.	Für die Websites eines nginx oder Apache ohne Panel. Drücken Sie n, um seine Einstellungen zu lesen.
+For the whole order, such as 5 €. Empty means the customer sees nothing about it.	Für die ganze Bestellung, zum Beispiel 5 €. Leer heißt, dass der Kunde nichts davon sieht.
 For the whole panel, instead of ours: on the sign-in page, in the menu and in letters. Resellers can choose their own for their customers.	Für das ganze Panel, anstelle von unserem: auf der Anmeldeseite, im Menü und in E-Mails. Reseller können für ihre Kunden ein eigenes wählen.
 For this the site needs both names, with and without www.	Dafür braucht die Website beide Namen, mit und ohne www.
 For three hours Cloudflare keeps no copies, so you see your changes at once.	Drei Stunden lang speichert Cloudflare keine Kopien, so sehen Sie Ihre Änderungen sofort.
@@ -2695,6 +2698,8 @@ No copy has arrived there yet.	Dort ist noch keine Kopie angekommen.
 No copy yet	Noch keine Kopie
 No database yet	Noch keine Datenbank
 No database yet. Press n to make one.	Noch keine Datenbank. Drücken Sie n, um eine anzulegen.
+No delivery costs from	Ohne Lieferkosten ab
+No delivery costs from %s	Ab %s ohne Lieferkosten
 No device yet. Add the one you are holding first.	Noch kein Gerät. Fügen Sie zuerst das hinzu, das Sie gerade in der Hand haben.
 No domain with mail yet	Noch keine Domain mit E-Mail
 No domain with mail yet. Press n to add one.	Noch keine Domain mit E-Mail. Drücken Sie n, um eine hinzuzufügen.
@@ -3534,6 +3539,7 @@ Say the name of the header.	Geben Sie den Namen des Headers an.
 Say the number of the rule. “sites address DOMAIN” lists them.	Geben Sie die Nummer der Regel an. „sites address DOMAIN“ listet alle auf.
 Say the number of the rule. “sites gate DOMAIN” lists them.	Geben Sie die Nummer der Regel an. „sites gate DOMAIN“ listet alle auf.
 Say true or false.	Geben Sie true oder false an.
+Say what delivery costs below that sum.	Geben Sie an, was die Lieferung unter diesem Betrag kostet.
 Say what it has to contain.	Geben Sie an, was es enthalten muss.
 Say what it is compared with.	Geben Sie an, womit verglichen wird.
 Say what the program may do.	Geben Sie an, was das Programm darf.
@@ -4482,6 +4488,7 @@ The smallest number is asked first	Die kleinste Zahl wird zuerst gefragt
 The spam folder and the trash too	Auch der Spam-Ordner und der Papierkorb
 The storage needs an access key and a secret key.	Der Speicher braucht einen Zugangsschlüssel und einen geheimen Schlüssel.
 The stored pages are gone.	Die gespeicherten Seiten sind gelöscht.
+The sum from which delivery costs nothing. Empty means it always costs.	Der Betrag, ab dem die Lieferung nichts kostet. Leer heißt, dass sie immer kostet.
 The switch [%s] is not possible here.	Der Schalter [%s] ist hier nicht möglich.
 The terminal could not be opened on this server.	Das Terminal konnte auf diesem Server nicht geöffnet werden.
 The terminal is closed.	Das Terminal ist geschlossen.
@@ -5439,6 +5446,7 @@ Write a part of the name, such as GPTBot, with plain letters and digits.	Geben S
 Write a password or paste a private key.	Geben Sie ein Passwort ein oder fügen Sie einen privaten Schlüssel ein.
 Write a region such as eu-central-1, or leave it empty.	Geben Sie eine Region wie eu-central-1 ein oder lassen Sie das Feld leer.
 Write a server such as backup.example.com or backup.example.com:2222.	Geben Sie einen Server wie backup.example.com oder backup.example.com:2222 ein.
+Write a sum in the same currency as the prices, or leave it empty.	Geben Sie einen Betrag in derselben Währung wie die Preise ein oder lassen Sie das Feld leer.
 Write a text.	Schreiben Sie einen Text.
 Write a version such as 6.4.2.	Geben Sie eine Version wie 6.4.2 ein.
 Write an IP address such as 203.0.113.7 or a network such as 203.0.113.0/24.	Geben Sie eine IP-Adresse wie 203.0.113.7 oder ein Netzwerk wie 203.0.113.0/24 ein.
