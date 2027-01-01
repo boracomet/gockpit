@@ -203,7 +203,7 @@ var Catalog = []App{
 	{Name: "actual", Title: "Actual Budget", Group: "numbers", Kind: core.KindNode, Home: "https://actualbudget.org", From: "22", Login: true, from: npm("@actual-app/sync-server"), start: "ACTUAL_HOSTNAME=127.0.0.1 ACTUAL_PORT=$PORT ACTUAL_DATA_DIR=./data npx actual-server",
 		Note: core.T("A household budget by the envelope method.", "Zarf yöntemiyle ev bütçesi.")},
 
-	{Name: "n8n", Title: "n8n", Group: "auto", Kind: core.KindNode, Home: "https://n8n.io", From: "24", Memory: 1024, Login: true, Mail: true, from: npm("n8n"), start: "N8N_PORT=$PORT N8N_LISTEN_ADDRESS=127.0.0.1 npx n8n start", env: map[string]string{"N8N_DIAGNOSTICS_ENABLED": "false", "N8N_PROXY_HOPS": "1", "WEBHOOK_URL": "$URL/", "N8N_EDITOR_BASE_URL": "$URL/", "N8N_USER_FOLDER": "./data"},
+	{Name: "n8n", Title: "n8n", Group: "auto", Kind: core.KindNode, Home: "https://n8n.io", From: "24", Memory: 1536, Login: true, Mail: true, from: npm("n8n"), start: "N8N_PORT=$PORT N8N_LISTEN_ADDRESS=127.0.0.1 N8N_RUNNERS_BROKER_PORT=$PORT N8N_RUNNERS_BROKER_LISTEN_ADDRESS=127.0.0.2 node -r ./runner.cjs node_modules/n8n/bin/n8n start", env: map[string]string{"N8N_DIAGNOSTICS_ENABLED": "false", "N8N_PROXY_HOPS": "1", "WEBHOOK_URL": "$URL/", "N8N_EDITOR_BASE_URL": "$URL/", "N8N_USER_FOLDER": "./data"},
 		Note: core.T("Connects services with each other without programming.", "Servisleri programlama bilmeden birbirine bağlar.")},
 	{Name: "nodered", Title: "Node-RED", Group: "auto", Kind: core.KindNode, Home: "https://nodered.org", From: "22", Login: true, Door: "/", from: npm("node-red"), start: "npx node-red --userDir ./data --port $PORT",
 		Note: core.T("Connect devices and services by drawing lines.", "Cihazları ve servisleri çizgi çekerek bağlayın.")},
@@ -230,12 +230,12 @@ var Catalog = []App{
 		Note: core.T("A single small page for MariaDB and PostgreSQL.", "MariaDB ve PostgreSQL için tek, küçük bir sayfa.")},
 	{Name: "radicale", Title: "Radicale", Group: "tool", Kind: core.KindPython, Home: "https://radicale.org", From: "3.10", Login: true, Door: "/web/", from: pypi("radicale"), start: "gunicorn --bind 127.0.0.1:$PORT --workers 1 --threads 8 web:application",
 		Note: core.T("Calendars and address books for phone and computer.", "Telefon ve bilgisayar için takvim ve adres defteri.")},
-	{Name: "jupyterlab", Title: "JupyterLab", Group: "tool", Kind: core.KindPython, Home: "https://jupyter.org", From: "3.10", Memory: 512, Login: true, from: pypi("jupyterlab"), start: "jupyter lab --config jupyter.py --port $PORT",
+	{Name: "jupyterlab", Title: "JupyterLab", Group: "tool", Kind: core.KindPython, Home: "https://jupyter.org", From: "3.10", Memory: 512, Login: true, from: pypi("jupyterlab"), start: "JUPYTER_RUNTIME_DIR=/tmp/jupyter JUPYTER_PATH=$PWD/jupyter jupyter lab --config jupyter.py --port $PORT",
 		Note: core.T("Python in the browser, for data and lessons.", "Veri ve dersler için tarayıcıda Python.")},
 
 	{Name: "laravel", Title: "Laravel", Group: "code", Kind: core.KindPHP, Home: "https://laravel.com", Public: "public", DB: "mariadb postgresql", From: "8.3", Fixed: true, from: packagist("laravel/laravel"),
 		Note: core.T("A framework for own PHP programs.", "Kendi PHP programlarınız için bir çatı.")},
-	{Name: "nextjs", Title: "Next.js", Group: "code", Kind: core.KindNode, Home: "https://nextjs.org", From: "20", Memory: 1024, Fixed: true, from: npm("create-next-app"), start: "npx next start -H 127.0.0.1 -p $PORT",
+	{Name: "nextjs", Title: "Next.js", Group: "code", Kind: core.KindNode, Home: "https://nextjs.org", From: "20", Memory: 1536, Fixed: true, from: npm("create-next-app"), start: "npx next start -H 127.0.0.1 -p $PORT",
 		Note: core.T("A React app that also runs on the server.", "Sunucuda da çalışan bir React uygulaması.")},
 	{Name: "django", Title: "Django", Group: "code", Kind: core.KindPython, Home: "https://www.djangoproject.com", From: "3.12", Login: true, Fixed: true, Door: "/admin/", from: pypi("django"), start: "gunicorn --bind 127.0.0.1:$PORT --workers 2 website.wsgi",
 		Note: core.T("A framework for own Python programs.", "Kendi Python programlarınız için bir çatı.")},
