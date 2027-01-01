@@ -212,3 +212,44 @@ func TestPlainLog(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestFleet(t *testing.T) {
+	s := boxed()
+	s.App.Env = map[string]string{"SECRET": "hush"}
+	s.Container.Name = "app"
+	s.Container.Beside = []core.Side{
+		{Name: "db", Image: "docker.io/library/mariadb:11", Mounts: []core.Mount{{Folder: "data/db", Path: "/var/lib/mysql"}}, Env: map[string]string{"PASSWORD": "quiet"}},
+		{Name: "cache", Image: "docker.io/library/redis:7", Start: `redis-server --save ""`, Mounts: []core.Mount{{Folder: "data/cache", Path: "/data", Read: true}}},
+	}
+	id := func(c string) string { return strings.Repeat(c, 64) }
+	all := images{Now: image{ID: id("a"), Ports: []int{80}}, Beside: map[string]image{"db": {ID: id("b")}, "cache": {ID: id("c"), Stop: "SIGINT"}}}
+	run, envs, lends, err := fleet(s, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(run) != 3 || !slices.Equal(lends, []string{"data", "site.conf", "data/db", "data/cache"}) || !slices.Equal(envs, []string{"PASSWORD=quiet\n", ""}) {
+		t.Fatalf("%+v %q %q", run, lends, envs)
+	}
+	text := func(n int) string { return " " + strings.Join(run[n].Args, " ") + " " }
+	for n, want := range [][]string{
+		{" --name db ", " --publish 127.0.0.1:20007:80/tcp ", "allow_host_loopback=false", " --add-host db:127.0.0.1 ", " --add-host app:127.0.0.1 ", " --volume /mnt/2:/var/lib/mysql:rw ", " --env-file /mnt/env0 ", id("b")},
+		{" --name cache ", " --network container:db ", " --volume /mnt/3:/data:ro ", " --env-file /mnt/env1 ", id("c") + " redis-server --save  "},
+		{" --name site ", " --network container:db ", " --volume /mnt/0:/data:rw ", " --volume /mnt/1:/etc/nginx/site.conf:ro ", " --env-file /mnt/env ", id("a")},
+	} {
+		for _, w := range append(want, " --cap-drop all ", " --security-opt no-new-privileges ", " --pull never ", " --conmon-pidfile ") {
+			if !strings.Contains(text(n), w) {
+				t.Errorf("%d: %q is missing in %s", n, w, text(n))
+			}
+		}
+		if strings.Contains(text(n), "hush") || strings.Contains(text(n), "quiet") || n > 0 && strings.Contains(text(n), "--publish") {
+			t.Errorf("%d: %s", n, text(n))
+		}
+	}
+	if run[1].Signal != "SIGINT" {
+		t.Error("the signal is lost")
+	}
+	delete(all.Beside, "cache")
+	if _, _, _, err := fleet(s, all); err == nil {
+		t.Error("it starts without an image")
+	}
+}

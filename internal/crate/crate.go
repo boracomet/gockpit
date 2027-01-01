@@ -28,6 +28,16 @@ type Crate struct {
 	Door   int      `json:"door,omitempty"`  // the port on 127.0.0.1: podman ends and the container goes on
 	Env    []string `json:"env,omitempty"`   // of the program, not of the container
 	Args   []string `json:"args"`
+
+	Fleet []Start  `json:"fleet,omitempty"` // several containers, in this order and instead of Args
+	Envs  []string `json:"envs,omitempty"`  // Shelf/env0, Shelf/env1 …: the variables of those in the fleet
+}
+
+// Start is one of several containers that run together.
+type Start struct {
+	Args   []string `json:"args"`
+	Pid    string   `json:"pid"`    // the file with the number of its conmon
+	Signal string   `json:"signal"` // what it wants to end with
 }
 
 const (
@@ -39,7 +49,7 @@ const (
 
 // check is there for mistakes of the engine: nobody else can write what is read here.
 func (c Crate) check() error {
-	if c.UID < 1000 || c.UID >= low || c.GID < 1000 || c.GID >= low || c.From < low || c.Size < 1 || c.Size > 1<<16 || c.Folder == "" || len(c.Args) == 0 {
+	if c.UID < 1000 || c.UID >= low || c.GID < 1000 || c.GID >= low || c.From < low || c.Size < 1 || c.Size > 1<<16 || c.Folder == "" || len(c.Args) == 0 && len(c.Fleet) == 0 {
 		return errors.New("crate: these numbers are not of a customer")
 	}
 	return nil

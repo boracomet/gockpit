@@ -11,6 +11,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/boracomet/gockpit/internal/brand"
 	"github.com/boracomet/gockpit/internal/core"
@@ -68,6 +70,42 @@ func packCrates(ctx context.Context, dir string, p *core.Parcel) error {
 	return os.WriteFile(dir+"/"+numbersFile, b, 0o600)
 }
 
+// stillMost is how long a site may stand still for a backup.
+const stillMost = 5 * time.Minute
+
+// still holds the sites of an account with several containers in place while their files are read, so that the files of a
+// database in one of them are all from the same moment. What comes back from that is like after a power cut, which every
+// database knows how to deal with. The function that is returned lets them go on.
+func still(ctx context.Context, account string, log func(string)) func() {
+	sites, err := cratesOf(account, func(string) bool { return true })
+	if err != nil {
+		return func() {}
+	}
+	held := []string{}
+	for _, s := range sites {
+		if state, _ := unitNow(ctx, &s); len(s.Container.Beside) > 0 && state == "active" && systemctl(ctx, "freeze", s.Unit()) == nil {
+			held = append(held, s.Unit())
+		}
+	}
+	if len(held) == 0 {
+		return func() {}
+	}
+	later := context.WithoutCancel(ctx)
+	letGo := sync.OnceFunc(func() {
+		for _, u := range held {
+			_ = systemctl(later, "thaw", u)
+		}
+	})
+	t := time.AfterFunc(stillMost, func() {
+		letGo()
+		log("▲ " + core.T("Reading takes long, so the containers go on. Their databases may not be whole in this backup; the next one is faster.", "Okuma uzun sürüyor, kapsayıcılar devam ediyor. Veritabanları bu yedekte eksik olabilir; sonraki yedek daha hızlıdır.").EN)
+	})
+	return func() {
+		t.Stop()
+		letGo()
+	}
+}
+
 // restoreImage says which version of its image a site shall run, before the site is told about its settings. The image
 // itself is fetched then. alone is for a site whose settings stay: another image may stand in them by now.
 func restoreImage(root *os.Root, old string, id int64, alone bool) error {
@@ -86,13 +124,25 @@ func restoreImage(root *os.Root, old string, id int64, alone bool) error {
 		return nil //nolint:nilerr // it never had one
 	}
 	now := imagesOf(id)
+	for name, i := range then.Beside {
+		if _, err := core.ImageAt(i.Name, i.Digest); err != nil || !reImageID.MatchString(i.ID) || now.Beside[name].ID != "" && now.Beside[name].Name != i.Name {
+			continue
+		}
+		if now.Beside == nil {
+			now.Beside = map[string]image{}
+		}
+		now.Beside[name] = i
+	}
 	if now.Now.ID == then.Now.ID || alone && now.Now.Name != then.Now.Name {
+		if len(then.Beside) > 0 && now.Now.ID != "" {
+			return now.save(id)
+		}
 		return nil
 	}
 	if now.Now.ID == "" {
-		return images{Now: then.Now}.save(id)
+		return images{Now: then.Now, Beside: now.Beside}.save(id)
 	}
-	return images{Now: then.Now, Before: now.Now}.save(id)
+	return images{Now: then.Now, Before: now.Now, Beside: now.Beside}.save(id)
 }
 
 // cratesOf are the sites of an account with a container. in chooses by folder.

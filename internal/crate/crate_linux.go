@@ -46,6 +46,14 @@ func Run(args []string) error {
 		x.Stdout = nil // podman writes the number of the container there, and the log is for what the program says
 	}
 	x.ExtraFiles = []*os.File{r}
+	var up, upIn *os.File
+	if len(c.Fleet) > 0 {
+		if up, upIn, err = os.Pipe(); err != nil {
+			return err
+		}
+		defer up.Close()
+		x.ExtraFiles = append(x.ExtraFiles, upIn)
+	}
 	x.Env = c.Env
 	x.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:                 syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
@@ -68,6 +76,13 @@ func Run(args []string) error {
 			_ = x.Process.Signal(s)
 		}
 	}()
+	if len(c.Fleet) > 0 {
+		_ = upIn.Close()
+		if n, _ := up.Read(make([]byte, 1)); n == 1 { // the door is there, and the one that looks after all of them goes on alone
+			open(c.Door)
+			return tell(os.Getenv("NOTIFY_SOCKET"), x.Process.Pid)
+		}
+	}
 	err = x.Wait()
 	var e *exec.ExitError
 	if errors.As(err, &e) {
@@ -76,21 +91,26 @@ func Run(args []string) error {
 	if err != nil || c.Door == 0 {
 		return err
 	}
-	keeper := 0
+	keeper := open(c.Door)
+	if keeper == 0 {
+		return errors.New("crate: the container ended at once")
+	}
+	return tell(os.Getenv("NOTIFY_SOCKET"), keeper)
+}
+
+// open makes the door wide and finds the conmon of the container.
+func open(door int) (keeper int) {
 	for _, pid := range neighbours() {
 		switch b, _ := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "comm")); strings.TrimSpace(string(b)) {
 		case "conmon":
 			keeper = pid
 		case "slirp4netns":
-			if err := widen(pid, c.Door); err != nil {
+			if err := widen(pid, door); err != nil {
 				fmt.Fprintln(os.Stderr, "crate: many visitors at once have to wait in line:", err)
 			}
 		}
 	}
-	if keeper == 0 {
-		return errors.New("crate: the container ended at once")
-	}
-	return tell(os.Getenv("NOTIFY_SOCKET"), keeper)
+	return keeper
 }
 
 // wishes reads what is wanted. When it comes over the input, what follows after the first line is for the program itself.
@@ -211,8 +231,17 @@ func inside() error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
+	for i, v := range c.Envs {
+		if err := os.WriteFile(Shelf+"/env"+strconv.Itoa(i), []byte(v), 0o600); err != nil {
+			return err
+		}
+	}
 	if err := errors.Join(os.WriteFile(Shelf+"/env", []byte(c.Vars), 0o600), os.WriteFile(Shelf+"/login", []byte(c.Login), 0o600), root.Close(), os.Chdir(c.Folder)); err != nil {
 		return err
+	}
+	if len(c.Fleet) > 0 {
+		unix.CloseOnExec(4)
+		return sail(c, os.NewFile(4, "up"))
 	}
 	name, err := exec.LookPath(c.Args[0])
 	if err != nil {

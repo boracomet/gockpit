@@ -245,7 +245,9 @@ func saveAccount(ctx context.Context, in saveArgs, log func(string)) (any, error
 			next = s.Done + 0.2
 		}
 	}}
+	goOn := still(ctx, a, log)
 	err = in.do(ctx, true, job{see: see, out: out}, append(args, "/meta", "/mail")...)
+	goOn()
 	out.end()
 	// 3: some files were gone or unreadable at that moment. The others are there.
 	if err != nil && (exitCode(err) != resticPartly || s.ID == "") {

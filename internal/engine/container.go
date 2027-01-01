@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/netip"
 	"os"
@@ -56,6 +57,23 @@ type image struct {
 type images struct {
 	Now    image `json:"now"`
 	Before image `json:"before,omitzero"`
+
+	Beside map[string]image `json:"beside,omitempty"` // by the names of the containers
+}
+
+// uses tells whether an image is needed.
+func (all images) uses(id string) bool {
+	for _, i := range all.Beside {
+		if i.ID == id {
+			return true
+		}
+	}
+	return all.Now.ID == id || all.Before.ID == id
+}
+
+// same tells whether the same versions run.
+func (all images) same(other images) bool {
+	return all.Now.ID == other.Now.ID && maps.EqualFunc(all.Beside, other.Beside, func(a, b image) bool { return a.ID == b.ID })
 }
 
 func imagesFile(id int64) string { return siteEtc(id) + "/images.json" }
@@ -110,7 +128,13 @@ func running(s *core.Site) *core.Running {
 	if all.Now.ID == "" {
 		return nil
 	}
-	return &core.Running{Image: all.Now.Name, Digest: all.Now.Digest, At: all.Now.At, Before: all.Before.Digest, Inside: all.Now.inside(s.Container), Lost: all.Now.lost(s.Container), Size: all.Now.Size}
+	beside := []core.Running{}
+	for _, x := range s.Container.Beside {
+		if i, ok := all.Beside[x.Name]; ok {
+			beside = append(beside, core.Running{Name: x.Name, Image: i.Name, Digest: i.Digest, At: i.At, Size: i.Size, Lost: i.lost(core.Container{Mounts: x.Mounts})})
+		}
+	}
+	return &core.Running{Beside: beside, Image: all.Now.Name, Digest: all.Now.Digest, At: all.Now.At, Before: all.Before.Digest, Inside: all.Now.inside(s.Container), Lost: all.Now.lost(s.Container), Size: all.Now.Size}
 }
 
 // The numbers of the users inside
@@ -278,32 +302,101 @@ func runLine(s *core.Site, i image) ([]string, error) {
 	if port == 0 {
 		return nil, core.Bad("inside", core.T("This image does not say at which port it answers. Write the port; it stands in the description of the image.", "Bu imaj hangi portta yanıt verdiğini söylemiyor. Portu siz yazın; imajın açıklamasında yazar."))
 	}
-	args := []string{"run", "--detach", "--replace", "--name", "site", "--pull", "never", "--hostname", "site",
+	args := append(runArgs(s, "site"), "--network", slirp, "--publish", fmt.Sprintf("127.0.0.1:%d:%d/tcp", s.App.Port, port), "--env-file", crate.Shelf+"/env")
+	args = append(args, volumes(s.Container.Mounts, 0)...)
+	return finish(s, args, i, s.Container.Data, s.App.Start)
+}
+
+const slirp = "slirp4netns:allow_host_loopback=false,enable_ipv6=false,port_handler=slirp4netns"
+
+// runArgs are the same for every container.
+func runArgs(s *core.Site, name string) []string {
+	return []string{"run", "--detach", "--replace", "--name", name, "--pull", "never", "--hostname", name,
 		"--log-driver", "k8s-file", "--log-opt", "path=" + siteLog(s.ID) + "/app.log",
 		"--sdnotify", "ignore", "--systemd", "false", "--no-healthcheck", // both need a systemd of the customer
 		"--cgroups", "disabled", // it stays in the group of this service, and with that below the limits of the account
 		"--image-volume", "ignore", // folders without a name would pile up on the disk with every start
-		"--network", "slirp4netns:allow_host_loopback=false,enable_ipv6=false,port_handler=slirp4netns",
-		"--publish", fmt.Sprintf("127.0.0.1:%d:%d/tcp", s.App.Port, port),
-		"--cap-drop", "all", "--cap-add", "chown,dac_override,fowner,fsetid,kill,net_bind_service,setgid,setuid", "--security-opt", "no-new-privileges",
-		"--env-file", crate.Shelf + "/env"}
-	for n, m := range s.Container.Mounts {
+		"--cap-drop", "all", "--cap-add", "chown,dac_override,fowner,fsetid,kill,net_bind_service,setgid,setuid", "--security-opt", "no-new-privileges"}
+}
+
+// volumes gives folders of the site to a container. first is the number of the first one on the shelf.
+func volumes(all core.Mounts, first int) (args []string) {
+	for n, m := range all {
 		mode := "rw"
 		if m.Read {
 			mode = "ro"
 		}
-		args = append(args, "--volume", fmt.Sprintf("%s/%d:%s:%s", crate.Shelf, n, m.Path, mode))
+		args = append(args, "--volume", fmt.Sprintf("%s/%d:%s:%s", crate.Shelf, first+n, m.Path, mode))
 	}
+	return args
+}
+
+func finish(s *core.Site, args []string, i image, data bool, start string) ([]string, error) {
 	// PostgreSQL is left out: over its socket it believes the name of the Linux user and asks for no password, so nobody
 	// but postgres and the panel gets in.
-	if d := "/run/mysqld"; s.Container.Data && exists(d) {
+	if d := "/run/mysqld"; data && exists(d) {
 		args = append(args, "--volume", d+":"+d+":ro")
 	}
-	words, err := core.Words("start", s.App.Start)
+	words, err := core.Words("start", start)
 	if err != nil {
 		return nil, err
 	}
 	return append(podmanLine(s, append(args, i.ID)...), words...), nil
+}
+
+// fleet starts several containers. The first one holds the network for all of them, with the way to the outside and the
+// one port this server reaches; the program of the site comes last, when its helpers are on their way.
+func fleet(s *core.Site, all images) (out []crate.Start, envs, lends []string, err error) {
+	port := all.Now.inside(s.Container)
+	if _, err := runLine(s, all.Now); err != nil { // says what is missing
+		return nil, nil, nil, err
+	}
+	names := []string{"site"}
+	if s.Container.Name != "" {
+		names = append(names, s.Container.Name)
+	}
+	for _, x := range s.Container.Beside {
+		names = append(names, x.Name)
+	}
+	for _, m := range s.Container.Mounts {
+		lends = append(lends, m.Folder)
+	}
+	add := func(name string, i image, env string, mounts []string, data bool, start string) error {
+		args := runArgs(s, name)
+		pid := siteRun(s.ID) + "/" + name + ".pid"
+		if args = append(args, "--conmon-pidfile", pid); len(out) == 0 {
+			args = append(args, "--network", slirp, "--publish", fmt.Sprintf("127.0.0.1:%d:%d/tcp", s.App.Port, port))
+			for _, n := range names {
+				args = append(args, "--add-host", n+":127.0.0.1")
+			}
+		} else {
+			args = append(args, "--network", "container:"+s.Container.Beside[0].Name)
+		}
+		args, err := finish(s, append(append(args, "--env-file", env), mounts...), i, data, start)
+		out = append(out, crate.Start{Args: args, Pid: pid, Signal: i.Stop})
+		return err
+	}
+	for n, x := range s.Container.Beside {
+		i, ok := all.Beside[x.Name]
+		if !ok || i.ID == "" {
+			return nil, nil, nil, core.Conflict(core.Tf("The image of %s is not here yet.", "%s imajı henüz burada değil.", x.Name))
+		}
+		if err := add(x.Name, i, fmt.Sprintf("%s/env%d", crate.Shelf, n), volumes(x.Mounts, len(lends)), false, x.Start); err != nil {
+			return nil, nil, nil, err
+		}
+		envs = append(envs, envText(x.Env))
+		for _, m := range x.Mounts {
+			lends = append(lends, m.Folder)
+		}
+	}
+	return out, envs, lends, add("site", all.Now, crate.Shelf+"/env", volumes(s.Container.Mounts, 0), s.Container.Data, s.App.Start)
+}
+
+func envText(env map[string]string) (out string) {
+	for _, k := range sortedKeys(env) {
+		out += k + "=" + env[k] + "\n"
+	}
+	return out
 }
 
 var containerUnit = tmpl("container", `# {{.S.Domain}} — written by the panel. Changes in this file are lost.
@@ -323,7 +416,7 @@ RestartSec=3
 TimeoutStartSec=120
 KillMode=mixed
 KillSignal={{.Signal}}
-TimeoutStopSec=10
+TimeoutStopSec={{.Patience}}
 StandardOutput=append:{{.Log}}/app.log
 StandardError=append:{{.Log}}/app.log
 {{- range .Sandbox}}
@@ -336,26 +429,32 @@ WantedBy=multi-user.target
 
 // containerFiles writes what a site with a container needs beside the files of the web server.
 func containerFiles(st *steps, s *core.Site) error {
-	etc, now := siteEtc(s.ID), imagesOf(s.ID).Now
+	all := imagesOf(s.ID)
+	etc, now, wait := siteEtc(s.ID), all.Now, 10
 	start, signal := "/bin/false", "SIGTERM" // until the image is there
-	if now.ID != "" {
+	whole := now.ID != "" && !slices.ContainsFunc(s.Container.Beside, func(x core.Side) bool { return all.Beside[x.Name].ID == "" })
+	if whole {
 		c, err := crateOf(context.Background(), s)
 		if err != nil {
 			return err
 		}
-		if c.Args, err = runLine(s, now); err != nil {
-			return err
-		}
 		c.Runs, c.Door = siteRun(s.ID), s.App.Port
-		for _, m := range s.Container.Mounts {
-			c.Lends = append(c.Lends, m.Folder)
+		if len(s.Container.Beside) > 0 {
+			c.Fleet, c.Envs, c.Lends, err = fleet(s, all)
+			wait = 40 // a database writes down what it has in memory
+		} else {
+			c.Args, err = runLine(s, now)
+			for _, m := range s.Container.Mounts {
+				c.Lends = append(c.Lends, m.Folder)
+			}
+		}
+		if err != nil {
+			return err
 		}
 		if _, own := s.App.Env["PORT"]; !own && s.Container.Inside != 0 { // many images ask this one where to listen
 			c.Vars = fmt.Sprintf("PORT=%d\n", s.Container.Inside)
 		}
-		for _, k := range sortedKeys(s.App.Env) {
-			c.Vars += k + "=" + s.App.Env[k] + "\n"
-		}
+		c.Vars += envText(s.App.Env)
 		b, err := json.Marshal(c)
 		if err != nil {
 			return err
@@ -364,14 +463,14 @@ func containerFiles(st *steps, s *core.Site) error {
 			return err
 		}
 		start = "/usr/local/bin/" + brand.Bin + " crate " + etc + "/crate.json"
-		if now.Stop == "SIGQUIT" || now.Stop == "SIGINT" { // conmon passes on these and SIGTERM, and no other
+		if len(c.Fleet) == 0 && (now.Stop == "SIGQUIT" || now.Stop == "SIGINT") { // conmon passes on these and SIGTERM, and no other
 			signal = now.Stop
 		}
 	}
 	if err := st.put(etc+"/resolv.conf", askNames(resolvers...), 0o644); err != nil {
 		return err
 	}
-	text, err := render(containerUnit, map[string]any{"S": s, "Name": brand.Name, "Sandbox": openSandbox(s), "Log": siteLog(s.ID), "Start": start, "Signal": signal})
+	text, err := render(containerUnit, map[string]any{"S": s, "Name": brand.Name, "Sandbox": openSandbox(s), "Log": siteLog(s.ID), "Start": start, "Signal": signal, "Patience": wait})
 	if err != nil {
 		return err
 	}
@@ -461,7 +560,7 @@ func (e *Engine) fetch(ctx context.Context, s *core.Site, ref string, log func(s
 	}
 	i.Name, i.At = ref, time.Now().Unix()
 	if diskLeft(ctx, s.Account) < 0 {
-		if had := imagesOf(s.ID); had.Now.ID != i.ID && had.Before.ID != i.ID {
+		if !imagesOf(s.ID).uses(i.ID) {
 			_ = e.podman(ctx, s, nil, nil, nil, "rmi", i.ID)
 		}
 		return i, errNoRoom
@@ -565,7 +664,7 @@ func (e *Engine) tidy(ctx context.Context, s *core.Site) {
 		return
 	}
 	for _, id := range slices.Compact(strings.Fields(b.String())) {
-		if id = strings.TrimPrefix(id, "sha256:"); reImageID.MatchString(id) && id != all.Now.ID && id != all.Before.ID {
+		if id = strings.TrimPrefix(id, "sha256:"); reImageID.MatchString(id) && !all.uses(id) {
 			_ = e.podman(ctx, s, nil, nil, nil, "rmi", id)
 		}
 	}
@@ -653,7 +752,7 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 		case err != nil && had.Now.ID != "":
 			// It ran before, or it comes from a backup: nothing is thrown away. What is here goes on.
 			if s.Container.Image == had.Now.Name && had.Before.there(&s) {
-				err = errors.Join(err, images{Now: had.Before, Before: had.Now}.save(s.ID))
+				err = errors.Join(err, images{Now: had.Before, Before: had.Now, Beside: had.Beside}.save(s.ID))
 			}
 			return err
 		case err != nil:
@@ -668,11 +767,31 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 			}
 		}
 	}
+	if next.Beside, err = e.beside(ctx, &full, had.Beside, log); err != nil {
+		if fresh {
+			return undo(err)
+		}
+		if !s.App.Stopped {
+			if had.Now.there(&s) {
+				err = errors.Join(err, had.save(s.ID))
+			}
+			return err
+		}
+		log("▲ " + core.AsError(err).Msg.EN)
+	}
+	if err := next.save(s.ID); err != nil {
+		return undo(err)
+	}
 	if err := e.applyLocked(ctx, s, log); err != nil {
 		if !fresh {
 			err = errors.Join(err, had.save(s.ID))
 		}
 		return undo(err)
+	}
+	for _, x := range s.Container.Beside {
+		if lost := next.Beside[x.Name].lost(core.Container{Mounts: x.Mounts}); len(lost) > 0 {
+			log("▲ " + x.Name + ", " + strings.Join(lost, ", ") + ": " + core.T("this image keeps its data there, and it is gone after every start. Give the container a folder of the site for it.", "bu imaj verisini orada tutar ve her başlatmada silinir. Kapsayıcıya bunun için sitenin bir klasörünü verin.").EN)
+		}
 	}
 	if lost := next.Now.lost(s.Container); len(lost) > 0 {
 		log("▲ " + strings.Join(lost, ", ") + ": " + core.T("this image keeps its data there, and it is gone after every start. Give the container a folder of the site for it.", "bu imaj verisini orada tutar ve her başlatmada silinir. Kapsayıcıya bunun için sitenin bir klasörünü verin.").EN)
@@ -683,10 +802,43 @@ func (e *Engine) applyContainer(ctx context.Context, s core.Site, log func(strin
 			log("  " + l)
 		}
 	}
-	if next.Now.ID != had.Now.ID {
+	if !next.same(had) {
 		e.tidy(ctx, &s)
 	}
 	return nil
+}
+
+// beside fetches what the containers beside the first one run. What is here stays as it is, and what was here comes back in
+// the same version. With an error comes what is there anyway.
+func (e *Engine) beside(ctx context.Context, s *core.Site, had map[string]image, log func(string)) (map[string]image, error) {
+	out := map[string]image{}
+	var bad error
+	for _, x := range s.Container.Beside {
+		old, known := had[x.Name]
+		known = known && old.Name == x.Image
+		if known {
+			out[x.Name] = old
+			if old.there(s) {
+				continue
+			}
+		}
+		i, err := image{}, error(nil)
+		if ref := x.Image; known {
+			if ref, err = core.ImageAt(old.Name, old.Digest); err == nil {
+				i, err = e.fetch(ctx, s, ref, log)
+			}
+		}
+		if !known || err != nil && core.AsError(err).Code == imageGone {
+			i, err = e.fetch(ctx, s, x.Image, log)
+		}
+		if err != nil {
+			bad = errors.Join(bad, err)
+			continue
+		}
+		i.Name = x.Image
+		out[x.Name] = i
+	}
+	return out, bad
 }
 
 // reviveContainer is the repair of the doctor: everything is written anew, an image that is gone comes back, and the
@@ -777,7 +929,7 @@ func (e *Engine) renewImage(ctx context.Context, id int64, password string, back
 	if s.Kind != core.KindContainer || had.Now.ID == "" {
 		return nil, core.Conflict(core.T("This site has no container.", "Bu sitenin kapsayıcısı yok."))
 	}
-	next := images{Now: had.Before, Before: had.Now}
+	next := images{Now: had.Before, Before: had.Now, Beside: had.Beside}
 	if back {
 		if had.Before.ID == "" {
 			return nil, core.Conflict(core.T("There is no version from before.", "Önceki bir sürüm yok."))
@@ -800,7 +952,16 @@ func (e *Engine) renewImage(ctx context.Context, id int64, password string, back
 		if next.Now, err = e.fetch(ctx, &full, s.Container.Image, log); err != nil {
 			return nil, err
 		}
+		next.Beside = map[string]image{}
+		for _, x := range s.Container.Beside {
+			if next.Beside[x.Name], err = e.fetch(ctx, &full, x.Image, log); err != nil {
+				return nil, err
+			}
+		}
 		if next.Now.ID == had.Now.ID {
+			next.Before = had.Before
+		}
+		if next.same(had) {
 			log("  " + core.T("This is the newest version already.", "Bu zaten en yeni sürüm.").EN)
 			had.Now.Digest, had.Now.At = next.Now.Digest, next.Now.At
 			return running(&s), had.save(id)

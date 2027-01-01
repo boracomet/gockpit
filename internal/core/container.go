@@ -22,6 +22,7 @@ type Container struct {
 	Inside int    `json:"inside,omitempty"` // the port the program listens on inside; 0: the one the image names
 	Mounts Mounts `json:"mounts,omitempty"`
 	Beside []Side `json:"beside,omitempty"`
+	Name   string `json:"name,omitempty"` // what those beside it call this one; "site" works always
 	Data   bool   `json:"data,omitempty"` // it reaches MariaDB and PostgreSQL over their sockets
 
 	User     string `json:"user,omitempty"`     // for an image not everybody may fetch
@@ -103,6 +104,7 @@ func (m Mount) String() string {
 
 // Running is the version of an image a site runs.
 type Running struct {
+	Name   string   `json:"name,omitempty"` // of one beside the first
 	Image  string   `json:"image"`
 	Digest string   `json:"digest"`           // which version exactly
 	At     int64    `json:"at"`               // when it was fetched
@@ -110,6 +112,8 @@ type Running struct {
 	Inside int      `json:"inside"`           // the port that is used inside
 	Lost   []string `json:"lost,omitempty"`   // folders the image wants to keep and that no folder of the site stands behind
 	Size   int64    `json:"size"`
+
+	Beside []Running `json:"beside,omitempty"`
 }
 
 // Short is a digest as people can compare it.
@@ -284,7 +288,13 @@ func (c *Container) clean() (err error) {
 	if len(c.Beside) > MostSides {
 		return Bad("beside", Tf("At most %d containers can stand beside the first one.", "İlk kapsayıcının yanında en fazla %d tane daha olabilir.", MostSides))
 	}
-	names := []string{}
+	if len(c.Beside) == 0 {
+		c.Name = ""
+	}
+	if c.Name != "" && !reSide.MatchString(c.Name) {
+		return Bad("beside", Tf("%q cannot be the name of a container. Use small letters and digits, such as db.", "%q bir kapsayıcı adı olamaz. db gibi küçük harf ve rakam kullanın.", c.Name))
+	}
+	names := []string{c.Name}
 	for i := range c.Beside {
 		if err := c.Beside[i].clean(); err != nil {
 			return err

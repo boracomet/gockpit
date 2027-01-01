@@ -134,6 +134,9 @@ func Compose(text, main string, vars map[string]string) (out Composed, err error
 		return out, Bad("main", Tf("There is no service %s in this file.", "Bu dosyada %s adında bir servis yok.", main))
 	}
 	out.Main = main
+	if len(names) > 1 {
+		out.Container.Name = main
+	}
 
 	order, err := inOrder(names, func(n string) []string { return keysOf(file.Services[n].DependsOn) })
 	if err != nil {
