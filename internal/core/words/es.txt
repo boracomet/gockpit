@@ -3,6 +3,7 @@
  (does not answer)	 (no responde)
  A phone runs only one VPN at a time: this one switches off another VPN, and the other way round.	 Un teléfono solo usa una VPN a la vez: esta apaga la otra VPN, y al revés.
  items	 elementos
+ stays, too: websites in containers, letters that websites send, and mailing lists need it.	 también se queda: lo necesitan los sitios en contenedores, las cartas que envían los sitios y las listas de correo.
  · %d chosen · %s	 · %d elegidos · %s
 $ and ` cannot be used here.	Aquí no se pueden usar $ ni `.
 $1 stands for the first part in brackets of a pattern.	$1 es lo que está en el primer paréntesis de un patrón.
@@ -1759,6 +1760,7 @@ From another panel	Desde otro panel
 From another server	Desde otro servidor
 From console.cloud.google.com. The web page of the panel shows the steps.	Desde console.cloud.google.com. La página web del panel muestra los pasos.
 From outside	Desde fuera
+From then on nobody renews certificates, makes backups or updates the programs. Certificates run out after at most 90 days.	A partir de entonces nadie renueva los certificados, hace copias de seguridad ni actualiza los programas. Los certificados caducan en 90 días como máximo.
 From top to bottom	De arriba abajo
 From where	Desde dónde
 From where the domain is now	Desde donde está ahora el dominio

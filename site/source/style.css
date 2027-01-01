@@ -39,10 +39,10 @@ html[lang=tr] span[lang=en], html[lang=en] span[lang=tr], html[lang=tr] picture[
 .name { display: inline-flex; align-items: center; gap: .7rem; font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; color: var(--ink); text-decoration: none }
 .top nav { display: flex; gap: .3rem; margin-left: auto }
 .top nav a { padding: .55rem .8rem; border-radius: 8px; color: var(--ink); text-decoration: none }
-.top nav a:hover, .switches button:hover { background: color-mix(in srgb, var(--blue) 16%, transparent) }
+.top nav a:hover, .switches :is(a, button):hover { background: color-mix(in srgb, var(--blue) 16%, transparent) }
 .switches { display: flex; align-items: center; gap: .15rem } html[data-theme=""] .switches { display: none }
-.switches button { min-width: 44px; min-height: 44px; border-radius: 8px; font-weight: 600; color: var(--dim) }
-.switches [aria-pressed=true]:not(.light) { color: var(--ink); text-decoration: underline 3px var(--apricot); text-underline-offset: 7px }
+.switches :is(a, button) { display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 8px; font-weight: 600; color: var(--dim); text-decoration: none }
+.switches :is([aria-pressed=true], [aria-current]):not(.light) { color: var(--ink); text-decoration: underline 3px var(--apricot); text-underline-offset: 7px }
 .switches svg, .still svg { width: 22px; height: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 .sun, html[data-theme=dark] .moon { display: none } html[data-theme=dark] .sun { display: inline }
 

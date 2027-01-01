@@ -17,6 +17,12 @@ A file opened directly (`file://`) does not work, because browsers do not load m
   shapes, `scenes.js` the stage that draws whatever can be seen. `node build.mjs why` lists what fills the bundle.
 - What is ready and what is not stands in `docs/features.md`. Change the list on the page, and its date, together with it.
 
+## gockpit.com
+
+The live site runs Pursae, and the page is its theme there. `node theme.mjs OUT ADDRESS-OF-THE-FILM` makes the theme from the same
+`page.html`; count `theme/version` up, zip the content of OUT and install it under Appearance, Themes. `/` is English, `/tr/` Turkish.
+Title, descriptions and sharing pictures are kept by the SEO plugin of the site, the film lies in its media library.
+
 ## Where the memory numbers come from
 
 - Gockpit: 256 MB for the whole server, 45 MB of it panel and engine. Own measurement on 31 December 2026: virtual machine, Debian 13

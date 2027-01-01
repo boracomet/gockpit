@@ -1,0 +1,26 @@
+{{define "head"}}<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.DocumentTitle}}</title>
+<meta name="theme-color" content="#d6e5f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
+{{end}}
+{{define "open"}}<!doctype html>
+<html lang="{{with settingStr "WPLANG"}}{{if eq . "tr_TR"}}tr{{else}}en{{end}}{{else}}en{{end}}" data-theme="">
+<head>
+{{template "head" .}}<script src="{{.ThemeURI}}/first.js?ver={{.Theme.Version}}"></script>
+{{.Head}}
+<script type="module" src="{{.ThemeURI}}/pages.js?ver={{.Theme.Version}}"></script>
+</head>
+<body class="{{.BodyClass}}">
+{{.BodyOpen}}
+<a class="skip" href="#main">{{__ . "Skip to the content"}}</a>
+<header class="top wrap"><a class="name" href="{{.HomeURL}}" rel="home"><img src="{{.ThemeURI}}/img/logo.svg" width="46" height="40" alt="">{{.SiteName}}</a>
+{{with index .Menus "primary"}}<nav aria-label="{{__ $ "Menu"}}">{{range .}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}</header>
+<main id="main" class="wrap text">
+{{end}}
+{{define "close"}}</main>
+<footer><div class="wrap"><p class="name"><img src="{{.ThemeURI}}/img/logo.svg" width="46" height="40" alt="">{{.SiteName}}</p><p>{{.Description}}</p><p>{{.PrivacyLink}}</p></div></footer>
+{{.Footer}}{{.AdminBar}}
+</body>
+</html>
+{{end}}

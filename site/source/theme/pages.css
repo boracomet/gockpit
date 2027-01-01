@@ -1,0 +1,5 @@
+/* pages and posts beside the landing page */
+.text { padding-block: clamp(7rem, 13vw, 9rem) var(--gap); min-height: 70vh } .text > * { max-width: 44rem } .text h1 { max-width: none; margin-bottom: 1.5rem }
+.text :is(p, ul, ol, pre, figure, h2, h3, table) { margin-top: 1.1rem } .text :is(h2, h3) { margin-top: 2.2rem } .text h2 { font-size: 1.9rem } .text :is(ul, ol) { padding-left: 1.3rem; list-style: revert }
+.text article + article { margin-top: 2.5rem; padding-top: 2.5rem; border-top: 1px solid var(--line) } .text .when { color: var(--dim) }
+.admin-bar .top { top: 32px } @media (max-width: 782px) { .admin-bar .top { top: 46px } }

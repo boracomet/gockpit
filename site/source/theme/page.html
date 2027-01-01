@@ -1,0 +1,3 @@
+{{template "open" .}}
+{{with .Post}}<article id="post-{{.ID}}" class="{{.Class}}"><h1>{{.Title}}</h1>{{.Content}}</article>{{end}}
+{{template "close" .}}

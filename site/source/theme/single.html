@@ -1,0 +1,4 @@
+{{template "open" .}}
+{{with .Post}}<article id="post-{{.ID}}" class="{{.Class}}"><h1>{{.Title}}</h1><p class="when"><time datetime="{{.DateISO}}">{{.DateText}}</time></p>{{.Content}}</article>{{end}}
+{{with .Comments}}<section id="comments"><h2>{{.Title}}</h2>{{.List}}{{if .Open}}{{.Form}}{{end}}</section>{{end}}
+{{template "close" .}}

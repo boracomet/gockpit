@@ -1,0 +1,6 @@
+{{template "open" .}}
+{{with .ArchiveTitle}}<h1>{{.}}</h1>{{end}}
+{{range .Posts}}<article id="post-{{.ID}}" class="{{.Class}}"><h2><a href="{{.Permalink}}">{{.Title}}</a></h2><p class="when"><time datetime="{{.DateISO}}">{{.DateText}}</time></p>{{if .ShowExcerpt}}{{.Excerpt}}{{else}}{{.Content}}{{end}}</article>
+{{else}}<h1>{{__ $ "Nothing here yet"}}</h1><p><a href="{{$.HomeURL}}">{{__ $ "Back to the start"}}</a></p>{{end}}
+{{.Pagination}}
+{{template "close" .}}

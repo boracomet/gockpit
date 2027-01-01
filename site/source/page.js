@@ -11,8 +11,9 @@ function speak(l) {
   for (const e of $$('[data-en]')) e.setAttribute(e.dataset.on, e.dataset[l])
   for (const b of $$('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang == l)
 }
-for (const b of $$('[data-lang]')) b.onclick = () => { speak(b.dataset.lang); keep('lang', b.dataset.lang) }
-speak(root.lang)
+for (const b of $$('button[data-lang]')) b.onclick = () => { speak(b.dataset.lang); keep('lang', b.dataset.lang) }
+for (const a of $$('a[data-lang]')) a.onclick = () => keep('lang', a.dataset.lang) // a page for each language, as on gockpit.com
+if ($('button[data-lang]')) speak(root.lang)
 
 // ---- light: follows the system until somebody chooses otherwise
 function shine(t) { root.dataset.theme = t; $('#theme').setAttribute('aria-pressed', t == 'dark'); stage?.theme(t == 'dark') }
