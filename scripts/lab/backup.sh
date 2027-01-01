@@ -38,6 +38,8 @@ passwords() { local w; for w in "mysql ali_kiraz $MY" "mongodb ali_sepet $MO" "p
 passwords before
 # One more user for each, who only reads; its password comes back too
 declare -A RW; for d in kiraz sepet stok depo; do RW[$d]=$(a databases users add ali_$d oku$d --read | sed -n 's/^ *Password:* *//p' | tr -d ' '); done
+# One MySQL password in a thousand has only plain letters inside, and MySQL shows that one in another way. This is such a one.
+RW[kiraz]=Lab-1020-Xy7; for h in localhost 127.0.0.1; do echo "ALTER USER ali_okukiraz@'$h' IDENTIFIED WITH caching_sha2_password AS '"'$A$005$R4UYHojqPx_7uM8Ll%J;PP7C8YtpApkMovIJ9s4bZvFtNra8pAQLThetvIBJ7ZA'"';"; done | /opt/gockpit/mysql/current/bin/mysql --defaults-file=/etc/gockpit/mysql/root.cnf
 sed "s/\$user = /&/; s/, \$user, \$pass\] = \$argv;/, \$db, \$user, \$pass] = \$argv;/; s/'authSource' => \$user/'authSource' => \$db/; s/\"\$user\.t\"/\"\$db.t\"/; s/;dbname=\$user/;dbname=\$db/" $H/evim.test/ask.php > $H/evim.test/ask2.php; chown ali: $H/evim.test/ask2.php
 readers() { local w; for w in "mysql kiraz" "mongodb sepet" "pgsql stok" "mariadb depo"; do set -- "$1" $w; ok "$1-reader-$2" "found visne" g run evim.test php ask2.php $2 ali_$3 ali_oku$3 "${RW[$3]}"; done; }
 readers before

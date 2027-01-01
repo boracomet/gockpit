@@ -67,8 +67,9 @@ var kinds = map[string]kind{
 	"mysql": sqlKind{title: "MySQL", server: ownBin("mysql", "mysqld"), socket: ownRun("mysql") + "/mysqld.sock", client: ownBin("mysql", "mysql"), dumper: ownBin("mysql", "mysqldump"),
 		admin: []string{"--defaults-file=" + ownEtc("mysql") + "/root.cnf"}, dumping: []string{"--set-gtid-purged=OFF", "--no-tablespaces"},
 		secret: func(p string) string { return "IDENTIFIED BY " + myText(p) },
-		ask:    "SET SESSION print_identified_with_as_hex = ON; SHOW CREATE USER '%s'@'localhost';",
-		found:  regexp.MustCompile(` IDENTIFIED WITH 'caching_sha2_password' AS (0x[0-9A-Fa-f]+) `), keeps: regexp.MustCompile(`^0x(?:[0-9A-Fa-f]{2}){40,120}$`),
+		// Not SHOW CREATE USER: about one password in a thousand has only plain letters inside, and that one it never shows as hex.
+		ask:   "SELECT CONCAT('0x', HEX(authentication_string)) FROM mysql.user WHERE User = '%s' AND Host = 'localhost' AND plugin = 'caching_sha2_password';",
+		found: regexp.MustCompile(`^(0x[0-9A-F]+)\s*$`), keeps: regexp.MustCompile(`^0x(?:[0-9A-Fa-f]{2}){40,120}$`),
 		as: func(stored string) string { return "IDENTIFIED WITH caching_sha2_password AS " + stored }},
 	"postgresql": pgKind{},
 	"mongodb":    mongoKind{},

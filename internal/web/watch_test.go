@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/panel"
@@ -200,10 +201,6 @@ func TestLostSite(t *testing.T) {
 	here.Engine.On("site.doctor", func(json.RawMessage) (any, error) { return nil, core.ErrNotFound })
 	p, defne := enter(t, "bora@panel.example"), enter(t, "defne@kahve.example")
 	var v struct{ Findings []core.Finding }
-	p.json("GET", "/doctor", "", &v)
-	if slices.ContainsFunc(v.Findings, func(f core.Finding) bool { return f.ID == "lost:1" }) {
-		t.Error("a site that is only just being made is called lost")
-	}
 	var created int64
 	if err := here.Panel.DB.QueryRowContext(ctx, `SELECT created FROM sites WHERE id = 1`).Scan(&created); err != nil {
 		t.Fatal(err)
@@ -213,8 +210,13 @@ func TestLostSite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	age(created - 86400)
 	defer age(created)
+	age(time.Now().Unix()) // the tests before this one may have taken long
+	p.json("GET", "/doctor", "", &v)
+	if slices.ContainsFunc(v.Findings, func(f core.Finding) bool { return f.ID == "lost:1" }) {
+		t.Error("a site that is only just being made is called lost")
+	}
+	age(created - 86400)
 	p.json("GET", "/doctor", "", &v)
 	if len(v.Findings) == 0 || v.Findings[0].ID != "lost:1" || !strings.Contains(v.Findings[0].Title.EN, "kahve.example") || v.Findings[0].Fix == nil {
 		t.Fatalf("%+v", v.Findings)

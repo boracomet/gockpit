@@ -308,15 +308,20 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 		}(); err != nil {
 			return err
 		}
+		keep := func(user string) {
+			if s.DB[d.Engine+" "+user] = kindOf(d.Engine).stored(ctx, db); s.DB[d.Engine+" "+user] == "" {
+				log("▲ The password of " + user + " could not be read. After a restore it needs a new one.")
+			}
+		}
 		if d.User != "" {
-			s.DB[d.Engine+" "+d.User] = kindOf(d.Engine).stored(ctx, db)
+			keep(d.User)
 		}
 		for _, x := range d.Users {
 			db.User = x.Name
 			if err := db.check(); err != nil {
 				return err
 			}
-			s.DB[d.Engine+" "+x.Name] = kindOf(d.Engine).stored(ctx, db)
+			keep(x.Name)
 		}
 	}
 	if err := put("secrets.json", s); err != nil {
