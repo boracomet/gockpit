@@ -447,10 +447,14 @@ func (a *App) clean(k Kind) (err error) {
 	if a.Install, err = Line("install", a.Install, 1000); err != nil {
 		return err
 	}
-	if len(a.Env) > 500 {
+	return cleanEnv(a.Env)
+}
+
+func cleanEnv(env map[string]string) error {
+	if len(env) > 500 {
 		return Bad("env", T("These are too many variables.", "Bu kadar çok değişken olamaz."))
 	}
-	for k, v := range a.Env {
+	for k, v := range env {
 		if err := EnvName(k); err != nil {
 			return err
 		}

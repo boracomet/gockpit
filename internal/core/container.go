@@ -21,10 +21,45 @@ type Container struct {
 	Image  string `json:"image,omitempty"`  // always with its registry, as in docker.io/library/nginx:1.29
 	Inside int    `json:"inside,omitempty"` // the port the program listens on inside; 0: the one the image names
 	Mounts Mounts `json:"mounts,omitempty"`
+	Beside []Side `json:"beside,omitempty"`
 	Data   bool   `json:"data,omitempty"` // it reaches MariaDB and PostgreSQL over their sockets
 
 	User     string `json:"user,omitempty"`     // for an image not everybody may fetch
 	Password string `json:"password,omitempty"` // only on its way: from the form to the panel, and from the panel to the engine
+}
+
+// Side is a further container of a site, such as its own database. All of them share one network: each finds the others
+// under their names, and nobody outside of the site reaches any but the first.
+type Side struct {
+	Name   string            `json:"name"`
+	Image  string            `json:"image"`
+	Mounts Mounts            `json:"mounts,omitempty"`
+	Env    map[string]string `json:"env,omitempty"`
+	Start  string            `json:"start,omitempty"`
+}
+
+// MostSides is how many containers can stand beside the first one.
+const MostSides = 5
+
+var reSide = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,30}$`)
+
+func (x *Side) clean() (err error) {
+	if !reSide.MatchString(x.Name) || x.Name == "site" || x.Name == "localhost" {
+		return Bad("beside", Tf("%q cannot be the name of a container. Use small letters and digits, such as db.", "%q bir kapsayıcı adı olamaz. db gibi küçük harf ve rakam kullanın.", x.Name))
+	}
+	if x.Image, err = ImageName("beside", x.Image); err != nil {
+		return err
+	}
+	if err = x.Mounts.clean("beside"); err != nil {
+		return err
+	}
+	if x.Start, err = Line("beside", x.Start, 1000); err != nil {
+		return err
+	}
+	if _, err = Words("beside", x.Start); err != nil {
+		return err
+	}
+	return cleanEnv(x.Env)
 }
 
 // Mounts can also be written as text, see ParseMounts.
@@ -207,6 +242,35 @@ func ParseMounts(s string) (out Mounts, err error) {
 	return out, nil
 }
 
+func (all Mounts) clean(field string) (err error) {
+	if len(all) > 30 {
+		return Bad(field, T("A container can get at most 30 folders.", "Bir kapsayıcı en fazla 30 klasör alabilir."))
+	}
+	seen := []string{}
+	for i, m := range all {
+		if slices.Contains(strings.Split(m.Folder, "/"), "..") {
+			return Bad(field, Tf("%s leads out of the site. Only its own folders can be given.", "%s sitenin dışına çıkıyor. Yalnızca sitenin kendi klasörleri verilebilir.", m.Folder))
+		}
+		if m.Folder, err = PlainPath(field, m.Folder); err != nil {
+			return err
+		}
+		if m.Folder == "." || slices.ContainsFunc(strings.Split(m.Folder, "/"), func(p string) bool { return strings.HasPrefix(p, ".") }) {
+			return Bad(field, T("Give the container single folders of the site, such as data. The whole site and hidden folders stay outside.", "Kapsayıcıya sitenin tek tek klasörlerini verin, veri gibi. Sitenin tamamı ve gizli klasörler dışarıda kalır."))
+		}
+		to := path.Clean(m.Path)
+		if !reInside.MatchString(to) || len(to) > 500 || slices.ContainsFunc([]string{"/proc", "/sys", "/dev", "/run/secrets"}, func(p string) bool { return to == p || strings.HasPrefix(to, p+"/") }) {
+			return Bad(field, Tf("%q cannot be a place inside the container. It starts with /, as in /var/lib/data.", "%q kapsayıcının içinde bir yer olamaz. /var/lib/data gibi / ile başlar.", m.Path))
+		}
+		if slices.Contains(seen, to) {
+			return Bad(field, Tf("Two folders cannot both be %s.", "İki klasör birden %s olamaz.", to))
+		}
+		seen = append(seen, to)
+		m.Path = to
+		all[i] = m
+	}
+	return nil
+}
+
 func (c *Container) clean() (err error) {
 	if c.Image, err = ImageName("image", c.Image); err != nil {
 		return err
@@ -214,30 +278,21 @@ func (c *Container) clean() (err error) {
 	if c.Inside < 0 || c.Inside > 65535 {
 		return Bad("inside", T("Use a port from 1 to 65535.", "1 ile 65535 arasında bir port kullanın."))
 	}
-	if len(c.Mounts) > 30 {
-		return Bad("mounts", T("A container can get at most 30 folders.", "Bir kapsayıcı en fazla 30 klasör alabilir."))
+	if err := c.Mounts.clean("mounts"); err != nil {
+		return err
 	}
-	seen := []string{}
-	for i, m := range c.Mounts {
-		if slices.Contains(strings.Split(m.Folder, "/"), "..") {
-			return Bad("mounts", Tf("%s leads out of the site. Only its own folders can be given.", "%s sitenin dışına çıkıyor. Yalnızca sitenin kendi klasörleri verilebilir.", m.Folder))
-		}
-		if m.Folder, err = PlainPath("mounts", m.Folder); err != nil {
+	if len(c.Beside) > MostSides {
+		return Bad("beside", Tf("At most %d containers can stand beside the first one.", "İlk kapsayıcının yanında en fazla %d tane daha olabilir.", MostSides))
+	}
+	names := []string{}
+	for i := range c.Beside {
+		if err := c.Beside[i].clean(); err != nil {
 			return err
 		}
-		if m.Folder == "." || slices.ContainsFunc(strings.Split(m.Folder, "/"), func(p string) bool { return strings.HasPrefix(p, ".") }) {
-			return Bad("mounts", T("Give the container single folders of the site, such as data. The whole site and hidden folders stay outside.", "Kapsayıcıya sitenin tek tek klasörlerini verin, veri gibi. Sitenin tamamı ve gizli klasörler dışarıda kalır."))
+		if slices.Contains(names, c.Beside[i].Name) {
+			return Bad("beside", Tf("Two containers cannot both be called %s.", "İki kapsayıcının adı birden %s olamaz.", c.Beside[i].Name))
 		}
-		to := path.Clean(m.Path)
-		if !reInside.MatchString(to) || len(to) > 500 || slices.ContainsFunc([]string{"/proc", "/sys", "/dev", "/run/secrets"}, func(p string) bool { return to == p || strings.HasPrefix(to, p+"/") }) {
-			return Bad("mounts", Tf("%q cannot be a place inside the container. It starts with /, as in /var/lib/data.", "%q kapsayıcının içinde bir yer olamaz. /var/lib/data gibi / ile başlar.", m.Path))
-		}
-		if slices.Contains(seen, to) {
-			return Bad("mounts", Tf("Two folders cannot both be %s.", "İki klasör birden %s olamaz.", to))
-		}
-		seen = append(seen, to)
-		m.Path = to
-		c.Mounts[i] = m
+		names = append(names, c.Beside[i].Name)
 	}
 	if c.User, err = Line("registry_user", c.User, 200); err != nil {
 		return err
