@@ -29,7 +29,7 @@ type tool struct {
 
 type arg struct {
 	name  string
-	kind  string // text, number, numbers, yes, list, pairs, site, person, database, mail, zone or package
+	kind  string // text, number, numbers, yes, list, pairs, object, site, person, database, mail, zone or package
 	about string
 	to    string // its name in the request: php.version, {site}, ?user; "-" stays here
 	need  bool
@@ -63,6 +63,8 @@ func (t *tool) schema(u *panel.User) map[string]any {
 			p["type"], p["items"] = "array", map[string]any{"type": "integer"}
 		case "pairs":
 			p["type"], p["additionalProperties"] = "object", map[string]any{"type": "string"}
+		case "object":
+			p["type"] = "object"
 		default:
 			p["type"] = "string"
 		}
@@ -136,6 +138,11 @@ func (r *req) fits(a *arg, v any) (any, error) {
 			out[k] = fmt.Sprint(x)
 		}
 		return out, nil
+	case "object":
+		if m, ok := v.(map[string]any); ok {
+			return m, nil
+		}
+		return bad("Write an object in JSON.", "JSON nesnesi yazın.")
 	case "text":
 		if len(a.of) > 0 && !slices.Contains(a.of, s) {
 			return nil, core.Bad(a.name, core.Tf("Choose one of these: %s", "Bunlardan birini seçin: %s", strings.Join(a.of, ", ")))
@@ -330,6 +337,9 @@ var tools = []tool{
 		text("git_url", "A git address the files come from").as("git.url"), text("git_branch", "Branch").as("git.branch"), yes("backup", "Back it up every night"),
 		text("image", "For a container: another image or tag").as("container.image"), num("inside", argInside).as("container.inside"), list("mounts", argMounts+". All of them").as("container.mounts"), yes("data", argData).as("container.data")}},
 	{name: "set_containers", about: "Gives a website that is a container all containers of a compose file, such as a program with its own database. They take the place of what runs there now; the folders of the website stay. The answer says what is different here.", method: act, path: "/sites/{site}/compose", danger: true, args: []arg{argSite, need("compose", argCompose), {name: "vars", kind: "pairs", about: argVars}, text("main_service", argMain).as("main")}},
+	{name: "show_built_website", about: "What is in the site builder of a website with plain files: its pages and their parts, the pictures that are there, the kinds of parts with their fields, colours and fonts, and whether changes wait to go online. Without a website in it, the ready beginnings are listed.", method: look, path: "/sites/{site}/build", args: []arg{argSite}, shape: shortBuild},
+	{name: "build_website", about: "Writes a whole website into the site builder, in place of what is there. Read show_built_website first and keep what should stay. An object: {name, lang: \"en\", look, font, foot, pages: [{slug, title, about, hide, parts: [{kind, title, text, picture, alt, button, link, tint, turn, items: [{title, text, price, picture, link}]}]}]}. The first page has no slug. kind is one of top, text, beside, cards, prices, gallery, questions, words, contact. look: sea, forest, clay, rose, stone, night. font: plain, book, mixed, round. text is plain, without HTML: an empty line begins a paragraph, lines with a hyphen are a list. picture is the name of a file in the folder pictures of the website. Visitors see nothing until publish is true.", method: act, path: "/sites/{site}/build", danger: true, args: []arg{argSite, {name: "website", kind: "object", about: "The website", to: "site", need: true}, yes("publish", "Put it online at once"), yes("replace", "Files with the same names that were not made here may go to the bin")}},
+	{name: "publish_built_website", about: "Puts the pages of the site builder online. Files that somebody made by hand stay, and the answer names them, unless replace is true.", method: act, path: "/sites/{site}/build/publish", danger: true, args: []arg{argSite, yes("replace", "Files with the same names may go to the bin")}},
 	{name: "update_container", about: "Looks whether the image of a container has a newer version under the same name and moves the website to it. When the new one does not answer, the old one comes back by itself. With \"back\" it returns to the version before. show_site says which version runs, under state.image.", method: act, path: "/sites/{site}/image", danger: true, args: []arg{argSite, yes("back", "Go back to the version before")}},
 	{name: "look_at_old_server", about: "Reads the nginx or Apache settings a server had before the panel and says what each website would become here: exactly the same, a little different, or left out and why. Changes nothing. Without a field it shows the archive the person uploaded last.", method: look, path: "/takeover", args: []arg{
 		{name: "here", kind: "yes", about: "Read the settings of this server itself. Only administrators", to: "?here"}, {name: "path", kind: "text", about: "A folder or archive on this server, /root/old/nginx. Only administrators", to: "?path"}}, shape: shortOld},

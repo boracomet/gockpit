@@ -182,7 +182,11 @@ func (s *Server) files() {
 			r.JSON(http.StatusOK, Done{OK: true})
 			return nil
 		}
-		r.Redirect(http.StatusSeeOther, filesAt(r.user(), r.at()))
+		to := filesAt(r.user(), r.at())
+		if n, err := strconv.ParseInt(r.Query("back"), 10, 64); err == nil { // it came from the site builder
+			to = "/sites/" + strconv.FormatInt(n, 10) + "/build"
+		}
+		r.Redirect(http.StatusSeeOther, to)
 		return nil
 	}))
 

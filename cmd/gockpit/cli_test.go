@@ -64,6 +64,10 @@ func TestCommands(t *testing.T) {
 	if err := os.WriteFile(zone, []byte("$TTL 1h\ndosya A 192.0.2.77\n$INCLUDE /etc/passwd\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	built := filepath.Join(t.TempDir(), "site.json")
+	if err := os.WriteFile(built, []byte(`{"name":"Bir","pages":[{"title":"Tek","parts":[{"kind":"text","title":"Merhaba"}]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct{ line, want string }{
 		{"help", "gockpit sites add DOMAIN"},
 		{"version", "Gockpit"},
@@ -76,6 +80,12 @@ func TestCommands(t *testing.T) {
 		{"sites set yeni.example --php 7.4 --memory 256 --waf on", "●"},
 		{"sites show yeni.example --json", `"memory": 256`},
 		{"sites restart yeni.example", "●"},
+		{"sites build yeni.example", "restaurant"},
+		{"sites build yeni.example --start restaurant --name Kahve", "Ready"},
+		{"sites build yeni.example", "menu.html"},
+		{"sites build yeni.example --json", `"kind": "prices"`},
+		{"sites build yeni.example --from " + built + " --publish", "online"},
+		{"sites build yeni.example", "Tek"},
 		{"sites purge yeni.example", "●"},
 		{"run yeni.example php -v", "●"},
 		{"backup yeni.example", "Done."},

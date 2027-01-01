@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="{{.S.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="{{.Maker}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .N}}{{.P.Title}} · {{.S.Name}}{{else if eq .P.Title .S.Name}}{{.S.Name}}{{else}}{{.S.Name}} · {{.P.Title}}{{end}}</title>
+{{with .P.About}}<meta name="description" content="{{.}}">
+<meta property="og:description" content="{{.}}">
+{{end}}<meta property="og:title" content="{{.P.Title}}">
+<meta property="og:site_name" content="{{.S.Name}}">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar"><a class="name" href="index.html">{{.S.Name}}</a>{{if gt (len .S.Pages) 1}}<nav>{{$n := .N}}{{range $i, $p := .S.Pages}}{{if not $p.Hide}}<a href="{{address $p.File}}"{{if eq $i $n}} aria-current="page"{{end}}>{{$p.Title}}</a>{{end}}{{end}}</nav>{{end}}</header>
+<main>{{range $i, $t := .P.Parts}}
+<section class="{{$t.Kind}}{{if $t.Tint}} tint{{end}}{{if $t.Turn}} turn{{end}}{{if $t.Picture}} seen{{end}}"><div class="in">
+{{if eq $t.Kind "top"}}<div class="say">{{with $t.Title}}{{if eq $i 0}}<h1>{{.}}</h1>{{else}}<h2>{{.}}</h2>{{end}}{{end}}{{template "text" $t}}{{template "button" $t}}</div>{{template "picture" $t}}
+{{else if eq $t.Kind "beside"}}<div class="say">{{template "head" $t}}{{template "text" $t}}{{template "button" $t}}</div>{{template "picture" $t}}
+{{else}}{{template "head" $t}}{{template "text" $t}}{{template "button" $t}}{{end}}
+{{if eq $t.Kind "cards"}}<ul class="grid">{{range $t.Items}}<li class="card">{{with .Picture}}<img src="{{src .}}" alt="" loading="lazy">{{end}}{{if .Title}}<h3>{{if .Link}}<a href="{{address .Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>{{end}}{{template "text" .}}</li>{{end}}</ul>
+{{else if eq $t.Kind "prices"}}<ul class="list">{{range $t.Items}}<li><div><b>{{.Title}}</b>{{with .Text}}<span>{{.}}</span>{{end}}</div>{{with .Price}}<strong>{{.}}</strong>{{end}}</li>{{end}}</ul>
+{{else if eq $t.Kind "gallery"}}<ul class="grid wall">{{range $t.Items}}{{if .Picture}}<li><figure><img src="{{src .Picture}}" alt="{{.Title}}" loading="lazy">{{with .Title}}<figcaption>{{.}}</figcaption>{{end}}</figure></li>{{end}}{{end}}</ul>
+{{else if eq $t.Kind "questions"}}{{range $t.Items}}<details><summary>{{.Title}}</summary>{{template "text" .}}</details>{{end}}
+{{else if eq $t.Kind "words"}}<div class="grid">{{range $t.Items}}<figure class="card"><blockquote>{{template "text" .}}</blockquote>{{with .Title}}<figcaption>{{.}}</figcaption>{{end}}</figure>{{end}}</div>
+{{else if eq $t.Kind "contact"}}<dl>{{range $t.Items}}<div><dt>{{.Title}}</dt><dd>{{$to := reach .Text}}{{if $to}}<a href="{{address $to}}">{{.Text}}</a>{{else}}{{range $k, $l := lines .Text}}{{if $k}}<br>{{end}}{{$l}}{{end}}{{end}}</dd></div>{{end}}</dl>{{end}}
+</div></section>{{end}}
+</main>
+{{with .S.Foot}}<footer><div class="in">{{range $k, $l := lines .}}{{if $k}}<br>{{end}}{{$l}}{{end}}</div></footer>
+{{end}}</body>
+</html>
+{{define "head"}}{{with .Title}}<h2>{{.}}</h2>{{end}}{{end}}
+{{define "text"}}{{range paragraphs .Text}}{{if .List}}<ul class="dots">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else}}<p>{{range $k, $l := .Lines}}{{if $k}}<br>{{end}}{{$l}}{{end}}</p>{{end}}{{end}}{{end}}
+{{define "button"}}{{if .Button}}<p><a class="press" href="{{address .Link}}">{{.Button}}</a></p>{{end}}{{end}}
+{{define "picture"}}{{with .Picture}}<img src="{{src .}}" alt="{{$.Alt}}">{{end}}{{end}}

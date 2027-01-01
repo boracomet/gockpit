@@ -69,6 +69,8 @@ var classes = classify([]struct {
 		GET /sites/:id/gate POST /sites/:id/gate POST /sites/:id/gate/rules POST /sites/:id/gate/ready POST /sites/:id/gate/do/:what
 		GET /sites/:id/rules POST /sites/:id/rules/ready POST /sites/:id/rules/header POST /sites/:id/rules/keep POST /sites/:id/rules/move
 		POST /sites/:id/rules/files POST /sites/:id/rules/read POST /sites/:id/rules/do/:what
+		GET /sites/:id/build GET /sites/:id/build/see/*file POST /sites/:id/build POST /sites/:id/build/start POST /sites/:id/build/look
+		POST /sites/:id/build/page POST /sites/:id/build/part POST /sites/:id/build/do/:what POST /sites/:id/build/publish
 		POST /sites/:id/watch POST /sites/:id/watch/now GET /sites/:id/doctor POST /sites/:id/doctor`},
 	{in(panel.PartSites, panel.PartStats), `GET /sites/:id/watch`},
 	{wide(panel.PartSites), `POST /sites POST /sites/:id/remove PUT /takeover/put POST /takeover/read POST /takeover POST /takeover/forget`},

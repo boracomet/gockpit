@@ -133,6 +133,9 @@ ok db-password Password g databases password ali_dene; ok db-remove "" g databas
 . "$(dirname "$0")/own.sh"
 . "$(dirname "$0")/import.sh"
 
+part "the site builder"
+bash "$(dirname "$0")/builder.sh" | grep -v "^all good"
+
 part "addresses of a reseller"
 systemd-run -q --unit labca /usr/local/bin/labca /root/ca.pem; mkdir -p /etc/systemd/system/gockpit.service.d
 printf '[Service]\nEnvironment=GOCKPIT_ACME_DIRECTORY=http://127.0.0.1:14000/directory\n' > /etc/systemd/system/gockpit.service.d/lab.conf; systemctl daemon-reload; systemctl restart gockpit; late panel-back ali@lab.test g accounts

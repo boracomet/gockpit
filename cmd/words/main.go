@@ -251,6 +251,12 @@ func speakers(pkg []*ast.File) map[string]int {
 			switch x := n.(type) {
 			case *ast.FuncDecl:
 				note(x.Name.Name, x.Type)
+			case *ast.Field: // a function that is handed on
+				if t, ok := x.Type.(*ast.FuncType); ok {
+					for _, i := range x.Names {
+						note(i.Name, t)
+					}
+				}
 			case *ast.AssignStmt:
 				for i, r := range x.Rhs {
 					if l, ok := r.(*ast.FuncLit); ok && i < len(x.Lhs) {
