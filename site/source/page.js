@@ -29,6 +29,13 @@ if (play) play.onclick = e => {
   v.setAttribute('aria-labelledby', 'film-h'); play.replaceWith(v); v.focus()
 }
 
+// ---- the line that installs it
+const copy = $('.copy')
+if (copy && navigator.clipboard) {
+  copy.hidden = false; const before = copy.innerHTML
+  copy.onclick = async () => { try { await navigator.clipboard.writeText($('#cmd').textContent); copy.textContent = copy.dataset.done || copy.dataset[root.lang]; setTimeout(() => { copy.innerHTML = before }, 1600) } catch {} }
+}
+
 // ---- the still picture of a scene is loaded when it comes near
 const near = new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { e.target.classList.add('near'); near.unobserve(e.target) } }, { rootMargin: '500px 0px' })
 for (const e of $$('.scene')) near.observe(e)

@@ -30,4 +30,4 @@
   .guide-start section { grid-template-columns: minmax(0, 1fr) }
 }
 @media (max-width: 640px) { .guide-start ul, .near { grid-template-columns: minmax(0, 1fr) } .near [rel=next] { grid-column: 1 } }
-footer .to-docs { display: inline-block; margin-top: .8rem; padding-block: .4rem } .docs .top .to-docs { text-decoration: underline 3px var(--apricot); text-underline-offset: 7px }
+.docs .top .to-docs { text-decoration: underline 3px var(--apricot); text-underline-offset: 7px }

@@ -5,7 +5,7 @@ import { gzipSync, brotliCompressSync } from 'node:zlib'
 
 const here = new URL('.', import.meta.url).pathname, out = here + '../', film = existsSync(out + 'film.mp4')
 let h = readFileSync(here + 'page.html', 'utf8')
-h = h.replace(/\s*\{\{docs\}\}/g, '') // only the live site has the guides
+h = h.replace(/\s*(<li>)?\{\{docs\}\}(<\/li>)?/g, '') // only the live site has the guides
 h = h.replace(/\{\{film\}\}([\s\S]*?)\{\{\/film\}\}/g, film ? '$1' : '') // the film shows up once film.mp4 is there
 if (film) h = h.replaceAll('{{size}}', `(${Math.round(statSync(out + 'film.mp4').size / 1e6)} MB)`)
 h = h.replace(/\{\{pic (\w+) "([^"]*)" "([^"]*)"\}\}/g, (_, n, en, tr) => `<div class="${n}">` + [['en', en], ['tr', tr]].flatMap(([l, alt]) => ['light', 'dark'].map(t => `<picture lang="${l}" class="${t}"><source media="(max-width: 640px)" srcset="img/${n}-${l}-${t}-phone.webp" width="780" height="1280"><img src="img/${n}-${l}-${t}.webp" width="1600" height="1000" loading="lazy" alt="${alt}"></picture>`)).join('') + '</div>')
