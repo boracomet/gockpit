@@ -21,4 +21,26 @@ ok move Done. g accounts move tasi@lab.test iki; F2=$(from B tasi); echo "     n
 late runs "version 1" at "$IP2" /; ok file kalir at "$IP2" '/read?p=/data/a'; ok users $((F2 + 69)) B stat -c %u $H/data/yetmis; ok read yetmis at "$IP2" '/read?p=/data/yetmis'; ok same-version "" g sites show $K; late passed-on "version 1" at "$IP1" /
 at "$IP2" '/write?p=/data/yetmis&v=yeni&uid=70' >/dev/null; ok old-out "" g accounts old remove tasi@lab.test --yes; ok nothing-left 0 A sh -c 'grep -c tasi /etc/subuid; ls -d /home/tasi 2>/dev/null'
 ok back Done. g accounts move tasi@lab.test panel.lab; late back-runs "version 1" at "$IP1" /; ok back-new yeni at "$IP1" '/read?p=/data/yetmis'
+# A site with three containers that talk to each other: a program, another one beside it, and Redis, which writes as a user of its own.
+K=takim.lab.test; H=/home/tasi/sites/$K
+compose() { cat <<X
+services:
+  app: {image: "$R:1", ports: ["8080"], depends_on: [depo, kasa], volumes: ["./data:/data"]}
+  depo: {image: "$R:2", volumes: ["./depo:/data"], environment: {ISARET: "iki kelime", LISTEN: ":9090"}}
+  kasa: {image: "redis:7-alpine", command: ["redis-server", "--appendonly", "yes"], volumes: ["kasa:/data"]}
+X
+}
+beside() { at "$1" "/dial?n=tcp&a=depo:9090&say=GET%20$2%20HTTP/1.0%0d%0a"; }
+redis() { at "$1" "/dial?n=tcp&a=kasa:6379&say=$2"; }
+compose | sed 's/, LISTEN: ":9090"//' | A tee /tmp/takim.yml >/dev/null; ok team-same-port "answers at port 8080" g sites add $K --compose /tmp/takim.yml --user tasi@lab.test; g sites remove $K --yes --files >/dev/null 2>&1
+compose | A tee /tmp/takim.yml >/dev/null; ok team Done. g sites add $K --compose /tmp/takim.yml --user tasi@lab.test
+late team-answers "version 1" at "$IP1" /; late team-beside "version 2" beside "$IP1" /; late team-redis PONG redis "$IP1" PING
+at "$IP1" '/write?p=/data/a&v=bizim' >/dev/null; beside "$IP1" '/write?p=/data/b%26v=onun' >/dev/null; ok team-set OK redis "$IP1" 'SET%20para%20kirkiki'
+was=$(g sites compose $K); ok team-tidy "" g accounts old remove tasi@lab.test --yes # what the way back left over there
+ok team-move Done. g accounts move tasi@lab.test iki
+late team-runs "version 1" at "$IP2" /; late team-runs-beside "version 2" beside "$IP2" /; late team-runs-redis kirkiki redis "$IP2" 'GET%20para'
+ok team-file bizim at "$IP2" '/read?p=/data/a'; ok team-file-beside onun beside "$IP2" '/read?p=/data/b'; [ "$(g sites compose $K)" = "$was" ] && echo "ok   team-same-file" || no "the compose file is another one"
+late team-passed-on "version 1" at "$IP1" /; ok team-alone 0 A sh -c 'pgrep -u tasi -x crate -c; true'
+redis "$IP2" 'SET%20para%20elli' >/dev/null; ok team-old-out "" g accounts old remove tasi@lab.test --yes
+ok team-back Done. g accounts move tasi@lab.test panel.lab; late team-back-runs "version 1" at "$IP1" /; late team-back-redis elli redis "$IP1" 'GET%20para'; ok team-back-beside onun beside "$IP1" '/read?p=/data/b'
 if [ -s "$fails" ]; then cat "$fails"; A journalctl -u gockpit-engine -n 25 --no-pager; B journalctl -u gockpit-engine -n 25 --no-pager; exit 1; fi; rm "$fails"; echo "all good"

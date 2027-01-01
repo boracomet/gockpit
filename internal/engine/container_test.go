@@ -248,6 +248,15 @@ func TestFleet(t *testing.T) {
 	if run[1].Signal != "SIGINT" {
 		t.Error("the signal is lost")
 	}
+	// Two at one port: visitors would reach whoever came first.
+	all.Beside["db"] = image{ID: id("b"), Ports: []int{80, 443}}
+	if _, _, _, err := fleet(s, all); err == nil || !strings.Contains(err.Error(), "db answers at port 80") {
+		t.Errorf("two at one port: %v", err)
+	}
+	s.Container.Beside[0].Env["HTTP_PORT"] = "8081"
+	if _, _, _, err := fleet(s, all); err != nil {
+		t.Errorf("it was given another port: %v", err)
+	}
 	delete(all.Beside, "cache")
 	if _, _, _, err := fleet(s, all); err == nil {
 		t.Error("it starts without an image")

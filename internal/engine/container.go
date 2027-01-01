@@ -381,6 +381,9 @@ func fleet(s *core.Site, all images) (out []crate.Start, envs, lends []string, e
 		if !ok || i.ID == "" {
 			return nil, nil, nil, core.Conflict(core.Tf("The image of %s is not here yet.", "%s imajı henüz burada değil.", x.Name))
 		}
+		if slices.Contains(i.Ports, port) && !elsewhere(x) {
+			return nil, nil, nil, core.Bad("compose", core.Tf("%s answers at port %d, and so does the program visitors reach. The containers of a site share their ports, so visitors could land at the wrong one. Give %s another port, often with a variable such as PORT.", "%s, %d portunda yanıt veriyor; ziyaretçilerin açtığı program da öyle. Bir sitenin kapsayıcıları portları paylaşır, ziyaretçiler yanlış programa düşebilir. %s için başka bir port verin; çoğu zaman PORT gibi bir değişkenle olur.", x.Name, port, x.Name))
+		}
 		if err := add(x.Name, i, fmt.Sprintf("%s/env%d", crate.Shelf, n), volumes(x.Mounts, len(lends)), false, x.Start); err != nil {
 			return nil, nil, nil, err
 		}
@@ -390,6 +393,22 @@ func fleet(s *core.Site, all images) (out []crate.Start, envs, lends []string, e
 		}
 	}
 	return out, envs, lends, add("site", all.Now, crate.Shelf+"/env", volumes(s.Container.Mounts, 0), s.Container.Data, s.App.Start)
+}
+
+var reWhere = regexp.MustCompile(`(?i)port|listen|addr|bind`)
+
+// elsewhere tells whether somebody gave a container a command or an address of its own. Then it need not answer at the
+// port its image speaks of.
+func elsewhere(x core.Side) bool {
+	if x.Start != "" {
+		return true
+	}
+	for k := range x.Env {
+		if reWhere.MatchString(k) {
+			return true
+		}
+	}
+	return false
 }
 
 func envText(env map[string]string) (out string) {
