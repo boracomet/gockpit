@@ -302,6 +302,7 @@ $1 stands for the first part in brackets of a pattern.	$1 es lo que está en el 
 %s: %d are needed, %s are free.	%s: se necesitan %d, hay %s libres.
 %s: %s	%s: %s
 %s: %s is not installed any more	%s: %s ya no está instalado
+%s: %s left	%s: quedan %s
 %s: %s would be given away, but the reseller only has %s.	%s: se repartirían %s, pero el revendedor solo tiene %s.
 %s: WordPress did not take the setting.	%s: WordPress no aceptó el ajuste.
 %s: all files	%s: todos los archivos
@@ -1539,6 +1540,7 @@ Every name of this site begins with a star. It needs one plain name.	Todos los n
 Every name server should have the same version.	Todos los servidores de nombres deberían tener la misma versión.
 Every night	Cada noche
 Every night, only the ones that close a hole. The server never restarts by itself.	Cada noche, solo las que cierran un fallo de seguridad. El servidor nunca se reinicia solo.
+Every order takes some away, and at none it is sold out. Empty means nobody counts. An order you delete does not give them back.	Cada pedido resta unidades y, al llegar a cero, se agota. Vacío significa que no se cuenta. Un pedido eliminado no las devuelve.
 Every other PHP setting	Todos los demás ajustes de PHP
 Every page also answers in JSON at the same address.	Cada página responde también en JSON en la misma dirección.
 Every program of this server that listens can be reached from everywhere. Switched on, only the doors you need stay open; SSH and the panel always do.	A todos los programas de este servidor que escuchan se puede llegar desde cualquier parte. Activado, solo quedan abiertas las puertas que necesita; SSH y el panel siempre lo están.
@@ -1908,6 +1910,8 @@ How long you wrote programs, and in which language.	Cuánto tiempo escribió pro
 How many	Cuántos
 How many sites	Cuántos sitios
 How many stay	Cuántas se conservan
+How many there are	Cuántos hay
+How many there are is a whole number up to 99999, or empty. Look at number %d.	La cantidad disponible es un número entero hasta 99999, o vacío. Revise el número %d.
 How much may go out within an hour	Cuánto puede salir en una hora
 How much of the time it was there	Cuánto tiempo estuvo disponible
 How often	Con qué frecuencia
@@ -3759,6 +3763,7 @@ So browsers warn about its certificate, and people get used to clicking warnings
 So long a change may take to be seen	Un cambio puede tardar hasta esto en verse
 Soft background	Fondo suave
 Software	Software
+Sold out	Agotado
 Solomon Islands	Islas Salomón
 Somalia	Somalia
 Some data does not stay.	Algunos datos no se conservan.
@@ -4588,6 +4593,7 @@ There are no records yet.	Todavía no hay registros.
 There are no rules yet.	Todavía no hay reglas.
 There are no rules yet. Simple redirects are on the Domains page.	Todavía no hay reglas. Las redirecciones sencillas están en la página Dominios.
 There are no services in this file.	No hay ningún servicio en este archivo.
+There are not that many left. Please order fewer.	No quedan tantos. Pida menos, por favor.
 There are still %d databases in it. Delete them first.	Todavía hay %d bases de datos dentro. Elimínelas primero.
 There are too many files in this archive.	Hay demasiados archivos en este archivo comprimido.
 There are too many messages right now. Please try again in an hour.	Hay demasiados mensajes en este momento. Inténtelo de nuevo dentro de una hora.

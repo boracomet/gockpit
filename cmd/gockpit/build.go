@@ -87,6 +87,11 @@ func siteBuild(c *cmd) error {
 	if err := c.show(v.Extra.Site, []string{tr("page", "sayfa"), tr("title", "başlık"), tr("parts", "bölümler")}, rows); err != nil || c.on("json") {
 		return err
 	}
+	for _, x := range v.Extra.Left {
+		if _, err := os.Stdout.WriteString(core.Tf("%s: %s left", "%s: %s tane kaldı", files.Look(x.Title), x.Left).In(locale) + "\n"); err != nil {
+			return err
+		}
+	}
 	if v.Extra.Open {
 		_, err = os.Stdout.WriteString(tr("There are changes visitors do not see yet. --publish puts them online.", "Ziyaretçilerin henüz görmediği değişiklikler var. --publish yayımlar.") + "\n")
 	}

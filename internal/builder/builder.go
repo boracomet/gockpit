@@ -65,6 +65,8 @@ type Item struct {
 	Price   string `json:"price,omitempty"`
 	Picture string `json:"picture,omitempty"`
 	Link    string `json:"link,omitempty"`
+	Stock   string `json:"stock,omitempty"` // in a shop: how many there were when somebody counted, "" when it does not matter
+	Lot     string `json:"lot,omitempty"`   // names that count, so that orders are taken off the right one
 }
 
 func (i Item) empty() bool { return i == Item{} }
@@ -381,6 +383,11 @@ func (t *Part) fix(pages []Page) (err error) {
 			return err
 		}
 	}
+	if k.Name != "shop" {
+		for i := range t.Items {
+			t.Items[i].Stock, t.Items[i].Lot = "", ""
+		}
+	}
 	t.Items = slices.DeleteFunc(t.Items, Item.empty)
 	if k.Items == nil {
 		t.Items = nil
@@ -412,6 +419,7 @@ var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 	"reach":      reach,
 	"formid":     formID,
 	"goods":      goods,
+	"counted":    (*Site).counted,
 	"add":        func(a, b int) int { return a + b },
 }).ParseFS(assets, "page.html"))
 

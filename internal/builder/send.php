@@ -19,7 +19,32 @@ function leave($form, $mark) {
 	exit;
 }
 
+// How many of each thing were ordered since somebody counted them.
+function sold($file) {
+	$v = $file ? json_decode(stream_get_contents($file), true) : null;
+	return is_array($v) ? $v : array();
+}
+
 umask(0077);
+// A style sheet that hides what is sold out. The pages themselves are files and do not know it.
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['stock'])) {
+	header('Content-Type: text/css; charset=utf-8');
+	header('Cache-Control: no-store');
+	$file = @fopen($box . '/stock.json', 'r');
+	if ($file) {
+		flock($file, LOCK_SH);
+	}
+	$sold = sold($file);
+	foreach ($forms as $id => $form) {
+		foreach ($form['shop'] ? $form['shop']['goods'] : array() as $i => $x) {
+			if ($x[2] !== null && (isset($sold[$x[3]]) ? (int) $sold[$x[3]] : 0) >= $x[2]) {
+				$at = '#good-' . $id . '-' . ($i + 1);
+				echo $at . ' .buy label { display: none } ' . $at . " .out { display: block }\n";
+			}
+		}
+	}
+	exit;
+}
 $id = isset($_POST['form']) && is_string($_POST['form']) ? $_POST['form'] : '';
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($forms[$id])) {
 	header('Location: index.html', true, 303);
@@ -55,6 +80,7 @@ foreach ($form['asks'] as $i => $ask) {
 	}
 }
 $total = '';
+$take = array();
 if ($shop) {
 	$sum = 0;
 	foreach ($shop['goods'] as $i => $x) {
@@ -66,6 +92,9 @@ if ($shop) {
 			leave($form, 'wrong');
 		}
 		$sum += (int) $n * $x[1];
+		if ($x[2] !== null) {
+			$take[$x[3]] = array($x[2], (isset($take[$x[3]]) ? $take[$x[3]][1] : 0) + (int) $n);
+		}
 		$more[] = array('title' => (int) $n . ' × ' . $x[0], 'text' => money($shop, (int) $n * $x[1]));
 	}
 	$phone = field('phone', 60);
@@ -102,10 +131,36 @@ foreach ($there as $f) {
 if ($mine >= 5 || $all >= 60 || count($there) >= 1000) {
 	leave($form, 'later');
 }
+// Two orders at once must not both get the last one, so the file stays locked until this order is written.
+if ($take) {
+	$stock = @fopen($box . '/stock.json', 'c+');
+	if (!$stock || !flock($stock, LOCK_EX)) {
+		leave($form, 'wrong');
+	}
+	$sold = sold($stock);
+	foreach ($take as $key => $x) {
+		$sold[$key] = (isset($sold[$key]) ? (int) $sold[$key] : 0) + $x[1];
+		if ($sold[$key] > $x[0]) {
+			leave($form, 'short');
+		}
+	}
+}
 $m = array('at' => $now, 'page' => $form['page'], 'name' => $name, 'email' => $email, 'text' => $text, 'more' => $more, 'total' => $total, 'mailed' => false);
 $file = $box . '/' . $now . '-' . $who . substr(md5(uniqid(mt_rand(), true)), 0, 8) . '.json';
 if (@file_put_contents($file, json_encode($m), LOCK_EX) === false) {
 	leave($form, 'wrong');
+}
+if ($take) {
+	$known = array();
+	foreach ($forms as $x) {
+		foreach ($x['shop'] ? $x['shop']['goods'] : array() as $y) {
+			$known[$y[3]] = true;
+		}
+	}
+	ftruncate($stock, 0);
+	rewind($stock);
+	fwrite($stock, json_encode(array_intersect_key($sold, $known)));
+	fclose($stock);
 }
 if ($form['to'] !== '' && function_exists('mail')) {
 	$body = $name . ' <' . $email . ">\n\n";

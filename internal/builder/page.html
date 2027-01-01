@@ -10,7 +10,8 @@
 {{end}}<meta property="og:title" content="{{.P.Title}}">
 <meta property="og:site_name" content="{{.S.Name}}">
 <link rel="stylesheet" href="style.css">
-</head>
+{{if counted .S .P}}<link rel="stylesheet" href="send.php?stock">
+{{end}}</head>
 <body>
 <header class="bar"><a class="name" href="index.html">{{.S.Name}}</a>{{if gt (len .S.Pages) 1}}<nav>{{$n := .N}}{{range $i, $p := .S.Pages}}{{if not $p.Hide}}<a href="{{address $p.File}}"{{if eq $i $n}} aria-current="page"{{end}}>{{$p.Title}}</a>{{end}}{{end}}</nav>{{end}}</header>
 <main>{{$w := .W}}{{$p := .P}}{{range $i, $t := .P.Parts}}
@@ -28,8 +29,8 @@
 <form method="post" action="send.php" accept-charset="utf-8"><input type="hidden" name="form" value="{{formid $p $i}}"><label>{{$w.name}}<input name="name" autocomplete="name" maxlength="100" required></label><label>{{$w.email}}<input name="email" type="email" autocomplete="email" maxlength="200" required></label>
 {{range $k, $x := $t.Items}}<label>{{$x.Title}}<input name="ask{{add $k 1}}" maxlength="250"></label>{{end}}<label class="wide">{{$w.message}}<textarea name="message" rows="6" maxlength="2500" required></textarea></label>
 <label class="trap" aria-hidden="true">{{$w.empty}}<input name="website" tabindex="-1" autocomplete="off"></label><button class="press">{{or $t.Button $w.send}}</button></form>
-{{else if and (eq $t.Kind "shop") (goods $t)}}{{$n := add $i 1}}<p class="said good" id="sent-{{$n}}" role="status">{{$w.ordered}}</p><p class="said" id="wrong-{{$n}}" role="alert">{{$w.unordered}}</p><p class="said" id="later-{{$n}}" role="alert">{{$w.later}}</p>
-<form method="post" action="send.php" accept-charset="utf-8"><input type="hidden" name="form" value="{{formid $p $i}}"><ul class="grid wide">{{range $k, $x := $t.Items}}<li class="card">{{with $x.Picture}}<img src="{{src .}}" alt="" loading="lazy">{{end}}<h3>{{$x.Title}}</h3>{{template "text" $x}}<p class="buy"><strong>{{$x.Price}}</strong><label>{{$w.count}}<input name="count{{add $k 1}}" type="number" inputmode="numeric" min="0" max="999" value="0" aria-label="{{$x.Title}}: {{$w.count}}"></label></p></li>{{end}}</ul>{{with $t.Carry}}<p class="carry">{{$w.delivery}}: {{.}}{{with $t.Free}} · {{printf $w.free .}}{{end}}</p>{{end}}
+{{else if and (eq $t.Kind "shop") (goods $t)}}{{$n := add $i 1}}<p class="said good" id="sent-{{$n}}" role="status">{{$w.ordered}}</p><p class="said" id="wrong-{{$n}}" role="alert">{{$w.unordered}}</p><p class="said" id="short-{{$n}}" role="alert">{{$w.short}}</p><p class="said" id="later-{{$n}}" role="alert">{{$w.later}}</p>
+<form method="post" action="send.php" accept-charset="utf-8"><input type="hidden" name="form" value="{{formid $p $i}}"><ul class="grid wide">{{range $k, $x := $t.Items}}<li class="card"{{if $x.Stock}} id="good-{{formid $p $i}}-{{add $k 1}}"{{end}}>{{with $x.Picture}}<img src="{{src .}}" alt="" loading="lazy">{{end}}<h3>{{$x.Title}}</h3>{{template "text" $x}}<p class="buy"><strong>{{$x.Price}}</strong><label>{{$w.count}}<input name="count{{add $k 1}}" type="number" inputmode="numeric" min="0" max="999" value="0" aria-label="{{$x.Title}}: {{$w.count}}"></label>{{if $x.Stock}}<span class="out">{{$w.out}}</span>{{end}}</p></li>{{end}}</ul>{{with $t.Carry}}<p class="carry">{{$w.delivery}}: {{.}}{{with $t.Free}} · {{printf $w.free .}}{{end}}</p>{{end}}
 <label>{{$w.name}}<input name="name" autocomplete="name" maxlength="100" required></label><label>{{$w.email}}<input name="email" type="email" autocomplete="email" maxlength="200" required></label><label>{{$w.phone}}<input name="phone" type="tel" autocomplete="tel" maxlength="50" required></label><label class="wide">{{$w.address}}<textarea name="address" rows="2" autocomplete="street-address" maxlength="500"></textarea></label><label class="wide">{{$w.note}}<textarea name="message" rows="3" maxlength="2500"></textarea></label>
 <label class="trap" aria-hidden="true">{{$w.empty}}<input name="website" tabindex="-1" autocomplete="off"></label><button class="press">{{or $t.Button $w.order}}</button></form>{{end}}
 </div></section>{{end}}

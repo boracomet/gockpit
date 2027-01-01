@@ -5,6 +5,7 @@
 {{if $k.Each "title"}}{{template "field" (dict "name" (print $pre "title") "id" $id "value" .x.Item.Title "label" (t "Title" "Başlık"))}}{{end}}
 {{if $k.Each "text"}}{{template "area" (dict "name" (print $pre "text") "id" $id "value" .x.Item.Text "rows" 2 "label" (t "Text" "Metin"))}}{{end}}
 {{if $k.Each "price"}}{{template "field" (dict "name" (print $pre "price") "id" $id "value" .x.Item.Price "label" (t "Price" "Fiyat"))}}{{end}}
+{{if eq $k.Name "shop"}}{{template "field" (dict "name" (print $pre "stock") "id" $id "value" .x.Left "label" (t "How many there are" "Stok") "hint" (t "Every order takes some away, and at none it is sold out. Empty means nobody counts. An order you delete does not give them back." "Her sipariş bundan düşer, sıfırda ürün tükenir. Boşsa sayılmaz. Sildiğiniz sipariş stoğa geri dönmez."))}}<input type="hidden" name="{{$pre}}had" value="{{.x.Left}}"><input type="hidden" name="{{$pre}}lot" value="{{.x.Item.Lot}}">{{end}}
 {{if $k.Each "picture"}}{{template "pick" (dict "name" (print $pre "picture") "id" $id "value" .x.Item.Picture "all" .all)}}{{end}}
 {{if $k.Each "link"}}{{template "where" (dict "name" (print $pre "link") "id" $id "value" .x.Item.Link)}}{{end}}</fieldset>{{end}}
 {{define "main"}}{{template "sitehead" .}}{{$s := .D.S}}{{$x := .D.Extra}}{{$b := printf "/sites/%d/build" $s.ID}}

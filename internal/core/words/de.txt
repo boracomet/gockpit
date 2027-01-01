@@ -302,6 +302,7 @@ $1 stands for the first part in brackets of a pattern.	$1 steht für den ersten 
 %s: %d are needed, %s are free.	%s: %d werden gebraucht, %s sind frei.
 %s: %s	%s: %s
 %s: %s is not installed any more	%s: %s ist nicht mehr installiert
+%s: %s left	%s: noch %s
 %s: %s would be given away, but the reseller only has %s.	%s: %s wären vergeben, aber der Reseller hat nur %s.
 %s: WordPress did not take the setting.	%s: WordPress hat die Einstellung nicht angenommen.
 %s: all files	%s: alle Dateien
@@ -1539,6 +1540,7 @@ Every name of this site begins with a star. It needs one plain name.	Alle Namen 
 Every name server should have the same version.	Jeder Nameserver sollte dieselbe Version haben.
 Every night	Jede Nacht
 Every night, only the ones that close a hole. The server never restarts by itself.	Jede Nacht, nur solche, die eine Lücke schließen. Der Server startet nie von selbst neu.
+Every order takes some away, and at none it is sold out. Empty means nobody counts. An order you delete does not give them back.	Jede Bestellung zieht etwas davon ab, bei null ist es ausverkauft. Leer heißt, dass nicht gezählt wird. Eine gelöschte Bestellung gibt nichts zurück.
 Every other PHP setting	Alle anderen PHP-Einstellungen
 Every page also answers in JSON at the same address.	Jede Seite antwortet unter derselben Adresse auch in JSON.
 Every program of this server that listens can be reached from everywhere. Switched on, only the doors you need stay open; SSH and the panel always do.	Jedes Programm dieses Servers, das lauscht, ist von überall erreichbar. Eingeschaltet bleiben nur die nötigen Türen offen; SSH und das Panel immer.
@@ -1908,6 +1910,8 @@ How long you wrote programs, and in which language.	Wie lange Sie programmiert h
 How many	Wie viele
 How many sites	Wie viele Websites
 How many stay	Wie viele bleiben
+How many there are	Wie viele da sind
+How many there are is a whole number up to 99999, or empty. Look at number %d.	Wie viele da sind, ist eine ganze Zahl bis 99999 oder leer. Sehen Sie sich Nummer %d an.
 How much may go out within an hour	Wie viel innerhalb einer Stunde hinausgehen darf
 How much of the time it was there	Wie viel der Zeit sie erreichbar war
 How often	Wie oft
@@ -3759,6 +3763,7 @@ So browsers warn about its certificate, and people get used to clicking warnings
 So long a change may take to be seen	So lange kann es dauern, bis eine Änderung sichtbar ist
 Soft background	Sanfter Hintergrund
 Software	Software
+Sold out	Ausverkauft
 Solomon Islands	Salomonen
 Somalia	Somalia
 Some data does not stay.	Manche Daten bleiben nicht erhalten.
@@ -4588,6 +4593,7 @@ There are no records yet.	Es gibt noch keine Einträge.
 There are no rules yet.	Es gibt noch keine Regeln.
 There are no rules yet. Simple redirects are on the Domains page.	Es gibt noch keine Regeln. Einfache Umleitungen stehen auf der Seite Domains.
 There are no services in this file.	In dieser Datei gibt es keine Dienste.
+There are not that many left. Please order fewer.	So viele sind nicht mehr da. Bitte bestellen Sie weniger.
 There are still %d databases in it. Delete them first.	Darin sind noch %d Datenbanken. Löschen Sie sie zuerst.
 There are too many files in this archive.	In diesem Archiv sind zu viele Dateien.
 There are too many messages right now. Please try again in an hour.	Im Moment gibt es zu viele Nachrichten. Bitte versuchen Sie es in einer Stunde noch einmal.

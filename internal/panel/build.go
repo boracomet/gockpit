@@ -20,13 +20,22 @@ const buildFile = ".builder.json"
 
 // Build is a website in the builder. Site is nil before somebody began.
 type Build struct {
-	Site     *builder.Site `json:"site"`
-	Pictures []string      `json:"pictures"`
-	Folder   string        `json:"folder"`              // where the pictures go
-	Not      *core.Text    `json:"not,omitempty"`       // why there is no builder here
-	Open     bool          `json:"open,omitempty"`      // something changed since it went online
-	PHP      bool          `json:"needs_php,omitempty"` // there is a form, and nothing that could take the words in
-	Messages int           `json:"messages"`
+	Site     *builder.Site  `json:"site"`
+	Pictures []string       `json:"pictures"`
+	Folder   string         `json:"folder"`              // where the pictures go
+	Not      *core.Text     `json:"not,omitempty"`       // why there is no builder here
+	Open     bool           `json:"open,omitempty"`      // something changed since it went online
+	PHP      bool           `json:"needs_php,omitempty"` // there is a form, and nothing that could take the words in
+	Messages int            `json:"messages"`
+	Left     []Left         `json:"left,omitempty"` // of the things in a shop that somebody counted
+	Sold     map[string]int `json:"-"`
+}
+
+// Left is a thing of a shop and how many of it there still are.
+type Left struct {
+	Page  string `json:"page"`
+	Title string `json:"title"`
+	Left  string `json:"left"`
 }
 
 func notFound(err error) bool { return err != nil && core.AsError(err).Status == 404 }
@@ -101,6 +110,18 @@ func (p *Panel) Build(ctx context.Context, u *User, id int64) (Build, error) {
 	out.PHP = out.Site.HasForm() && s.Kind != core.KindPHP
 	if err == nil {
 		out.Messages, err = p.countMessages(ctx, u, &s)
+	}
+	if err == nil {
+		out.Sold, err = p.sold(ctx, u, &s, out.Site)
+	}
+	for _, x := range out.Site.Pages {
+		for _, t := range x.Parts {
+			for _, i := range t.Items {
+				if i.Stock != "" {
+					out.Left = append(out.Left, Left{x.File(), i.Title, i.Left(out.Sold)})
+				}
+			}
+		}
 	}
 	out.Open = out.Site.Online == 0 || out.Site.Changed > out.Site.Online
 	return out, err
@@ -270,6 +291,19 @@ func (p *Panel) BuildPHP(ctx context.Context, u *User, id int64) (int64, error) 
 		x.Kind, x.PHP = core.KindPHP, core.PHP{Version: v}
 		return nil
 	})
+}
+
+// sold is what visitors ordered since somebody counted the things of a shop.
+func (p *Panel) sold(ctx context.Context, u *User, s *Site, b *builder.Site) (map[string]int, error) {
+	if !b.HasStock() {
+		return nil, nil
+	}
+	var t files.Text
+	err := p.FileCall(ctx, u, s.User, "read", files.In{Path: path.Join("sites", s.Dir, builder.Messages, builder.StockFile)}, &t)
+	if err != nil && ctx.Err() == nil { // no order yet, or no file at all
+		return nil, nil
+	}
+	return builder.Sold(t.Text), err
 }
 
 const mostMessages = 100 // shown at once, the newest first

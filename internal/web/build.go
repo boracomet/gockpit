@@ -40,6 +40,7 @@ type partView struct {
 type itemView struct {
 	N    int
 	Item builder.Item
+	Left string
 	New  bool
 }
 
@@ -103,7 +104,7 @@ func (s *Server) build() {
 			w := partView{N: i + 1, Part: p, Kind: k, Last: i == len(v.Page.Parts)-1}
 			if k.Items != nil {
 				for j, x := range p.Items {
-					w.Items = append(w.Items, itemView{N: j + 1, Item: x})
+					w.Items = append(w.Items, itemView{N: j + 1, Item: x, Left: x.Left(b.Sold)})
 				}
 				for n := len(p.Items) + 1; n <= min(len(p.Items)+3, builder.MaxItems); n++ {
 					w.Items = append(w.Items, itemView{N: n, New: true})
@@ -247,11 +248,13 @@ func (s *Server) build() {
 			return nil, err
 		}
 		form := r.Request.PostForm != nil
+		had := []string{}
 		if form {
 			in.Items = nil
 			for n := 1; n <= builder.MaxItems; n++ {
 				get := func(f string) string { return r.Request.PostForm.Get("item" + strconv.Itoa(n) + "_" + f) }
-				in.Items = append(in.Items, builder.Item{Title: get("title"), Text: get("text"), Price: get("price"), Picture: get("picture"), Link: get("link")})
+				in.Items = append(in.Items, builder.Item{Title: get("title"), Text: get("text"), Price: get("price"), Picture: get("picture"), Link: get("link"), Stock: get("stock"), Lot: get("lot")})
+				had = append(had, get("had"))
 			}
 		}
 		return said("Saved.", "Kaydedildi.").to(at(r, in.Page)), r.P.EditBuild(r.Request.Context(), r.U, r.id(), func(b *builder.Site) error {
@@ -272,6 +275,9 @@ func (s *Server) build() {
 			}
 			if in.Kind == "" {
 				in.Kind = p.Parts[in.At-1].Kind
+			}
+			for i := range had {
+				in.Items[i].Recount(had[i], p.Parts[in.At-1].Items)
 			}
 			p.Parts[in.At-1] = in.Part
 			return nil

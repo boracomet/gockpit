@@ -96,6 +96,28 @@ func TestBuilder(t *testing.T) {
 	if _, body := p.get(b + "?page=contact"); !strings.Contains(body, `value="500 ₺"`) {
 		t.Error("the window does not show what delivery costs")
 	}
+	// Somebody counts, two are ordered, and saving the window without touching the number does not count anew.
+	good := func() builder.Item { return look().Pages[2].Parts[len(builder.Kinds)].Items[0] }
+	shop.Set("item1_stock", "7")
+	send("/part", shop, 200)
+	first := good()
+	req, _ := http.NewRequest("PUT", site.URL+"/files/put?path="+url.QueryEscape(home+"/.messages/stock.json"), strings.NewReader(`{"`+first.Lot+`:7":2}`))
+	if code, body := p.read(p.Do(req)); code != 200 {
+		t.Fatal(code, body)
+	}
+	if look(); len(v.Extra.Left) != 1 || v.Extra.Left[0].Left != "5" {
+		t.Fatalf("%+v", v.Extra.Left)
+	}
+	shop.Set("item1_stock", "5")
+	shop.Set("item1_had", "5")
+	shop.Set("item1_lot", first.Lot)
+	if send("/part", shop, 200); good() != first {
+		t.Fatalf("%+v %+v", good(), first)
+	}
+	shop.Set("item1_stock", "9")
+	if send("/part", shop, 200); good().Stock != "9" || good().Lot == first.Lot {
+		t.Fatalf("%+v %+v", good(), first)
+	}
 	send("/do/up", url.Values{"page": {"contact"}, "at": {"2"}}, 200)
 	send("/do/copy", url.Values{"page": {"contact"}, "at": {"1"}}, 200)
 	send("/do/remove", url.Values{"page": {"contact"}, "at": {"3"}}, 200)
@@ -131,7 +153,7 @@ func TestBuilder(t *testing.T) {
 	// A picture, and how the preview shows it
 	var pic bytes.Buffer
 	_ = png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 4, 3)))
-	req, _ := http.NewRequest("PUT", site.URL+"/files/put?path="+url.QueryEscape(home+"/public/pictures/fincan 1.png"), &pic)
+	req, _ = http.NewRequest("PUT", site.URL+"/files/put?path="+url.QueryEscape(home+"/public/pictures/fincan 1.png"), &pic)
 	if code, body := p.read(p.Do(req)); code != 200 {
 		t.Fatal(code, body)
 	}

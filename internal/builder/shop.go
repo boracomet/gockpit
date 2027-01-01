@@ -1,8 +1,12 @@
 package builder
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -53,9 +57,93 @@ func (m money) like(o money) bool {
 // goods are the things of a shop that can be ordered, with their places.
 func goods(t Part) bool { return len(t.Items) > 0 }
 
+// How many of a thing are left is what somebody counted less what was ordered since. The program behind the form keeps the
+// second number in this file, beside the messages. A new count has a new name and begins without orders.
+const StockFile = "stock.json"
+
+var (
+	reStock = regexp.MustCompile(`^[0-9]{1,5}$`)
+	reLot   = regexp.MustCompile(`^[0-9a-f]{16}$`)
+)
+
+func (i *Item) fixStock(n int) error {
+	if i.Stock = strings.TrimSpace(i.Stock); i.Stock == "" {
+		i.Lot = ""
+		return nil
+	}
+	if !reStock.MatchString(i.Stock) {
+		return core.Bad("items", core.Tf("How many there are is a whole number up to 99999, or empty. Look at number %d.", "Stok 99999'a kadar bir tam sayıdır ya da boş kalır. %d numaralı olana bakın.", n))
+	}
+	k, _ := strconv.Atoi(i.Stock)
+	i.Stock = strconv.Itoa(k)
+	if !reLot.MatchString(i.Lot) {
+		var raw [8]byte
+		_, _ = rand.Read(raw[:])
+		i.Lot = hex.EncodeToString(raw[:])
+	}
+	return nil
+}
+
+// count is the name of a count: another number is another count.
+func (i Item) count() string {
+	if i.Stock == "" {
+		return ""
+	}
+	return i.Lot + ":" + i.Stock
+}
+
+// Sold reads that file. It belongs to the customer, so there may be anything in it.
+func Sold(text string) map[string]int {
+	var m map[string]int
+	if json.Unmarshal([]byte(text), &m) != nil {
+		return nil
+	}
+	return m
+}
+
+// Left is how many of a thing there still are, "" when nobody counts.
+func (i Item) Left(sold map[string]int) string {
+	n, err := strconv.Atoi(i.Stock)
+	if err != nil {
+		return ""
+	}
+	return strconv.Itoa(min(max(n-sold[i.count()], 0), n))
+}
+
+// Recount takes over what the window of a shop says: the number that stood there and came back means that nobody counted
+// again, so the old count goes on.
+func (i *Item) Recount(had string, old []Item) {
+	for _, x := range old {
+		if i.Lot != "" && x.Lot == i.Lot && strings.TrimSpace(i.Stock) == had {
+			i.Stock = x.Stock
+			return
+		}
+	}
+	i.Lot = ""
+}
+
+// HasStock tells whether anything in this website is counted.
+func (s *Site) HasStock() bool { return slices.ContainsFunc(s.Pages, s.counted) }
+
+// counted tells whether anything on this page can run out. What has is hidden by a style sheet of the program behind the form.
+func (s *Site) counted(p Page) bool {
+	for _, t := range p.Parts {
+		for _, x := range t.Items {
+			if x.Stock != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (t *Part) fixShop() error {
 	var first money
-	for i, x := range t.Items {
+	for i := range t.Items {
+		if err := t.Items[i].fixStock(i + 1); err != nil {
+			return err
+		}
+		x := t.Items[i]
 		m, ok := readMoney(x.Price)
 		if x.Title == "" || !ok {
 			return core.Bad("items", core.Tf("In a shop everything has a name and a price such as 3.50 €. Look at number %d.", "Mağazada her şeyin bir adı ve 90 ₺ gibi bir fiyatı olur. %d numaralı olana bakın.", i+1))
@@ -100,7 +188,11 @@ func (t *Part) shop(words map[string]string) string {
 		if point == "" {
 			point = m.point
 		}
-		fmt.Fprintf(&b, "array(%s, %d), ", php(x.Title), m.cents)
+		stock := "null"
+		if x.Stock != "" {
+			stock = x.Stock
+		}
+		fmt.Fprintf(&b, "array(%s, %d, %s, %s), ", php(x.Title), m.cents, stock, php(x.count()))
 	}
 	carry, _ := readMoney(t.Carry)
 	free, _ := readMoney(t.Free)
