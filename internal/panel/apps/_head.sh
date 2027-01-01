@@ -68,7 +68,8 @@ program() {
 		get "$1" "$T/keys"
 		mkdir -m 700 "$T/gpg"
 		gpg --homedir "$T/gpg" --batch --no-autostart --quiet --dearmor -o "$T/ring" "$T/keys"
-		gpgv --keyring "$T/ring" "$T/sig" "$f" 2>"$T/said" || { cat "$T/said" >&2; exit 1; }
+		# Only the keys of this ring count. Debian 13 comes without gpgv.
+		gpg --homedir "$T/gpg" --batch --no-autostart --no-default-keyring --keyring "$T/ring" --trust-model always --verify "$T/sig" "$f" 2>"$T/said" || { cat "$T/said" >&2; exit 1; }
 		;;
 	*)
 		echo "no published sum" >&2
