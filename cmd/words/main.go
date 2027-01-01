@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	all, glued, err := sentences(".")
+	all, glued, double, err := sentences(".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -32,6 +32,9 @@ func main() {
 	if len(os.Args) < 2 {
 		for _, g := range glued {
 			fmt.Println("glued:", g)
+		}
+		for _, d := range double {
+			fmt.Println("double:", d)
 		}
 		for _, l := range core.Languages[2:] {
 			have, err := read(path(l.Code))
@@ -119,8 +122,15 @@ const quoted = `"((?:[^"\\]|\\.)*)"`
 var rePage = regexp.MustCompile(`\bt\s+` + quoted + `\s+` + quoted)
 
 // sentences finds everything the panel says in two languages.
-func sentences(root string) (all map[string]string, glued []string, err error) {
+func sentences(root string) (all map[string]string, glued, double []string, err error) {
 	all = map[string]string{}
+	// One English word for two Turkish ones may have two meanings, and the other languages know only one of them.
+	add := func(en, tr string) {
+		if old := all[en]; old != "" && old != tr {
+			double = append(double, fmt.Sprintf("%q: %q, %q", en, old, tr))
+		}
+		all[en] = tr
+	}
 	set := token.NewFileSet()
 	files := map[string][]*ast.File{}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -148,7 +158,7 @@ func sentences(root string) (all map[string]string, glued []string, err error) {
 				if err != nil {
 					return fmt.Errorf("%s: %q: %w", p, m[2], err)
 				}
-				all[en] = tr
+				add(en, tr)
 			}
 		case strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go"):
 			f, err := parser.ParseFile(set, p, nil, parser.SkipObjectResolution)
@@ -160,7 +170,7 @@ func sentences(root string) (all map[string]string, glued []string, err error) {
 		return nil
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	for _, pkg := range files {
 		say := speakers(pkg)
@@ -198,7 +208,7 @@ func sentences(root string) (all map[string]string, glued []string, err error) {
 				}
 				a, b := text(en), text(tr)
 				if a != "" && b != "" {
-					all[a] = b
+					add(a, b)
 				} else if sum, ok := en.(*ast.BinaryExpr); ok && sum.Op == token.ADD {
 					glued = append(glued, set.Position(en.Pos()).String())
 				}
@@ -206,7 +216,8 @@ func sentences(root string) (all map[string]string, glued []string, err error) {
 			})
 		}
 	}
-	return all, glued, nil
+	slices.Sort(double)
+	return all, glued, slices.Compact(double), nil
 }
 
 func name(e ast.Expr) string {

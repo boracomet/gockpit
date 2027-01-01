@@ -335,7 +335,7 @@ func databases(ctx context.Context, c *api.Client) ([]string, []row, []action, e
 		rows = append(rows, row{cells: []string{d.Name, d.Engine, d.Login, size(d.Size), d.Owner}, acts: []action{
 			{title: core.T("Address for phpMyAdmin or Adminer", "phpMyAdmin ya da Adminer için adres"), do: post(c, b+"/open", nil)},
 			{title: core.T("New password", "Yeni parola"), do: post(c, b+"/password", map[string]string{"password": ""})},
-			{title: core.T("One more user", "Bir kullanıcı daha"), fields: []field{{key: "name", label: core.T("Name", "Ad")}, {key: "access", label: core.T("May", "Yetki"), options: dataRights(l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+			{title: core.T("One more user", "Bir kullanıcı daha"), fields: []field{{key: "name", label: core.T("Name", "Ad")}, {key: "access", label: core.T("Rights", "Yetki"), options: dataRights(l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
 				return c.Post(ctx, b+"/users", panel.NewDataUser{Name: v["name"], Access: v["access"]})
 			}},
 			{title: core.T("Delete…", "Sil…"), ask: core.Tf("The database %s is deleted with all its data.", "%s veritabanı bütün verileriyle silinir.", d.Name), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
@@ -900,7 +900,7 @@ func helpers(ctx context.Context, c *api.Client) ([]string, []row, []action, err
 		}
 		rows = append(rows, row{cells: []string{t.Name, may.In(l), when(t.Used)}, acts: []action{{title: core.T("Remove", "Kaldır"), ask: core.T("It can no longer use the panel.", "Artık paneli kullanamaz."), do: post(c, "/account/tokens/"+itoa(t.ID)+"/remove", nil)}}})
 	}
-	return []string{core.T("Name", "Ad").In(l), core.T("May", "Yetki").In(l), core.T("Last used", "Son kullanım").In(l)}, rows, news, nil
+	return []string{core.T("Name", "Ad").In(l), core.T("Rights", "Yetki").In(l), core.T("Last used", "Son kullanım").In(l)}, rows, news, nil
 }
 
 func work(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {

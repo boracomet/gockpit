@@ -303,7 +303,7 @@ func dnsImport(c *cmd) error {
 	}
 	if terminal() {
 		switch strings.ToLower(line(tr("+ comes, - goes. Take this over? (y/n)", "+ eklenir, - silinir. Aktarılsın mı? (e/h)"))) {
-		case "y", "yes", "e", "evet":
+		case "y", "yes", "e", "evet", "j", "ja":
 			return take()
 		}
 		fmt.Println(tr("Nothing has changed.", "Hiçbir şey değişmedi."))
