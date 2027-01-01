@@ -1,11 +1,11 @@
 <p align="center"><img src="internal/web/static/logo.svg" width="130" alt="Küçük mavi bir uçak kullanan sincap"></p>
 <h1 align="center">Gockpit</h1>
 <p align="center">Uzman olmadan kendi sunucunuzu yönetin.<br>Web siteleri, veritabanları, e-posta ve yedekler için Go ile yazılmış ücretsiz barındırma paneli.</p>
-<p align="center"><a href="https://gockpit.com/tr/">Web sitesi</a> · <a href="https://gockpit.com/tr/docs/">Dokümanlar</a> · <a href="https://github.com/boracomet/gockpit/releases/latest">İndir</a> · <a href="README.md">English</a></p>
+<p align="center"><a href="https://gockpit.com/tr/#film"><b>▶ Tanıtım videosu</b></a> · <a href="https://gockpit.com/tr/">Web sitesi</a> · <a href="https://gockpit.com/tr/docs/">Dokümanlar</a> · <a href="https://github.com/boracomet/gockpit/releases/latest">İndir</a> · <a href="README.md">English</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/img/own-tr-dark.webp">
-  <img src="site/img/own-tr-light.webp" alt="Gockpit panelinden bir sayfa">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/home-tr-dark.jpg">
+  <img src="docs/img/home-tr.jpg" alt="Gockpit panelinden bir sayfa">
 </picture>
 
 ## Sunucuya kurun
@@ -35,7 +35,7 @@ Betik programın imzasını denetler, kurar, panelinizin adresini ve parolasın�
 - **Birkaç sunucu** tek panelde; hesaplar aralarında taşınabilir.
 - **Yapay zekâ:** Claude Code, Codex ve Cursor gibi programlar, yalnızca verdiğiniz haklarla size yardım eder.
 
-cPanel, Plesk, CyberPanel ya da CloudPanel'den mi geliyorsunuz? Gockpit [sitelerinizi getirir](https://gockpit.com/tr/docs/moving/) ve sayfalarını cPanel ya da Plesk düzeninde gösterebilir.
+cPanel, Plesk, CyberPanel ya da CloudPanel'den mi geliyorsunuz? Gockpit [sitelerinizi getirir](https://gockpit.com/tr/docs/moving/).
 
 İngilizce, Türkçe, Almanca ve İspanyolca konuşur. Her şey tarayıcıda, terminalde ve tek tek komutlarla çalışır:
 
@@ -46,6 +46,39 @@ gockpit doctor        # sorunları bulur ve nasıl onarılacağını söyler
 gockpit update        # en yeni sürüm; yanıt vermezse eskisi geri gelir
 gockpit uninstall     # paneli kaldırır, web siteleri kalır
 ```
+
+## Panelden görüntüler
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/img/apps-tr.jpg"><img src="docs/img/apps-tr.jpg" alt="Gockpit Apps"></a><br><b>Gockpit Apps</b><br>Tek tıkla 69 program; her indirme denetlenir</td>
+<td width="50%" valign="top"><a href="docs/img/site-tr.jpg"><img src="docs/img/site-tr.jpg" alt="Bir web sitesi"></a><br><b>Bir web sitesi</b><br>Sertifika, PHP, kurallar, hız, Git, yedekler ve günlükler tek sayfada</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/img/files-tr.jpg"><img src="docs/img/files-tr.jpg" alt="Dosyalar"></a><br><b>Dosyalar</b><br>Yan yana iki pencere, her birinde ayrı bir site</td>
+<td width="50%" valign="top"><a href="docs/img/databases-tr.jpg"><img src="docs/img/databases-tr.jpg" alt="Veritabanları"></a><br><b>Veritabanları</b><br>MariaDB, MySQL, PostgreSQL ve MongoDB, yanlarında Redis</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/img/server-tr.jpg"><img src="docs/img/server-tr.jpg" alt="Bir sunucu"></a><br><b>Bir sunucu</b><br>Yükü ve sitelerin önünde nginx, Apache ya da LiteSpeed</td>
+<td width="50%" valign="top"><a href="docs/img/customers-tr.jpg"><img src="docs/img/customers-tr.jpg" alt="Hesaplar"></a><br><b>Hesaplar</b><br>Müşteriler, bayiler ve her birinin gördüğü</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/img/orders-tr.jpg"><img src="docs/img/orders-tr.jpg" alt="Siparişler"></a><br><b>Siparişler</b><br>Mağazanız satar, panel kurar</td>
+<td width="50%" valign="top"><a href="docs/img/ai-tr.jpg"><img src="docs/img/ai-tr.jpg" alt="Yapay zekâ"></a><br><b>Yapay zekâ</b><br>Yalnızca baksın ya da değiştirsin</td>
+</tr>
+</table>
+
+## Sayfaların üç düzeni
+
+Herkes kendi hesabında birini seçer. cPanel ya da Plesk kullanmış olan, aradığını alıştığı yerde bulur.
+
+<table>
+<tr>
+<td width="33%" align="center"><a href="docs/img/home-tr.jpg"><img src="docs/img/home-tr.jpg" alt="Gockpit"></a><br><b>Gockpit</b></td>
+<td width="33%" align="center"><a href="docs/img/cpanel-tr.jpg"><img src="docs/img/cpanel-tr.jpg" alt="cPanel gibi"></a><br><b>cPanel gibi</b></td>
+<td width="33%" align="center"><a href="docs/img/plesk-tr.jpg"><img src="docs/img/plesk-tr.jpg" alt="Plesk gibi"></a><br><b>Plesk gibi</b></td>
+</tr>
+</table>
 
 ## Ne kadar bellek kullanır
 
