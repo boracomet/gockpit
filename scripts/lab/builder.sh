@@ -44,7 +44,7 @@ N=$(ls /home/ali/sites/$D/.messages | head -1)
 case $(code $D /.messages/$N) in 403|404) echo "ok   nobody outside reads it";; *) no "a message can be read from outside: $(code $D /.messages/$N)";; esac
 curl -sk --resolve "$D:443:127.0.0.1" "https://$D/send.php" | grep -q 'info@lab' && no "the program shows its text" || echo "ok   the program does not show its text"
 for i in 1 2 3 4; do post >/dev/null; done; ok "a flood is held back" '#later-1' post
-for f in /home/ali/sites/$D/.messages/*; do f=${f##*/}; g sites messages $D --remove ${f%.json} >/dev/null; done
+for f in /home/ali/sites/$D/.messages/[0-9]*; do f=${f##*/}; g sites messages $D --remove ${f%.json} >/dev/null; done
 [ -z "$(ls /home/ali/sites/$D/.messages)" ] && echo "ok   deleted" || no "messages stay"
 # A small shop: the server counts, whatever the browser says.
 echo '{"name":"Shop","lang":"en","pages":[{"title":"Start","parts":[{"kind":"shop","title":"Order","carry":"5 €","free":"20 €","items":[{"title":"Bread","price":"3.50 €","stock":"3"},{"title":"Cake","price":"12 €"}]}]}]}' > /tmp/shop.json
@@ -57,6 +57,6 @@ ok "one is left" 'Bread: 1 left' g sites build $D
 ok "the last one" '#sent-1' buy 1
 ok "sold out" '#good-index-1-1 .buy label' page $D '/send.php?stock'
 ok "the sum, with delivery" '24.00 €' g sites messages $D --json
-for f in /home/ali/sites/$D/.messages/*; do f=${f##*/}; g sites messages $D --remove ${f%.json} >/dev/null; done
+for f in /home/ali/sites/$D/.messages/[0-9]*; do f=${f##*/}; g sites messages $D --remove ${f%.json} >/dev/null; done
 g sites build $D --from /tmp/site.json --publish >/dev/null; [ -e $P/send.php ] && no "the program stays without a form" || echo "ok   without a form the program goes"
 [ -s $fails ] && { echo; echo "NOT GOOD:"; cat $fails; exit 1; }; echo "all good"
