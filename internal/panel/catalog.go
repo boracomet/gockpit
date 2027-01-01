@@ -228,8 +228,6 @@ var Catalog = []App{
 		Note: core.T("The well-known page for MariaDB and MySQL databases.", "MariaDB ve MySQL veritabanları için bilinen sayfa.")},
 	{Name: "adminer", Title: "Adminer", Group: "tool", Kind: core.KindPHP, Home: "https://www.adminer.org", From: "7.4", Folder: true, from: github("vrana/adminer", `adminer-{v}\.php`), php: core.PHP{Upload: 256},
 		Note: core.T("A single small page for MariaDB and PostgreSQL.", "MariaDB ve PostgreSQL için tek, küçük bir sayfa.")},
-	{Name: "gitea", Title: "Gitea", Group: "tool", Kind: core.KindOther, Home: "https://about.gitea.com", DB: "file mariadb postgresql", Memory: 256, Login: true, Door: "/user/login", from: github("go-gitea/gitea", `gitea-{v}-linux-{arch}\.xz`), arch: true, start: "./app/program web --config app.ini",
-		Note: core.T("Your own GitHub for the code of your team.", "Ekibinizin kodu için kendi GitHub'ınız.")},
 	{Name: "radicale", Title: "Radicale", Group: "tool", Kind: core.KindPython, Home: "https://radicale.org", From: "3.10", Login: true, Door: "/web/", from: pypi("radicale"), start: "gunicorn --bind 127.0.0.1:$PORT --workers 1 --threads 8 web:application",
 		Note: core.T("Calendars and address books for phone and computer.", "Telefon ve bilgisayar için takvim ve adres defteri.")},
 	{Name: "jupyterlab", Title: "JupyterLab", Group: "tool", Kind: core.KindPython, Home: "https://jupyter.org", From: "3.10", Memory: 512, Login: true, from: pypi("jupyterlab"), start: "jupyter lab --config jupyter.py --port $PORT",
