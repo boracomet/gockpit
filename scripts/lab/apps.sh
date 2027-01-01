@@ -51,7 +51,8 @@ part safety
 echo x > $H/$A/public/yedek.sql; echo '// kotu' >> $H/$A/public/wp-includes/load.php; chown ali: $H/$A/public/yedek.sql
 S=$(g apps safety $A); for w in "yedek.sql" "wp-includes/load.php" "could run as a program"; do grep -qF "$w" <<<"$S" && echo "ok   safety sees $w" || no "safety does not see $w: $S"; done
 ok fix "" g apps safety $A fix all; tail -1 $H/$A/public/wp-includes/load.php | grep -q kotu && no "the changed file was not put back"
-mkdir -p $H/$A/public/wp-content/uploads; echo '<?php echo "calisti";' > $H/$A/public/wp-content/uploads/kotu.php; ok uploads-shut 403 code $A /wp-content/uploads/kotu.php; ok xmlrpc-shut 403 code $A /xmlrpc.php
+mkdir -p $H/$A/public/wp-content/uploads; echo '<?php echo "calisti";' > $H/$A/public/wp-content/uploads/kotu.php; sleep 1 # nginx takes a moment to change over
+ok uploads-shut 403 code $A /wp-content/uploads/kotu.php; ok xmlrpc-shut 403 code $A /xmlrpc.php
 rm $H/$A/public/yedek.sql $H/$A/public/wp-content/uploads/kotu.php
 ok maintenance "" g apps mode $A maintenance on; ok maintenance-page 503 code $A /; ok maintenance-off "" g apps mode $A maintenance off; ok open-again 200 code $A /
 ok debug "" g apps mode $A debug on; runs "eval 'trigger_error(\"deneme-hatasi\", E_USER_WARNING);'" >/dev/null; ok debug-log deneme-hatasi g apps log $A; ok debug-off "" g apps mode $A debug off
