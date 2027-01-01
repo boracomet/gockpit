@@ -235,7 +235,7 @@ func TestMoveWaits(t *testing.T) {
 		"import":   func() error { return p.ImportDatabase(ctx, &defne, db, strings.NewReader("select 1;")) },
 		"query":    func() error { _, err := p.Query(ctx, &defne, db, "select 1"); return err },
 		"database": func() error { _, err := p.AddDatabase(ctx, &defne, panel.NewDatabase{Name: "late"}); return err },
-		"password": func() error { _, err := p.DatabasePassword(ctx, &defne, db, ""); return err },
+		"password": func() error { _, err := p.DatabasePassword(ctx, &defne, db, "", ""); return err },
 		"visit":    func() error { _, err := p.OpenVisit(ctx, &defne, db); return err },
 		"site": func() error {
 			_, err := p.AddSite(ctx, x.boss, panel.NewSite{Domain: "late.example", Kind: core.KindStatic, User: x.defne})

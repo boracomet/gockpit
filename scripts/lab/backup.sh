@@ -35,6 +35,11 @@ chown ali: $H/evim.test/ask.php
 for d in kiraz stok depo; do a databases query ali_$d "create table t(b varchar(20)); insert into t values ('visne')" >/dev/null; done; a databases query ali_sepet "db.t.insertOne({b: 'visne'})" >/dev/null
 passwords() { local w; for w in "mysql ali_kiraz $MY" "mongodb ali_sepet $MO" "pgsql ali_stok $PG" "mariadb ali_depo $MA"; do ok "$1-${w%% *}" "found visne" g run evim.test php ask.php $w; bad "$1-${w%% *}-wrong" g run evim.test php ask.php ${w}x; done; }
 passwords before
+# One more user for each, who only reads; its password comes back too
+declare -A RW; for d in kiraz sepet stok depo; do RW[$d]=$(a databases users add ali_$d oku$d --read | sed -n 's/^ *Password:* *//p' | tr -d ' '); done
+sed "s/\$user = /&/; s/, \$user, \$pass\] = \$argv;/, \$db, \$user, \$pass] = \$argv;/; s/'authSource' => \$user/'authSource' => \$db/; s/\"\$user\.t\"/\"\$db.t\"/; s/;dbname=\$user/;dbname=\$db/" $H/evim.test/ask.php > $H/evim.test/ask2.php; chown ali: $H/evim.test/ask2.php
+readers() { local w; for w in "mysql kiraz" "mongodb sepet" "pgsql stok" "mariadb depo"; do set -- "$1" $w; ok "$1-reader-$2" "found visne" g run evim.test php ask2.php $2 ali_$3 ali_oku$3 "${RW[$3]}"; done; }
+readers before
 M=$(mails); K=$(dkim); DS=$(dig +short @127.0.0.1 evim.test DNSKEY | sort | md5sum); C=$(echo | openssl s_client -connect 127.0.0.1:443 -servername evim.test 2>/dev/null | openssl x509 -noout -fingerprint)
 ok whole-backup Done. g backup ali
 bad stranger-restores g restore ali latest --yes --as bayi2@lab.test
@@ -50,10 +55,10 @@ late back-record 192.0.2.77 dig +short @127.0.0.1 deneme.evim.test; [ "$(dkim)" 
 [ "$(echo | openssl s_client -connect 127.0.0.1:443 -servername evim.test 2>/dev/null | openssl x509 -noout -fingerprint)" = "$C" ] && echo "ok   back-certificate" || no "the certificate is another one"
 ok back-forward satis@evim.test a mail; ok back-cron "php -v" a cron; ok back-ftp dosya a api GET /access; late back-ftp-login evim.test curl -sk --ssl-reqd -u ali-dosya:Dosya-Parola-2026x "ftp://127.0.0.1/"
 ok back-wp Kahve page wp.lab.test; late back-node node page node.lab.test; late back-py py page py.lab.test; ok back-owner ali@lab.test sh -c "gockpit api GET /customers | grep -o '\"parent\":2,\"email\":\"ali@lab.test\"'"
-passwords back; bash /root/lab/notes.sh look back
+passwords back; readers back; bash /root/lab/notes.sh look back
 bash /root/lab/notes.sh spoil; ok one-box Done. g restore ali latest --yes --mailbox info@evim.test; ok one-box-list-stays "one-list" sh -c 'grep -q iki@else.test /var/lib/gockpit-lists/evim.test/haber/members.json || echo one-list'
 g mail people haber@evim.test --add iki@else.test >/dev/null; bash /root/lab/notes.sh look one
-ok one-mysql "" a databases remove ali_kiraz --yes; ok one-mysql-back Done. g restore ali latest --yes --database ali_kiraz; ok one-mongo "" a databases remove ali_sepet --yes; ok one-mongo-back Done. g restore ali latest --yes --database ali_sepet; passwords again
+ok one-mysql "" a databases remove ali_kiraz --yes; ok one-mysql-back Done. g restore ali latest --yes --database ali_kiraz; ok one-mongo "" a databases remove ali_sepet --yes; ok one-mongo-back Done. g restore ali latest --yes --database ali_sepet; passwords again; readers again
 ok mail-twice Done. g restore ali latest --yes --mailbox info@evim.test; [ "$(mails)" = "$M" ] || no "a second restore doubles the mail"
 ok one-db "" a databases query ali_eski "delete from t"; ok one-db-back Done. g restore ali latest --yes --database ali_eski; ok one-db-row elma g databases query ali_eski "select * from t"
 

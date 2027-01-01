@@ -96,6 +96,7 @@ var classes = classify([]struct {
 	{wide(panel.PartFiles), `GET /scan POST /scan POST /scan/:what`},
 
 	{in(panel.PartDatabases), `GET /databases POST /databases GET /databases/:id POST /databases/:id/password POST /databases/:id/remove
+		POST /databases/:id/users POST /databases/:id/users/access POST /databases/:id/users/remove
 		POST /databases/:id/query POST /databases/:id/open GET /databases/:id/export PUT /databases/:id/import`},
 	{wide(panel.PartDatabases), `POST /databases/cache`},
 	{in(panel.PartCron), `GET /cron POST /cron POST /cron/:id/run POST /cron/:id/remove`},

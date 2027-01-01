@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -235,7 +236,13 @@ func (mongoKind) there() bool  { return exists(ownBin("mongodb", "mongod")) }
 
 // addUser makes a user inside a database who can do everything in it, except making more users.
 func addUser(ctx context.Context, c *mongo.Client, db, name, password string) error {
-	return c.Database(db).RunCommand(ctx, bson.D{{Key: "createUser", Value: name}, {Key: "pwd", Value: password}, {Key: "roles", Value: bson.A{"readWrite", "dbAdmin"}}}).Err()
+	return addUserWith(ctx, c, db, name, password, mongoAll)
+}
+
+var mongoAll, mongoRead = bson.A{"readWrite", "dbAdmin"}, bson.A{"read"}
+
+func addUserWith(ctx context.Context, c *mongo.Client, db, name, password string, roles bson.A) error {
+	return c.Database(db).RunCommand(ctx, bson.D{{Key: "createUser", Value: name}, {Key: "pwd", Value: password}, {Key: "roles", Value: roles}}).Err()
 }
 
 func (mongoKind) create(ctx context.Context, d Database) error {
@@ -260,7 +267,7 @@ func (mongoKind) drop(ctx context.Context, d Database) error {
 
 func (mongoKind) password(ctx context.Context, d Database) error {
 	return withMongo(ctx, func(c *mongo.Client) error {
-		return c.Database(d.User).RunCommand(ctx, bson.D{{Key: "updateUser", Value: d.User}, {Key: "pwd", Value: d.Password}}).Err()
+		return c.Database(cmp.Or(d.Name, d.User)).RunCommand(ctx, bson.D{{Key: "updateUser", Value: d.User}, {Key: "pwd", Value: d.Password}}).Err()
 	})
 }
 
@@ -348,7 +355,57 @@ func (k mongoKind) stored(ctx context.Context, d Database) (stored string) {
 
 // revive does what mongorestore does with users: they go into a collection beside the real one, and MongoDB takes them
 // over from there.
-func (mongoKind) revive(ctx context.Context, d Database, stored string) error {
+func (k mongoKind) revive(ctx context.Context, d Database, stored string) error {
+	return k.put(ctx, d, stored, mongoAll)
+}
+
+func (k mongoKind) extra(ctx context.Context, d Database, read bool, stored string) error {
+	roles := mongoAll
+	if read {
+		roles = mongoRead
+	}
+	if d.Password != "" {
+		stored = ""
+	}
+	if err := k.put(ctx, d, stored, roles); err != nil {
+		return err
+	}
+	return withMongo(ctx, func(c *mongo.Client) error {
+		change := bson.D{{Key: "updateUser", Value: d.User}, {Key: "roles", Value: roles}}
+		if d.Password != "" {
+			change = append(change, bson.E{Key: "pwd", Value: d.Password})
+		}
+		return c.Database(d.Name).RunCommand(ctx, change).Err()
+	})
+}
+
+func (mongoKind) dropExtra(ctx context.Context, d Database) error {
+	return withMongo(ctx, func(c *mongo.Client) error {
+		err := c.Database(d.Name).RunCommand(ctx, bson.D{{Key: "dropUser", Value: d.User}}).Err()
+		if ce := (mongo.CommandError{}); errors.As(err, &ce) && ce.Code == 11 { // it is not there
+			return nil
+		}
+		return err
+	})
+}
+
+func (mongoKind) extras(ctx context.Context, d Database) (names []string, err error) {
+	return names, withMongo(ctx, func(c *mongo.Client) error {
+		var all struct {
+			Users []struct {
+				User string `bson:"user"`
+			} `bson:"users"`
+		}
+		err := c.Database(d.Name).RunCommand(ctx, bson.D{{Key: "usersInfo", Value: 1}}).Decode(&all)
+		for _, u := range all.Users {
+			names = append(names, ownNames(u.User, d.Account)...)
+		}
+		return err
+	})
+}
+
+// put makes a user when it is missing, and gives it a stored password.
+func (mongoKind) put(ctx context.Context, d Database, stored string, roles bson.A) error {
 	w, known := readMongoWords(stored)
 	if w.User != d.User {
 		w.Old = nil
@@ -362,7 +419,7 @@ func (mongoKind) revive(ctx context.Context, d Database, stored string) error {
 			return err
 		}
 		if len(there.Users) == 0 {
-			if err := addUser(ctx, c, d.Name, d.User, core.Secret(20)); err != nil {
+			if err := addUserWith(ctx, c, d.Name, d.User, core.Secret(20), roles); err != nil {
 				return err
 			}
 		}
@@ -398,7 +455,7 @@ func (mongoKind) revive(ctx context.Context, d Database, stored string) error {
 		if err == nil {
 			err = core.Conflict(core.T("MongoDB did not take the old password. Set a new one.", "MongoDB eski parolayı almadı. Yeni bir parola verin."))
 		}
-		return errors.Join(err, addUser(context.WithoutCancel(ctx), c, d.Name, d.User, core.Secret(20)))
+		return errors.Join(err, addUserWith(context.WithoutCancel(ctx), c, d.Name, d.User, core.Secret(20), roles))
 	})
 }
 

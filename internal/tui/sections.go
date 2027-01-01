@@ -311,6 +311,10 @@ func guests(s panel.Site, l string) (out []field) {
 		field{key: "no_robots", label: core.T("Keep search engines away", "Arama motorları uzak dursun"), value: on[s.NoRobots], options: yesNo(l)})
 }
 
+func dataRights(l string) []option {
+	return []option{{panel.AccessRead, core.T("only read", "yalnızca okur").In(l)}, {panel.AccessAll, core.T("change everything", "her şeyi değiştirir").In(l)}}
+}
+
 func databases(ctx context.Context, c *api.Client) ([]string, []row, []action, error) {
 	l := c.Locale
 	var v struct {
@@ -331,8 +335,22 @@ func databases(ctx context.Context, c *api.Client) ([]string, []row, []action, e
 		rows = append(rows, row{cells: []string{d.Name, d.Engine, d.Login, size(d.Size), d.Owner}, acts: []action{
 			{title: core.T("Address for phpMyAdmin or Adminer", "phpMyAdmin ya da Adminer için adres"), do: post(c, b+"/open", nil)},
 			{title: core.T("New password", "Yeni parola"), do: post(c, b+"/password", map[string]string{"password": ""})},
+			{title: core.T("One more user", "Bir kullanıcı daha"), fields: []field{{key: "name", label: core.T("Name", "Ad")}, {key: "access", label: core.T("May", "Yetki"), options: dataRights(l)}}, do: func(ctx context.Context, v map[string]string) (api.Done, error) {
+				return c.Post(ctx, b+"/users", panel.NewDataUser{Name: v["name"], Access: v["access"]})
+			}},
 			{title: core.T("Delete…", "Sil…"), ask: core.Tf("The database %s is deleted with all its data.", "%s veritabanı bütün verileriyle silinir.", d.Name), do: post(c, b+"/remove", map[string]string{"confirm": d.Name})},
 		}})
+		for _, x := range d.Users {
+			may, other, next := core.T("everything", "her şey"), core.T("Let it only read", "Yalnızca okusun"), panel.AccessRead
+			if x.Read {
+				may, other, next = core.T("only read", "yalnızca okur"), core.T("Let it change things too", "Değiştirebilsin"), panel.AccessAll
+			}
+			rows = append(rows, row{cells: []string{"  ↳ " + d.Name, may.In(l), x.Name, "", ""}, acts: []action{
+				{title: core.T("New password", "Yeni parola"), do: post(c, b+"/password", map[string]string{"name": x.Name})},
+				{title: other, do: post(c, b+"/users/access", panel.NewDataUser{Name: x.Name, Access: next})},
+				{title: core.T("Delete…", "Sil…"), ask: core.Tf("Programs that sign in as %s stop working. The data stays.", "%s ile giriş yapan programlar durur. Veriler kalır.", x.Name), do: post(c, b+"/users/remove", panel.NewDataUser{Name: x.Name})},
+			}})
+		}
 	}
 	for i, x := range v.Caches {
 		k := core.CacheKinds[i]

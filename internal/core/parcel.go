@@ -51,10 +51,17 @@ type ParcelWatch struct {
 }
 
 type ParcelDB struct {
-	Engine string `json:"engine"`
-	Name   string `json:"name"`
-	User   string `json:"user"`
-	Site   int64  `json:"site,omitempty"`
+	Engine string   `json:"engine"`
+	Name   string   `json:"name"`
+	User   string   `json:"user"`
+	Site   int64    `json:"site,omitempty"`
+	Users  []DBUser `json:"users,omitempty"` // besides User
+}
+
+// DBUser is one more user of a database, with a password of its own.
+type DBUser struct {
+	Name string `json:"name"`
+	Read bool   `json:"read"` // it may look, but not change anything
 }
 
 // File is the name of its dump beside the parcel.

@@ -53,6 +53,7 @@ for d in ali_magaza ali_dene; do bad "shell-$d" g databases import $d /root/evil
 ok own-backup Done. g backup ali; for d in ali_magaza ali_sepet; do g backups files ali latest | grep -q "database *$d" || no "$d is not in the backup"; done
 q ali_magaza "update t set b='bozuk'" >/dev/null; q ali_sepet "db.t.updateMany({}, {\$set: {b: 'bozuk'}})" >/dev/null
 for d in ali_magaza ali_sepet; do ok "own-restore-$d" Done. g restore ali latest --yes --database $d; done; ok my-restored kiraz q ali_magaza "select * from v"; ok mongo-restored kiraz q ali_sepet "db.t.findOne()"
+. "$(dirname "$0")/datausers.sh"
 bad own-remove g software remove mysql --yes; bad own-remove2 g software remove mongodb --yes
 ok my-remove "" g databases remove veli_kasa --yes; ok mongo-remove "" g databases remove veli_defter --yes
 # An older version, as far as the panel knows: the newer one takes its place and finds the data

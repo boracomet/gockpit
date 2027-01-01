@@ -120,6 +120,7 @@ for p in 6379 11334; do bad "local port $p" g run php.lab.test "bash -c 'exec 3<
 bad engine-socket g run php.lab.test curl -s --unix-socket /run/gockpit/engine.sock http://e/v1/sys.info
 ok logs "GET /" g logs php.lab.test
 
+ok php-letters "sendmail --site=" g run php.lab.test php -i # a line PHP cannot read hides all after it
 part databases
 ok db Password g databases add dene --site php.lab.test
 ok sql "" g databases query ali_dene "create table t(a int, b text); insert into t values (1,'elma')"; ok select elma g databases query ali_dene "select * from t"

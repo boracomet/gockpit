@@ -772,13 +772,41 @@ func (s *Server) data() {
 	})
 	s.do(anyone, "/databases/:id/password", func(r *req) (*Done, error) {
 		var in struct {
+			Name     string `json:"name"`
 			Password string `json:"password"`
 		}
 		if err := r.read(&in); err != nil {
 			return nil, err
 		}
-		p, err := r.P.DatabasePassword(r.Request.Context(), r.U, r.id(), in.Password)
+		p, err := r.P.DatabasePassword(r.Request.Context(), r.U, r.id(), in.Name, in.Password)
 		return said("The new password works now. Change it in your program too.", "Yeni parola geçerli. Programınızda da değiştirin.").secret(core.T("Password", "Parola").In(r.U.Locale), p), err
+	})
+	s.do(anyone, "/databases/:id/users", func(r *req) (*Done, error) {
+		var in panel.NewDataUser
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		a, err := r.P.AddDataUser(r.Request.Context(), r.U, r.id(), in)
+		if err != nil {
+			return nil, err
+		}
+		l := r.U.Locale
+		return said("The user is ready. Copy the password now, it is not shown again.", "Kullanıcı hazır. Parolayı şimdi kopyalayın, bir daha gösterilmez.").
+			secret(core.T("Server", "Sunucu").In(l), a.Host+":"+strconv.Itoa(a.Port), core.T("Database", "Veritabanı").In(l), a.Name, core.T("User", "Kullanıcı").In(l), a.Login, core.T("Password", "Parola").In(l), a.Password, core.T("All in one line", "Hepsi tek satırda").In(l), a.URL).with(a).to("/databases/" + strconv.FormatInt(a.ID, 10)), nil
+	})
+	s.do(anyone, "/databases/:id/users/access", func(r *req) (*Done, error) {
+		var in panel.NewDataUser
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("Saved. It counts at once.", "Kaydedildi. Hemen geçerli.").to("/databases/" + strconv.FormatInt(r.id(), 10)), r.P.SetDataUser(r.Request.Context(), r.U, r.id(), in.Name, in.Access)
+	})
+	s.do(anyone, "/databases/:id/users/remove", func(r *req) (*Done, error) {
+		var in panel.NewDataUser
+		if err := r.read(&in); err != nil {
+			return nil, err
+		}
+		return said("The user is gone. The data is still there.", "Kullanıcı silindi. Veriler duruyor.").to("/databases/" + strconv.FormatInt(r.id(), 10)), r.P.RemoveDataUser(r.Request.Context(), r.U, r.id(), in.Name)
 	})
 	s.do(anyone, "/databases/:id/remove", func(r *req) (*Done, error) {
 		var in struct {
@@ -791,11 +819,11 @@ func (s *Server) data() {
 	})
 	s.get(anyone, "/databases/:id", "database", func(r *req) (any, error) {
 		ctx := r.Request.Context()
-		d, _, err := r.P.Database(ctx, r.U, r.id())
+		d, account, err := r.P.Database(ctx, r.U, r.id())
 		if err != nil {
 			return nil, err
 		}
-		out := gin.H{"db": d, "table": r.Query("table"), "at": 0, "tool": r.P.ToolFor(ctx, d.Engine, s.versions(ctx, d.Server)["tools"])}
+		out := gin.H{"db": d, "account": account, "table": r.Query("table"), "at": 0, "tool": r.P.ToolFor(ctx, d.Engine, s.versions(ctx, d.Server)["tools"])}
 		if out["tables"], err = r.P.Tables(ctx, r.U, d.ID); err != nil {
 			return nil, err
 		}

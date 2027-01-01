@@ -84,9 +84,12 @@ func (p *Panel) parcel(ctx context.Context, t *User, site int64, planned bool) (
 	if err != nil {
 		return nil, err
 	}
+	if err := p.withUsers(ctx, dbs); err != nil {
+		return nil, err
+	}
 	for _, d := range dbs {
 		if (site == 0 || d.Site == site) && !left[d.Site] {
-			out.Databases = append(out.Databases, core.ParcelDB{Engine: d.Engine, Name: d.Name, User: d.Login, Site: d.Site})
+			out.Databases = append(out.Databases, core.ParcelDB{Engine: d.Engine, Name: d.Name, User: d.Login, Site: d.Site, Users: d.Users})
 		}
 	}
 	jobs, err := store.Query(ctx, p.DB, scanJob, jobCols+`j.user = ? ORDER BY j.id`, t.ID)
@@ -655,8 +658,9 @@ func (p *Panel) backDB(ctx context.Context, b *back, d core.ParcelDB) error {
 	if login == "" {
 		login = name
 	}
-	var owner int64
-	err := p.DB.QueryRowContext(ctx, `SELECT user, login FROM databases WHERE server = ? AND engine = ? AND name = ?`, b.t.Server, d.Engine, name).Scan(&owner, &login)
+	defer p.turn("datausers:" + itoa(b.t.ID))()
+	var owner, id int64
+	err := p.DB.QueryRowContext(ctx, `SELECT id, user, login FROM databases WHERE server = ? AND engine = ? AND name = ?`, b.t.Server, d.Engine, name).Scan(&id, &owner, &login)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -669,11 +673,30 @@ func (p *Panel) backDB(ctx context.Context, b *back, d core.ParcelDB) error {
 			return err
 		}
 	}
-	if err := b.call(ctx, "vault.database", map[string]any{"from": d.File(), "fromuser": d.User, "to": engine.Database{Engine: d.Engine, Account: b.t.Account, Name: name, User: login}}); err != nil {
+	if !there { // the name may belong to a user of another database now
+		if yes, err := p.extraNamed(ctx, b.t.Server, d.Engine, login); err != nil {
+			return err
+		} else if yes {
+			return core.Conflict(core.Tf("The name %s belongs to a user of another database now. Delete that user first.", "%s adı artık başka bir veritabanının kullanıcısına ait. Önce o kullanıcıyı silin.", login))
+		}
+	}
+	users, err := p.backUsers(ctx, b, d, id, login)
+	if err != nil {
 		return err
 	}
-	if there {
+	if err := b.call(ctx, "vault.database", map[string]any{"from": d.File(), "fromuser": d.User, "to": engine.Database{Engine: d.Engine, Account: b.t.Account, Name: name, User: login}, "users": users}); err != nil {
+		return err
+	}
+	keep := func(tx *sql.Tx, id int64) error {
+		for _, x := range users {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO database_users (database, name, only_read, created) VALUES (?,?,?,?) ON CONFLICT (database, name) DO UPDATE SET only_read = excluded.only_read`, id, x.Name, x.Read, p.now()); err != nil {
+				return err
+			}
+		}
 		return nil
+	}
+	if there {
+		return store.Tx(ctx, p.DB, func(tx *sql.Tx) error { return keep(tx, id) })
 	}
 	var site any
 	if id := b.ids[d.Site]; id != 0 {
@@ -684,8 +707,17 @@ func (p *Panel) backDB(ctx context.Context, b *back, d core.ParcelDB) error {
 			site = n
 		}
 	}
-	_, err = p.DB.ExecContext(ctx, `INSERT INTO databases (user, server, site, engine, name, login, created) VALUES (?,?,?,?,?,?,?)`, b.t.ID, b.t.Server, site, d.Engine, name, login, p.now())
-	return err
+	return store.Tx(ctx, p.DB, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO databases (user, server, site, engine, name, login, created) VALUES (?,?,?,?,?,?,?)`, b.t.ID, b.t.Server, site, d.Engine, name, login, p.now())
+		if err != nil {
+			return err
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		return keep(tx, id)
+	})
 }
 
 // backJobs puts the scheduled jobs of the sites that came back in place of those they have now.

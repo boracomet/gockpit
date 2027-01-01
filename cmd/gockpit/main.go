@@ -58,7 +58,7 @@ type flags struct {
 func (f flags) get(k string) string { return f.opts[k] }
 func (f flags) on(k string) bool    { _, ok := f.opts[k]; return ok }
 
-var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "off", "trash", "tr", "en"} // these take no value, or on and off
+var switches = []string{"json", "help", "yes", "files", "databases", "static", "other", "no-www", "drop-code", "replace", "invite", "safety", "remove", "temporary", "repair", "change", "look", "straight", "end", "lead", "settings", "standard", "off", "on", "backups", "anyway", "no-files", "all", "forget", "back", "no-logo", "forever", "deep", "usual", "keep", "clear", "no-key", "wait", "off", "trash", "tr", "en", "read"} // these take no value, or on and off
 
 // bare tells whether an option stands alone before the next word. --databases deletes them with a site, and with a number it
 // is the limit of a package. --keep leaves records alone, and with a number it says how many backups stay. --remove takes

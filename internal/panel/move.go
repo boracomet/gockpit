@@ -548,7 +548,7 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 	}
 	for n, d := range a.Databases {
 		x.log("› " + d.Name)
-		if err := call("vault.database", map[string]any{"from": d.File(), "fromuser": d.User, "to": x.m.rest.Databases[n]}); err != nil {
+		if err := call("vault.database", map[string]any{"from": d.File(), "fromuser": d.User, "to": x.m.rest.Databases[n], "users": d.Users, "only": true}); err != nil {
 			return nil, err
 		}
 	}

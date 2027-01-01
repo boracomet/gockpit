@@ -70,7 +70,11 @@ func init() {
 		{"terminal [DOMAIN] [--account EMAIL] [--server NAME]", core.T("open a terminal: in a website, in everything of one account, or as root of another server", "terminal aç: bir sitenin içinde, bir hesabın tamamında ya da başka bir sunucuda root olarak"), openTerminal},
 		{"databases", core.T("all databases", "bütün veritabanları"), databases},
 		{"databases add NAME [--engine mysql|postgresql|mongodb] [--site DOMAIN] [--user EMAIL] [--password P]", core.T("make a database", "veritabanı oluştur"), databaseAdd},
-		{"databases password NAME", core.T("give it a new password", "yeni parola ver"), databasePassword},
+		{"databases password NAME [--login USER]", core.T("give it a new password, or one of its other users", "ona ya da ek kullanıcılarından birine yeni parola ver"), databasePassword},
+		{"databases users NAME", core.T("who reaches it", "kimler ulaşabiliyor"), databaseUsers},
+		{"databases users add NAME USER [--read] [--password P]", core.T("one more user for it, with --read one that cannot change anything", "bir kullanıcı daha ekle; --read ile hiçbir şeyi değiştiremez"), databaseUserAdd},
+		{"databases users set NAME USER --read on|off", core.T("let it only read, or change things too", "yalnızca okusun ya da değiştirebilsin"), databaseUserSet},
+		{"databases users remove NAME USER", core.T("take a user away, the data stays", "kullanıcıyı sil, veriler kalır"), databaseUserRemove},
 		{"databases remove NAME --yes", core.T("delete a database", "veritabanını sil"), databaseRemove},
 		{"databases open NAME", core.T("an address that opens it in phpMyAdmin or Adminer, once", "phpMyAdmin ya da Adminer ile bir kez açan bir adres"), databaseOpen},
 		{"databases tool [KIND TOOL]", core.T("which tool opens which kind: mariadb or mysql with phpmyadmin or adminer", "hangi türü hangi araç açar: mariadb ya da mysql için phpmyadmin ya da adminer"), databaseTool},
@@ -999,8 +1003,57 @@ func databasePassword(c *cmd) error {
 	if err != nil {
 		return err
 	}
-	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/password", map[string]string{"password": c.get("password")}))
+	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/password", map[string]string{"name": c.get("login"), "password": c.get("password")}))
 }
+
+func databaseUsers(c *cmd) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	all := append([]core.DBUser{{Name: d.Login}}, d.Users...)
+	rows := [][]string{}
+	for _, x := range all {
+		may := tr("everything", "her şey")
+		if x.Read {
+			may = tr("only read", "yalnızca okur")
+		}
+		rows = append(rows, []string{x.Name, may})
+	}
+	return c.show(all, []string{tr("user", "kullanıcı"), tr("may", "yetki")}, rows)
+}
+
+func databaseUserDo(c *cmd, what string, in panel.NewDataUser) error {
+	d, err := c.database(c.args[0])
+	if err != nil {
+		return err
+	}
+	in.Name = c.args[1]
+	return c.done(c.Post(c, "/databases/"+id(d.ID)+"/users"+what, in))
+}
+
+func databaseUserAdd(c *cmd) error {
+	in := panel.NewDataUser{Access: panel.AccessAll, Password: c.get("password")}
+	if c.on("read") && c.get("read") != "off" {
+		in.Access = panel.AccessRead
+	}
+	return databaseUserDo(c, "", in)
+}
+
+func databaseUserSet(c *cmd) error {
+	in := panel.NewDataUser{Access: panel.AccessAll}
+	switch c.get("read") {
+	case "off":
+	case "on", "":
+		if !c.on("read") {
+			return errors.New(tr("Say --read on or --read off.", "--read on ya da --read off yazın."))
+		}
+		in.Access = panel.AccessRead
+	}
+	return databaseUserDo(c, "/access", in)
+}
+
+func databaseUserRemove(c *cmd) error { return databaseUserDo(c, "/remove", panel.NewDataUser{}) }
 
 func databaseRemove(c *cmd) error {
 	d, err := c.database(c.args[0])

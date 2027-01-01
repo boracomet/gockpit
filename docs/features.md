@@ -22,6 +22,7 @@ The letters say who has it; they rest on public documentation, not on a test of 
 - A file manager with one window or two side by side, each with its own folder and its own website: copy and move by button, dragging or keyboard; tree, tiles with pictures, filter, search by name and text; a bin that keeps things for 30 days; uploads of files and whole folders in parts, which go on after a break, and from an https address; zip, tar.gz and tar.zst (tar, tar.bz2 and tar.xz are only opened) with a look inside first; rights in words; long work with progress that can be stopped. An editor with colours, several open files and a check of PHP and JSON before saving. It works as the customer in a program of its own, which ends when nobody uses it. The basics work without scripts, and all of it on the command line, for AI programs, and in the terminal view with two windows
 - Git with key and webhook, FTP, SFTP, SSH keys, command line per package, scheduled tasks, logs, statistics
 - MariaDB, MySQL 8.4, PostgreSQL and MongoDB 9 side by side, with a table view, own commands, import and export. MySQL and MongoDB come straight from their makers, checked and kept up to date; MongoDB needs a processor with AVX or ARMv8.2
+- More users for one database, each with a password of its own, who may change everything or only read; they come along with backups and moves
 - phpMyAdmin and Adminer, chosen by the administrator: opened from the page of a database with a ticket that works once, run as the customer, see only that database, answer at port 8445 apart from the panel and behind the same door as it when the panel needs the VPN
 - A Redis and a Memcached of a customer's own: behind a socket only this customer can open, inside the memory limit, known to all sites as `REDIS_URL` and `MEMCACHED_SOCKET` and to WordPress
 - Mail: mailboxes, forwards, catch-all, replies, DKIM, SPF, DMARC; a certificate for each mail domain; phones and programs that set themselves up (Thunderbird, Outlook, Apple); mail in the browser (Roundcube) without a second password, and a page for the owner of a mailbox without an account
@@ -71,7 +72,6 @@ The letters say who has it; they rest on public documentation, not on a test of 
 
 | What | Who has it | Work |
 |---|---|---|
-| Several users for one database | C P Y | next |
 | Watching sites from other places of the world, SMS and phone calls | - | later |
 | Several containers for one site, compose files | P Y | later |
 | Site builder, extensions, more languages | C P | later |

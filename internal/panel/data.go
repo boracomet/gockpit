@@ -26,6 +26,8 @@ type Database struct {
 	Name   string `json:"name"`
 	Login  string `json:"login"`
 	Size   int64  `json:"size"`
+
+	Users []core.DBUser `json:"users"` // besides Login
 }
 
 func (d Database) wire(account string) engine.Database {
@@ -69,6 +71,9 @@ func (p *Panel) Databases(ctx context.Context, u *User, site int64) ([]Database,
 	if err != nil {
 		return nil, err
 	}
+	if err := p.withUsers(ctx, all); err != nil {
+		return nil, err
+	}
 	sizes := map[int64]map[string]int64{}
 	for i, d := range all {
 		if sizes[d.Server] == nil {
@@ -94,7 +99,8 @@ func (p *Panel) Database(ctx context.Context, u *User, id int64) (d Database, ac
 	if err != nil {
 		return Database{}, "", err
 	}
-	return d, t.Account, nil
+	d.Users, err = p.dataUsers(ctx, d.ID)
+	return d, t.Account, err
 }
 
 type NewDatabase struct {
@@ -173,6 +179,12 @@ func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Acc
 	if err != nil {
 		return a, err
 	}
+	defer p.turn("datausers:" + itoa(t.ID))()
+	if yes, err := p.dataNameTaken(ctx, t.Server, in.Engine, name); err != nil {
+		return a, err
+	} else if yes {
+		return a, core.Bad("name", core.T("This name is already taken.", "Bu ad zaten kullanılıyor."))
+	}
 	if err := c.Call(ctx, "db.create", engine.Database{Engine: in.Engine, Account: t.Account, Name: name, User: name, Password: in.Password}, nil, nil); err != nil {
 		return a, err
 	}
@@ -191,11 +203,18 @@ func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Acc
 	return a, err
 }
 
-// DatabasePassword sets a new one and shows it once.
-func (p *Panel) DatabasePassword(ctx context.Context, u *User, id int64, password string) (string, error) {
+// DatabasePassword sets a new one and shows it once: for the first user of a database, or for the one with this name.
+func (p *Panel) DatabasePassword(ctx context.Context, u *User, id int64, name, password string) (string, error) {
 	d, account, err := p.Database(ctx, u, id)
 	if err != nil {
 		return "", err
+	}
+	if name != "" && name != d.Login {
+		_, x, _, err := p.dataUser(ctx, u, id, name)
+		if err != nil {
+			return "", err
+		}
+		d.Login = x.Name
 	}
 	if password == "" {
 		password = core.Password()
@@ -213,7 +232,7 @@ func (p *Panel) DatabasePassword(ctx context.Context, u *User, id int64, passwor
 	}
 	w := d.wire(account)
 	w.Password = password
-	p.Audit(ctx, u, "db.password", d.Name)
+	p.Audit(ctx, u, "db.password", d.Login)
 	return password, c.Call(ctx, "db.password", w, nil, nil)
 }
 

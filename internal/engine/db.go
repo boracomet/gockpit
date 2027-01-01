@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -75,6 +76,24 @@ func (e *Engine) databases() {
 		}
 		return nil, kindOf(in.Engine).password(ctx, in)
 	})
+	add(e, "db.extra", func(ctx context.Context, in extraArgs, _ func(string)) (any, error) {
+		if in.Password != "" && (len(in.Password) < 8 || strings.ContainsAny(in.Password, "\x00\r\n")) {
+			return nil, core.Bad("password", core.T("Use at least 8 characters.", "En az 8 karakter kullanın."))
+		}
+		return nil, extraDB(ctx, in, "")
+	})
+	add(e, "db.extra.drop", func(ctx context.Context, in Database, _ func(string)) (any, error) {
+		if err := in.check(); err != nil {
+			return nil, err
+		}
+		if in.Name == "" || in.User == "" {
+			return nil, core.ErrNotFound
+		}
+		if !kindOf(in.Engine).there() {
+			return nil, nil
+		}
+		return nil, kindOf(in.Engine).dropExtra(ctx, in)
+	})
 	add(e, "db.query", func(ctx context.Context, in struct {
 		Database
 		SQL string
@@ -88,6 +107,38 @@ func (e *Engine) databases() {
 		return queryDB(ctx, in.Database, in.SQL)
 	})
 	add(e, "db.sizes", func(ctx context.Context, _ struct{}, _ func(string)) (any, error) { return dbSizes(ctx), nil })
+}
+
+// extraArgs is one more user of a database: User and Password are its own.
+type extraArgs struct {
+	Database
+	Read bool // it may not change anything
+}
+
+// extraDB makes or changes one. stored is its password from a backup.
+func extraDB(ctx context.Context, in extraArgs, stored string) error {
+	if err := in.check(); err != nil {
+		return err
+	}
+	k := kindOf(in.Engine)
+	if in.Name == "" || in.User == "" || !k.there() {
+		return core.ErrNotFound
+	}
+	if stored != "" && !k.good(stored) {
+		stored = ""
+	}
+	return k.extra(ctx, in.Database, in.Read, stored)
+}
+
+// ownNames picks the names of an account out of lines.
+func ownNames(s, account string) []string {
+	var out []string
+	for n := range strings.FieldsSeq(s) {
+		if core.DBName("user", n) == nil && strings.HasPrefix(n, account+"_") && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func createDB(ctx context.Context, d Database) error {

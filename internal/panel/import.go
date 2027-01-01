@@ -613,7 +613,7 @@ func (p *Panel) takeOver(ctx context.Context, u *User, user int64, c *wire.Clien
 	}
 	// Databases are chosen by the names they had when the page was shown.
 	was := i.Found.Parcel.Databases
-	taken, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT name FROM databases WHERE user = ?1 UNION SELECT login FROM databases WHERE user = ?1 UNION SELECT name FROM ftp WHERE user = ?1`, t.ID)
+	taken, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT name FROM databases WHERE user = ?1 UNION SELECT login FROM databases WHERE user = ?1 UNION SELECT name FROM database_users WHERE database IN (SELECT id FROM databases WHERE user = ?1) UNION SELECT name FROM ftp WHERE user = ?1`, t.ID)
 	if err != nil {
 		return nil, err
 	}

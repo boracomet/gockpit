@@ -7,9 +7,11 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -40,6 +42,12 @@ type kind interface {
 	// revive makes a database and its user when they are missing, with a stored password when there is one.
 	revive(ctx context.Context, d Database, stored string) error
 	query(ctx context.Context, d Database, v visitor, q string) ([]Result, error)
+	// extra makes one more user of a database, or changes what it may do. Without a password it gets the stored one; without
+	// both it keeps the one it has.
+	extra(ctx context.Context, d Database, read bool, stored string) error
+	dropExtra(ctx context.Context, d Database) error
+	// extras names the users of the customer who reach a database, its owner among them.
+	extras(ctx context.Context, d Database) ([]string, error)
 }
 
 // visitor is a database user that works for one visit. done ends it.
@@ -122,12 +130,83 @@ func (k sqlKind) create(ctx context.Context, d Database) error {
 func (k sqlKind) drop(ctx context.Context, d Database) error {
 	q := ""
 	if d.Name != "" {
+		more, err := k.extras(ctx, d)
+		if err != nil {
+			return err
+		}
+		for _, n := range more {
+			q += "DROP USER IF EXISTS '" + n + "'@'localhost', '" + n + "'@'127.0.0.1';"
+		}
 		q += "DROP DATABASE IF EXISTS `" + d.Name + "`; DROP USER IF EXISTS '" + sqlVisitor(d.Name) + "'@'localhost';"
 	}
 	if d.User != "" {
 		q += "DROP USER IF EXISTS '" + d.User + "'@'localhost', '" + d.User + "'@'127.0.0.1';"
 	}
 	return k.do(ctx, q, nil)
+}
+
+// extras leaves out users who reach another database too: that one may still need them.
+func (k sqlKind) extras(ctx context.Context, d Database) ([]string, error) {
+	var b bytes.Buffer
+	err := k.do(ctx, "SELECT DISTINCT User FROM mysql.db WHERE Db = "+myText(pattern(d.Name))+" AND User NOT IN (SELECT User FROM mysql.db WHERE Db <> "+myText(pattern(d.Name))+");", &b)
+	return ownNames(b.String(), d.Account), err
+}
+
+// What may be read. SHOW VIEW lets programs that write backups work too.
+const sqlRead = "SELECT, SHOW VIEW"
+
+func (k sqlKind) extra(ctx context.Context, d Database, read bool, stored string) error {
+	rights, q := "ALL PRIVILEGES", ""
+	if read {
+		rights = sqlRead
+	}
+	for _, host := range localHosts {
+		who := "'" + d.User + "'@'" + host + "'"
+		q += "CREATE USER IF NOT EXISTS " + who + " " + k.secret(core.Secret(20)) + " WITH MAX_USER_CONNECTIONS 30;"
+		if d.Password != "" {
+			q += "ALTER USER " + who + " " + k.secret(d.Password) + ";"
+		} else if stored != "" {
+			q += "ALTER USER " + who + " " + k.as(stored) + ";"
+		}
+		q += "ALTER USER " + who + " ACCOUNT UNLOCK; REVOKE ALL PRIVILEGES, GRANT OPTION FROM " + who + ";" +
+			"GRANT " + rights + " ON `" + pattern(d.Name) + "`.* TO " + who + ";"
+	}
+	return k.do(ctx, q, nil)
+}
+
+// dropExtra only locks a user out who made views, triggers or procedures, for these would stop working without it. It goes
+// with the database.
+func (k sqlKind) dropExtra(ctx context.Context, d Database) error {
+	var b bytes.Buffer
+	in := "IN (" + myText(d.User+"@localhost") + ", " + myText(d.User+"@127.0.0.1") + ")"
+	if err := k.do(ctx, "SELECT (SELECT COUNT(*) FROM information_schema.views WHERE definer "+in+") + (SELECT COUNT(*) FROM information_schema.routines WHERE definer "+in+
+		") + (SELECT COUNT(*) FROM information_schema.triggers WHERE definer "+in+") + (SELECT COUNT(*) FROM information_schema.events WHERE definer "+in+");", &b); err != nil {
+		return err
+	}
+	q := ""
+	for _, host := range localHosts {
+		who := "'" + d.User + "'@'" + host + "'"
+		if strings.TrimSpace(b.String()) != "0" {
+			q += "ALTER USER IF EXISTS " + who + " ACCOUNT LOCK;"
+		} else {
+			q += "DROP USER IF EXISTS " + who + ";"
+		}
+	}
+	return errors.Join(k.do(ctx, q, nil), k.end(ctx, d.User))
+}
+
+// end closes what a user still has open: a program that is in stays in otherwise.
+func (k sqlKind) end(ctx context.Context, user string) error {
+	var b bytes.Buffer
+	if err := k.do(ctx, "SELECT id FROM information_schema.processlist WHERE user = "+myText(user)+";", &b); err != nil {
+		return err
+	}
+	for id := range strings.FieldsSeq(b.String()) {
+		if _, err := strconv.ParseUint(id, 10, 64); err == nil {
+			_ = k.do(ctx, "KILL "+id+";", nil) // it may have left by itself
+		}
+	}
+	return nil
 }
 
 func (k sqlKind) password(ctx context.Context, d Database) error {
@@ -254,15 +333,126 @@ func (pgKind) create(ctx context.Context, d Database) error {
 		`CREATE DATABASE "`+d.Name+`" OWNER "`+d.User+`";`+"\n"+`REVOKE CONNECT ON DATABASE "`+d.Name+`" FROM PUBLIC;`, nil)
 }
 
-func (pgKind) drop(ctx context.Context, d Database) error {
+func (k pgKind) drop(ctx context.Context, d Database) error {
 	q := ""
 	if d.Name != "" {
+		more, err := k.extras(ctx, d)
+		if err != nil {
+			return err
+		}
 		q += `DROP DATABASE IF EXISTS "` + d.Name + `" WITH (FORCE);` + "\n"
+		for _, n := range more {
+			if n != d.User {
+				q += `DROP ROLE IF EXISTS "` + n + `";` + "\n"
+			}
+		}
 	}
 	if d.User != "" {
 		q += `DROP ROLE IF EXISTS "` + d.User + `";` + "\n"
 	}
 	return postgres(ctx, q, nil)
+}
+
+// A user who may do everything belongs to the owner and works as the owner, so that whatever it makes belongs to everybody.
+// One who may only read is allowed to connect, and nothing else.
+const (
+	pgReaders = `SELECT DISTINCT r.rolname FROM pg_database d, aclexplode(d.datacl) a JOIN pg_roles r ON r.oid = a.grantee WHERE a.privilege_type = 'CONNECT' AND a.grantee <> d.datdba AND d.datname = `
+	pgMembers = `SELECT r.rolname FROM pg_database d JOIN pg_auth_members m ON m.roleid = d.datdba JOIN pg_roles r ON r.oid = m.member WHERE d.datname = `
+	pgOwner   = `SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = `
+)
+
+func (pgKind) names(ctx context.Context, d Database, asks ...string) ([]string, error) {
+	var b bytes.Buffer
+	q := ""
+	for _, a := range asks {
+		q += a + literal(d.Name) + ";\n"
+	}
+	err := postgres(ctx, q, &b)
+	return ownNames(b.String(), d.Account), err
+}
+
+func (k pgKind) extras(ctx context.Context, d Database) ([]string, error) {
+	return k.names(ctx, d, pgOwner, pgReaders, pgMembers)
+}
+
+func (k pgKind) owner(ctx context.Context, d Database) (string, error) {
+	own, err := k.names(ctx, d, pgOwner)
+	if err == nil && len(own) != 1 {
+		err = core.ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return own[0], nil
+}
+
+// mayRead writes what lets a user read a database, now and what its owner adds later.
+func mayRead(db, own, user string) string {
+	o, u := `"`+own+`"`, `"`+user+`"`
+	return `GRANT CONNECT ON DATABASE "` + db + `" TO ` + u + ";\n\\connect \"" + db + "\"\n" +
+		// Up to version 14 everybody may make tables here.
+		"GRANT USAGE, CREATE ON SCHEMA public TO " + o + ";\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\n" +
+		"DO $do$ DECLARE s name; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema' LOOP\n" +
+		"EXECUTE format('GRANT USAGE ON SCHEMA %1$I TO " + u + "; GRANT SELECT ON ALL TABLES IN SCHEMA %1$I TO " + u + "; GRANT SELECT ON ALL SEQUENCES IN SCHEMA %1$I TO " + u + "', s);\nEND LOOP; END $do$;\n" +
+		"ALTER DEFAULT PRIVILEGES FOR ROLE " + o + " GRANT USAGE ON SCHEMAS TO " + u + ";\n" +
+		"ALTER DEFAULT PRIVILEGES FOR ROLE " + o + " GRANT SELECT ON TABLES TO " + u + ";\n" +
+		"ALTER DEFAULT PRIVILEGES FOR ROLE " + o + " GRANT SELECT ON SEQUENCES TO " + u + ";\n"
+}
+
+func (k pgKind) extra(ctx context.Context, d Database, read bool, stored string) error {
+	own, err := k.owner(ctx, d)
+	if err != nil {
+		return err
+	}
+	if own == d.User {
+		return core.ErrDenied
+	}
+	var b bytes.Buffer
+	if err := postgres(ctx, "SELECT 1 FROM pg_roles WHERE rolname = "+literal(d.User)+";", &b); err != nil {
+		return err
+	}
+	q, u := "", `"`+d.User+`"`
+	if strings.TrimSpace(b.String()) == "" {
+		q += "CREATE ROLE " + u + " LOGIN CONNECTION LIMIT 30 PASSWORD " + literal(core.Secret(20)) + ";\n"
+	}
+	if d.Password != "" {
+		stored = d.Password
+	}
+	if stored != "" {
+		q += "ALTER ROLE " + u + " PASSWORD " + literal(stored) + ";\n"
+	}
+	if !read {
+		q += `GRANT "` + own + `" TO ` + u + ";\nALTER ROLE " + u + ` SET role = '` + own + "';\n" + k.forget(d.Name, own, u)
+	} else {
+		q += `REVOKE "` + own + `" FROM ` + u + ";\nALTER ROLE " + u + " RESET role;\n" + k.forget(d.Name, own, u) + mayRead(d.Name, own, d.User)
+	}
+	return errors.Join(postgres(ctx, q, nil), k.end(ctx, d.User))
+}
+
+// forget takes back everything a user may do in a database, for itself and for what comes later. What it made stays.
+func (pgKind) forget(db, own, user string) string {
+	return "\\connect \"" + db + "\"\nREASSIGN OWNED BY " + user + ` TO "` + own + "\";\nDROP OWNED BY " + user + ";\n"
+}
+
+func (k pgKind) dropExtra(ctx context.Context, d Database) error {
+	own, err := k.owner(ctx, d)
+	if err != nil {
+		return err
+	}
+	if own == d.User {
+		return core.ErrDenied
+	}
+	var b bytes.Buffer
+	if err := postgres(ctx, "SELECT 1 FROM pg_roles WHERE rolname = "+literal(d.User)+";", &b); err != nil || strings.TrimSpace(b.String()) == "" {
+		return err
+	}
+	u := `"` + d.User + `"`
+	return postgres(ctx, "ALTER ROLE "+u+" NOLOGIN;\nSELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = "+literal(d.User)+";\n"+
+		k.forget(d.Name, own, u)+"DROP ROLE "+u+";", io.Discard)
+}
+
+func (pgKind) end(ctx context.Context, user string) error {
+	return postgres(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = "+literal(user)+";", io.Discard)
 }
 
 func (pgKind) password(ctx context.Context, d Database) error {
@@ -279,17 +469,21 @@ func (pgKind) dump(ctx context.Context, d Database, w io.Writer) error {
 	return cmd{name: "runuser", args: []string{"-u", "postgres", "--", "pg_dump", "--no-owner", "--no-privileges", d.Name}, out: w, dir: "/"}.run(ctx)
 }
 
-func (pgKind) guest(ctx context.Context, d Database, clean bool) (visitor, error) {
-	var owner bytes.Buffer
-	if err := postgres(ctx, "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = "+literal(d.Name)+";", &owner); err != nil {
+func (k pgKind) guest(ctx context.Context, d Database, clean bool) (visitor, error) {
+	own, err := k.owner(ctx, d)
+	if err != nil {
 		return visitor{}, err
 	}
-	own := strings.TrimSpace(owner.String())
-	if core.DBName("user", own) != nil || !strings.HasPrefix(own, d.Account+"_") {
-		return visitor{}, core.ErrNotFound
-	}
 	if clean {
-		if err := postgres(ctx, `DROP DATABASE IF EXISTS "`+d.Name+`" WITH (FORCE);`+"\n"+`CREATE DATABASE "`+d.Name+`" OWNER "`+own+`";`+"\n"+`REVOKE CONNECT ON DATABASE "`+d.Name+`" FROM PUBLIC;`, nil); err != nil {
+		readers, err := k.names(ctx, d, pgReaders) // what they may do goes with the database
+		if err != nil {
+			return visitor{}, err
+		}
+		again := ""
+		for _, n := range readers {
+			again += mayRead(d.Name, own, n)
+		}
+		if err := postgres(ctx, `DROP DATABASE IF EXISTS "`+d.Name+`" WITH (FORCE);`+"\n"+`CREATE DATABASE "`+d.Name+`" OWNER "`+own+`";`+"\n"+`REVOKE CONNECT ON DATABASE "`+d.Name+`" FROM PUBLIC;`+"\n"+again, nil); err != nil {
 			return visitor{}, err
 		}
 	}

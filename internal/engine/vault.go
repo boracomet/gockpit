@@ -309,6 +309,13 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 		if d.User != "" {
 			s.DB[d.Engine+" "+d.User] = kindOf(d.Engine).stored(ctx, db)
 		}
+		for _, x := range d.Users {
+			db.User = x.Name
+			if err := db.check(); err != nil {
+				return err
+			}
+			s.DB[d.Engine+" "+x.Name] = kindOf(d.Engine).stored(ctx, db)
+		}
 	}
 	if err := put("secrets.json", s); err != nil {
 		return err
@@ -781,6 +788,8 @@ type dbArgs struct {
 	To       Database
 	FromUser string // whose password it had
 	Hash     string // of an import, when it is known
+	Users    []core.DBUser
+	Only     bool // nobody else may reach the database: others came with an earlier round of a move
 }
 
 func restoreDB(ctx context.Context, in dbArgs) error {
@@ -810,18 +819,40 @@ func restoreDB(ctx context.Context, in dbArgs) error {
 		return core.ErrNotFound.With(err)
 	}
 	defer f.Close()
-	hash := in.Hash
-	if raw, err := root.ReadFile("secrets.json"); err == nil && hash == "" {
-		var s secrets
-		if json.Unmarshal(raw, &s) == nil {
-			hash = s.DB[in.To.Engine+" "+in.FromUser]
-		}
+	hash, s := in.Hash, secrets{}
+	if raw, err := root.ReadFile("secrets.json"); err == nil && json.Unmarshal(raw, &s) == nil && hash == "" {
+		hash = s.DB[in.To.Engine+" "+in.FromUser]
 	}
 	if !k.good(hash) {
 		hash = ""
 	}
 	if err := k.revive(ctx, in.To, hash); err != nil {
 		return err
+	}
+	for _, x := range in.Users { // before the content: what it brings is theirs to read then
+		a := extraArgs{Database: in.To, Read: x.Read}
+		a.User, a.Password = x.Name, ""
+		if x.Name == in.To.User {
+			return core.ErrDenied
+		}
+		if err := extraDB(ctx, a, s.DB[in.To.Engine+" "+x.Name]); err != nil {
+			return err
+		}
+	}
+	if in.Only {
+		now, err := k.extras(ctx, in.To)
+		if err != nil {
+			return err
+		}
+		for _, n := range now {
+			if n != in.To.User && !slices.ContainsFunc(in.Users, func(x core.DBUser) bool { return x.Name == n }) {
+				old := in.To
+				old.User = n
+				if err := k.dropExtra(ctx, old); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	r, err := unzipped(f)
 	if err != nil {
