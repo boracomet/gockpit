@@ -83,6 +83,10 @@ ok still-here ali@lab.test g accounts
 g accounts add sonra@lab.test --role customer --name Sonra --account sonra > /dev/null
 ok panel-file-back "with its old passwords" env PANEL_PASSWORD="$W" gockpit restore /root/panel.backup --yes --en; ok panel-knows ali@lab.test g accounts; g accounts | grep -q sonra@lab.test && no "the panel is not the one of the backup"
 ok program-out 401 as https://127.0.0.1:8443/customers
+# A panel whose data is in PostgreSQL is a panel too.
+ok panel-moved PostgreSQL g database move postgres; ok panel-moved-file ● g backup panel --file /root/panel2.backup; ok panel-asks "a panel on this server already" sh -c "PANEL_PASSWORD='$W' gockpit restore /root/panel2.backup --en 2>&1 || true"
+ok panel-from-postgres "database move postgres --replace" env PANEL_PASSWORD="$W" gockpit restore /root/panel2.backup --yes --en; ok panel-in-file SQLite g database; ok panel-knows-them ali@lab.test g accounts
+ok panel-postgres-again PostgreSQL g database move postgres --replace; ok panel-knows-still ali@lab.test g accounts; ok panel-file-again SQLite g database move sqlite --replace
 PORT=$(ss -ltnH 'sport = :8443' | wc -l); [ "$PORT" -ge 1 ] || no "the panel does not listen"
 ok panel-from-s3 "with its old passwords" env PANEL_PASSWORD="$W" BACKUP_PASSWORD=$PLACE_WORD gockpit restore --from s3 --endpoint http://127.0.0.1:9000 --bucket kova --path yedek --user $PLACE_USER --yes --en
 ok panel-knows-again ali@lab.test g accounts; userdel sonra 2>/dev/null; rm -rf /home/sonra /var/lib/gockpit.old-*
