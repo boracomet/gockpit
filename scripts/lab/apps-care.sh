@@ -15,7 +15,7 @@ kept() {
 		find $H/$1 -type f \( -name '*.db*' -o -name '*.sqlite*' -o -name '*.yaml' -o -name '*.json' -o -name 'users.auth.php' \) ! -path '*/node_modules/*' ! -path '*/vendor/*' -size -20M -exec cat {} +; } | P=$2 php -d memory_limit=2G -r '
 	preg_match_all("~[$]2[aby][$]\d\d[$][./A-Za-z0-9]{53}|[$]argon2id?[$]v=\d+[$]m=\d+,t=\d+,p=\d+[$][A-Za-z0-9+/]+[$][A-Za-z0-9+/]{43}|[$]6[$](?:rounds=\d+[$])?[./A-Za-z0-9]{1,16}[$][./A-Za-z0-9]{86}~", stream_get_contents(STDIN), $m);
 	$all = array_unique($m[0]); $p = getenv("P");
-	foreach ($all as $h) { $h = strtr($h, ["\$2b\$" => "\$2y\$"]); if (password_verify($p, $h) || password_verify(md5($p), $h)) { exit(0); } }
+	foreach ($all as $h) { $h = strtr($h, ["\$2b\$" => "\$2y\$"]); foreach ([$p, md5($p), base64_encode(hash_hmac("sha384", $p, "wp-sha384", true))] as $w) { if (password_verify($w, $h)) { exit(0); } } }
 	exit($all ? 1 : 2);'
 	case $? in 0) ;; 2) echo "     $n: keeps passwords in a way this script does not know" ;; *) no "$n: what it keeps does not belong to the password $2" ;; esac
 }
