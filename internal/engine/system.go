@@ -112,6 +112,11 @@ func (e *Engine) system() {
 		for i, s := range serviceNames {
 			state, _ := output(ctx, "systemctl", "show", s[0]+".service", "-p", "LoadState,ActiveState", "--value")
 			f := strings.Fields(state)
+			if s[0] == "ssh" && len(f) == 2 && f[1] == "inactive" { // Ubuntu 24.04 starts it by a socket when somebody comes
+				if open, _ := output(ctx, "systemctl", "is-active", "ssh.socket"); strings.TrimSpace(open) == "active" {
+					f[1] = "active"
+				}
+			}
 			if len(f) == 2 && f[0] == "loaded" && (f[1] != "inactive" || i > 2 || s[0]+".service" == webUnit(front())) {
 				out = append(out, ServiceState{Name: s[0], Title: s[1], Active: f[1] == "active", State: f[1], Off: f[1] != "active" && isStopped(s[0])})
 			}

@@ -8,6 +8,7 @@ part setup
 gockpit setup --en --email admin@lab.test --name Bora > /root/setup.txt 2>&1 || { cat /root/setup.txt; exit 1; }
 ok status Nginx g status
 ok panel-answers "Sign in" curl -sk https://127.0.0.1:8443/login
+ok ssh-runs "" sh -c 'gockpit status --en | grep -q "SSH  *active"'
 
 part accounts
 ok reseller Password g accounts add bayi@lab.test --role reseller --name Bayi
