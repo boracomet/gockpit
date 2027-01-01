@@ -2,6 +2,7 @@ package panel_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -224,5 +225,29 @@ func TestAppCopyBusy(t *testing.T) {
 	}
 	if err := p.RemoveSite(ctx, me, a.Site, "mesgul.example", true, false); err == nil || core.AsError(err).Status != 409 {
 		t.Fatalf("the site went away: %v", err)
+	}
+}
+
+// A new version may need a newer PHP than the site has: that is what the customer reads then.
+func TestAppUpdateSaysWhy(t *testing.T) {
+	ctx, p := t.Context(), here.Panel
+	me, a := shop(t, "neden.example")
+	_, err := p.DB.ExecContext(ctx, `UPDATE sites SET spec = json_set(spec, '$.php.version', '7.3') WHERE id = ?`, a.Site)
+	do(t, err)
+	_, err = p.DB.ExecContext(ctx, `INSERT OR REPLACE INTO releases (app, data, at) SELECT 'wordpress/7.3', data, at FROM releases WHERE app = 'wordpress/8.3'`)
+	do(t, err)
+	old := here.Engine.Answer("app.ask")
+	defer here.Engine.On("app.ask", old)
+	here.Engine.On("app.ask", func(in json.RawMessage) (any, error) {
+		var v struct{ Script string }
+		if _ = json.Unmarshal(in, &v); strings.HasSuffix(strings.TrimSpace(v.Script), "\nupdate") {
+			return nil, errors.New("composer")
+		}
+		return old(in)
+	})
+	task, err := p.UpdateApp(ctx, me, a.ID, "")
+	do(t, err)
+	if log, err := wait(t, me, task); err == nil || !strings.Contains(err.Error()+log, "7.4+") {
+		t.Fatalf("it does not say why: %v\n%s", err, log)
 	}
 }

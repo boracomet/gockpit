@@ -950,6 +950,9 @@ func (p *Panel) update(ctx context.Context, x *place, want, parts string, log fu
 	return p.careful(ctx, x, func() error {
 		log("› " + x.Title + " " + cmp.Or(x.Version, "?") + " → " + r.Version)
 		_, err := x.script(ctx, "update", values{Release: r, Email: x.t.Email, Auto: parts}, true, log)
+		if why := x.Of.runsOn(cmp.Or(x.s.PHP.Version, x.s.App.Version)); err != nil && why != nil {
+			return why // that is the reason, most likely
+		}
 		return err
 	}, r.Version, log)
 }
