@@ -21,6 +21,6 @@ A web hosting panel in Go, for people who know nothing about servers. It should 
 
 ## Checks
 
-- `scripts/ci.sh`: format, vet, known holes, tests with the race detector, builds. GitHub Actions is switched off.
+- `scripts/ci.sh`: format, vet, known holes, tests with the race detector, builds. GitHub runs the same on every push.
 - `scripts/lab/up.sh NAME debian:12`, then `docker exec NAME bash /root/lab/check.sh`: a real empty server in a container. `scripts/ci.sh real debian:12 ubuntu:24.04` does it for several. New features get lines in `check.sh`.
 - Only remove containers you started.

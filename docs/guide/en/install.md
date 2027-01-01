@@ -3,7 +3,7 @@ title: Install Gockpit
 short: Install
 description: One command puts the panel on an empty server. What the server needs, the first sign-in, and how to take the panel away again.
 ---
-> There is no version to download yet. This page describes how it will work from the first release on.
+> This is an early version. Try it on a server you can do without before you move real websites.
 
 ## What you need
 

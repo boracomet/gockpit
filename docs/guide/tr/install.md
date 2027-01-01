@@ -3,7 +3,7 @@ title: Gockpit'i kurun
 short: Kurulum
 description: Tek komut paneli boş bir sunucuya kurar. Sunucuda ne gerekir, ilk giriş nasıl yapılır ve panel nasıl kaldırılır.
 ---
-> Henüz indirilecek bir sürüm yok. Bu sayfa, ilk sürümden sonra nasıl olacağını anlatır.
+> Bu erken bir sürüm. Gerçek siteleri taşımadan önce kaybetseniz üzülmeyeceğiniz bir sunucuda deneyin.
 
 ## Ne gerekir
 

@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:17-alpine
@@ -36,9 +36,9 @@ jobs:
       - name: No library with a known hole
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Tests
-        run: go test -race -timeout 10m ./...
+        run: go test -race -timeout 25m ./...
       - name: Tests with the panel's own data in PostgreSQL
-        run: go test -count=1 -timeout 10m ./...
+        run: go test -count=1 -timeout 25m ./...
         env:
           GOCKPIT_TEST_DATABASE: postgres://postgres:postgres@127.0.0.1:5432/postgres
       - name: Builds

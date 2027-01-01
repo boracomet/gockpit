@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Gockpit: run your own server without being an expert</title>
-<meta name="description" content="A web hosting panel for your own server: websites, databases, mail, DNS, certificates and backups from pages in your browser. Not released yet.">
+<meta name="description" content="A web hosting panel for your own server: websites, databases, mail, DNS, certificates and backups from pages in your browser. Free software.">
 <meta name="theme-color" content="#d6e5f5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1d21" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
@@ -39,8 +39,8 @@
   <div class="wrap words">
     <h1><span lang="en">Run your own server without being an expert.</span><span lang="tr">Uzman olmadan kendi sunucunuzu yönetin.</span></h1>
     <p class="lead"><span lang="en">Gockpit is a web hosting panel. You look after websites, databases, mail and backups from pages in your browser.</span><span lang="tr">Gockpit bir web barındırma panelidir. Web siteleri, veritabanları, e‑posta ve yedeklerle tarayıcınızdaki sayfalardan ilgilenirsiniz.</span></p>
-    <p class="soon"><span lang="en">Coming soon. It is not released yet.</span><span lang="tr">Yakında. Henüz yayımlanmadı.</span></p>
-    <p class="go"><a class="btn" href="#jobs"><span lang="en">See what it does</span><span lang="tr">Ne yaptığını görün</span></a><a class="btn quiet" href="#film"><span lang="en">Watch the film</span><span lang="tr">Filmi izleyin</span></a></p>
+    <p class="soon"><span lang="en">Free software. The first version is out.</span><span lang="tr">Özgür yazılım. İlk sürüm çıktı.</span></p>
+    <p class="go"><a class="btn" href="#setup"><span lang="en">Install it</span><span lang="tr">Kurun</span></a><a class="btn quiet" href="#film"><span lang="en">Watch the film</span><span lang="tr">Filmi izleyin</span></a></p>
   </div>
   <div class="scene flight" data-scene="flight" role="img" aria-label="A squirrel with goggles flies a small blue plane over hills. Servers stand there between trees like houses." data-on="aria-label" data-en="A squirrel with goggles flies a small blue plane over hills. Servers stand there between trees like houses." data-tr="Gözlüklü bir sincap, küçük mavi uçağıyla tepelerin üzerinden uçuyor. Ağaçların arasında evler gibi sunucular duruyor."><canvas aria-hidden="true"></canvas></div>
   <button type="button" class="still" id="motion" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M9 6v12M15 6v12"/><path class="i-play" d="M9 6.500v11l8.500-5.500Z"/></svg><span class="sr on"><span lang="en">Stop the motion</span><span lang="tr">Hareketi durdur</span></span><span class="sr off"><span lang="en">Start the motion</span><span lang="tr">Hareketi başlat</span></span></button>
@@ -183,7 +183,6 @@ res.redirect(await shop.<b>link</b>('A-1042'))</code></pre>
     <div>
       <h3><span lang="en">Not there yet</span><span lang="tr">Henüz yok</span></h3>
       <ul class="no">
-        <li><span lang="en">A first version to download</span><span lang="tr">İndirilebilecek ilk sürüm</span></li>
         <li><span lang="en">Languages other than English, Turkish, German and Spanish</span><span lang="tr">İngilizce, Türkçe, Almanca ve İspanyolca dışındaki diller</span></li>
         <li><span lang="en">A catalogue of extensions</span><span lang="tr">Eklenti kataloğu</span></li>
         <li><span lang="en">In the site builder's shop: paying by card, stock and delivery costs</span><span lang="tr">Site oluşturucunun mağazasında kartla ödeme, stok ve kargo ücreti</span></li>
@@ -197,11 +196,13 @@ res.redirect(await shop.<b>link</b>('A-1042'))</code></pre>
   <div class="wrap">
     <div>
       <h2 id="setup-h"><span lang="en">One command to set it up</span><span lang="tr">Kurulum tek komut</span></h2>
-      <p class="lead"><span lang="en">There is nothing to download yet. This is what it will be like: you type one line on an empty Linux server and get an address, a name and a password.</span><span lang="tr">Henüz indirilecek bir şey yok. Kurulum şöyle olacak: boş bir Linux sunucuda tek satır yazacaksınız; size bir adres, bir ad ve bir parola verilecek.</span></p>
-      <p class="soon"><span lang="en">Coming soon. There is no date yet.</span><span lang="tr">Yakında. Henüz bir tarih yok.</span></p>
+      <p class="lead"><span lang="en">You need an empty server with Debian 12 or 13, or Ubuntu 22.04 or 24.04. Type this as root and you get an address, a name and a password.</span><span lang="tr">Debian 12 ya da 13, ya da Ubuntu 22.04 ya da 24.04 kurulu boş bir sunucu gerekir. Bunu root olarak yazın; size bir adres, bir ad ve bir parola verilir.</span></p>
+      <p class="soon"><span lang="en">This is an early version. Try it on a server you can do without first.</span><span lang="tr">Bu erken bir sürüm. Önce kaybetseniz üzülmeyeceğiniz bir sunucuda deneyin.</span></p>
+      <p class="go"><a class="btn quiet" href="https://github.com/boracomet/gockpit">GitHub</a></p>
     </div>
     <figure>
-      <pre><code><b># gockpit setup</b>
+      <pre><code><b># curl -fsSLO https://github.com/boracomet/gockpit/releases/latest/download/install.sh
+# sh install.sh</b>
 <span lang="en">Setting up Gockpit</span><span lang="tr">Kuruluyor Gockpit</span>
 
 <span lang="en">Ready. Open this address in your browser:</span><span lang="tr">Hazır. Tarayıcınızda bu adresi açın:</span>
@@ -219,7 +220,7 @@ res.redirect(await shop.<b>link</b>('A-1042'))</code></pre>
 <footer>
   <div class="wrap">
     <div><p class="name"><img src="img/logo.svg" width="46" height="40" alt="">Gockpit</p></div>
-    <p><span lang="en">Gockpit is an independent project. It is not connected with cPanel, Plesk or the billing programs named here. Their names belong to their owners. Gockpit will be free software under the Apache License 2.0.</span><span lang="tr">Gockpit bağımsız bir projedir. cPanel, Plesk ya da burada adı geçen satış yazılımlarıyla bir bağı yoktur. Bu adlar sahiplerine aittir. Gockpit, Apache Lisansı 2.0 ile özgür yazılım olacak.</span></p>
+    <p><span lang="en">Gockpit is an independent project. It is not connected with cPanel, Plesk or the billing programs named here. Their names belong to their owners. Gockpit is free software under the Apache License 2.0.</span><span lang="tr">Gockpit bağımsız bir projedir. cPanel, Plesk ya da burada adı geçen satış yazılımlarıyla bir bağı yoktur. Bu adlar sahiplerine aittir. Gockpit, Apache Lisansı 2.0 ile özgür yazılımdır.</span></p>
     <p><span lang="en">This page sets no cookies, counts no visitors and loads nothing from other addresses. Your choice of language and colours stays in your browser.</span><span lang="tr">Bu sayfa çerez bırakmaz, ziyaretçi saymaz ve başka adreslerden bir şey yüklemez. Dil ve görünüm seçiminiz tarayıcınızda kalır.</span></p>
   </div>
 </footer>
