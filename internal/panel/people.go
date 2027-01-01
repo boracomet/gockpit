@@ -739,6 +739,14 @@ func (p *Panel) applyAccount(ctx context.Context, id int64, password string) err
 }
 
 func (p *Panel) putAccount(ctx context.Context, t *User, password string) error {
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		if password == "" {
+			return notNow(err) // the new server gets it at the end of the move
+		}
+		return err // a password is not kept here, so it would be lost
+	}
+	defer done()
 	c, err := p.Engine(ctx, t.Server)
 	if err != nil {
 		return err

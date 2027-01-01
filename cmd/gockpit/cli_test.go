@@ -160,6 +160,7 @@ func TestCommands(t *testing.T) {
 		{"mail empty bora@yeni.example --yes", "●"},
 		{"mail list haber@yeni.example --title Haberler --owners satis@yeni.example --news", "●"},
 		{"mail people haber@yeni.example --add ada@posta.example,can@posta.example", "●"},
+		{"mail people haber@yeni.example --remove ada@posta.example", "●"},
 		{"mail lists yeni.example", "haber@yeni.example"},
 		{"mail unlist haber@yeni.example --yes", "●"},
 		{"mail records yeni.example", "MX"},

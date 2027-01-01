@@ -681,6 +681,10 @@ func (e *Engine) examineSite(ctx context.Context, s *core.Site, most int) (out [
 		}
 		put(a)
 	}
+	if s.Sign { // the account has moved: what lies here is only a copy
+		put(well(siteID(s.ID, "moved"), core.Tf("%s leads to its new server", "%s yeni sunucusuna götürüyor", name)))
+		return out
+	}
 	for _, a := range e.fileAils(ctx, s, name, most) {
 		put(a)
 	}

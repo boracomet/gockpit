@@ -53,6 +53,8 @@ type Lead struct {
 type rest struct {
 	Databases []engine.Database
 	Domains   []string // of mail
+	Was, Is   []string // the addresses of the old and the new server, for mail in the browser
+	Turned    int64    // when the account began to live on the new one
 	Loose     bool     // something is left to do after the move
 }
 
@@ -113,7 +115,58 @@ func (p *Panel) Away(ctx context.Context, user int64) error {
 	if err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM moves WHERE user = ? AND state = 'away'`, user).Scan(&n); err != nil || n == 0 {
 		return err
 	}
-	return core.Conflict(core.T("Your account is moving to another server right now. Try again in a few minutes.", "Hesabınız şu anda başka bir sunucuya taşınıyor. Birkaç dakika sonra yeniden deneyin."))
+	return errAway
+}
+
+var errAway = core.Conflict(core.T("Your account is moving to another server right now. Try again in a few minutes.", "Hesabınız şu anda başka bir sunucuya taşınıyor. Birkaç dakika sonra yeniden deneyin."))
+
+// notNow turns the refusal into nothing, for what a move brings along anyway.
+func notNow(err error) error {
+	if errors.Is(err, errAway) {
+		return nil
+	}
+	return err
+}
+
+func (p *Panel) writers(user int64) *sync.RWMutex {
+	m, _ := p.locks.LoadOrStore("writers:"+itoa(user), &sync.RWMutex{})
+	return m.(*sync.RWMutex)
+}
+
+// writing stands around everything that writes to the files, databases or sites of an account. It refuses during the last
+// round of a move, and that round begins only when everybody is done. It may be used again inside itself.
+func (p *Panel) writing(ctx context.Context, user int64) (done func(), err error) {
+	w := p.writers(user)
+	w.RLock()
+	if err := p.Away(ctx, user); err != nil {
+		w.RUnlock()
+		return nil, err
+	}
+	return w.RUnlock, nil
+}
+
+// patience is how long a move waits for an upload.
+const patience = 10 * time.Minute
+
+// quiet waits for what is still being written. The account is away already, so nothing new begins.
+func (p *Panel) quiet(ctx context.Context, t *User, log func(string)) error {
+	w, begin, told := p.writers(t.ID), time.Now(), false
+	for !w.TryLock() { // Lock would make whoever is inside already wait for itself
+		if time.Since(begin) > patience {
+			return core.Conflict(core.T("Something is still being written to this account, a long upload for instance. Try again later.", "Bu hesaba hâlâ bir şey yazılıyor, uzun bir yükleme olabilir. Daha sonra yeniden deneyin."))
+		}
+		if !told && time.Since(begin) > time.Second {
+			told = true
+			log("… " + core.T("Something is still being written, an upload for instance. The move waits for it.", "Hâlâ bir şey yazılıyor, örneğin bir yükleme. Taşıma onu bekliyor.").In(t.Locale))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	w.Unlock()
+	return nil
 }
 
 func (p *Panel) setMove(ctx context.Context, m *Moving, state string) error {
@@ -278,13 +331,17 @@ func (x *mover) run(ctx context.Context) (started bool, err error) {
 	if _, err := x.round(ctx, false); err != nil {
 		return true, err
 	}
+	if err := p.setMove(ctx, &x.m, "away"); err != nil {
+		return true, err
+	}
+	p.CheckTerms(ctx) // whoever sits in a terminal goes on writing
+	if err := p.quiet(ctx, &x.t, x.log); err != nil {
+		return true, err
+	}
 	x.log("‖ " + core.T("The sites are paused for a moment.", "Siteler bir an için duraklatıldı.").In(x.t.Locale))
 	began := time.Now()
 	var look engine.MoveLook
 	if err := x.from.Call(ctx, "move.look", struct{}{}, &look, nil); err != nil {
-		return true, err
-	}
-	if err := p.setMove(ctx, &x.m, "away"); err != nil {
 		return true, err
 	}
 	if err := x.pause(ctx); err != nil {
@@ -318,12 +375,16 @@ func (x *mover) run(ctx context.Context) (started bool, err error) {
 	}
 
 	// From here on the account lives on the new server. What fails now does not undo the move and is tried again.
-	bad := p.leave(ctx, &x.m)
+	bad := errors.Join(x.catchUp(ctx), p.leave(ctx, &x.m))
 	if err := p.cloudFollows(ctx, &x.m, x.log); err != nil {
 		slog.Warn("cloudflare did not follow a move", "account", x.t.Account, "err", err)
 		x.log("! Cloudflare: " + core.AsError(err).Msg.In(x.t.Locale))
 	}
 	x.log("✓ " + core.Tf("The sites were away for %s.", "Siteler %s kapalı kaldı.", time.Since(began).Round(time.Second).String()).In(x.t.Locale))
+	var scan engine.Scan
+	if x.from.Call(ctx, "scan.get", engine.Named{Name: x.t.Account}, &scan, nil) == nil && len(scan.Locked) > 0 {
+		x.log("! " + core.Tf("Files that the virus scan locked up stay on the old server: %d.", "Virüs taramasının kilitlediği dosyalar eski sunucuda kalıyor: %d.", len(scan.Locked)).In(x.t.Locale))
+	}
 	if bad = errors.Join(bad, p.settle(ctx, &x.m), x.tidy(ctx, disks, kept > 0)); bad != nil {
 		slog.Error("after a move", "account", x.t.Account, "err", bad)
 		x.log("! " + core.AsError(bad).Msg.In(x.t.Locale))
@@ -336,9 +397,23 @@ func same(a, b *core.Parcel) bool {
 	x, y := *a, *b
 	x.Made, y.Made = 0, 0
 	x.Owner.Private, y.Owner.Private = "", "" // sealed anew each time
+	x.Mail, y.Mail = unsealed(x.Mail), unsealed(y.Mail)
 	one, err1 := json.Marshal(x)
 	two, err2 := json.Marshal(y)
 	return err1 == nil && err2 == nil && string(one) == string(two)
+}
+
+// unsealed leaves out the passwords for other mail servers. The panel keeps them itself during a move.
+func unsealed(all []core.ParcelMail) []core.ParcelMail {
+	all = slices.Clone(all)
+	for i := range all {
+		if s := all[i].Settings; s != nil {
+			c := *s
+			c.Ways.Out.Password = ""
+			all[i].Settings = &c
+		}
+	}
+	return all
 }
 
 // address picks the one that visitors are passed on to.
@@ -385,8 +460,13 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 		}
 		x.m.rest.Databases = append(x.m.rest.Databases, engine.Database{Engine: d.Engine, Account: x.t.Account, Name: d.Name, User: login})
 	}
+	var boxes, lists []string
 	for _, m := range a.Mail {
 		mail = append(mail, m.Domain)
+	}
+	doors, err := p.mailIDs(ctx, x.t.ID)
+	if err != nil {
+		return nil, err
 	}
 	x.m.rest.Domains = mail
 	if len(mail) > 0 {
@@ -409,6 +489,12 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 			return nil, err
 		}
 	}
+	// Nothing of an earlier owner of these domains may lie there.
+	if fresh := slices.DeleteFunc(slices.Clone(mail), func(d string) bool { return slices.Contains(gone.Domains, d) }); len(fresh) > 0 {
+		if err := x.to.Call(ctx, "mail.clear", map[string][]string{"domains": fresh}, nil, nil); err != nil {
+			return nil, err
+		}
+	}
 	acc, err := p.account(ctx, &x.t)
 	if err != nil {
 		return nil, err
@@ -422,7 +508,7 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 	for _, s := range a.Sites {
 		ids[itoa(s.ID)] = s.ID
 	}
-	if err := call("vault.meta", map[string]any{"account": x.t.Account, "shadow": true, "sites": ids, "mail": mail, "zones": zones}); err != nil {
+	if err := call("vault.meta", map[string]any{"account": x.t.Account, "shadow": true, "sites": ids, "mail": mail, "zones": zones, "doors": doors}); err != nil {
 		return nil, err
 	}
 
@@ -472,6 +558,15 @@ func (x *mover) round(ctx context.Context, last bool) (*core.Parcel, error) {
 			if err := call("vault.mail", map[string]any{"from": b.Address, "to": b.Address}); err != nil {
 				return nil, err
 			}
+			boxes = append(boxes, b.Address)
+		}
+		for _, l := range m.Settings.Lists {
+			lists = append(lists, l.Name+"@"+m.Domain)
+		}
+	}
+	if len(boxes)+len(lists) > 0 {
+		if err := call("vault.notes", map[string]any{"boxes": boxes, "lists": lists}); err != nil {
+			return nil, err
 		}
 	}
 	if last {
@@ -623,6 +718,9 @@ func (x *mover) pause(ctx context.Context) error {
 	if err := x.pushFTP(ctx, x.m.Source); err != nil {
 		return err
 	}
+	if err := x.doors(ctx, x.m.Source); err != nil { // calendars and contacts
+		return err
+	}
 	sites, err := store.Query(ctx, x.DB, scanSite, `SELECT `+siteCols+` WHERE s.user = ?`, x.t.ID)
 	if err != nil {
 		return err
@@ -634,6 +732,20 @@ func (x *mover) pause(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// catchUp brings what happened to the account itself during the last round: somebody paused it, its traffic is used up,
+// or it has another package or key. While the sites are away, applyAccount and applyAll leave the old server alone.
+func (x *mover) catchUp(ctx context.Context) error {
+	t, err := x.user(ctx, x.DB, x.t.ID)
+	if err != nil {
+		return err
+	}
+	err = x.applyAccount(ctx, t.ID, "")
+	if t.Suspended != x.t.Suspended || t.Over != x.t.Over {
+		err = errors.Join(err, x.applyAll(ctx, t.ID, x.log))
+	}
+	return err
 }
 
 // turn makes the panel look at the new server.
@@ -654,6 +766,7 @@ func (x *mover) turn(ctx context.Context) error {
 		defer p.lock(-1000 - id)()
 	}
 	x.m.State, x.m.rest.Loose = "moved", true
+	x.m.rest.Was, x.m.rest.Is, x.m.rest.Turned = x.was.IPs, x.is.IPs, x.m.synced
 	raw, err := json.Marshal(x.m.rest)
 	if err != nil {
 		return err
@@ -845,7 +958,7 @@ func (p *Panel) backOut(ctx context.Context, m *Moving, started bool, log func(s
 		return err
 	}
 	if away {
-		err = errors.Join(p.applyAccount(ctx, t.ID, ""), p.applyAll(ctx, t.ID, log), p.pushJobs(ctx, &t), p.pushFTP(ctx, m.Source))
+		err = errors.Join(p.applyAccount(ctx, t.ID, ""), p.applyAll(ctx, t.ID, log), p.pushJobs(ctx, &t), p.pushFTP(ctx, m.Source), p.doors(ctx, m.Source))
 	}
 	if started {
 		err = errors.Join(err, p.dropCopy(ctx, m.Target, &t, &m.rest, log))
@@ -999,7 +1112,7 @@ func (p *Panel) clearMove(ctx context.Context, user int64, log func(string)) err
 	}); err != nil {
 		return err
 	}
-	return p.applyAll(ctx, user, log)
+	return errors.Join(p.applyAll(ctx, user, log), p.doors(ctx, m.Target))
 }
 
 // StillOld lists the names of a moved account that lead to its old server.
@@ -1069,7 +1182,7 @@ func (p *Panel) StillOld(ctx context.Context, m *Moving) []string {
 // followMail brings mail that reached the old server after the move.
 func (p *Panel) followMail(ctx context.Context, m *Moving) error {
 	boxes := must(store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT address FROM mailboxes WHERE user = ? ORDER BY address`, m.User))
-	if len(boxes) == 0 || len(m.rest.Domains) == 0 {
+	if len(m.rest.Domains) == 0 {
 		return nil
 	}
 	from, err := p.Engine(ctx, m.Source)
@@ -1098,6 +1211,9 @@ func (p *Panel) followMail(ctx context.Context, m *Moving) error {
 		}(); err != nil {
 			return fmt.Errorf("%s: %w", b, err)
 		}
+	}
+	if err := p.followLists(ctx, m, from, to); err != nil {
+		return err
 	}
 	m.synced = look.Now
 	_, err = p.DB.ExecContext(ctx, `UPDATE moves SET synced = ? WHERE user = ? AND state = 'moved'`, m.synced, m.User)

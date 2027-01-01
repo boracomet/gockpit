@@ -383,7 +383,22 @@ func (mongoKind) revive(ctx context.Context, d Database, stored string) error {
 		if _, err := beside.InsertOne(ctx, now); err != nil {
 			return err
 		}
-		return admin.RunCommand(ctx, bson.D{{Key: "_mergeAuthzCollections", Value: 1}, {Key: "tempUsersCollection", Value: "admin.tempusers"}, {Key: "drop", Value: false}, {Key: "db", Value: d.Name}}).Err()
+		// A user that is there already stays as it is, without a word about it. So it goes first.
+		db := c.Database(d.Name)
+		if err := db.RunCommand(ctx, bson.D{{Key: "dropUser", Value: d.User}}).Err(); err != nil {
+			return err
+		}
+		err := admin.RunCommand(ctx, bson.D{{Key: "_mergeAuthzCollections", Value: 1}, {Key: "tempUsersCollection", Value: "admin.tempusers"}, {Key: "drop", Value: false}, {Key: "db", Value: d.Name}}).Err()
+		if err == nil {
+			err = db.RunCommand(ctx, bson.D{{Key: "usersInfo", Value: d.User}}).Decode(&there)
+		}
+		if err == nil && len(there.Users) == 1 {
+			return nil
+		}
+		if err == nil {
+			err = core.Conflict(core.T("MongoDB did not take the old password. Set a new one.", "MongoDB eski parolayı almadı. Yeni bir parola verin."))
+		}
+		return errors.Join(err, addUser(context.WithoutCancel(ctx), c, d.Name, d.User, core.Secret(20)))
 	})
 }
 

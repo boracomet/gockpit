@@ -586,6 +586,9 @@ func (p *Panel) Look(ctx context.Context, u *User, vault, place int64, id, at st
 			in.Parcel.Sites[i].Site = u.Show(Site{Site: in.Parcel.Sites[i].Site}).Site
 		}
 		for i := range in.Parcel.Mail {
+			if s := in.Parcel.Mail[i].Settings; s != nil {
+				s.Ways.Out.Password = ""
+			}
 			for k := range in.Parcel.Mail[i].Boxes {
 				in.Parcel.Mail[i].Boxes[k].Hash = ""
 			}

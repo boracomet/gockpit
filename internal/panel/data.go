@@ -140,6 +140,11 @@ func (p *Panel) AddDatabase(ctx context.Context, u *User, in NewDatabase) (a Acc
 	if err != nil {
 		return a, err
 	}
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		return a, err
+	}
+	defer done()
 	if err := p.room(ctx, &t, "databases"); err != nil {
 		return a, err
 	}
@@ -197,6 +202,11 @@ func (p *Panel) DatabasePassword(ctx context.Context, u *User, id int64, passwor
 	} else if err := p.checkPassword(password, "", d.Name); err != nil {
 		return "", err
 	}
+	done, err := p.writing(ctx, d.User)
+	if err != nil {
+		return "", err
+	}
+	defer done()
 	c, err := p.Engine(ctx, d.Server)
 	if err != nil {
 		return "", err
@@ -220,6 +230,11 @@ func (p *Panel) RemoveDatabase(ctx context.Context, u *User, id int64, confirm s
 }
 
 func (p *Panel) dropDatabase(ctx context.Context, d Database, account string) error {
+	done, err := p.writing(ctx, d.User)
+	if err != nil {
+		return err
+	}
+	defer done()
 	c, err := p.Engine(ctx, d.Server)
 	if err != nil {
 		return err
@@ -240,6 +255,11 @@ func (p *Panel) Query(ctx context.Context, u *User, id int64, q string) (out []e
 	if q = strings.TrimSpace(q); q == "" || len(q) > 1<<20 {
 		return nil, core.Bad("sql", core.T("Write what the database should do.", "Veritabanının ne yapacağını yazın."))
 	}
+	done, err := p.writing(ctx, d.User)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	c, err := p.Engine(ctx, d.Server)
 	if err != nil {
 		return nil, err
@@ -308,6 +328,11 @@ func (p *Panel) ImportDatabase(ctx context.Context, u *User, id int64, r io.Read
 	if err != nil {
 		return err
 	}
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	if _, err := p.spare(ctx, &t); err != nil {
 		return err
 	}
@@ -432,6 +457,11 @@ func (p *Panel) SaveJob(ctx context.Context, u *User, in core.Job) error {
 }
 
 func (p *Panel) pushJobs(ctx context.Context, t *User) error {
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		return notNow(err)
+	}
+	defer done()
 	jobs, err := store.Query(ctx, p.DB, scanJob, jobCols+`j.user = ?`, t.ID)
 	if err != nil {
 		return err
@@ -468,6 +498,11 @@ func (p *Panel) RunJob(ctx context.Context, u *User, id int64) error {
 	if err != nil {
 		return err
 	}
+	done, err := p.writing(ctx, j.User)
+	if err != nil {
+		return err
+	}
+	defer done()
 	t, err := p.user(ctx, p.DB, j.User)
 	if err != nil {
 		return err

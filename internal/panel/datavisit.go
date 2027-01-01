@@ -73,6 +73,11 @@ func (p *Panel) OpenVisit(ctx context.Context, u *User, id int64) (v DataVisit, 
 	if err != nil {
 		return v, err
 	}
+	done, err := p.writing(ctx, d.User) // the server ends the open ones itself when it pauses the account
+	if err != nil {
+		return v, err
+	}
+	defer done()
 	c, err := p.Engine(ctx, d.Server)
 	if err != nil {
 		return v, err

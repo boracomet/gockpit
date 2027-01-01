@@ -36,6 +36,8 @@ import (
 //	databases/     one dump for each
 //	sites/ID/      certificate and deploy key
 //	dkim/ dnssec/  the keys that sign mail and DNS
+//
+// and what belongs to mail beside the letters: see notes.go.
 
 type secrets struct {
 	Shadow string            `json:"shadow,omitempty"`
@@ -136,6 +138,9 @@ func (e *Engine) vault() {
 	add(e, "vault.mail", func(ctx context.Context, in mailArgs, log func(string)) (any, error) {
 		return nil, restoreMail(ctx, in)
 	})
+	add(e, "vault.notes", func(ctx context.Context, in notesArgs, log func(string)) (any, error) {
+		return nil, e.restoreNotes(ctx, in, log)
+	})
 	add(e, "vault.open", func(ctx context.Context, in pass, _ func(string)) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
@@ -193,7 +198,7 @@ func saveAccount(ctx context.Context, in saveArgs, log func(string)) (any, error
 			see = append(see, vmail+"/"+m.Domain+":/mail/"+m.Domain)
 		}
 	}
-	args := []string{"backup", "--host", a, "--exclude", "/home/.cache", "--exclude", "/home/.npm", "--exclude", "/home/sites/*/.home/.cache", "--exclude", "/home/sites/*/.home/.npm"}
+	args := []string{"backup", "--host", a, "--exclude", "/home/" + locked, "--exclude", "/home/.cache", "--exclude", "/home/.npm", "--exclude", "/home/sites/*/.home/.cache", "--exclude", "/home/sites/*/.home/.npm"}
 	for _, t := range in.Tags {
 		args = append(args, "--tag", t)
 	}
@@ -336,6 +341,9 @@ func pack(ctx context.Context, dir string, p *core.Parcel, log func(string)) err
 			}
 		}
 	}
+	if err := packNotes(ctx, dir, p, log); err != nil {
+		return err
+	}
 	for _, z := range p.Zones {
 		name, err := core.Domain("domain", z.Name)
 		if err != nil || name != z.Name {
@@ -475,6 +483,7 @@ type metaArgs struct {
 	Images  map[string]int64 // sites of which only the version of the image comes back, because their settings stay
 	Mail    []string         // domains
 	Zones   []string
+	Doors   map[string]int64 // mail domains with their number here, whose certificates come too
 }
 
 // restoreMeta puts keys and certificates in place. It runs before the sites, mail and DNS are told about them.
@@ -485,7 +494,7 @@ func restoreMeta(ctx context.Context, in metaArgs) error {
 	if _, err := owned(in.Account); err != nil {
 		return err
 	}
-	dir, done, err := in.meta(ctx, "secrets.json", "sites", "dkim", "dnssec")
+	dir, done, err := in.meta(ctx, "secrets.json", "sites", "dkim", "dnssec", "doors")
 	if err != nil {
 		return err
 	}
@@ -547,6 +556,9 @@ func restoreMeta(ctx context.Context, in metaArgs) error {
 				}
 			}
 		}
+	}
+	if err := restoreDoors(root, in.Doors); err != nil {
+		return err
 	}
 	for _, d := range in.Mail {
 		if name, err := core.Domain("domain", d); err != nil || name != d {
@@ -728,7 +740,7 @@ func (s *Source) beside(ctx context.Context, account string, clean bool) error {
 			return err
 		}
 		for _, x := range now {
-			if x.Name() != "sites" {
+			if x.Name() != "sites" && x.Name() != locked {
 				if err := b.RemoveAll(x.Name()); err != nil {
 					return err
 				}
@@ -736,7 +748,7 @@ func (s *Source) beside(ctx context.Context, account string, clean bool) error {
 		}
 	}
 	for _, x := range all {
-		if x.Name == "sites" || x.Link {
+		if x.Name == "sites" || x.Name == locked || x.Link {
 			continue
 		}
 		line, read := `cat > "$1"`, s.file
@@ -926,9 +938,9 @@ func testPlace(ctx context.Context, r Repo) (any, error) {
 	}
 	defer r.alone()()
 	short := 80 * time.Second
-	err := r.do(ctx, true, job{in: strings.NewReader(time.Now().String()), out: io.Discard, most: short}, "backup", "--stdin", "--stdin-filename", "test", "--host", "test")
+	err := r.do(ctx, true, job{in: strings.NewReader(time.Now().String()), out: io.Discard, most: short, tries: hurry}, "backup", "--stdin", "--stdin-filename", "test", "--host", "test")
 	if err == nil {
-		err = r.do(ctx, false, job{out: io.Discard, most: short}, "forget", "--host", "test", "--group-by", "host", "--keep-last", "1", "--prune")
+		err = r.do(ctx, false, job{out: io.Discard, most: short, tries: hurry}, "forget", "--host", "test", "--group-by", "host", "--keep-last", "1", "--prune")
 	}
 	if te := (*toolError)(nil); errors.Is(err, context.DeadlineExceeded) && !errors.As(err, &te) {
 		err = (&core.Error{Status: 502, Code: "place", Msg: core.T("This place does not answer. Check the address.", "Bu yer yanıt vermiyor. Adresi kontrol edin.")}).With(err)

@@ -41,6 +41,9 @@ func (p *Panel) SetCache(ctx context.Context, u *User, id int64, name string, me
 	if err != nil {
 		return 0, err
 	}
+	if err := p.Away(ctx, t.ID); err != nil {
+		return 0, err
+	}
 	if !t.ready {
 		if err := p.applyAccount(ctx, t.ID, core.Password()); err != nil {
 			return 0, err
@@ -52,6 +55,11 @@ func (p *Panel) SetCache(ctx context.Context, u *User, id int64, name string, me
 	}
 	p.Audit(ctx, u, what, title+" "+t.Account)
 	return p.Start(ctx, u, do, "/databases", func(ctx context.Context, log func(string)) error {
+		done, err := p.writing(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		defer done()
 		return c.Call(ctx, "cache.set", map[string]any{"account": t.Account, "name": name, "memory": memory}, nil, log)
 	})
 }

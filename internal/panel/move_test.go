@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/boracomet/gockpit/internal/core"
 	"github.com/boracomet/gockpit/internal/engine"
+	"github.com/boracomet/gockpit/internal/files"
 	"github.com/boracomet/gockpit/internal/panel"
 	"github.com/boracomet/gockpit/internal/stand"
 	"github.com/boracomet/gockpit/internal/stand/live"
@@ -135,6 +137,9 @@ func TestMoveAccount(t *testing.T) {
 			t.Error("a server does not take mail")
 		}
 	}
+	if all := x.other.Calls("mail.clear"); len(all) != 1 || !strings.Contains(string(all[0].In), "kahve.example") {
+		t.Errorf("mail of an earlier owner stays on the new server, or new mail goes: %v", all)
+	}
 	all := x.Engine.Calls("cron.apply")
 	if len(all) == 0 || !strings.Contains(string(all[len(all)-1].In), `"jobs":[]`) {
 		t.Error("the old server still runs the scheduled jobs")
@@ -186,6 +191,151 @@ func TestMoveFails(t *testing.T) {
 	}
 	if len(x.other.Calls("account.remove")) != 1 || len(x.Engine.Calls("account.remove")) != 0 {
 		t.Error("the unfinished copy is still there")
+	}
+}
+
+// A move waits for an upload that runs, ends open terminals, and lets nobody write while the last round runs.
+func TestMoveWaits(t *testing.T) {
+	x := startTwo(t)
+	ctx, p := t.Context(), x.Panel
+	defne, err := p.Person(ctx, x.boss, x.defne)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var site, db int64
+	var hook string
+	if err := p.DB.QueryRow(`SELECT id, hook FROM sites WHERE domain = 'kahve.example'`).Scan(&site, &hook); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.DB.QueryRow(`SELECT id FROM databases WHERE user = ? LIMIT 1`, x.defne).Scan(&db); err != nil {
+		t.Fatal(err)
+	}
+	put := func(name string, r io.Reader) error {
+		return p.FilePut(ctx, &defne, 0, files.In{Path: "sites/kahve.example/public/" + name}, false, r, nil)
+	}
+	at, sits := panel.ShellPlace{Site: site}, *x.boss
+	sits.IP = "terminal" // at the command line of the server
+	term, err := p.OpenTerm(ctx, &sits, at, "", engine.Window{Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	r, w := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- put("film.mp4", r) }()
+	if _, err := w.Write([]byte("a")); err != nil { // the upload runs
+		t.Fatal(err)
+	}
+
+	late := map[string]func() error{
+		"upload": func() error { return put("late.txt", strings.NewReader("b")) },
+		"folder": func() error {
+			return p.FileCall(ctx, &defne, 0, "files.folder", files.In{Path: "sites/kahve.example/public/late"}, nil)
+		},
+		"import":   func() error { return p.ImportDatabase(ctx, &defne, db, strings.NewReader("select 1;")) },
+		"query":    func() error { _, err := p.Query(ctx, &defne, db, "select 1"); return err },
+		"database": func() error { _, err := p.AddDatabase(ctx, &defne, panel.NewDatabase{Name: "late"}); return err },
+		"password": func() error { _, err := p.DatabasePassword(ctx, &defne, db, ""); return err },
+		"visit":    func() error { _, err := p.OpenVisit(ctx, &defne, db); return err },
+		"site": func() error {
+			_, err := p.AddSite(ctx, x.boss, panel.NewSite{Domain: "late.example", Kind: core.KindStatic, User: x.defne})
+			return err
+		},
+		"setting": func() error {
+			_, err := p.EditSite(ctx, &defne, site, func(s *panel.Site) error { s.PHP.Memory = 300; return nil })
+			return err
+		},
+		"command":  func() error { _, err := p.RunCommand(ctx, &defne, site, "ls"); return err },
+		"deploy":   func() error { _, err := p.Deploy(ctx, &defne, site); return err },
+		"terminal": func() error { _, err := p.OpenTerm(ctx, &sits, at, "", engine.Window{Cols: 80, Rows: 24}); return err },
+		"scan":     func() error { _, err := p.RunScan(ctx, &defne, 0); return err },
+		"removal":  func() error { return p.RemoveSite(ctx, &defne, site, "kahve.example", true, true) },
+	}
+	rounds, push := 0, int64(0)
+	answers, bad := map[string]error{}, error(nil)
+	x.Engine.On("vault.save", func(json.RawMessage) (any, error) {
+		if rounds++; rounds == 2 {
+			for name, f := range late {
+				answers[name] = f()
+			}
+			push, bad = p.Hooked(ctx, hook, "192.0.2.9")
+		}
+		return engine.Snap{ID: strings.Repeat("a", 64)}, nil
+	})
+	task, err := p.Move(ctx, x.boss, x.defne, x.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for x.count(`SELECT count(*) FROM moves WHERE state = 'away'`) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case <-term.Over():
+		if why := term.Why().EN; !strings.Contains(why, "moving") {
+			t.Errorf("the terminal says %q", why)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a terminal stays open while the account moves")
+	}
+	time.Sleep(500 * time.Millisecond)
+	if s := lastSites(x.Engine)["kahve.example"]; s.Suspended || rounds != 1 {
+		t.Error("the sites were paused during an upload")
+	}
+	_ = w.Close()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if end := x.end(task, nil); end.State != "done" || rounds != 2 {
+		t.Fatalf("%d rounds: %s", rounds, end.Log)
+	}
+	for name, err := range answers {
+		if err == nil || !strings.Contains(core.AsError(err).Msg.EN, "moving to another server") {
+			t.Errorf("%s: what would have been lost was taken: %v", name, err)
+		}
+	}
+	// A push from git comes once. It is done as soon as the account is there.
+	if end := x.end(push, bad); end.State != "done" || len(x.Engine.Calls("site.deploy")) != 0 || len(x.other.Calls("site.deploy")) != 1 {
+		t.Errorf("the push was lost: %s", end.Log)
+	}
+	if err := late["query"](); err != nil {
+		t.Errorf("the account cannot be used after the move: %v", err)
+	}
+	if err := late["setting"](); err != nil {
+		t.Errorf("a site cannot be changed after the move: %v", err)
+	}
+}
+
+// What happens to the account itself during the last round reaches the new server, and does not open the sites on the old one.
+func TestMovePausedMeanwhile(t *testing.T) {
+	x := startTwo(t)
+	rounds := 0
+	x.Engine.On("vault.save", func(json.RawMessage) (any, error) {
+		if rounds++; rounds == 2 {
+			x.end(x.Panel.Suspend(t.Context(), x.boss, x.defne, true))
+		}
+		return engine.Snap{ID: strings.Repeat("a", 64)}, nil
+	})
+	x.other.On("site.apply", func(in json.RawMessage) (any, error) { // the very last moment
+		if rounds == 2 {
+			if _, err := x.Panel.DB.Exec(`UPDATE users SET over = 1 WHERE id = ?`, x.defne); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil, nil
+	})
+	if end := x.end(x.Panel.Move(t.Context(), x.boss, x.defne, x.id)); end.State != "done" || rounds != 2 {
+		t.Fatalf("%d rounds: %s", rounds, end.Log)
+	}
+	if s := lastSites(x.other)["kahve.example"]; !s.Suspended || s.Over {
+		t.Errorf("open on the new server: %+v", s)
+	}
+	if s := lastSites(x.Engine)["kahve.example"]; !s.Sign {
+		t.Errorf("no sign on the old server: %+v", s)
+	}
+	// Later only the traffic is left: the sites wait for the next month.
+	x.end(x.Panel.Suspend(t.Context(), x.boss, x.defne, false))
+	if s := lastSites(x.other)["kahve.example"]; !s.Suspended || !s.Over || len(s.Behind) == 0 {
+		t.Errorf("after the pause: %+v", s)
 	}
 }
 

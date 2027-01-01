@@ -303,8 +303,16 @@ func (p *Panel) SiteRepair(ctx context.Context, u *User, id int64, ids []string)
 	if err != nil {
 		return 0, err
 	}
+	if err := p.Away(ctx, s.User); err != nil {
+		return 0, err
+	}
 	p.Audit(ctx, u, "site.heal", s.Domain)
 	return p.Start(ctx, u, core.Tf("Repair %s", "%s onarılıyor", s.Title()), siteLink(id)+"/watch", func(ctx context.Context, log func(string)) error {
+		done, err := p.writing(ctx, s.User)
+		if err != nil {
+			return err
+		}
+		defer done()
 		if len(ids) == 0 || slices.Contains(ids, core.LostSite+itoa(id)) {
 			if err := c.Call(ctx, "site.doctor", map[string]any{"id": id}, nil, nil); core.AsError(err).Code == core.ErrNotFound.Code && !p.beingMade(&s) {
 				r := p.lostAil(&s)

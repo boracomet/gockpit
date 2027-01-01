@@ -34,6 +34,7 @@ echo "ticks=", $d->query("select count(*) from t")->fetch_row()[0], " files=", s
 PHP
 late tick ticks=1 at $IP1 evim.test "/tick.php?add=1"
 late mail-in "Subject: once" sh -c "docker exec $one sh -c \"printf 'Subject: once\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@evim.test; sleep 2; doveadm fetch -u info@evim.test hdr mailbox INBOX\""
+A bash /root/lab/notes.sh fill
 K=$(A dig +short @127.0.0.1 TXT panel._domainkey.evim.test); C=$(cert $IP1)
 
 part "the move"
@@ -41,22 +42,29 @@ B useradd ali; bad name-taken g accounts move ali@lab.test iki; B userdel ali
 bad customer-moves a accounts move ali@lab.test iki; bad same-server g accounts move ali@lab.test panel.lab
 # Somebody uses the site all the time. What the site said yes to must be there afterwards.
 W=$(mktemp -d); (n=0; while [ ! -e "$W/stop" ]; do n=$((n + 1)); s=$(date +%s); o=$(at $IP1 evim.test "/tick.php?add=$n"); grep -q ticks= <<<"$o" && echo "$s yes $o" || echo "$s no $(head -c 80 <<<"$o" | tr '\n' ' ')"; sleep 0.3; done > "$W/seen") & U=$!
+# And a phone writes into the calendar.
+A test -e /opt/gockpit/dav/now && { (n=0; while [ ! -e "$W/stop" ]; do n=$((n + 1)); A bash /root/lab/notes.sh event "p$n" | grep -q '^20[14]' && echo "p$n"; sleep 1; done > "$W/phone") & V=$!; }
 ok move Done. g accounts move ali@lab.test iki; g tasks | head -3
-sleep 3; touch "$W/stop"; wait $U
+sleep 3; touch "$W/stop"; wait $U $V
 yes=$(grep -c " yes " "$W/seen"); gone=$(grep " no " "$W/seen" | awk 'NR == 1 { a = $1 } { b = $1 } END { print b - a + 0 }')
 now=$(at $IP2 evim.test /tick.php); echo "     $yes visits went through, the site was away for about $gone s, now: $now"
 [ "$(grep -o 'ticks=[0-9]*' <<<"$now")" = "ticks=$((yes + 1))" ] && echo "ok   nothing-lost" || no "visits: $((yes + 1)), $now"
 [ "$gone" -le 60 ] || no "the site was away for $gone s"
-grep -q "on=iki" "$W/seen" && echo "ok   passed-on" || no "the old server does not pass visitors on"; rm -r "$W"
+grep -q "on=iki" "$W/seen" && echo "ok   passed-on" || no "the old server does not pass visitors on"
+[ -s "$W/phone" ] && { lost=; for n in $(cat "$W/phone"); do B bash /root/lab/notes.sh has $n | grep -q "SUMMARY:$n" || lost="$lost $n"; done; [ -z "$lost" ] && echo "ok   calendar-whole ($(wc -l < "$W/phone" | tr -d ' ') events)" || no "events that were written are lost:$lost"; }
+rm -r "$W"
 
 part "on the new server"
 ok direct on=iki at $IP2 evim.test /tick.php; ok through on=iki at $IP1 evim.test /tick.php; ok visitor "me=$IP1" at $IP1 evim.test /tick.php; late node node at $IP2 node.evim.test /
 ok pg-there armut g databases query ali_peski "select * from t"; [ "$(cert $IP2)" = "$C" ] && echo "ok   same-certificate" || no "another certificate"
 ok login "auth succeeded" B doveadm auth test info@evim.test Kutu-Parola-2026x; [ "$(mails "$two" once)" = 1 ] && echo "ok   mail-there" || no "$(mails "$two" once) mails instead of 1"
+B bash /root/lab/notes.sh look there; [ -z "$V" ] || { ok old-door 20 A bash /root/lab/notes.sh event gec; ok old-door-leads SUMMARY:gec B bash /root/lab/notes.sh has gec; }
+ok old-list "gec@else.test" A sh -c "echo '{\"address\":\"haber@evim.test\",\"add\":[\"gec@else.test\"],\"remove\":[\"bir@else.test\"]}' | runuser -u gockpit-lists -- gockpit list-people"
 for s in $IP1 $IP2; do ok "dns at $s" $IP2 A dig +short @$s evim.test A; [ "$(A dig +short @$s TXT panel._domainkey.evim.test)" = "$K" ] || no "another key signs mail at $s"; done
 ok cron-there "php -v" B sh -c "cat /etc/gockpit/state/cron/*"; bad cron-gone A sh -c 'grep "php -v" /etc/gockpit/state/cron/*'; late ftp-there evim.test A curl -sk --ssl-reqd -u ali-dosya:Dosya-Parola-2026x "ftp://$IP2/"
 A sh -c "printf 'Subject: late\n\nmerhaba\n' | gockpit sendmail -f info@lab.test info@evim.test"
 for _ in $(seq 40); do [ "$(mails "$two" late)" = 1 ] && break; sleep 10; done; [ "$(mails "$two" late)" = 1 ] && echo "ok   late-mail" || no "mail that reached the old server did not follow"
+L=$(B cat /var/lib/gockpit-lists/evim.test/haber/members.json); grep -q gec@else.test <<<"$L" && ! grep -q bir@else.test <<<"$L" && echo "ok   late-people" || no "who joined or left at the old server did not follow: $L"
 ok backups-there "" g backups ali; ok backup-there Done. g backup ali; bad twice g accounts move ali@lab.test panel.lab; ok old-listed ali@lab.test g accounts old
 
 part "the old copy goes"
@@ -66,6 +74,7 @@ ok still-there on=iki at $IP2 evim.test /tick.php; [ "$(mails "$two" once)" = 1 
 
 part "and back"
 ok back Done. g accounts move ali@lab.test panel.lab; ok back-page on=panel at $IP1 evim.test /tick.php; ok back-through on=panel at $IP2 evim.test /tick.php; [ "$(mails "$one" once)" = 1 ] || no "mail did not come back"
+A bash /root/lab/notes.sh look home
 
 part "the administrator moves, the way to the panel of a reseller does not"
 S='{"id":1099511627780,"account":"NAME","domain":"giris.bayi.test","kind":"static","redirects":[{"from":"/*","to":"https://panel.lab:8443/*","code":302}]}'

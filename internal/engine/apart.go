@@ -28,6 +28,14 @@ func (s *capped) Write(b []byte) (int, error) {
 	return s.Buffer.Write(b)
 }
 
+// firstToGo makes the kernel end this program and not a database or a website when the memory of the server runs out. A
+// backup or an import can be done again.
+const firstToGo = "OOMScoreAdjust=1000"
+
+// readerMemory is what a program may take that reads what strangers made: a third of the server. The least is enough for
+// ordinary archives.
+func readerMemory(server int64) int64 { return min(max(server/3, 256<<20), 1536<<20) }
+
 // apart lets a process of its own look at an archive or at another server. It sees the folder of the import and nothing
 // else of this server, only a visit elsewhere has the network, and when it takes too much memory it is ended and not the
 // engine.
@@ -46,10 +54,10 @@ func apart(ctx context.Context, dir string, q foreign.Question, log func(string)
 		most, extra = 12*time.Hour, []string{"CapabilityBoundingSet="}
 		see = append(see, "-/etc/resolv.conf", "-/etc/hosts", "-/etc/nsswitch.conf", "/etc/ssl/certs")
 	}
-	unit := brand.Bin + "-vault-read-" + core.Secret(8) + ".service"
+	unit, memory := brand.Bin+"-vault-read-"+core.Secret(8)+".service", readerMemory(memInfo()["MemTotal"])
 	run := []string{"--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--unit=" + unit}
 	for _, x := range append(append([]string{"TemporaryFileSystem=/", "BindReadOnlyPaths=" + strings.Join(see, " "), "BindPaths=" + dir + ":/stage", fmt.Sprintf("RuntimeMaxSec=%d", int(most.Seconds())), "TimeoutStopSec=10",
-		"MemoryMax=1536M", "MemorySwapMax=0", "OOMScoreAdjust=900", "Environment=GOMEMLIMIT=1200MiB GOMAXPROCS=2", "Nice=10", "CPUWeight=30", "IOWeight=30", "IOSchedulingClass=idle"}, lockedDown...), extra...) {
+		fmt.Sprintf("MemoryMax=%d", memory), "MemorySwapMax=0", firstToGo, fmt.Sprintf("Environment=GOMEMLIMIT=%d GOMAXPROCS=2", memory/5*4), "Nice=10", "CPUWeight=30", "IOWeight=30", "IOSchedulingClass=idle"}, lockedDown...), extra...) {
 		run = append(run, "-p", x)
 	}
 	begin, out := time.Now(), capped{left: foreign.MostAnswer}

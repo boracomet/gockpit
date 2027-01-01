@@ -19,12 +19,28 @@ ok own-db "" a databases add eski --site evim.test --password Veri-Parola-2026x;
 ok own-pg "" a databases add peski --engine postgresql; ok own-pg-row "" a databases query ali_peski "create table t(a int, b text); insert into t values (1,'armut')"
 late own-mail-in selam sh -c "printf 'Subject: selam\n\nmerhaba\n' | gockpit sendmail -f info@lab.test satis@evim.test; sleep 2; doveadm fetch -u info@evim.test hdr mailbox INBOX"
 mkdir -p /home/ali/belge; echo gizli > /home/ali/belge/not.txt; echo liste > /home/ali/liste.txt; chown -R ali: /home/ali/belge /home/ali/liste.txt # beside "sites"
+bash /root/lab/notes.sh fill
+# The databases of the others, and the passwords as a program knows them. secret NAME [OPTION...] prints only the password.
+ok own-mysql Done. g software install mysql; ok own-mongo Done. g software install mongodb
+secret() { a databases add "$@" | sed -n 's/^ *Password:* *//p' | tr -d ' '; }
+MY=$(secret kiraz --engine mysql --site evim.test); MO=$(secret sepet --engine mongodb --site evim.test); PG=$(secret stok --engine postgresql --site evim.test); MA=$(secret depo --engine mariadb --site evim.test)
+cat > $H/evim.test/ask.php <<'P'
+<?php [, $kind, $user, $pass] = $argv;
+if ($kind == 'mongodb') {
+	$m = new MongoDB\Driver\Manager('mongodb://127.0.0.1:27017', ['username' => $user, 'password' => $pass, 'authSource' => $user]);
+	foreach ($m->executeQuery("$user.t", new MongoDB\Driver\Query([])) as $d) echo 'found ', $d->b;
+} else echo 'found ', (new PDO(['mysql' => "mysql:host=127.0.0.1;port=3307", 'mariadb' => 'mysql:host=localhost', 'pgsql' => 'pgsql:host=127.0.0.1'][$kind] . ";dbname=$user", $user, $pass))->query('select b from t')->fetchColumn();
+P
+chown ali: $H/evim.test/ask.php
+for d in kiraz stok depo; do a databases query ali_$d "create table t(b varchar(20)); insert into t values ('visne')" >/dev/null; done; a databases query ali_sepet "db.t.insertOne({b: 'visne'})" >/dev/null
+passwords() { local w; for w in "mysql ali_kiraz $MY" "mongodb ali_sepet $MO" "pgsql ali_stok $PG" "mariadb ali_depo $MA"; do ok "$1-${w%% *}" "found visne" g run evim.test php ask.php $w; bad "$1-${w%% *}-wrong" g run evim.test php ask.php ${w}x; done; }
+passwords before
 M=$(mails); K=$(dkim); DS=$(dig +short @127.0.0.1 evim.test DNSKEY | sort | md5sum); C=$(echo | openssl s_client -connect 127.0.0.1:443 -servername evim.test 2>/dev/null | openssl x509 -noout -fingerprint)
 ok whole-backup Done. g backup ali
 bad stranger-restores g restore ali latest --yes --as bayi2@lab.test
 ok wipe "" g accounts remove ali@lab.test --yes
 bad gone-user id ali; bad gone-home test -e /home/ali; bad gone-mail test -e /var/vmail/evim.test; [ -z "$(dig +short @127.0.0.1 deneme.evim.test)" ] || no "the DNS of a deleted account answers"; [ -z "$(mariadb -Ne "show databases like 'ali%'")" ] || no "databases of a deleted account are left"
-ok gone-account "deleted account" g backups
+ok gone-account "deleted account" g backups; bash /root/lab/notes.sh gone
 ok back Done. g restore ali latest --yes
 late back-page evim.test page evim.test; late back-db-page db=elma page evim.test /db.php; ok back-view elma g databases query ali_eski "select b from v"; ok back-trigger 7 g databases query ali_eski "insert into t values (7,'ayva'); select a from n"; ok back-pg armut g databases query ali_peski "select * from t"
 ok back-beside gizli cat /home/ali/belge/not.txt; ok back-list liste cat /home/ali/liste.txt; [ "$(stat -c %U /home/ali/belge/not.txt)" = ali ] || no "a file beside the sites belongs to somebody else"; [ -z "$(mariadb -Ne "select user from mysql.global_priv where user like 'visit%' and coalesce(json_value(priv, '\$.account_locked'), 0) <> 1")" ] && ! mariadb -Ne "show create user ali_eski@localhost" | grep -q " OR " || no "a way into the database stayed open"
@@ -34,6 +50,10 @@ late back-record 192.0.2.77 dig +short @127.0.0.1 deneme.evim.test; [ "$(dkim)" 
 [ "$(echo | openssl s_client -connect 127.0.0.1:443 -servername evim.test 2>/dev/null | openssl x509 -noout -fingerprint)" = "$C" ] && echo "ok   back-certificate" || no "the certificate is another one"
 ok back-forward satis@evim.test a mail; ok back-cron "php -v" a cron; ok back-ftp dosya a api GET /access; late back-ftp-login evim.test curl -sk --ssl-reqd -u ali-dosya:Dosya-Parola-2026x "ftp://127.0.0.1/"
 ok back-wp Kahve page wp.lab.test; late back-node node page node.lab.test; late back-py py page py.lab.test; ok back-owner ali@lab.test sh -c "gockpit api GET /customers | grep -o '\"parent\":2,\"email\":\"ali@lab.test\"'"
+passwords back; bash /root/lab/notes.sh look back
+bash /root/lab/notes.sh spoil; ok one-box Done. g restore ali latest --yes --mailbox info@evim.test; ok one-box-list-stays "one-list" sh -c 'grep -q iki@else.test /var/lib/gockpit-lists/evim.test/haber/members.json || echo one-list'
+g mail people haber@evim.test --add iki@else.test >/dev/null; bash /root/lab/notes.sh look one
+ok one-mysql "" a databases remove ali_kiraz --yes; ok one-mysql-back Done. g restore ali latest --yes --database ali_kiraz; ok one-mongo "" a databases remove ali_sepet --yes; ok one-mongo-back Done. g restore ali latest --yes --database ali_sepet; passwords again
 ok mail-twice Done. g restore ali latest --yes --mailbox info@evim.test; [ "$(mails)" = "$M" ] || no "a second restore doubles the mail"
 ok one-db "" a databases query ali_eski "delete from t"; ok one-db-back Done. g restore ali latest --yes --database ali_eski; ok one-db-row elma g databases query ali_eski "select * from t"
 
@@ -63,6 +83,10 @@ ok still-here ali@lab.test g accounts
 g accounts add sonra@lab.test --role customer --name Sonra --account sonra > /dev/null
 ok panel-file-back "with its old passwords" env PANEL_PASSWORD="$W" gockpit restore /root/panel.backup --yes --en; ok panel-knows ali@lab.test g accounts; g accounts | grep -q sonra@lab.test && no "the panel is not the one of the backup"
 ok program-out 401 as https://127.0.0.1:8443/customers
+# A panel whose data is in PostgreSQL is a panel too.
+ok panel-moved PostgreSQL g database move postgres; ok panel-moved-file ● g backup panel --file /root/panel2.backup; ok panel-asks "a panel on this server already" sh -c "PANEL_PASSWORD='$W' gockpit restore /root/panel2.backup --en 2>&1 || true"
+ok panel-from-postgres "database move postgres --replace" env PANEL_PASSWORD="$W" gockpit restore /root/panel2.backup --yes --en; ok panel-in-file SQLite g database; ok panel-knows-them ali@lab.test g accounts
+ok panel-postgres-again PostgreSQL g database move postgres --replace; ok panel-knows-still ali@lab.test g accounts; ok panel-file-again SQLite g database move sqlite --replace
 PORT=$(ss -ltnH 'sport = :8443' | wc -l); [ "$PORT" -ge 1 ] || no "the panel does not listen"
 ok panel-from-s3 "with its old passwords" env PANEL_PASSWORD="$W" BACKUP_PASSWORD=$PLACE_WORD gockpit restore --from s3 --endpoint http://127.0.0.1:9000 --bucket kova --path yedek --user $PLACE_USER --yes --en
 ok panel-knows-again ali@lab.test g accounts; userdel sonra 2>/dev/null; rm -rf /home/sonra /var/lib/gockpit.old-*

@@ -288,6 +288,11 @@ func (p *Panel) certify(ctx context.Context, s *Site, log func(string)) (err err
 	if log == nil {
 		log = func(string) {}
 	}
+	done, err := p.writing(ctx, s.User)
+	if err != nil {
+		return err // it is tried again by itself
+	}
+	defer done()
 	defer func() {
 		err = readableACME(err)
 		bad := ""

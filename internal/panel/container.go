@@ -94,12 +94,20 @@ func (p *Panel) RenewImage(ctx context.Context, u *User, id int64, back bool) (i
 	if err != nil {
 		return 0, err
 	}
+	if err := p.Away(ctx, s.User); err != nil {
+		return 0, err
+	}
 	title, what := core.Tf("Look for a newer version of %s", "%s için yeni sürüm aranıyor", s.Title()), "site.image"
 	if back {
 		title, what = core.Tf("Bring back the version before of %s", "%s önceki sürüme dönüyor", s.Title()), "site.image.back"
 	}
 	p.Audit(ctx, u, what, s.Domain+" "+s.Container.Image)
 	return p.Start(ctx, u, title, siteLink(id), func(ctx context.Context, log func(string)) error {
+		done, err := p.writing(ctx, s.User)
+		if err != nil {
+			return err
+		}
+		defer done()
 		var now core.Running
 		if err := c.Call(ctx, "site.image", map[string]any{"id": id, "back": back, "password": p.registryPassword(ctx, &s.Site)}, &now, log); err != nil {
 			return err

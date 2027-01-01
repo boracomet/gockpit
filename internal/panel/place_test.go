@@ -145,3 +145,23 @@ func TestMove(t *testing.T) {
 		t.Error("a panel lost its data to an empty database")
 	}
 }
+
+func TestLives(t *testing.T) {
+	for _, x := range []struct {
+		name            string
+		there, postgres bool
+	}{{"", false, false}, {fileDB, true, false}, {filePlace, true, true}} {
+		dir := t.TempDir()
+		if x.name != "" {
+			if err := os.WriteFile(filepath.Join(dir, x.name), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if there, postgres := Lives(dir); there != x.there || postgres != x.postgres {
+			t.Errorf("with %q: %v %v", x.name, there, postgres)
+		}
+	}
+	if there, _ := Lives(filepath.Join(t.TempDir(), "no such folder")); there {
+		t.Error("a panel without a folder")
+	}
+}

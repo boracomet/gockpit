@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -68,8 +67,8 @@ func restorePanel(ctx context.Context, f flags) error {
 	if err := ready(ctx); err != nil {
 		return err
 	}
-	old := filepath.Join(brand.Lib, "panel.db")
-	if _, err := os.Stat(old); err == nil && !f.on("yes") {
+	there, postgres := panel.Lives(brand.Lib)
+	if there && !f.on("yes") {
 		return say("There is a panel on this server already. With --yes it is put aside and the one from the backup takes its place.", "Bu sunucuda zaten bir panel var. --yes ile kenara alınır, yerini yedekteki alır.")
 	}
 	port, err := portOf(f)
@@ -117,8 +116,11 @@ func restorePanel(ctx context.Context, f flags) error {
 		if err := os.Rename(brand.Lib, aside); err != nil {
 			return err
 		}
-		if _, err := os.Stat(filepath.Join(aside, "panel.db")); err == nil {
+		if there {
 			fmt.Println("  " + tr("The panel that was here lies in", "Buradaki panel şimdi şurada:") + " " + aside)
+			if postgres {
+				fmt.Println("  " + tr("Its data stays in PostgreSQL as it was. The panel from the backup keeps its data in a file. To use PostgreSQL again:", "Verileri PostgreSQL'de olduğu gibi duruyor. Yedekten gelen panel verilerini bir dosyada tutar. Yeniden PostgreSQL kullanmak için:") + " " + brand.Bin + " database move postgres --replace")
+			}
 		} else {
 			_ = os.RemoveAll(aside)
 		}
@@ -130,6 +132,13 @@ func restorePanel(ctx context.Context, f flags) error {
 		return err
 	}
 	fmt.Printf("\n%s\n\n  https://%s:%d\n\n", tr("The panel is back, with its old passwords:", "Panel eski parolalarıyla geri geldi:"), address(), port)
+	if info.Door != "" {
+		var now engine.VPNState
+		if err := wire.Local(engine.Socket).Call(ctx, "vpn.get", struct{}{}, &now, nil); err != nil || now.Door == "" {
+			fmt.Println(tr("The panel was behind a VPN. This server has none yet, so everybody can open the sign-in page. Make a new one:", "Panel bir VPN arkasındaydı. Bu sunucuda henüz VPN yok, giriş sayfasını herkes açabilir. Yenisini kurun:"))
+			fmt.Printf("\n  %s vpn make\n\n", brand.Bin)
+		}
+	}
 	fmt.Println(tr("Everybody signs in again, and programs need new app passwords.", "Herkes yeniden giriş yapar, programlar yeni uygulama parolası ister."))
 	fmt.Println(tr("Now bring the accounts back from their backups:", "Şimdi hesapları yedeklerinden geri getirin:"))
 	fmt.Printf("\n  %s restore all --yes\n\n", brand.Bin)

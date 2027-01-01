@@ -110,6 +110,7 @@ type ListPeople struct {
 	Waiting int          `json:"waiting"` // letters that nobody has answered yet: to join, to leave, to write
 	Added   int          `json:"added,omitempty"`
 	Removed int          `json:"removed,omitempty"`
+	Changed int64        `json:"changed,omitempty"` // when somebody came or left the last time
 }
 
 func (c *ListChange) Check() (err error) {

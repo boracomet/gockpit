@@ -30,7 +30,13 @@ type MailDomain struct {
 	Ways    MailWays   `json:"ways,omitzero"`
 	Lists   []MailList `json:"lists,omitempty"`
 	Lang    string     `json:"lang,omitempty"` // of its owner, for what the server writes by itself
+	// While an account moves, and afterwards while its copy is still on the old server
+	Door   string   `json:"door,omitempty"`   // the pages of its mail there: DoorShut, or https://… of the new server they lead to
+	Behind []string `json:"behind,omitempty"` // the addresses of the old server, which passes visitors on
 }
+
+// DoorShut lets nobody write calendars and contacts that the last round of a move would miss.
+const DoorShut = "shut"
 
 // MailSwitches are for the whole server.
 type MailSwitches struct {
@@ -46,6 +52,7 @@ type Mailbox struct {
 	Reply   string    `json:"reply,omitempty"` // an automatic answer
 	Subject string    `json:"subject,omitempty"`
 	Rules   MailRules `json:"rules,omitzero"`
+	Kept    string    `json:"kept,omitempty"` // in a backup: the automatic answer while it is off
 }
 
 // MailRules is what the owner of a mailbox decides about the mail that comes in.
@@ -245,6 +252,7 @@ type MailPlace struct {
 	Open  []string `json:"open,omitempty"`  // the names this server answers to; a website may have taken one of them
 	Names []string `json:"names,omitempty"` // what the certificate of the domain covers
 	Until int64    `json:"until,omitempty"`
-	Dav   string   `json:"dav,omitempty"` // calendars and contacts
+	Dav   string   `json:"dav,omitempty"`  // calendars and contacts
+	Away  bool     `json:"away,omitempty"` // they are on another server, or on their way there
 	Lang  string   `json:"lang,omitempty"`
 }

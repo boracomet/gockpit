@@ -29,7 +29,7 @@ type Settings struct {
 
 const (
 	settingsFile = "list.json"
-	membersFile  = "members.json"
+	MembersFile  = "members.json"
 	asksDir      = "asks"
 	outDir       = "out"
 	askLife      = 7 * 24 * time.Hour
@@ -122,7 +122,7 @@ func (l *List) get(name string, v any) error {
 }
 
 func (l *List) members() (all []core.ListMember, err error) {
-	if err = l.get(membersFile, &all); errors.Is(err, fs.ErrNotExist) {
+	if err = l.get(MembersFile, &all); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	return all, err
@@ -147,7 +147,7 @@ func (l *List) change(f func(all []core.ListMember) ([]core.ListMember, error)) 
 		return err
 	}
 	slices.SortFunc(all, func(a, b core.ListMember) int { return strings.Compare(a.Address, b.Address) })
-	return l.put(membersFile, all)
+	return l.put(MembersFile, all)
 }
 
 var errFull = core.Conflict(core.Tf("A list has room for %d people.", "Bir listede en çok %d kişi olabilir.", core.MostMembers))
@@ -187,6 +187,9 @@ func (l *List) People(in core.ListChange) (out core.ListPeople, err error) {
 	}
 	if out.Members == nil {
 		out.Members = []core.ListMember{}
+	}
+	if st, err := os.Stat(filepath.Join(l.dir, MembersFile)); err == nil {
+		out.Changed = st.ModTime().Unix()
 	}
 	asks, err := l.asks()
 	out.Waiting = len(asks)
@@ -285,6 +288,81 @@ func (l *List) bounced(address string) (paused bool, err error) {
 	return paused, err
 }
 
+// PutPeople puts back who is on the list with this address. The list itself may come afterwards. Like Write it is for root.
+func PutPeople(home, address string, all []core.ListMember, uid, gid int) error {
+	name, domain, _ := strings.Cut(address, "@")
+	if a, err := core.Email("address", address); err != nil || a != address || core.MailLocal(name) != nil {
+		return core.ErrNotFound
+	}
+	if len(all) > core.MostMembers {
+		return errFull
+	}
+	seen := map[string]bool{}
+	for _, m := range all {
+		if a, err := core.Email("address", m.Address); err != nil || a != m.Address || seen[a] || slices.Contains(core.ListNames(name, domain), a) {
+			return core.Bad("address", core.T("This list of people is damaged.", "Bu üye listesi bozuk."))
+		}
+		seen[m.Address] = true
+	}
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	dir, err := folder(root, domain, name, uid, gid)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	// Like the program that sends letters: only one at a time changes who is on the list.
+	lock, err := root.OpenFile(dir+"/lock", os.O_CREATE|os.O_RDWR|unix.O_NONBLOCK, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := errors.Join(lock.Chown(uid, gid), unix.Flock(int(lock.Fd()), unix.LOCK_EX)); err != nil {
+		return err
+	}
+	return replace(root, dir+"/"+MembersFile, raw, 0o600, uid, gid)
+}
+
+// folder makes the folder of a list, which belongs to the user of the lists. The one of its domain does not.
+func folder(root *os.Root, domain, name string, uid, gid int) (string, error) {
+	dir := domain + "/" + name
+	for _, d := range []string{domain, dir} {
+		if err := root.Mkdir(d, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
+			return "", err
+		}
+	}
+	return dir, errors.Join(root.Lchown(domain, system(), gid), root.Lchown(dir, uid, gid))
+}
+
+// system is the user the settings belong to.
+func system() int {
+	if os.Geteuid() != 0 { // tests
+		return -1
+	}
+	return 0
+}
+
+// replace writes a file so that it is there completely or not at all.
+func replace(root *os.Root, name string, raw []byte, mode os.FileMode, uid, gid int) error {
+	tmp := name + ".new"
+	_ = root.Remove(tmp)
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(raw)
+	if err := errors.Join(err, f.Chown(uid, gid), f.Close()); err != nil {
+		return err
+	}
+	return root.Rename(tmp, name)
+}
+
 // Write puts the settings of a list on the disk. The engine does it, as root; the files of the list belong to uid and gid.
 func Write(home string, s Settings, uid, gid int) error {
 	root, err := os.OpenRoot(home)
@@ -292,12 +370,10 @@ func Write(home string, s Settings, uid, gid int) error {
 		return err
 	}
 	defer root.Close()
-	for _, d := range []string{s.Domain, s.Domain + "/" + s.Name} {
-		if err := root.Mkdir(d, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
-			return err
-		}
+	dir, err := folder(root, s.Domain, s.Name, uid, gid)
+	if err != nil {
+		return fmt.Errorf("list %s: %w", s.Name, err)
 	}
-	dir := s.Domain + "/" + s.Name
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return err
@@ -305,22 +381,5 @@ func Write(home string, s Settings, uid, gid int) error {
 	if old, err := root.ReadFile(dir + "/" + settingsFile); err == nil && string(old) == string(raw) {
 		return nil
 	}
-	tmp := dir + "/" + settingsFile + ".new"
-	_ = root.Remove(tmp)
-	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(raw)
-	if err := errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	system := 0
-	if os.Geteuid() != 0 { // tests
-		system = -1
-	}
-	if err := errors.Join(root.Lchown(tmp, system, gid), root.Lchown(s.Domain, system, gid), root.Lchown(dir, uid, gid)); err != nil {
-		return fmt.Errorf("list %s: %w", s.Name, err)
-	}
-	return root.Rename(tmp, dir+"/"+settingsFile)
+	return replace(root, dir+"/"+settingsFile, raw, 0o640, system(), gid)
 }

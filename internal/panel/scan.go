@@ -28,6 +28,9 @@ func (p *Panel) RunScan(ctx context.Context, u *User, user int64) (int64, error)
 	if err != nil {
 		return 0, err
 	}
+	if err := p.Away(ctx, t.ID); err != nil {
+		return 0, err
+	}
 	p.Audit(ctx, u, "scan.run", t.Account)
 	return p.Start(ctx, u, core.T("Virus scan", "Virüs taraması"), scanLink(t), func(ctx context.Context, log func(string)) error {
 		return c.Call(ctx, "scan.run", engine.Named{Name: t.Account}, nil, log)
@@ -43,6 +46,11 @@ func (p *Panel) ScanDo(ctx context.Context, u *User, user int64, what string, pa
 	if err != nil {
 		return err
 	}
+	done, err := p.writing(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	if err := c.Call(ctx, "scan.do", map[string]any{"account": t.Account, "what": what, "paths": paths}, nil, nil); err != nil {
 		return err
 	}

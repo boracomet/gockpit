@@ -91,6 +91,16 @@ func (p *Panel) ListPeople(ctx context.Context, u *User, domain int64, name stri
 	if err := in.Check(); err != nil {
 		return l, out, err
 	}
+	if len(add)+len(remove) > 0 { // the last round of a move would miss it
+		done, err := p.writing(ctx, d.User)
+		if err != nil {
+			return l, out, err
+		}
+		defer done()
+		if d, err = p.MailDomain(ctx, u, domain); err != nil { // it may have moved while this waited
+			return l, out, err
+		}
+	}
 	c, err := p.Engine(ctx, d.Server)
 	if err != nil {
 		return l, out, err
