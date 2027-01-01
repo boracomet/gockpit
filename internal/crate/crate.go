@@ -28,6 +28,7 @@ type Crate struct {
 	Door   int      `json:"door,omitempty"`  // the port on 127.0.0.1: podman ends and the container goes on
 	Env    []string `json:"env,omitempty"`   // of the program, not of the container
 	Args   []string `json:"args"`
+	Clear  []string `json:"clear,omitempty"` // runs first when containers of an earlier start are still written down
 
 	Fleet []Start  `json:"fleet,omitempty"` // several containers, in this order and instead of Args
 	Envs  []string `json:"envs,omitempty"`  // Shelf/env0, Shelf/env1 …: the variables of those in the fleet

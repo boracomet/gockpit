@@ -438,7 +438,7 @@ func containerFiles(st *steps, s *core.Site) error {
 		if err != nil {
 			return err
 		}
-		c.Runs, c.Door = siteRun(s.ID), s.App.Port
+		c.Runs, c.Door, c.Clear = siteRun(s.ID), s.App.Port, podmanLine(s, "rm", "--all", "--force", "--time", "0")
 		if len(s.Container.Beside) > 0 {
 			c.Fleet, c.Envs, c.Lends, err = fleet(s, all)
 			wait = 40 // a database writes down what it has in memory

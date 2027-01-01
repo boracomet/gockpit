@@ -239,6 +239,15 @@ func inside() error {
 	if err := errors.Join(os.WriteFile(Shelf+"/env", []byte(c.Vars), 0o600), os.WriteFile(Shelf+"/login", []byte(c.Login), 0o600), root.Close(), os.Chdir(c.Folder)); err != nil {
 		return err
 	}
+	if old, _ := os.ReadDir(filepath.Join(c.Folder, Store, "overlay-containers")); len(c.Clear) > 0 && len(old) > 1 {
+		// Those that shared a network hold on to each other, and the first one could not take the place of its old self.
+		// Nothing of them runs any more, and what they wrote is thrown away with every start anyway.
+		x := exec.Command(c.Clear[0], c.Clear[1:]...)
+		x.Env, x.Stderr = c.Env, os.Stderr
+		if err := x.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "crate: old containers stay:", err)
+		}
+	}
 	if len(c.Fleet) > 0 {
 		unix.CloseOnExec(4)
 		return sail(c, os.NewFile(4, "up"))
