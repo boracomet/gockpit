@@ -33,6 +33,8 @@ free -m
 
 ## Peki cPanel ve Plesk?
 
+[Panelica](https://panelica.com/blog/server-panel-performance-benchmark-2026-panelica-cpanel-plesk-directadmin) adlı başka bir panelin yapımcısı Mart 2026'da çeşitli yerlerden sayılar derledi: boştayken cPanel için 800–1.500 MB, Plesk için 600–1.200 MB. Bunlar ölçüm değil, kabaca bir fikir: aynı liste CloudPanel için DreamHost'un ölçtüğünden düşük değer veriyor.
+
 Nasıl yapıldığını anlatan bir ölçüm bilmiyoruz. Üreticilerin istediği en az bellek şöyle:
 
 | | En az |

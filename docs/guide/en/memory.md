@@ -33,7 +33,9 @@ free -m
 
 ## And cPanel and Plesk?
 
-We know of no measurement that says how it was done. What the makers ask for at least:
+We know of no measurement that says how it was done. [Panelica](https://panelica.com/blog/server-panel-performance-benchmark-2026-panelica-cpanel-plesk-directadmin), the maker of another panel, collected numbers from different places in March 2026: 800 to 1,500 MB at rest for cPanel, 600 to 1,200 MB for Plesk. They are a rough idea, not a test: the same list gives CloudPanel less than DreamHost measured.
+
+What the makers ask for at least:
 
 | | Minimum |
 |---|---|

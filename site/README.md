@@ -33,7 +33,8 @@ Title, descriptions and sharing pictures are kept by the SEO plugin of the site,
 - CloudPanel (960 MB) and Virtualmin GPL (705 MB), in the note also HestiaCP (1,685 MB): DreamHost, https://www.dreamhost.com/guides/lamp/leaving-cpanel-control-panels-on-a-vps/ , measured on
   20 October 2026 under the same conditions: Debian 13 (arm64), 2 processors, 4 GB, total minus available, median after ten idle minutes. Its empty
   Debian took 210 MB. They start with a database (HestiaCP with mail and filters, too), Gockpit adds these when they are needed.
-- cPanel and Plesk: no measurement with a method is known. 2 GB, and 1 GB plus 1 GB of swap, are the makers' minimum (docs.cpanel.net, docs.plesk.com,
+- cPanel (800-1,500 MB) and Plesk (600-1,200 MB): no measurement with a method is known. The ranges were collected by Panelica, a competitor, https://panelica.com/blog/server-panel-performance-benchmark-2026-panelica-cpanel-plesk-directadmin (March 2026),
+  and are always shown as "reported". 2 GB, and 1 GB plus 1 GB of swap, are the makers' minimum (docs.cpanel.net, docs.plesk.com,
   read on 1 January 2027). The figures from adminbolt.com that stood here before were taken off that page on 31 December 2026.
 - The same numbers stand in `source/weight.js`, `source/page.html` and `promo/source/film.js`.
 
