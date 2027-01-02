@@ -152,7 +152,7 @@ func (p *Panel) AddMailDomain(ctx context.Context, u *User, user int64, name str
 	if u.only("") != "" {
 		return 0, ErrPart
 	}
-	if err := p.opens(ctx, u, "@"+name); err != nil {
+	if err := p.opens(ctx, u, t.ID, "@"+name); err != nil {
 		return 0, err
 	}
 	if err := p.room(ctx, &t, "mailboxes"); err != nil {
@@ -221,7 +221,7 @@ func (p *Panel) RemoveMailDomain(ctx context.Context, u *User, id int64, confirm
 		if confirm != d.Name {
 			return core.Bad("confirm", core.Tf("Type %s to confirm.", "Onaylamak için %s yazın.", d.Name))
 		}
-		if err := p.opens(ctx, u, "@"+d.Name); err != nil {
+		if err := p.opens(ctx, u, d.User, "@"+d.Name); err != nil {
 			return err
 		}
 		gone = d
@@ -281,7 +281,7 @@ func (p *Panel) SaveMailbox(ctx context.Context, u *User, domain int64, in SaveB
 	if in.ID != 0 && hash == "" {
 		return core.ErrNotFound
 	}
-	if err := p.opens(ctx, u, address); err != nil {
+	if err := p.opens(ctx, u, d.User, address); err != nil {
 		return err
 	}
 	if in.ID == 0 {
@@ -342,7 +342,7 @@ func (p *Panel) RemoveMailbox(ctx context.Context, u *User, domain, id int64) er
 	err := p.changeMail(ctx, u, domain, "mail.box_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
 		for _, b := range d.Boxes {
 			if b.ID == id {
-				if err := p.opens(ctx, u, b.Address); err != nil {
+				if err := p.opens(ctx, u, d.User, b.Address); err != nil {
 					return err
 				}
 				gone, server = append(gone, b.Address), d.Server
@@ -380,7 +380,7 @@ func (p *Panel) AddAlias(ctx context.Context, u *User, domain int64, name, to st
 		return core.Bad("to", core.T("Write 1 to 50 addresses the mail goes to.", "Postanın gideceği 1-50 adres yazın."))
 	}
 	return p.changeMail(ctx, u, domain, "mail.alias", name, func(tx *sql.Tx, d MailDomain) error {
-		if err := p.opens(ctx, u, name+"@"+d.Name); err != nil {
+		if err := p.opens(ctx, u, d.User, name+"@"+d.Name); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO mail_aliases (user, domain, address, goes) VALUES (?,?,?,?)`, d.User, domain, name+"@"+d.Name, strings.Join(goes, " "))
@@ -392,7 +392,7 @@ func (p *Panel) RemoveAlias(ctx context.Context, u *User, domain, id int64) erro
 	return p.changeMail(ctx, u, domain, "mail.alias_remove", strconv.FormatInt(id, 10), func(tx *sql.Tx, d MailDomain) error {
 		for _, a := range d.Alias {
 			if a.ID == id {
-				if err := p.opens(ctx, u, a.From); err != nil {
+				if err := p.opens(ctx, u, d.User, a.From); err != nil {
 					return err
 				}
 			}

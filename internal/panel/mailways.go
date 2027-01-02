@@ -104,7 +104,7 @@ func (p *Panel) DomainWhere(ctx context.Context, u *User, id int64, where, main 
 	if err != nil {
 		return err
 	}
-	if err := p.opens(ctx, u, "@"+d.Name); err != nil {
+	if err := p.opens(ctx, u, d.User, "@"+d.Name); err != nil {
 		return err
 	}
 	w := core.MailWays{Where: where, Main: main}
@@ -129,7 +129,7 @@ func (p *Panel) DomainCopy(ctx context.Context, u *User, id int64, address strin
 	if err != nil {
 		return err
 	}
-	if err := cmp.Or(p.opens(ctx, u, "@"+d.Name), p.sendsAs(ctx, u, d.Name)); err != nil {
+	if err := cmp.Or(p.opens(ctx, u, d.User, "@"+d.Name), p.sendsAs(ctx, u, d.Name)); err != nil {
 		return err
 	}
 	return p.changeDomain(ctx, u, id, "mail.copy", func(s *domainSettings) error { s.Ways.Copy = w.Copy; return nil })
@@ -231,7 +231,7 @@ func (p *Panel) ImportBoxes(ctx context.Context, u *User, domain int64, list str
 		if slices.ContainsFunc(d.Boxes, func(x Mailbox) bool { return x.Address == addresses[i] }) || slices.ContainsFunc(d.Alias, func(x MailAlias) bool { return x.From == addresses[i] }) {
 			return nil, wrong(b, core.T("This address is already there.", "Bu adres zaten var."))
 		}
-		if err := p.opens(ctx, u, addresses[i]); err != nil {
+		if err := p.opens(ctx, u, d.User, addresses[i]); err != nil {
 			return nil, wrong(b, core.AsError(err).Msg)
 		}
 		if made[i].Address = addresses[i]; b.Password == "" {

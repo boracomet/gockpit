@@ -867,7 +867,7 @@ func (p *Panel) backMail(ctx context.Context, b *back, mail []core.ParcelMail) e
 		defer p.lock(-b.t.Server)()
 		for _, m := range mail {
 			m = p.mayBringMail(ctx, b, m)
-			all, out := p.opens(ctx, b.u, "@"+m.Domain), p.sendsAs(ctx, b.u, m.Domain)
+			all, out := p.opens(ctx, b.u, b.t.ID, "@"+m.Domain), p.sendsAs(ctx, b.u, m.Domain)
 			// Nothing of an earlier owner of the domain may be left, or it would lie in the new mailboxes.
 			n := 0
 			err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM mail_domains WHERE name = ?`, m.Domain).Scan(&n)

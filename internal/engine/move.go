@@ -141,7 +141,12 @@ func bare(account string) bool {
 	if err != nil || others > 0 || len(posts) == 0 {
 		return false
 	}
-	all, err := os.ReadDir(home(account) + "/sites")
+	root, err := sitesRoot(account)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	all, err := fs.ReadDir(root.FS(), ".")
 	return err == nil && !slices.ContainsFunc(all, func(d fs.DirEntry) bool { return !slices.Contains(posts, d.Name()) })
 }
 

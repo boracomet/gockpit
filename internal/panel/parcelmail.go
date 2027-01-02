@@ -36,15 +36,15 @@ func (p *Panel) packWays(ctx context.Context, d *MailDomain) (*core.ParcelMailSe
 // of the letters with links for a new password.
 func (p *Panel) mayBringMail(ctx context.Context, b *back, m core.ParcelMail) core.ParcelMail {
 	may := func(what string, err error) bool { return b.step(ctx, what, err) }
-	m.Boxes = slices.DeleteFunc(slices.Clone(m.Boxes), func(x core.Mailbox) bool { return !may(x.Address, p.opens(ctx, b.u, x.Address)) })
-	m.Aliases = slices.DeleteFunc(slices.Clone(m.Aliases), func(x core.MailAlias) bool { return !may(x.From, p.opens(ctx, b.u, x.From)) })
+	m.Boxes = slices.DeleteFunc(slices.Clone(m.Boxes), func(x core.Mailbox) bool { return !may(x.Address, p.opens(ctx, b.u, b.t.ID, x.Address)) })
+	m.Aliases = slices.DeleteFunc(slices.Clone(m.Aliases), func(x core.MailAlias) bool { return !may(x.From, p.opens(ctx, b.u, b.t.ID, x.From)) })
 	if m.Settings == nil || !b.pick.All {
 		return m
 	}
 	s := *m.Settings
 	s.Lists = slices.DeleteFunc(slices.Clone(s.Lists), func(l core.MailList) bool {
 		for _, a := range core.ListNames(l.Name, m.Domain) {
-			if !may(a, p.opens(ctx, b.u, a)) {
+			if !may(a, p.opens(ctx, b.u, b.t.ID, a)) {
 				return true
 			}
 		}

@@ -544,7 +544,7 @@ func siteFolders(ctx context.Context, s *core.Site, first bool) error {
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(home(s.Account) + "/sites")
+	root, err := sitesRoot(s.Account)
 	if err != nil {
 		return err
 	}
@@ -1063,7 +1063,7 @@ func (e *Engine) removeSite(ctx context.Context, id int64, files bool) error {
 		}
 	}
 	if files {
-		root, err := os.OpenRoot(home(s.Account) + "/sites")
+		root, err := sitesRoot(s.Account)
 		if err != nil {
 			return err
 		}

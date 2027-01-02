@@ -48,6 +48,14 @@ for f in /var/log/gockpit/$A/access.log /var/log/gockpit/$A/app.log /etc/gockpit
 	case $f in /run/*|/proc/*) ;; *) bad "a command line looks at $f" runuser -u veli -- head -c 1 $f;; esac
 done
 
+# A customer who owns their home folder cannot make the engine work outside it by turning ~/sites into a link (K1).
+ok escape-acc Password g accounts add kla@lab.test --role customer --name Kla --account kla
+chown kla: /home/kla
+runuser -u kla -- sh -c 'rm -rf /home/kla/sites && ln -s /etc/systemd/system /home/kla/sites'
+bad sites-escape g sites add escape.lab.test --static --user kla@lab.test
+[ -e /etc/systemd/system/escape.lab.test ] && no "a ~/sites link let the engine make a folder outside the home"
+g accounts remove kla@lab.test --yes --files >/dev/null 2>&1 || true
+
 part "git and hidden files"
 ok git "" g sites set st.lab.test --git https://github.com/octocat/Spoon-Knife
 ok deploy Done. g deploy st.lab.test; late git-page "Fork me" page st.lab.test
