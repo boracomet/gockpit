@@ -344,11 +344,18 @@ func (s *Site) Clean() (err error) {
 			return Bad("redirects", T("The * stands at the end after a /, as in /old/* to /new/*.", "* en sonda, bir / işaretinden sonra durur; /eski/* → /yeni/* gibi."))
 		}
 		r.From, r.To = from, to
-		if !strings.HasPrefix(r.From, "/") || strings.HasPrefix(r.From, "//") || strings.ContainsAny(r.From, " \"'`;{}$\\<>*") || len(r.From) > 500 {
+		// Line refuses control characters (a newline or tab would start a new directive in the web server's config).
+		if r.From, err = Line("redirects", r.From, 500); err != nil {
+			return err
+		}
+		if !strings.HasPrefix(r.From, "/") || strings.HasPrefix(r.From, "//") || strings.ContainsAny(r.From, " \"'`;{}$\\<>*|") {
 			return Bad("redirects", Tf("%q must start with / and have no spaces.", "%q / ile başlamalı ve boşluk içermemeli.", r.From))
 		}
 		if strings.HasPrefix(r.To, "/") {
-			if strings.ContainsAny(r.To, " \"'`;{}$\\<>") || len(r.To) > 1000 {
+			if r.To, err = Line("redirects", r.To, 1000); err != nil {
+				return err
+			}
+			if strings.ContainsAny(r.To, " \"'`;{}$\\<>|") {
 				return Bad("redirects", Tf("%q cannot be used as an address.", "%q adres olarak kullanılamaz.", r.To))
 			}
 		} else if r.To, err = Target("redirects", r.To); err != nil {

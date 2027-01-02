@@ -41,7 +41,7 @@ func (p *Panel) SaveList(ctx context.Context, u *User, domain int64, old string,
 		return in, err
 	}
 	for _, a := range core.ListNames(in.Name, d.Name) {
-		if err := p.opens(ctx, u, a); err != nil {
+		if err := p.opens(ctx, u, d.User, a); err != nil {
 			return in, err
 		}
 	}

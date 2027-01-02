@@ -165,7 +165,7 @@ func Target(field, s string) (string, error) {
 		return "", err
 	}
 	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || strings.ContainsAny(s, " \"'`;{}$\\<>") {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || strings.ContainsAny(s, " \"'`;{}$\\<>|") {
 		return "", Bad(field, T("Write a full address such as http://127.0.0.1:3000.", "http://127.0.0.1:3000 gibi tam bir adres yazın."))
 	}
 	return s, nil

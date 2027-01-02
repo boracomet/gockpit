@@ -128,7 +128,7 @@ func lookFiles(ctx context.Context, s *core.Site, most int) (w wrongs, err error
 	if err != nil {
 		return w, err
 	}
-	root, err := os.OpenRoot(home(s.Account) + "/sites")
+	root, err := sitesRoot(s.Account)
 	if err != nil {
 		return w, err
 	}
@@ -191,7 +191,7 @@ func putRight(ctx context.Context, s *core.Site, all bool) (n int, err error) {
 	if err != nil {
 		return 0, err
 	}
-	root, err := os.OpenRoot(home(s.Account) + "/sites")
+	root, err := sitesRoot(s.Account)
 	if err != nil {
 		return 0, err
 	}

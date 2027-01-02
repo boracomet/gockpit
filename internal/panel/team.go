@@ -534,18 +534,27 @@ func (u *User) key() (self int64, no error) {
 	return 0, nil
 }
 
-// opens refuses changes to an address somebody else signs in with. "@domain" means what catches all others there.
-func (p *Panel) opens(ctx context.Context, u *User, address string) error {
-	self, no := u.key()
-	if no == nil {
+// opens refuses changes to an address that somebody outside the account signs in with, so that a letter with a link for a
+// new password cannot be caught by another account. "@domain" means what catches all others there. owner is the account the
+// address belongs to: a member of a team or a program may take none that anybody else here signs in with, a customer or a
+// reseller none that another account signs in with, and a panel admin looks after everyone.
+func (p *Panel) opens(ctx context.Context, u *User, owner int64, address string) error {
+	if u.Role == Admin {
 		return nil
 	}
+	self, no := u.key()
 	address = strings.ToLower(address)
 	same, n := "email", 0
 	if strings.HasPrefix(address, "@") {
 		same = "substr(email, length(email) - " + strconv.Itoa(len(address)-1) + ")"
 	}
-	err := p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id <> ? AND `+same+` = ?`, self, address).Scan(&n)
+	var err error
+	if no != nil { // a team member (self) or a program: none that anybody else here signs in with
+		err = p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id <> ?1 AND `+same+` = ?2`, self, address).Scan(&n)
+	} else { // a customer or a reseller: none that an account other than owner signs in with
+		no = errMailKey
+		err = p.DB.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id <> ?1 AND COALESCE(boss,0) <> ?1 AND `+same+` = ?2`, owner, address).Scan(&n)
+	}
 	if err == nil && n > 0 {
 		err = no
 	}
@@ -553,14 +562,19 @@ func (p *Panel) opens(ctx context.Context, u *User, address string) error {
 }
 
 // sendsAs refuses the same people another way for the letters of a domain that the panel itself writes from: links for a new
-// password would take it too.
+// password would take it too. Only a panel admin may own that domain.
 func (p *Panel) sendsAs(ctx context.Context, u *User, domain string) error {
-	_, no := u.key()
-	_, from, _ := strings.Cut(p.Post(ctx).From, "@")
-	if no == nil || !strings.EqualFold(cmp.Or(from, p.Hostname(ctx, 1)), domain) {
+	if u.Role == Admin {
 		return nil
 	}
-	return no
+	_, from, _ := strings.Cut(p.Post(ctx).From, "@")
+	if !strings.EqualFold(cmp.Or(from, p.Hostname(ctx, 1)), domain) {
+		return nil
+	}
+	if _, no := u.key(); no != nil {
+		return no
+	}
+	return errMailKey
 }
 
 // notYours is the answer to a change that signedIn found, or the error it met.
@@ -572,12 +586,16 @@ func notYours(u *User, err error) error {
 }
 
 // signedIn are the domains of a zone in which somebody else has the address they sign in with.
-func (p *Panel) signedIn(ctx context.Context, u *User, zone string) ([]string, error) {
-	self, no := u.key()
-	if no == nil {
+func (p *Panel) signedIn(ctx context.Context, u *User, owner int64, zone string) ([]string, error) {
+	if u.Role == Admin {
 		return nil, nil
 	}
-	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT email FROM users WHERE id <> ? AND email LIKE '%' || ?`, self, zone)
+	self, no := u.key()
+	where, arg := `id <> ?1`, self
+	if no == nil { // a customer or a reseller: the addresses of accounts other than owner
+		where, arg = `id <> ?1 AND COALESCE(boss,0) <> ?1`, owner
+	}
+	all, err := store.Query(ctx, p.DB, func(scan func(...any) error) (s string, err error) { return s, scan(&s) }, `SELECT email FROM users WHERE `+where+` AND email LIKE '%' || ?2`, arg, zone)
 	out := []string{}
 	for _, a := range all {
 		if _, d, _ := strings.Cut(a, "@"); (d == zone || strings.HasSuffix(d, "."+zone)) && !slices.Contains(out, d) {

@@ -136,6 +136,24 @@ func TestLettersOfOthers(t *testing.T) {
 	}
 }
 
+// An ordinary customer, acting in person, must not take a mail domain whose letters would reach an address that another
+// account — a fellow customer or the administrator — signs in to the panel with, or they could read its link for a new
+// password and take the account over.
+func TestCustomerCannotTakeAnothersSignin(t *testing.T) {
+	p, ctx, defne := here.Panel, t.Context(), who(t, "defne@kahve.example")
+	for _, name := range []string{"yazilim.example" /* kaan signs in here */, "panel.example" /* the administrator */} {
+		if n := code(func() error { _, err := p.AddMailDomain(ctx, defne, defne.ID, name); return err }()); n != 409 {
+			t.Errorf("a customer took %s, a sign-in domain of another account: %d", name, n)
+		}
+	}
+	// A domain nobody signs in under is hers to take.
+	id, err := p.AddMailDomain(ctx, defne, defne.ID, "serbest.example")
+	if err != nil {
+		t.Fatalf("an ordinary domain was refused: %v", err)
+	}
+	t.Cleanup(func() { _ = p.RemoveMailDomain(context.Background(), defne, id, "serbest.example") })
+}
+
 // Only the owner, in person, says who is in the team.
 func TestOnlyTheOwnerLeads(t *testing.T) {
 	p, ctx, defne, boss := here.Panel, t.Context(), who(t, "defne@kahve.example"), who(t, "bora@panel.example")

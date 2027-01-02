@@ -187,7 +187,7 @@ func (p *Panel) BoxSignOut(ctx context.Context, b *Box) error {
 // changeBox changes a mailbox and tells the server. What the server refuses is taken back.
 func (p *Panel) changeBox(ctx context.Context, b *Box, action string, f func(tx *sql.Tx) error) error {
 	if b.By != nil {
-		if err := p.opens(ctx, b.By, b.Address); err != nil {
+		if err := p.opens(ctx, b.By, b.Domain.User, b.Address); err != nil {
 			return err
 		}
 	}
@@ -300,7 +300,7 @@ func (p *Panel) changeRules(ctx context.Context, b *Box, action string, r BoxRul
 // was reached: mail in the browser answers there as well while the domain itself does not lead here yet.
 func (p *Panel) OpenBox(ctx context.Context, b *Box, host string) (string, error) {
 	if b.By != nil {
-		if err := p.opens(ctx, b.By, b.Address); err != nil {
+		if err := p.opens(ctx, b.By, b.Domain.User, b.Address); err != nil {
 			return "", err
 		}
 	}

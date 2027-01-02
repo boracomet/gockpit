@@ -81,19 +81,22 @@ func TestSiteClean(t *testing.T) {
 		t.Fatal(err, s)
 	}
 	for name, change := range map[string]func(*Site){
-		"account":  func(s *Site) { s.Account = "root;" },
-		"dir":      func(s *Site) { s.Dir = "../x" },
-		"public":   func(s *Site) { s.Public = "x;}" },
-		"php":      func(s *Site) { s.PHP.Version = "8.3/../../x" },
-		"ioncube":  func(s *Site) { s.PHP.Version, s.PHP.IonCube = "8.0", true },
-		"redirect": func(s *Site) { s.Redirects = []Redirect{{From: "/a", To: "https://x.com/$host;"}} },
-		"lock":     func(s *Site) { s.Lock = []Login{{Name: "a:b", Hash: "$6$x"}} },
-		"block":    func(s *Site) { s.Block = []string{"1.2.3.4; allow all"} },
-		"proxy":    func(s *Site) { s.Kind, s.Proxy = KindProxy, "http://127.0.0.1:80; x" },
-		"env":      func(s *Site) { s.Kind, s.App = KindNode, App{Version: "24", Env: map[string]string{"A": "x\ny"}} },
-		"start":    func(s *Site) { s.Kind, s.App = KindNode, App{Version: "24", Start: "node x\nrm"} },
-		"git":      func(s *Site) { s.Git = Git{URL: "ext::sh -c x"} },
-		"branch":   func(s *Site) { s.Git = Git{URL: "https://x.com/y.git", Branch: "--upload-pack=x"} },
+		"account":           func(s *Site) { s.Account = "root;" },
+		"dir":               func(s *Site) { s.Dir = "../x" },
+		"public":            func(s *Site) { s.Public = "x;}" },
+		"php":               func(s *Site) { s.PHP.Version = "8.3/../../x" },
+		"ioncube":           func(s *Site) { s.PHP.Version, s.PHP.IonCube = "8.0", true },
+		"redirect":          func(s *Site) { s.Redirects = []Redirect{{From: "/a", To: "https://x.com/$host;"}} },
+		"redirect newline":  func(s *Site) { s.Redirects = []Redirect{{From: "/a", To: "/x\nCustomLog\t|/tmp/x.sh\tcommon\n#"}} },
+		"redirect tab from": func(s *Site) { s.Redirects = []Redirect{{From: "/a\tb", To: "/x"}} },
+		"redirect pipe":     func(s *Site) { s.Redirects = []Redirect{{From: "/a", To: "/x|y"}} },
+		"lock":              func(s *Site) { s.Lock = []Login{{Name: "a:b", Hash: "$6$x"}} },
+		"block":             func(s *Site) { s.Block = []string{"1.2.3.4; allow all"} },
+		"proxy":             func(s *Site) { s.Kind, s.Proxy = KindProxy, "http://127.0.0.1:80; x" },
+		"env":               func(s *Site) { s.Kind, s.App = KindNode, App{Version: "24", Env: map[string]string{"A": "x\ny"}} },
+		"start":             func(s *Site) { s.Kind, s.App = KindNode, App{Version: "24", Start: "node x\nrm"} },
+		"git":               func(s *Site) { s.Git = Git{URL: "ext::sh -c x"} },
+		"branch":            func(s *Site) { s.Git = Git{URL: "https://x.com/y.git", Branch: "--upload-pack=x"} },
 	} {
 		s := site()
 		change(&s)

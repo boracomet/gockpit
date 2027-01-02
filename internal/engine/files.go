@@ -53,6 +53,19 @@ func openBox(account string) (*box, error) {
 
 func (b *box) mkdirs(dir string) error { return mkdirAll(b.Root, dir, b.uid, b.gid) }
 
+// sitesRoot opens a customer's "sites" folder as a root of its own. A customer with a command line owns their home
+// folder and can rename "sites" to a link that leads out of it; os.OpenRoot(home+"/sites") would follow that link and
+// let root make, remove or give away folders outside the home folder. files.Narrow opens the folder only when it really
+// is the one the engine made, never a link that lies in its place.
+func sitesRoot(account string) (*os.Root, error) {
+	h, err := os.OpenRoot(home(account))
+	if err != nil {
+		return nil, err
+	}
+	defer h.Close()
+	return files.Narrow(h, "sites")
+}
+
 // create opens a file for writing. New ones belong to the customer; a pipe or a device is refused.
 func (b *box) create(name string) (*os.File, error) {
 	if st, err := b.Stat(name); err == nil && !st.Mode().IsRegular() {

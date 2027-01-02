@@ -377,7 +377,7 @@ func (p *Panel) SaveCloudRecord(ctx context.Context, u *User, zone string, in Cl
 
 // cloudMail asks the same of a record at Cloudflare as changeZone does here: record id becomes r, or goes when r is nil.
 func (p *Panel) cloudMail(ctx context.Context, u *User, c *cloudflare.Client, z cloudflare.Zone, id string, r *cloudflare.Record) error {
-	in, err := p.signedIn(ctx, u, z.Name)
+	in, err := p.signedIn(ctx, u, u.ID, z.Name)
 	if err != nil || len(in) == 0 {
 		return err
 	}
